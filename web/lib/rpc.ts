@@ -1,0 +1,515 @@
+import {
+  createPublicClient,
+  decodeFunctionResult,
+  encodeFunctionData,
+  http,
+  type Address,
+  type PublicClient,
+} from "viem";
+import { CHAINS, rpcUrlsFor, type ChainKey, type XLayerChain } from "./chains";
+import { MULTICALL3, contractsReady, FEE_ROUTER_ADDRESS, LAUNCHPAD_ADDRESS, DEPLOY_BLOCK, POOL_FEE } from "./config";
+import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi, quoterPathAbi } from "./abi";
+import { quoteByAddress } from "./quotes";
+
+export type Telemetry = {
+  chainId: number | null;
+  blockNumber: bigint | null;
+  gasPrice: bigint | null;
+  rpcOk: boolean;
+  error?: string;
+};
+
+export type TokenRow = {
+  address: Address;
+  creator: Address;
+  feeRecipient: Address;
+  name: string;
+  symbol: string;
+  metadataURI: string;
+  createdAt: bigint;
+  pool: Address;
+  positionId: bigint;
+  startingMcOkb: bigint;
+  tokenIsToken0: boolean;
+  quote: Address;
+  startingMc: bigint;
+  extraTaxBps: number;
+  quoteDecimals: number;
+  quoteSymbol: string;
+  totalSupply: bigint;
+  price: bigint;
+  marketCap: bigint;
+  volumeOkb: bigint;
+};
+
+export type FeeRouterState = {
+  mainToken: Address;
+  mainTokenLocked: boolean;
+  platformTreasury: Address;
+  pendingBuybackOKB: bigint;
+  totalFeesCollected: bigint;
+  totalCreatorFeesAccrued: bigint;
+  totalTreasuryFeesAccrued: bigint;
+  totalOkbSpentOnBuybacks: bigint;
+  totalMainTokenBurned: bigint;
+  treasuryFees: bigint;
+  mainTokenSupply: bigint;
+};
+
+export type TradeTapeItem = {
+  kind: "buy" | "sell";
+  token: Address;
+  trader: Address;
+  okb: bigint;
+  tokens: bigint;
+  txHash: `0x${string}`;
+  blockNumber: bigint;
+  timestamp?: number;
+  sqrtPriceX96?: bigint;
+};
+
+export type ProtocolStats = {
+  tokensLaunched: number;
+  volume24h: bigint;
+  totalTrades: number;
+  pendingBuybackOKB: bigint;
+};
+
+export type SwapPoint = {
+  token: Address;
+  timestamp: number;
+  blockNumber: bigint;
+  price: bigint;
+  okb: bigint;
+};
+
+export type BurnTapeItem = {
+  okbSpent: bigint;
+  tokensBurned: bigint;
+  txHash: `0x${string}`;
+  blockNumber: bigint;
+};
+
+function clientFor(chain: XLayerChain): PublicClient {
+  return createPublicClient({
+    transport: http(rpcUrlsFor(chain)[0], { timeout: 12_000 }),
+  });
+}
+
+export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
+  const chain = CHAINS[chainKey];
+  const urls = rpcUrlsFor(chain);
+  let lastError = "RPC unavailable";
+  for (const url of urls) {
+    try {
+      const client = createPublicClient({ transport: http(url, { timeout: 12_000 }) });
+      const [chainIdHex, blockNumber, gasPrice] = await Promise.all([
+        client.request({ method: "eth_chainId" }),
+        client.getBlockNumber(),
+        client.getGasPrice(),
+      ]);
+      return { chainId: Number(chainIdHex), blockNumber, gasPrice, rpcOk: true };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "RPC unavailable";
+    }
+  }
+  return { chainId: null, blockNumber: null, gasPrice: null, rpcOk: false, error: lastError };
+}
+
+async function multicall(client: PublicClient, calls: { target: Address; callData: `0x${string}` }[]) {
+  if (calls.length === 0) return [];
+  try {
+    return await client.readContract({
+      address: MULTICALL3,
+      abi: multicall3Abi,
+      functionName: "aggregate3",
+      args: [calls.map((c) => ({ target: c.target, allowFailure: true, callData: c.callData }))],
+    });
+  } catch {
+    const fallback = [];
+    for (const call of calls) {
+      try {
+        const data = await client.call({ to: call.target, data: call.callData });
+        fallback.push({ success: true, returnData: data.data || "0x" });
+      } catch {
+        fallback.push({ success: false, returnData: "0x" as `0x${string}` });
+      }
+    }
+    return fallback;
+  }
+}
+
+function priceFromSqrt(sqrtPriceX96: bigint, tokenIsToken0: boolean): bigint {
+  if (sqrtPriceX96 === 0n) return 0n;
+  const q192 = 2n ** 192n;
+  const priceX192 = sqrtPriceX96 * sqrtPriceX96;
+  if (tokenIsToken0) return (priceX192 * 10n ** 18n) / q192;
+  if (priceX192 === 0n) return 0n;
+  return (q192 * 10n ** 18n) / priceX192;
+}
+
+export async function readLaunchpadState(chainKey: ChainKey): Promise<{
+  tokens: TokenRow[];
+  feeRouter: FeeRouterState | null;
+  launchFee: bigint;
+  deployed: boolean;
+}> {
+  const empty = { tokens: [] as TokenRow[], feeRouter: null, launchFee: 10n ** 16n, deployed: false };
+  if (!contractsReady()) return empty;
+
+  const client = clientFor(CHAINS[chainKey]);
+  const launchpad = LAUNCHPAD_ADDRESS as Address;
+  const feeRouter = FEE_ROUTER_ADDRESS as Address;
+
+  const header = await multicall(client, [
+    { target: launchpad, callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenCount" }) },
+    { target: launchpad, callData: encodeFunctionData({ abi: launchpadAbi, functionName: "launchFeeOKB" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "mainToken" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "mainTokenLocked" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "platformTreasury" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "pendingBuybackOKB" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalFeesCollected" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalCreatorFeesAccrued" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalTreasuryFeesAccrued" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalOkbSpentOnBuybacks" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalMainTokenBurned" }) },
+    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "treasuryFees" }) },
+  ]);
+
+  const read = <T,>(index: number, abi: typeof launchpadAbi | typeof feeRouterAbi, name: string): T | null => {
+    const row = header[index];
+    if (!row?.success || !row.returnData || row.returnData === "0x") return null;
+    try {
+      return decodeFunctionResult({ abi, functionName: name as never, data: row.returnData }) as T;
+    } catch {
+      return null;
+    }
+  };
+
+  const count = read<bigint>(0, launchpadAbi, "tokenCount") ?? 0n;
+  const launchFee = read<bigint>(1, launchpadAbi, "launchFeeOKB") ?? empty.launchFee;
+  const mainToken = (read<Address>(2, feeRouterAbi, "mainToken") ?? "0x0000000000000000000000000000000000000000") as Address;
+  let mainTokenSupply = 0n;
+  if (mainToken !== "0x0000000000000000000000000000000000000000") {
+    try {
+      mainTokenSupply = await client.readContract({ address: mainToken, abi: erc20Abi, functionName: "totalSupply" });
+    } catch {
+      mainTokenSupply = 0n;
+    }
+  }
+
+  const feeState: FeeRouterState = {
+    mainToken,
+    mainTokenLocked: Boolean(read<boolean>(3, feeRouterAbi, "mainTokenLocked")),
+    platformTreasury: (read<Address>(4, feeRouterAbi, "platformTreasury") ?? "0x0000000000000000000000000000000000000000") as Address,
+    pendingBuybackOKB: read<bigint>(5, feeRouterAbi, "pendingBuybackOKB") ?? 0n,
+    totalFeesCollected: read<bigint>(6, feeRouterAbi, "totalFeesCollected") ?? 0n,
+    totalCreatorFeesAccrued: read<bigint>(7, feeRouterAbi, "totalCreatorFeesAccrued") ?? 0n,
+    totalTreasuryFeesAccrued: read<bigint>(8, feeRouterAbi, "totalTreasuryFeesAccrued") ?? 0n,
+    totalOkbSpentOnBuybacks: read<bigint>(9, feeRouterAbi, "totalOkbSpentOnBuybacks") ?? 0n,
+    totalMainTokenBurned: read<bigint>(10, feeRouterAbi, "totalMainTokenBurned") ?? 0n,
+    treasuryFees: read<bigint>(11, feeRouterAbi, "treasuryFees") ?? 0n,
+    mainTokenSupply,
+  };
+
+  const tokenCalls = [];
+  for (let i = 0n; i < count; i++) {
+    tokenCalls.push({
+      target: launchpad,
+      callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenAt", args: [i] }),
+    });
+  }
+  const tokenAddrsRaw = await multicall(client, tokenCalls);
+  const addresses: Address[] = [];
+  tokenAddrsRaw.forEach((row) => {
+    if (!row.success) return;
+    try {
+      addresses.push(decodeFunctionResult({ abi: launchpadAbi, functionName: "tokenAt", data: row.returnData }) as Address);
+    } catch {
+      /* skip */
+    }
+  });
+
+  const tokens: TokenRow[] = [];
+  for (const address of addresses) {
+    try {
+      const info = await client.readContract({
+        address: launchpad,
+        abi: launchpadAbi,
+        functionName: "getTokenInfo",
+        args: [address],
+      });
+      const [totalSupply, slot0] = await Promise.all([
+        client.readContract({ address, abi: erc20Abi, functionName: "totalSupply" }),
+        client.readContract({ address: info.pool, abi: poolAbi, functionName: "slot0" }),
+      ]);
+      const price = priceFromSqrt(slot0[0], info.tokenIsToken0);
+      tokens.push({
+        address,
+        creator: info.creator,
+        feeRecipient: info.feeRecipient,
+        name: info.name,
+        symbol: info.symbol,
+        metadataURI: info.metadataURI,
+        createdAt: info.createdAt,
+        pool: info.pool,
+        positionId: info.positionId,
+        startingMcOkb: info.startingMcOkb,
+        tokenIsToken0: info.tokenIsToken0,
+        quote: (info.quote || "0xe538905cf8410324e03A5A23C1c177a474D59b2b") as Address,
+        startingMc: info.startingMc ?? info.startingMcOkb,
+        extraTaxBps: Number(info.extraTaxBps ?? 0),
+        quoteDecimals: Number(info.quoteDecimals ?? 18),
+        quoteSymbol: info.quote ? (quoteByAddress(info.quote)?.symbol ?? "QUOTE") : "OKB",
+        totalSupply,
+        price,
+        marketCap: (price * totalSupply) / 10n ** 18n,
+        volumeOkb: 0n,
+      });
+    } catch {
+      /* skip broken rows */
+    }
+  }
+
+  return { tokens, feeRouter: feeState, launchFee, deployed: true };
+}
+
+export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
+  if (!contractsReady() || tokens.length === 0) return [];
+  const client = clientFor(CHAINS[chainKey]);
+  const latest = await client.getBlockNumber();
+  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const items: TradeTapeItem[] = [];
+  for (const token of tokens) {
+    const logs = await client.getLogs({
+      address: token.pool,
+      event: poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never,
+      fromBlock,
+      toBlock: latest,
+    });
+    for (const raw of logs as Array<{
+      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
+      transactionHash: `0x${string}`;
+      blockNumber: bigint;
+    }>) {
+      const wokbDelta = token.tokenIsToken0 ? raw.args.amount1 : raw.args.amount0;
+      const tokenDelta = token.tokenIsToken0 ? raw.args.amount0 : raw.args.amount1;
+      const buy = wokbDelta > 0n;
+      items.push({
+        kind: buy ? "buy" : "sell",
+        token: token.address,
+        trader: raw.args.recipient,
+        okb: wokbDelta < 0n ? -wokbDelta : wokbDelta,
+        tokens: tokenDelta < 0n ? -tokenDelta : tokenDelta,
+        txHash: raw.transactionHash,
+        blockNumber: raw.blockNumber,
+        sqrtPriceX96: raw.args.sqrtPriceX96,
+      });
+    }
+  }
+  return items.sort((a, b) => Number(b.blockNumber - a.blockNumber)).slice(0, 20);
+}
+
+export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
+  if (!contractsReady() || tokens.length === 0) return [];
+  const client = clientFor(CHAINS[chainKey]);
+  const latest = await client.getBlockNumber();
+  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const items: TradeTapeItem[] = [];
+  const stamps = new Map<string, number>();
+  for (const token of tokens) {
+    const logs = await client.getLogs({
+      address: token.pool,
+      event: poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never,
+      fromBlock,
+      toBlock: latest,
+    });
+    for (const raw of logs as Array<{
+      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
+      transactionHash: `0x${string}`;
+      blockNumber: bigint;
+    }>) {
+      const key = raw.blockNumber.toString();
+      if (!stamps.has(key)) {
+        try {
+          const block = await client.getBlock({ blockNumber: raw.blockNumber });
+          stamps.set(key, Number(block.timestamp));
+        } catch {
+          stamps.set(key, 0);
+        }
+      }
+      const wokbDelta = token.tokenIsToken0 ? raw.args.amount1 : raw.args.amount0;
+      const tokenDelta = token.tokenIsToken0 ? raw.args.amount0 : raw.args.amount1;
+      items.push({
+        kind: wokbDelta > 0n ? "buy" : "sell",
+        token: token.address,
+        trader: raw.args.recipient,
+        okb: wokbDelta < 0n ? -wokbDelta : wokbDelta,
+        tokens: tokenDelta < 0n ? -tokenDelta : tokenDelta,
+        txHash: raw.transactionHash,
+        blockNumber: raw.blockNumber,
+        timestamp: stamps.get(key) || 0,
+        sqrtPriceX96: raw.args.sqrtPriceX96,
+      });
+    }
+  }
+  return items.sort((a, b) => Number(a.blockNumber - b.blockNumber));
+}
+
+export function priceFromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
+  if (swap.sqrtPriceX96 && swap.sqrtPriceX96 > 0n) return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0);
+  if (swap.tokens === 0n) return 0n;
+  return (swap.okb * 10n ** 18n) / swap.tokens;
+}
+
+export function protocolStatsFrom(tokens: TokenRow[], feeRouter: FeeRouterState | null, swaps: TradeTapeItem[]): ProtocolStats {
+  const cutoff = Math.floor(Date.now() / 1000) - 86_400;
+  let volume24h = 0n;
+  for (const swap of swaps) {
+    if ((swap.timestamp || 0) >= cutoff) volume24h += swap.okb;
+  }
+  return {
+    tokensLaunched: tokens.length,
+    volume24h,
+    totalTrades: swaps.length,
+    pendingBuybackOKB: feeRouter?.pendingBuybackOKB ?? 0n,
+  };
+}
+
+export async function readProtocolStats(chainKey: ChainKey, tokens: TokenRow[], feeRouter: FeeRouterState | null): Promise<ProtocolStats> {
+  const empty = { tokensLaunched: 0, volume24h: 0n, totalTrades: 0, pendingBuybackOKB: 0n };
+  if (!contractsReady()) return empty;
+  const swaps = await readSwapHistory(chainKey, tokens).catch(() => []);
+  return protocolStatsFrom(tokens, feeRouter, swaps);
+}
+
+export async function readBurnTape(chainKey: ChainKey): Promise<BurnTapeItem[]> {
+  if (!contractsReady()) return [];
+  const client = clientFor(CHAINS[chainKey]);
+  const latest = await client.getBlockNumber();
+  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const logs = (await client.getLogs({
+    address: FEE_ROUTER_ADDRESS as Address,
+    event: feeRouterAbi.find((x) => x.type === "event" && x.name === "BuybackAndBurn") as never,
+    fromBlock,
+    toBlock: latest,
+  })) as Array<{ args: { okbSpent: bigint; tokensBurned: bigint }; transactionHash: `0x${string}`; blockNumber: bigint }>;
+  return logs
+    .map((log) => ({
+      okbSpent: log.args.okbSpent,
+      tokensBurned: log.args.tokensBurned,
+      txHash: log.transactionHash,
+      blockNumber: log.blockNumber,
+    }))
+    .sort((a, b) => Number(b.blockNumber - a.blockNumber))
+    .slice(0, 20);
+}
+
+export async function readHolders(chainKey: ChainKey, token: Address): Promise<{ address: Address; balance: bigint }[]> {
+  const client = clientFor(CHAINS[chainKey]);
+  const latest = await client.getBlockNumber();
+  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const logs = (await client.getLogs({
+    address: token,
+    event: erc20Abi.find((x) => x.type === "event" && x.name === "Transfer") as never,
+    fromBlock,
+    toBlock: latest,
+  })) as Array<{ args: { from: Address; to: Address } }>;
+  const set = new Set<Address>();
+  for (const log of logs) {
+    if (log.args.from !== "0x0000000000000000000000000000000000000000") set.add(log.args.from);
+    if (log.args.to !== "0x0000000000000000000000000000000000000000") set.add(log.args.to);
+  }
+  const holders: { address: Address; balance: bigint }[] = [];
+  for (const address of set) {
+    try {
+      const balance = await client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [address] });
+      if (balance > 0n) holders.push({ address, balance });
+    } catch {
+      /* skip */
+    }
+  }
+  return holders.sort((a, b) => (a.balance === b.balance ? 0 : a.balance > b.balance ? -1 : 1)).slice(0, 25);
+}
+
+const feeRoutedEvent = {
+  type: "event",
+  name: "FeeRouted",
+  inputs: [
+    { name: "token", type: "address", indexed: true },
+    { name: "feeRecipient", type: "address", indexed: true },
+    { name: "totalFee", type: "uint256", indexed: false },
+    { name: "creatorShare", type: "uint256", indexed: false },
+    { name: "treasuryShare", type: "uint256", indexed: false },
+    { name: "buybackShare", type: "uint256", indexed: false },
+  ],
+} as const;
+
+export async function readOkbBalance(chainKey: ChainKey, account: Address): Promise<bigint> {
+  return clientFor(CHAINS[chainKey]).getBalance({ address: account });
+}
+
+export async function readTokenBalance(chainKey: ChainKey, token: Address, account: Address): Promise<bigint> {
+  return clientFor(CHAINS[chainKey]).readContract({
+    address: token,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: [account],
+  });
+}
+
+export async function readCreatorFeeShares(
+  chainKey: ChainKey,
+  recipient: Address,
+): Promise<{ token: Address; creatorShare: bigint }[]> {
+  if (!contractsReady()) return [];
+  const client = clientFor(CHAINS[chainKey]);
+  const latest = await client.getBlockNumber();
+  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const logs = (await client.getLogs({
+    address: FEE_ROUTER_ADDRESS as Address,
+    event: feeRoutedEvent,
+    args: { feeRecipient: recipient },
+    fromBlock,
+    toBlock: latest,
+  })) as Array<{ args: { token: Address; creatorShare: bigint } }>;
+  const totals = new Map<string, bigint>();
+  for (const log of logs) {
+    const key = log.args.token.toLowerCase();
+    totals.set(key, (totals.get(key) ?? 0n) + log.args.creatorShare);
+  }
+  return [...totals.entries()].map(([token, creatorShare]) => ({ token: token as Address, creatorShare }));
+}
+
+export async function readCreatorFees(chainKey: ChainKey, account: Address): Promise<bigint> {
+  if (!contractsReady()) return 0n;
+  const client = clientFor(CHAINS[chainKey]);
+  return client.readContract({
+    address: FEE_ROUTER_ADDRESS as Address,
+    abi: feeRouterAbi,
+    functionName: "creatorFees",
+    args: [account],
+  });
+}
+
+export async function quoteSwap(
+  chainKey: ChainKey,
+  tokenIn: Address,
+  tokenOut: Address,
+  amountIn: bigint,
+): Promise<bigint> {
+  const chain = CHAINS[chainKey];
+  if (!chain.quoterV2 || amountIn <= 0n) return 0n;
+  const client = clientFor(chain);
+  const { result } = await client.simulateContract({
+    address: chain.quoterV2,
+    abi: quoterAbi,
+    functionName: "quoteExactInputSingle",
+    args: [{ tokenIn, tokenOut, amountIn, fee: POOL_FEE, sqrtPriceLimitX96: 0n }],
+  });
+  return result[0];
+}
+
+export function getPublicClient(chainKey: ChainKey) {
+  return clientFor(CHAINS[chainKey]);
+}

@@ -1,0 +1,1467 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { encodeFunctionData, formatEther, type Address, type WalletClient } from "viem";
+import { AddressLink } from "@/components/AddressLink";
+import { CommandJump } from "@/components/CommandJump";
+import { ProfileButton } from "@/components/ProfileButton";
+import { WalletControls } from "@/components/WalletControls";
+import { useWalletSession } from "@/components/WalletSession";
+import { preflightContract } from "@/lib/preflight";
+import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
+import {
+  APP_NAME,
+  DEFAULT_MC_PRESET,
+  FEE_ROUTER_ADDRESS,
+  LAUNCH_FEE_OKB,
+  LAUNCHPAD_ADDRESS,
+  LP_LOCKER_ADDRESS,
+  POOL_FEE,
+} from "@/lib/config";
+import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
+import { formatGas, formatOkb, formatQuote, formatTokens, parseOkb, shortAddr } from "@/lib/format";
+import { QUOTE_ASSETS, TAX_PRESETS, quoteKind } from "@/lib/quotes";
+import { fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
+import { executeTrade, quoteTrade } from "@/lib/trade";
+import { APP_DOMAIN, APP_X_HANDLE } from "@/lib/config";
+import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
+import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi, swapRouterAbi, wokbAbi } from "@/lib/abi";
+import {
+  getPublicClient,
+  readBurnTape,
+  readCreatorFees,
+  readHolders,
+  protocolStatsFrom,
+  readLaunchpadState,
+  readSwapHistory,
+  readTelemetry,
+  readTradeTape,
+  type ProtocolStats,
+  type BurnTapeItem,
+  type FeeRouterState,
+  type Telemetry,
+  type TokenRow,
+  type TradeTapeItem,
+} from "@/lib/rpc";
+import { assertAddress, assertSelectedChain, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+
+type Tab = "explore" | "launch" | "trade" | "earn" | "burn";
+type Filter = "last" | "movers" | "newest" | "mcap" | "watch";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "explore", label: "Explore" },
+  { id: "launch", label: "Launch" },
+  { id: "trade", label: "Trade" },
+  { id: "earn", label: "Earn" },
+  { id: "burn", label: "Burn" },
+];
+
+const MOBILE_TABS: { id: Tab; label: string }[] = [
+  { id: "explore", label: "Explore" },
+  { id: "launch", label: "Launch" },
+  { id: "trade", label: "Trade" },
+  { id: "earn", label: "Earn" },
+];
+
+export default function LaunchApp() {
+  const session = useWalletSession();
+  const chainKey = session.chainKey;
+  const account = session.account;
+  const provider = session.provider;
+  const walletClient = session.walletClient;
+  const [tab, setTab] = useState<Tab>("explore");
+  const [telemetry, setTelemetry] = useState<Telemetry>({ chainId: null, blockNumber: null, gasPrice: null, rpcOk: false });
+  const [tokens, setTokens] = useState<TokenRow[]>([]);
+  const [feeRouter, setFeeRouter] = useState<FeeRouterState | null>(null);
+  const [deployed, setDeployed] = useState(false);
+  const [tape, setTape] = useState<TradeTapeItem[]>([]);
+  const [burns, setBurns] = useState<BurnTapeItem[]>([]);
+  const [stats, setStats] = useState<ProtocolStats>({ tokensLaunched: 0, volume24h: 0n, totalTrades: 0, pendingBuybackOKB: 0n });
+  const [swaps, setSwaps] = useState<TradeTapeItem[]>([]);
+  const [watchlist, setWatchlist] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("newest");
+  const [quoteFilter, setQuoteFilter] = useState<"all" | "okb" | "usdc" | "stock">("all");
+  const [selected, setSelected] = useState<Address | null>(null);
+  const [status, setStatus] = useState("");
+  const [creatorClaim, setCreatorClaim] = useState(0n);
+
+  const chain = CHAINS[chainKey];
+
+  const refresh = useCallback(async () => {
+    const [tel, state, burnLogs] = await Promise.all([
+      readTelemetry(chainKey),
+      readLaunchpadState(chainKey),
+      readBurnTape(chainKey).catch(() => []),
+    ]);
+    const trades = await readTradeTape(chainKey, state.tokens).catch(() => []);
+    const history = await readSwapHistory(chainKey, state.tokens).catch(() => []);
+    const nextStats = protocolStatsFrom(state.tokens, state.feeRouter, history);
+    setTelemetry(tel);
+    setTokens(state.tokens);
+    setFeeRouter(state.feeRouter);
+    setDeployed(state.deployed);
+    setTape(trades);
+    setSwaps(history);
+    setStats(nextStats);
+    setBurns(burnLogs);
+    if (!selected && state.tokens[0]) setSelected(state.tokens[0].address);
+  }, [chainKey, selected]);
+
+  useEffect(() => {
+    refresh();
+    const id = setInterval(refresh, 12_000);
+    return () => clearInterval(id);
+  }, [refresh]);
+
+  useEffect(() => {
+    setWatchlist(readWatchlist());
+  }, []);
+
+  useEffect(() => {
+    const next = new URLSearchParams(window.location.search).get("tab");
+    if (next === "explore" || next === "launch" || next === "trade" || next === "earn" || next === "burn") {
+      setTab(next);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!account) {
+      setCreatorClaim(0n);
+      return;
+    }
+    readCreatorFees(chainKey, account).then(setCreatorClaim).catch(() => setCreatorClaim(0n));
+  }, [account, chainKey, feeRouter]);
+
+  async function onSwitchChain(next: ChainKey) {
+    await session.switchChain(next);
+  }
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    let rows = tokens.filter(
+      (t) => !q || t.name.toLowerCase().includes(q) || t.symbol.toLowerCase().includes(q) || t.address.toLowerCase().includes(q),
+    );
+    if (filter === "watch") rows = rows.filter((token) => watchlist.includes(token.address.toLowerCase()));
+    if (quoteFilter !== "all") rows = rows.filter((token) => quoteKind(token.quote) === quoteFilter);
+    if (filter === "mcap") rows = [...rows].sort((a, b) => Number(b.marketCap - a.marketCap));
+    else if (filter === "last") {
+      const last = new Map<string, bigint>();
+      for (const item of swaps) last.set(item.token.toLowerCase(), item.blockNumber);
+      rows = [...rows].sort((a, b) => Number((last.get(b.address.toLowerCase()) ?? 0n) - (last.get(a.address.toLowerCase()) ?? 0n)));
+    } else if (filter === "movers") {
+      const move = (token: TokenRow) => {
+        if (token.startingMcOkb === 0n || token.totalSupply === 0n) return 0;
+        const start = (token.startingMcOkb * 10n ** 18n) / token.totalSupply;
+        if (start === 0n) return 0;
+        const delta = token.price > start ? token.price - start : start - token.price;
+        return Number((delta * 10_000n) / start);
+      };
+      rows = [...rows].sort((a, b) => move(b) - move(a));
+    } else rows = [...rows].sort((a, b) => Number(b.createdAt - a.createdAt));
+    return rows;
+  }, [tokens, query, filter, swaps, watchlist, quoteFilter]);
+
+  const active = tokens.find((t) => t.address === selected) || tokens[0] || null;
+
+  return (
+    <div className="min-h-screen bg-paper text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-paper">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+          <div className="flex shrink-0 items-center gap-2">
+            <BrandMark />
+            <div className="text-sm font-semibold tracking-tight">{APP_NAME}</div>
+            <div className="hidden items-center gap-1.5 rounded-full border border-line bg-card px-2 py-1 text-xs text-mute sm:flex">
+              <span className={`h-1.5 w-1.5 rounded-full ${telemetry.rpcOk ? "bg-emerald" : "bg-mute"}`} />
+              <span className="tabular text-ink">{telemetry.chainId ?? chain.id}</span>
+              <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <select
+              aria-label="Network"
+              className="max-w-[5.5rem] rounded border border-line bg-card px-1.5 py-1.5 text-xs sm:max-w-none sm:px-2 sm:text-sm"
+              value={chainKey}
+              onChange={(e) => onSwitchChain(e.target.value as ChainKey)}
+            >
+              <option value="testnet">Testnet 1952</option>
+              <option value="mainnet">Mainnet 196</option>
+            </select>
+            <CommandJump />
+            <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
+              Leaderboard
+            </Link>
+            <Link href="/docs" aria-label="Docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
+              Docs
+            </Link>
+            <ProfileButton />
+            <WalletControls />
+          </div>
+        </div>
+        <nav className="mx-auto hidden max-w-6xl gap-1 px-3 pb-2 md:flex sm:px-4" aria-label="App sections">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              className={`rounded px-3 py-1.5 text-sm ${tab === item.id ? "bg-ink text-paper" : "text-mute hover:text-ink"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-3 py-4 pb-32 sm:px-4 md:pb-6">
+        <div className="mb-3 flex items-center gap-2 text-xs text-mute sm:hidden">
+          <span className={`h-1.5 w-1.5 rounded-full ${telemetry.rpcOk ? "bg-emerald" : "bg-mute"}`} />
+          <span className="tabular text-ink">Chain {telemetry.chainId ?? chain.id}</span>
+          <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
+          <span className="tabular">{formatGas(telemetry.gasPrice)}</span>
+        </div>
+        {!deployed ? <p className="mb-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p> : null}
+        <div className="mb-3 flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
+          <button
+            type="button"
+            className={`rounded border px-2 py-1 text-xs ${tab === "burn" ? "border-ink text-ink" : "border-line text-mute"}`}
+            onClick={() => setTab("burn")}
+          >
+            Burn
+          </button>
+          <Link href="/leaderboard" className="rounded border border-line px-2 py-1 text-xs text-mute">
+            Leaderboard
+          </Link>
+          <Link href="/docs" className="rounded border border-line px-2 py-1 text-xs text-mute">
+            Docs
+          </Link>
+        </div>
+        {status || session.status ? (
+          <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">
+            {status || session.status}
+          </p>
+        ) : null}
+
+        {tab === "explore" && (
+          <ExploreView
+            tokens={filtered}
+            query={query}
+            setQuery={setQuery}
+            filter={filter}
+            setFilter={setFilter}
+            quoteFilter={quoteFilter}
+            setQuoteFilter={setQuoteFilter}
+            tape={tape}
+            stats={stats}
+            watchlist={watchlist}
+            onToggleWatch={(addr) => setWatchlist(toggleWatchlist(addr))}
+            explorer={chain.explorer}
+            deployed={deployed}
+            onTrade={(addr) => {
+              setSelected(addr);
+              setTab("trade");
+            }}
+          />
+        )}
+        {tab === "launch" && (
+          <LaunchView
+            account={account}
+            walletClient={walletClient}
+            provider={provider}
+            chainKey={chainKey}
+            deployed={deployed}
+            setStatus={setStatus}
+            onLaunched={refresh}
+          />
+        )}
+        {tab === "trade" && (
+          <TradeView
+            token={active}
+            tokens={tokens}
+            setSelected={setSelected}
+            account={account}
+            walletClient={walletClient}
+            provider={provider}
+            chainKey={chainKey}
+            tape={tape}
+            deployed={deployed}
+            setStatus={setStatus}
+            onDone={refresh}
+          />
+        )}
+        {tab === "earn" && (
+          <EarnView
+            account={account}
+            walletClient={walletClient}
+            provider={provider}
+            chainKey={chainKey}
+            creatorClaim={creatorClaim}
+            tokens={tokens}
+            deployed={deployed}
+            setStatus={setStatus}
+            onDone={refresh}
+          />
+        )}
+        {tab === "burn" && (
+          <BurnView
+            feeRouter={feeRouter}
+            burns={burns}
+            walletClient={walletClient}
+            provider={provider}
+            chainKey={chainKey}
+            account={account}
+            explorer={chain.explorer}
+            deployed={deployed}
+            setStatus={setStatus}
+            onDone={refresh}
+          />
+        )}
+      </main>
+      <footer className="mx-auto max-w-6xl px-3 pb-32 text-xs text-mute sm:px-4 md:pb-6">
+        {APP_NAME} · {APP_DOMAIN} · {APP_X_HANDLE}
+      </footer>
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
+        <div className="grid grid-cols-5">
+          {MOBILE_TABS.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-ink" : "text-mute"}`}
+            >
+              <TabIcon id={item.id} active={tab === item.id} />
+              {item.label}
+            </button>
+          ))}
+          <Link
+            href="/profile"
+            className="flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] text-mute"
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#8B92A5" strokeWidth="1.4" />
+              <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#8B92A5" strokeWidth="1.4" />
+            </svg>
+            Profile
+          </Link>
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+function BrandMark() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" className="shrink-0">
+      <rect x="1" y="1" width="20" height="20" rx="5" fill="#14161B" stroke="#22252E" />
+      <rect x="5" y="6" width="12" height="10" rx="2" fill="none" stroke="#F4F5F7" strokeWidth="1.4" />
+      <path d="M8 11.2 10.1 13.2 14.2 8.8" fill="none" stroke="#00E589" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function TabIcon({ id, active }: { id: Tab; active: boolean }) {
+  const stroke = active ? "#F4F5F7" : "#8B92A5";
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      {id === "explore" ? <circle cx="8" cy="8" r="4.5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
+      {id === "explore" ? <path d="M11.4 11.4 15 15" stroke={stroke} strokeWidth="1.4" /> : null}
+      {id === "launch" ? <path d="M9 3.5v11M3.5 9h11" stroke={stroke} strokeWidth="1.4" /> : null}
+      {id === "trade" ? <path d="M4 12.5 8 7.5l3 2.5 3-5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
+      {id === "earn" ? <rect x="3.5" y="5" width="11" height="8" rx="1.5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
+      {id === "burn" ? <path d="M9 3.5c2 2.2 3.5 3.6 3.5 6A3.5 3.5 0 0 1 5.5 9.5c0-1.4.7-2.4 1.6-3.4.3 1 .8 1.6 1.4 2 .2-1.6.4-3 .5-4.6Z" fill="none" stroke={stroke} strokeWidth="1.3" /> : null}
+    </svg>
+  );
+}
+
+function TokenAvatar({ symbol, address }: { symbol: string; address?: string }) {
+  const hue = address ? Number.parseInt(address.slice(2, 8), 16) % 360 : 210;
+  return (
+    <div
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-line text-[11px] font-semibold tabular"
+      style={{ background: `hsl(${hue} 28% 18%)`, color: "#F4F5F7" }}
+    >
+      {(symbol || "?").slice(0, 3).toUpperCase()}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded border border-line bg-raised px-2.5 py-2">
+      <div className="text-[11px] text-mute">{label}</div>
+      <div className="tabular text-sm font-medium text-ink">{value}</div>
+    </div>
+  );
+}
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "last", label: "Last Trade" },
+  { id: "movers", label: "Movers" },
+  { id: "newest", label: "Newest" },
+  { id: "mcap", label: "Market Cap" },
+  { id: "watch", label: "Watchlist ★" },
+];
+
+function ExploreView({
+  tokens,
+  query,
+  setQuery,
+  filter,
+  setFilter,
+  quoteFilter,
+  setQuoteFilter,
+  tape,
+  stats,
+  watchlist,
+  onToggleWatch,
+  explorer,
+  deployed,
+  onTrade,
+}: {
+  tokens: TokenRow[];
+  query: string;
+  setQuery: (v: string) => void;
+  filter: Filter;
+  setFilter: (v: Filter) => void;
+  quoteFilter: "all" | "okb" | "usdc" | "stock";
+  setQuoteFilter: (v: "all" | "okb" | "usdc" | "stock") => void;
+  tape: TradeTapeItem[];
+  stats: ProtocolStats;
+  watchlist: string[];
+  onToggleWatch: (addr: string) => void;
+  explorer: string;
+  deployed: boolean;
+  onTrade: (addr: Address) => void;
+}) {
+  return (
+    <div className="grid gap-4">
+      <section className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
+        <Stat label="Tokens Launched" value={String(stats.tokensLaunched)} />
+        <Stat label="24h Volume" value={`${formatOkb(stats.volume24h)} OKB`} />
+        <Stat label="Total Trades" value={String(stats.totalTrades)} />
+        <Stat label="Pending Buyback OKB" value={`${formatOkb(stats.pendingBuybackOKB)} OKB`} />
+      </section>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Explore sorts">
+          {FILTERS.map((item) => (
+            <button
+              key={item.id}
+              className={`rounded border px-2.5 py-1 text-xs ${filter === item.id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+              onClick={() => setFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <Link href="/leaderboard" className="text-sm text-cobalt">
+          Leaderboard
+        </Link>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Quote filters">
+        {([
+          ["all", "All"],
+          ["okb", "OKB"],
+          ["usdc", "USDC"],
+          ["stock", "Stocks"],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            className={`rounded border px-2.5 py-1 text-xs ${quoteFilter === id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+            onClick={() => setQuoteFilter(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        <section className="rounded border border-line bg-card p-3">
+          <input
+            className="mb-3 w-full rounded border border-line px-3 py-2 text-sm"
+            placeholder="Search name, ticker, or address"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {tokens.length === 0 ? (
+            <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+              <div className="text-sm font-medium">{filter === "watch" ? "No watched tokens" : "No live markets"}</div>
+              <p className="mt-1 text-sm text-mute">
+                {filter === "watch"
+                  ? "Star a token to keep it on this list."
+                  : deployed
+                    ? "No tokens launched on this deployment yet."
+                    : "Awaiting deployment. Token count is 0."}
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-2">
+              {tokens.map((token) => {
+                const meta = parseMetadata(token.metadataURI);
+                const watched = watchlist.includes(token.address.toLowerCase());
+                return (
+                  <article key={token.address} className="rounded border border-line bg-raised p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-start gap-2">
+                        <TokenAvatar symbol={token.symbol} address={token.address} />
+                        <div className="min-w-0">
+                          <Link href={`/token/${token.address}`} className="truncate font-medium hover:underline">
+                            {token.name} <span className="text-mute">{token.symbol}</span>
+                          </Link>
+                          <div className="mt-1 text-xs">
+                            Creator <AddressLink address={token.creator} />
+                          </div>
+                          {meta.description ? <p className="mt-1 text-sm text-mute">{meta.description}</p> : null}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
+                          aria-pressed={watched}
+                          className={`rounded border px-2 py-1 text-sm ${watched ? "border-ink text-ink" : "border-line text-mute"}`}
+                          onClick={() => onToggleWatch(token.address)}
+                        >
+                          ★
+                        </button>
+                        <button className="rounded bg-ink px-3 py-1.5 text-sm text-paper" onClick={() => onTrade(token.address)}>
+                          Trade
+                        </button>
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">Uniswap V3 1%</span>
+                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">{token.quoteSymbol}</span>
+                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">{`Tax: ${token.extraTaxBps / 100}%`}</span>
+                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-emerald">LP locked</span>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <Stat label="Market cap" value={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`} />
+                      <Stat label="Price" value={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`} />
+                      <Stat label="Starting MC" value={`${formatQuote(token.startingMc, token.quoteDecimals)} ${token.quoteSymbol}`} />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        <aside className="rounded border border-line bg-card p-3">
+          <h2 className="mb-2 text-sm font-semibold">Live trade tape</h2>
+          {tape.length === 0 ? (
+            <div className="rounded border border-line bg-raised px-3 py-6">
+              <div className="text-sm font-medium">Tape idle</div>
+              <p className="mt-1 text-sm text-mute">No on-chain trades in the current read window.</p>
+            </div>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {tape.map((item) => (
+                <li key={`${item.txHash}-${item.kind}`} className="border-b border-line pb-2">
+                  <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
+                    {item.kind === "buy" ? "Buy" : "Sell"} {formatOkb(item.okb)} OKB
+                  </div>
+                  <AddressLink address={item.trader} />
+                  <a className="ml-2 tabular text-xs text-cobalt" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noreferrer">
+                    {shortAddr(item.txHash)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function LaunchView({
+  account,
+  walletClient,
+  provider,
+  chainKey,
+  deployed,
+  setStatus,
+  onLaunched,
+}: {
+  account: `0x${string}` | null;
+  walletClient: WalletClient | null;
+  provider: EthereumProvider | null;
+  chainKey: ChainKey;
+  deployed: boolean;
+  setStatus: (v: string) => void;
+  onLaunched: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [symbol, setSymbol] = useState("");
+  const [description, setDescription] = useState("");
+  const [image, setImage] = useState("");
+  const [twitter, setTwitter] = useState("");
+  const [telegram, setTelegram] = useState("");
+  const [website, setWebsite] = useState("");
+  const [feeRecipient, setFeeRecipient] = useState("");
+  const [devBuy, setDevBuy] = useState("");
+  const [preset, setPreset] = useState<number>(DEFAULT_MC_PRESET);
+  const [quoteId, setQuoteId] = useState("OKB");
+  const [taxBps, setTaxBps] = useState(0);
+  const [usdPrices, setUsdPrices] = useState<Record<string, number>>(fallbackUsdPrices);
+  const quoteAsset = QUOTE_ASSETS.find((item) => item.id === quoteId) ?? QUOTE_ASSETS[0];
+
+  useEffect(() => {
+    let cancelled = false;
+    readQuoteUsdPrices()
+      .then((prices) => {
+        if (!cancelled) setUsdPrices(prices);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function submit() {
+    if (!deployed) return setStatus("Awaiting deployment.");
+    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to launch.");
+    try {
+      await assertSelectedChain(provider, chainKey);
+      const cleanName = sanitizeText(name, 32);
+      const cleanSymbol = sanitizeText(symbol, 12);
+      if (!cleanName || !cleanSymbol) throw new Error("Name and ticker are required.");
+      const recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
+      const metadataURI = encodeMetadata({ description, image, twitter, telegram, website });
+      const buyAmount = devBuy.trim()
+        ? quoteAsset.kind === "okb"
+          ? parseOkb(devBuy)
+          : BigInt(Math.round(Number(devBuy) * 10 ** quoteAsset.decimals))
+        : 0n;
+      if (buyAmount < 0n) throw new Error("Initial buy must be a valid amount.");
+      const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);
+      const client = getPublicClient(chainKey);
+      const balance = await client.getBalance({ address: account });
+      if (balance < value) throw new Error("Insufficient OKB balance.");
+      if (quoteAsset.kind !== "okb" && buyAmount > 0n) {
+        const quoteBal = await client.readContract({ address: quoteAsset.address, abi: erc20Abi, functionName: "balanceOf", args: [account] });
+        if ((quoteBal as bigint) < buyAmount) throw new Error(`Insufficient ${quoteAsset.symbol} balance.`);
+        const approveHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: quoteAsset.address,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
+        });
+        await client.waitForTransactionReceipt({ hash: approveHash });
+      }
+      const salt = `0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("")}` as `0x${string}`;
+      const launchArgs = [
+        cleanName,
+        cleanSymbol,
+        metadataURI,
+        recipient,
+        preset,
+        salt,
+        buyAmount > 0n ? 1n : 0n,
+        quoteAsset.address,
+        taxBps,
+        quoteAsset.kind === "okb" ? 0n : buyAmount,
+      ] as const;
+      setStatus("Checking the launch transaction.");
+      await preflightContract(client, {
+        account,
+        address: LAUNCHPAD_ADDRESS as Address,
+        abi: launchpadAbi,
+        functionName: "launchQuoted",
+        args: launchArgs,
+        value,
+      });
+      setStatus("Confirm the launch transaction in your wallet.");
+      const hash = await walletClient.writeContract({
+        account,
+        chain: viemChainFor(chainKey),
+        address: LAUNCHPAD_ADDRESS as Address,
+        abi: launchpadAbi,
+        functionName: "launchQuoted",
+        args: launchArgs,
+        value,
+      });
+      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
+      setStatus("Launch submitted.");
+      onLaunched();
+    } catch (err) {
+      setStatus(walletErrorMessage(err, "Launch failed"));
+    }
+  }
+
+  let previewImage = "";
+  try {
+    previewImage = sanitizeUrl(image);
+  } catch {
+    previewImage = "";
+  }
+  const presetMeta = quoteAsset.presets.find((item) => item.id === preset) ?? quoteAsset.presets[0];
+  const quoteUsd = usdPrices[quoteAsset.id] ?? fallbackUsdPrices()[quoteAsset.id] ?? 0;
+  const presetLabel = startingMcLabel(quoteAsset, presetMeta.amount, quoteUsd);
+
+  return (
+    <div className="grid gap-4 pb-8 lg:grid-cols-2">
+      <section className="rounded border border-line bg-card p-3">
+        <h2 className="mb-1 text-base font-semibold">Launch a token</h2>
+        <p className="mb-3 text-sm text-mute">
+          Fixed supply of 1,000,000,000. The full supply is locked as single-sided Uniswap V3 liquidity from block 1. Launch fee is {LAUNCH_FEE_OKB} OKB.
+        </p>
+        <div className="grid gap-2">
+          <Field label="Name" value={name} onChange={setName} />
+          <Field label="Ticker" value={symbol} onChange={setSymbol} />
+          <Field label="Artwork URL" value={image} onChange={setImage} />
+          <label className="text-sm text-mute">
+            Description
+            <textarea className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </label>
+          <Field label="X profile URL" value={twitter} onChange={setTwitter} />
+          <Field label="Telegram" value={telegram} onChange={setTelegram} />
+          <Field label="Website" value={website} onChange={setWebsite} />
+          <div className="scroll-mb-32">
+            <label className="text-sm text-mute">
+              Creator fee recipient (optional)
+              <input
+                className="mt-1 w-full rounded border border-line px-3 py-2 text-ink"
+                placeholder="0x... X Layer wallet address"
+                value={feeRecipient}
+                onChange={(e) => setFeeRecipient(e.target.value)}
+                aria-describedby="fee-recipient-help"
+              />
+            </label>
+            <p id="fee-recipient-help" className="mt-1 text-xs text-mute">
+              Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet.
+            </p>
+          </div>
+          <div className="text-sm text-mute">
+            Pair With
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {QUOTE_ASSETS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setQuoteId(item.id);
+                    setPreset(0);
+                  }}
+                  className={`rounded border px-2.5 py-1.5 text-xs ${quoteId === item.id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+                >
+                  {item.kind === "stock" ? `${item.ticker} · ${item.symbol}` : item.symbol}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="text-sm text-mute">
+            Tax
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {TAX_PRESETS.map((item) => (
+                <button
+                  key={item.bps}
+                  type="button"
+                  aria-label={`Tax ${item.label}`}
+                  onClick={() => setTaxBps(item.bps)}
+                  className={`rounded border px-2.5 py-1.5 text-xs ${taxBps === item.bps ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs">Immutable at launch · capped at 5%</p>
+          </div>
+          <div className="text-sm text-mute">
+            Starting market cap
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {quoteAsset.presets.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setPreset(item.id)}
+                  className={`rounded border px-2.5 py-1.5 text-xs ${preset === item.id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+                >
+                  {startingMcLabel(quoteAsset, item.amount, quoteUsd)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Field label={quoteAsset.kind === "okb" ? "Initial buy in OKB (optional)" : `Initial buy in ${quoteAsset.symbol} (optional)`} value={devBuy} onChange={setDevBuy} />
+          <div className="flex flex-wrap gap-1.5">
+            {(quoteAsset.kind === "okb" ? ["0", "0.1", "0.5", "1"] : ["0"]).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setDevBuy(value === "0" ? "" : value)}
+                className={`rounded border px-2.5 py-1 text-xs tabular ${((value === "0" && !devBuy) || devBuy === value) ? "border-emerald text-emerald" : "border-line text-mute"}`}
+              >
+                {value} {quoteAsset.symbol}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button className="mt-3 mb-4 w-full scroll-mb-32 rounded bg-ink px-3 py-2 text-sm font-medium text-paper" onClick={submit}>
+          Launch token
+        </button>
+        {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Awaiting deployment. Launch stays disabled until contract addresses are set.</p> : null}
+      </section>
+      <aside className="rounded border border-line bg-card p-3">
+        <h2 className="mb-3 text-base font-semibold">Token card preview</h2>
+        <div className="rounded border border-line bg-raised p-3">
+          <div className="flex items-center gap-2">
+            {previewImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={previewImage} alt="" className="h-10 w-10 rounded border border-line object-cover" />
+            ) : (
+              <TokenAvatar symbol={symbol || "TKN"} />
+            )}
+            <div>
+              <div className="font-medium">{name || "Token name"}</div>
+              <div className="text-sm text-mute">{symbol || "TICKER"}</div>
+            </div>
+          </div>
+          <p className="mt-2 text-sm text-mute">{description || "Description appears here."}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Stat label="Starting MC" value={presetLabel} />
+            <Stat label="Pool" value={`Uniswap V3 1% · ${quoteAsset.symbol}`} />
+          </div>
+          <div className="mt-2 text-sm text-ink">{`Tax: ${taxBps / 100}% · immutable`}</div>
+          <div className="mt-2 text-xs text-mute">Fee recipient: {feeRecipient || account || "connected wallet"}</div>
+          <div className="mt-1 text-xs text-emerald">LP locked from block 1</div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="text-sm text-mute">
+      {label}
+      <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={value} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+function TradeView({
+  token,
+  tokens,
+  setSelected,
+  account,
+  walletClient,
+  provider,
+  chainKey,
+  tape,
+  deployed,
+  setStatus,
+  onDone,
+}: {
+  token: TokenRow | null;
+  tokens: TokenRow[];
+  setSelected: (v: Address) => void;
+  account: `0x${string}` | null;
+  walletClient: WalletClient | null;
+  provider: EthereumProvider | null;
+  chainKey: ChainKey;
+  tape: TradeTapeItem[];
+  deployed: boolean;
+  setStatus: (v: string) => void;
+  onDone: () => void;
+}) {
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [amount, setAmount] = useState("0.1");
+  const [slippage, setSlippage] = useState("1");
+  const [quote, setQuote] = useState(0n);
+  const [tokenBalance, setTokenBalance] = useState(0n);
+  const [holders, setHolders] = useState<{ address: Address; balance: bigint }[]>([]);
+  const [payWithOkb, setPayWithOkb] = useState(true);
+  const chain = CHAINS[chainKey];
+
+  useEffect(() => {
+    if (!token) {
+      setHolders([]);
+      setTokenBalance(0n);
+      return;
+    }
+    readHolders(chainKey, token.address).then(setHolders).catch(() => setHolders([]));
+    if (!account) {
+      setTokenBalance(0n);
+      return;
+    }
+    getPublicClient(chainKey)
+      .readContract({ address: token.address, abi: erc20Abi, functionName: "balanceOf", args: [account] })
+      .then((bal) => setTokenBalance(bal as bigint))
+      .catch(() => setTokenBalance(0n));
+  }, [chainKey, token, account]);
+
+  useEffect(() => {
+    if (!token || !chain.wokb) {
+      setQuote(0n);
+      return;
+    }
+    let amountWei = 0n;
+    try {
+      amountWei = parseOkb(amount);
+    } catch {
+      setQuote(0n);
+      return;
+    }
+    quoteTrade({
+      chainKey,
+      token: token.address,
+      quote: token.quote,
+      side,
+      payWithOkb,
+      amountIn: amountWei,
+    }).then(setQuote).catch(() => setQuote(0n));
+  }, [amount, side, token, chain.wokb, chainKey, payWithOkb]);
+
+  async function trade() {
+    if (!deployed || !token) return setStatus("Awaiting deployment.");
+    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to trade.");
+    if (!chain.wokb || !chain.swapRouter02) return setStatus("Uniswap V3 is available on X Layer Mainnet 196.");
+    try {
+      await assertSelectedChain(provider, chainKey);
+      const amountWei = parseOkb(amount);
+      if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
+      const slip = Number(slippage);
+      if (!Number.isFinite(slip) || slip < 0 || slip > 50) throw new Error("Slippage must be between 0 and 50.");
+      const minOut = (quote * BigInt(Math.floor((100 - slip) * 100))) / 10_000n;
+      const client = getPublicClient(chainKey);
+      if (quoteKind(token.quote) !== "okb" || token.extraTaxBps > 0) {
+        await executeTrade({
+          chainKey,
+          walletClient,
+          account,
+          token: token.address,
+          quote: token.quote,
+          extraTaxBps: token.extraTaxBps,
+          side,
+          payWithOkb,
+          amountIn: amountWei,
+          minOut,
+        });
+        setStatus(side === "buy" ? "Buy submitted." : "Sell submitted.");
+        onDone();
+        return;
+      }
+      if (side === "buy") {
+        const balance = await client.getBalance({ address: account });
+        if (balance < amountWei) throw new Error("Insufficient OKB balance.");
+        await preflightContract(client, {
+          account,
+          address: chain.wokb,
+          abi: wokbAbi,
+          functionName: "deposit",
+          value: amountWei,
+        });
+        const depositHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: chain.wokb,
+          abi: wokbAbi,
+          functionName: "deposit",
+          value: amountWei,
+        });
+        await client.waitForTransactionReceipt({ hash: depositHash });
+        await preflightContract(client, {
+          account,
+          address: chain.wokb,
+          abi: wokbAbi,
+          functionName: "approve",
+          args: [chain.swapRouter02, amountWei],
+        });
+        const approveHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: chain.wokb,
+          abi: wokbAbi,
+          functionName: "approve",
+          args: [chain.swapRouter02, amountWei],
+        });
+        await client.waitForTransactionReceipt({ hash: approveHash });
+        const buyArgs = [
+          {
+            tokenIn: chain.wokb,
+            tokenOut: token.address,
+            fee: POOL_FEE,
+            recipient: account,
+            amountIn: amountWei,
+            amountOutMinimum: minOut > 0n ? minOut : 1n,
+            sqrtPriceLimitX96: 0n,
+          },
+        ] as const;
+        await preflightContract(client, {
+          account,
+          address: chain.swapRouter02,
+          abi: swapRouterAbi,
+          functionName: "exactInputSingle",
+          args: buyArgs,
+        });
+        const buyHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: chain.swapRouter02,
+          abi: swapRouterAbi,
+          functionName: "exactInputSingle",
+          args: buyArgs,
+        });
+        await client.waitForTransactionReceipt({ hash: buyHash });
+      } else {
+        const tokenBal = await client.readContract({
+          address: token.address,
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [account],
+        });
+        if (tokenBal < amountWei) throw new Error("Insufficient token balance.");
+        await preflightContract(client, {
+          account,
+          address: token.address,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [chain.swapRouter02, amountWei],
+        });
+        const approveHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: token.address,
+          abi: erc20Abi,
+          functionName: "approve",
+          args: [chain.swapRouter02, amountWei],
+        });
+        await client.waitForTransactionReceipt({ hash: approveHash });
+        const minSellOut = minOut > 0n ? minOut : 1n;
+        const sellArgs = [
+          [
+            encodeFunctionData({
+              abi: swapRouterAbi,
+              functionName: "exactInputSingle",
+              args: [
+                {
+                  tokenIn: token.address,
+                  tokenOut: chain.wokb,
+                  fee: POOL_FEE,
+                  recipient: "0x0000000000000000000000000000000000000002",
+                  amountIn: amountWei,
+                  amountOutMinimum: minSellOut,
+                  sqrtPriceLimitX96: 0n,
+                },
+              ],
+            }),
+            encodeFunctionData({
+              abi: swapRouterAbi,
+              functionName: "unwrapWETH9",
+              args: [minSellOut, account],
+            }),
+          ],
+        ] as const;
+        await preflightContract(client, {
+          account,
+          address: chain.swapRouter02,
+          abi: swapRouterAbi,
+          functionName: "multicall",
+          args: sellArgs,
+        });
+        const sellHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: chain.swapRouter02,
+          abi: swapRouterAbi,
+          functionName: "multicall",
+          args: sellArgs,
+        });
+        await client.waitForTransactionReceipt({ hash: sellHash });
+      }
+      setStatus(side === "buy" ? "Buy submitted." : "Sell submitted.");
+      onDone();
+    } catch (err) {
+      setStatus(walletErrorMessage(err, "Trade failed"));
+    }
+  }
+
+  let priceImpact = "n/a";
+  try {
+    const amountWei = parseOkb(amount);
+    if (token && token.price > 0n && quote > 0n && amountWei > 0n) {
+      const spotOut = side === "buy" ? (amountWei * 10n ** 18n) / token.price : (amountWei * token.price) / 10n ** 18n;
+      if (spotOut > 0n) {
+        const bps = Number(((spotOut - quote) * 10_000n) / spotOut);
+        if (Number.isFinite(bps)) priceImpact = `${(bps / 100).toFixed(2)}%`;
+      }
+    }
+  } catch {
+    priceImpact = "n/a";
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <section className="rounded border border-line bg-card p-3">
+        <select
+          className="mb-3 max-w-full rounded border border-line px-2 py-2 text-sm"
+          value={token?.address || ""}
+          onChange={(e) => setSelected(e.target.value as Address)}
+        >
+          {tokens.length === 0 ? <option value="">No tokens</option> : null}
+          {tokens.map((t) => (
+            <option key={t.address} value={t.address}>
+              {t.symbol} {shortAddr(t.address)}
+            </option>
+          ))}
+        </select>
+        {!token ? (
+          <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+            <div className="text-sm font-medium">No market selected</div>
+            <p className="mt-1 text-sm text-mute">{deployed ? "Launch a token to open the trading view." : "Awaiting deployment."}</p>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <TokenAvatar symbol={token.symbol} address={token.address} />
+              <div>
+                <h2 className="text-base font-semibold">
+                  <Link href={`/token/${token.address}`} className="hover:underline">
+                    {token.name} <span className="text-mute">{token.symbol}</span>
+                  </Link>
+                </h2>
+                <p className="text-sm text-mute">Trades settle on the locked Uniswap V3 1% pool paired with WOKB.</p>
+                <div className="text-xs">
+                  Creator <AddressLink address={token.creator} />
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Stat label="Market cap" value={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`} />
+              <Stat label="Price" value={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`} />
+            </div>
+          </>
+        )}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            className={`rounded px-3 py-2 text-sm font-medium ${side === "buy" ? "bg-emerald text-paper" : "border border-line text-mute"}`}
+            onClick={() => setSide("buy")}
+          >
+            Buy
+          </button>
+          <button
+            className={`rounded px-3 py-2 text-sm font-medium ${side === "sell" ? "bg-sell text-paper" : "border border-line text-mute"}`}
+            onClick={() => setSide("sell")}
+          >
+            Sell
+          </button>
+        </div>
+        {token && quoteKind(token.quote) !== "okb" ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <button type="button" className={`rounded border px-2.5 py-1 text-xs ${payWithOkb ? "border-ink bg-ink text-paper" : "border-line text-mute"}`} onClick={() => setPayWithOkb(true)}>
+              Pay with OKB
+            </button>
+            <button type="button" className={`rounded border px-2.5 py-1 text-xs ${!payWithOkb ? "border-ink bg-ink text-paper" : "border-line text-mute"}`} onClick={() => setPayWithOkb(false)}>
+              Pay with {token.quoteSymbol}
+            </button>
+          </div>
+        ) : null}
+        <label className="mt-3 block text-sm text-mute">
+          {side === "buy" ? (payWithOkb || !token || quoteKind(token.quote) === "okb" ? "OKB amount" : `${token.quoteSymbol} amount`) : "Token amount"}
+          <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </label>
+        {side === "sell" ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {[25, 50, 75, 100].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className="rounded border border-line px-2.5 py-1 text-xs tabular text-mute"
+                onClick={() => {
+                  if (tokenBalance <= 0n) return;
+                  const part = pct === 100 ? tokenBalance : (tokenBalance * BigInt(pct)) / 100n;
+                  setAmount(formatEther(part));
+                }}
+              >
+                {pct}%
+              </button>
+            ))}
+            <span className="self-center text-xs tabular text-mute">Balance {formatTokens(tokenBalance)}</span>
+          </div>
+        ) : null}
+        <label className="mt-2 block text-sm text-mute">
+          Slippage %
+          <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={slippage} onChange={(e) => setSlippage(e.target.value)} />
+        </label>
+        <div className="mt-3 rounded border border-line bg-raised p-3 text-sm">
+          <div className="tabular">Quoted out: {side === "buy" ? formatTokens(quote) : `${formatOkb(quote)} OKB`}</div>
+          <div className="tabular text-mute">Price impact: {priceImpact}</div>
+          <div className="tabular text-mute">Pool fee: 1%.</div>
+        </div>
+        <button
+          className={`mt-3 w-full rounded px-3 py-2 text-sm font-medium text-paper ${side === "buy" ? "bg-emerald" : "bg-sell"}`}
+          onClick={trade}
+        >
+          {side === "buy" ? "Buy on Uniswap V3" : "Sell on Uniswap V3"}
+        </button>
+      </section>
+      <aside className="rounded border border-line bg-card p-3">
+        <h2 className="mb-2 text-sm font-semibold">Holders</h2>
+        {holders.length === 0 ? (
+          <div className="rounded border border-line bg-raised px-3 py-4">
+            <div className="text-sm font-medium">No holders yet</div>
+            <p className="mt-1 text-sm text-mute">No holder balances in the current read window.</p>
+          </div>
+        ) : (
+          <ul className="space-y-1 text-sm">
+            {holders.map((h) => (
+              <li key={h.address} className="flex justify-between gap-2">
+                <AddressLink address={h.address} />
+                <span className="tabular">{formatTokens(h.balance)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <h2 className="mb-2 mt-4 text-sm font-semibold">On-chain tape</h2>
+        {tape.length === 0 ? (
+          <p className="text-sm text-mute">No on-chain trades in the current read window.</p>
+        ) : (
+          tape.slice(0, 8).map((item) => (
+            <div key={`${item.txHash}-${item.kind}`} className="text-sm">
+              <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
+                {item.kind} {formatOkb(item.okb)} OKB
+              </div>
+              <AddressLink address={item.trader} />
+            </div>
+          ))
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function EarnView({
+  account,
+  walletClient,
+  provider,
+  chainKey,
+  creatorClaim,
+  tokens,
+  deployed,
+  setStatus,
+  onDone,
+}: {
+  account: `0x${string}` | null;
+  walletClient: WalletClient | null;
+  provider: EthereumProvider | null;
+  chainKey: ChainKey;
+  creatorClaim: bigint;
+  tokens: TokenRow[];
+  deployed: boolean;
+  setStatus: (v: string) => void;
+  onDone: () => void;
+}) {
+  const mine = tokens.filter((t) => account && (t.creator === account || t.feeRecipient === account));
+
+  async function collect() {
+    if (!deployed) return setStatus("Awaiting deployment.");
+    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to collect fees.");
+    if (!LP_LOCKER_ADDRESS) return setStatus("Awaiting deployment.");
+    try {
+      await assertSelectedChain(provider, chainKey);
+      const targets = mine.length > 0 ? mine : tokens;
+      if (targets.length === 0) throw new Error("Launch a token before collecting fees.");
+      const client = getPublicClient(chainKey);
+      let collected = 0;
+      let lastRevert = "No pool fees to collect yet.";
+      for (const token of targets) {
+        try {
+          await preflightContract(client, {
+            account,
+            address: LP_LOCKER_ADDRESS as Address,
+            abi: lpLockerAbi,
+            functionName: "collectFeesForToken",
+            args: [token.address],
+          });
+        } catch (err) {
+          lastRevert = err instanceof Error ? err.message : lastRevert;
+          continue;
+        }
+        const hash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: LP_LOCKER_ADDRESS as Address,
+          abi: lpLockerAbi,
+          functionName: "collectFeesForToken",
+          args: [token.address],
+        });
+        await client.waitForTransactionReceipt({ hash });
+        collected += 1;
+      }
+      if (collected === 0) throw new Error(lastRevert);
+      setStatus("Pool fees collected.");
+      onDone();
+    } catch (err) {
+      setStatus(walletErrorMessage(err, "Collect failed"));
+    }
+  }
+
+  async function claim() {
+    if (!deployed) return setStatus("Awaiting deployment.");
+    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to claim.");
+    try {
+      await assertSelectedChain(provider, chainKey);
+      const claimable = await readCreatorFees(chainKey, account);
+      if (claimable === 0n) throw new Error("No creator fees to claim.");
+      await preflightContract(getPublicClient(chainKey), {
+        account,
+        address: FEE_ROUTER_ADDRESS as Address,
+        abi: feeRouterAbi,
+        functionName: "claimCreatorFees",
+      });
+      const hash = await walletClient.writeContract({
+        account,
+        chain: viemChainFor(chainKey),
+        address: FEE_ROUTER_ADDRESS as Address,
+        abi: feeRouterAbi,
+        functionName: "claimCreatorFees",
+      });
+      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
+      setStatus("Creator fee claim submitted.");
+      onDone();
+    } catch (err) {
+      setStatus(walletErrorMessage(err, "Claim failed"));
+    }
+  }
+
+  return (
+    <section className="rounded border border-line bg-card p-3">
+      <h2 className="text-base font-semibold">Creator earnings</h2>
+      <p className="mt-1 text-sm text-mute">Collect pool fees, then claim the 70% creator share in OKB with one transaction.</p>
+      <div className="mt-3 rounded border border-line bg-raised p-3">
+        <div className="text-sm text-mute">Claimable 70% creator fees</div>
+        <div className="tabular text-2xl font-semibold">{formatOkb(creatorClaim)} OKB</div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button className="rounded border border-line px-3 py-2 text-sm" onClick={collect}>
+            Collect pool fees
+          </button>
+          <button className="rounded bg-ink px-3 py-2 text-sm text-paper" onClick={claim}>
+            Claim creator fees
+          </button>
+        </div>
+      </div>
+      <div className="mt-3">
+        {!account ? (
+          <p className="text-sm text-mute">Connect a wallet to see tokens you launched or receive fees for.</p>
+        ) : mine.length === 0 ? (
+          <div className="rounded border border-dashed border-line bg-raised px-3 py-6">
+            <div className="text-sm font-medium">No creator tokens</div>
+            <p className="mt-1 text-sm text-mute">{deployed ? "This wallet has no launched tokens on the current deployment." : "Awaiting deployment. Token count is 0."}</p>
+          </div>
+        ) : (
+          <ul className="space-y-2">
+            {mine.map((t) => (
+              <li key={t.address} className="flex items-center gap-2 rounded border border-line bg-raised p-2 text-sm">
+                <TokenAvatar symbol={t.symbol} address={t.address} />
+                <div>
+                  <Link href={`/token/${t.address}`} className="font-medium hover:underline">
+                    {t.name} ({t.symbol})
+                  </Link>
+                  <div className="tabular text-mute">Market cap {formatOkb(t.marketCap)} OKB</div>
+                  <div className="text-xs">
+                    Creator <AddressLink address={t.creator} />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function BurnView({
+  feeRouter,
+  burns,
+  walletClient,
+  provider,
+  chainKey,
+  account,
+  explorer,
+  deployed,
+  setStatus,
+  onDone,
+}: {
+  feeRouter: FeeRouterState | null;
+  burns: BurnTapeItem[];
+  walletClient: WalletClient | null;
+  provider: EthereumProvider | null;
+  chainKey: ChainKey;
+  account: `0x${string}` | null;
+  explorer: string;
+  deployed: boolean;
+  setStatus: (v: string) => void;
+  onDone: () => void;
+}) {
+  async function execute() {
+    if (!deployed) return setStatus("Awaiting deployment.");
+    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to send the buyback transaction.");
+    try {
+      await assertSelectedChain(provider, chainKey);
+      await preflightContract(getPublicClient(chainKey), {
+        account,
+        address: FEE_ROUTER_ADDRESS as Address,
+        abi: feeRouterAbi,
+        functionName: "executeBuybackAndBurn",
+        args: [1n],
+      });
+      const hash = await walletClient.writeContract({
+        account,
+        chain: viemChainFor(chainKey),
+        address: FEE_ROUTER_ADDRESS as Address,
+        abi: feeRouterAbi,
+        functionName: "executeBuybackAndBurn",
+        args: [1n],
+      });
+      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
+      setStatus("Buyback and burn submitted.");
+      onDone();
+    } catch (err) {
+      setStatus(walletErrorMessage(err, "Buyback failed"));
+    }
+  }
+
+  const mainTokenLabel =
+    feeRouter?.mainToken && feeRouter.mainToken !== "0x0000000000000000000000000000000000000000" ? shortAddr(feeRouter.mainToken) : "Unset";
+
+  return (
+    <section className="rounded border border-line bg-card p-3">
+      <h2 className="text-base font-semibold">Buyback and burn</h2>
+      <p className="mt-1 text-sm text-mute">Collected pool fees route 20% into a permissionless main-token buyback. Bought tokens are burned.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Stat label="Main token locked" value={feeRouter?.mainTokenLocked ? "Yes" : "No"} />
+        <Stat label="Pending buyback" value={`${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB`} />
+        <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
+        <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
+        <Stat label="Main token" value={mainTokenLabel} />
+      </div>
+      {mainTokenLabel === "Unset" ? <p className="mt-3 text-xs text-mute">Main token status is Unset until it is deployed and locked on-chain.</p> : null}
+      <button className="mt-3 w-full rounded bg-emerald px-3 py-2 text-sm font-medium text-paper" onClick={execute}>
+        Execute Buyback & Burn
+      </button>
+      {!deployed ? <p className="mt-2 text-sm text-mute">Awaiting deployment. Counters stay at 0 until FeeRouter is live.</p> : null}
+      <h3 className="mt-4 text-sm font-semibold">Burn history</h3>
+      {burns.length === 0 ? (
+        <div className="mt-2 rounded border border-line bg-raised px-3 py-4">
+          <div className="text-sm font-medium">No burns yet</div>
+          <p className="mt-1 text-sm text-mute">No buyback transactions in the current read window.</p>
+        </div>
+      ) : (
+        <ul className="mt-2 space-y-2 text-sm">
+          {burns.map((b) => (
+            <li key={b.txHash} className="rounded border border-line bg-raised p-2">
+              <div className="tabular">
+                {formatOkb(b.okbSpent)} OKB bought and burned {formatTokens(b.tokensBurned)} tokens
+              </div>
+              <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${b.txHash}`} target="_blank" rel="noreferrer">
+                {shortAddr(b.txHash)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

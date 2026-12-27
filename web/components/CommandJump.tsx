@@ -1,0 +1,116 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { isAddress } from "viem";
+import { useWalletSession } from "@/components/WalletSession";
+import { pillAddr } from "@/lib/format";
+import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
+
+export function CommandJump() {
+  const router = useRouter();
+  const wallet = useWalletSession();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [tokens, setTokens] = useState<TokenRow[]>([]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen(true);
+      }
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    readLaunchpadState(wallet.chainKey)
+      .then((state) => setTokens(state.tokens))
+      .catch(() => setTokens([]));
+  }, [open, wallet.chainKey]);
+
+  const results = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const rows: { href: string; label: string; detail: string }[] = [];
+    if (needle && isAddress(needle)) {
+      const token = tokens.find((item) => item.address.toLowerCase() === needle);
+      if (token) rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: "Token page" });
+      rows.push({ href: `/profile/${needle}`, label: pillAddr(needle), detail: "Profile" });
+    }
+    for (const token of tokens) {
+      if (!needle || token.name.toLowerCase().includes(needle) || token.symbol.toLowerCase().includes(needle) || token.address.toLowerCase().includes(needle)) {
+        rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: pillAddr(token.address) });
+      }
+    }
+    const seen = new Set<string>();
+    return rows
+      .filter((row) => {
+        if (seen.has(row.href + row.label)) return false;
+        seen.add(row.href + row.label);
+        return true;
+      })
+      .slice(0, 8);
+  }, [query, tokens]);
+
+  function go(href: string) {
+    setOpen(false);
+    setQuery("");
+    router.push(href);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Search"
+        className="rounded border border-line px-2 py-1.5 text-xs text-mute sm:text-sm"
+        onClick={() => setOpen(true)}
+      >
+        <span className="sm:hidden" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <circle cx="6" cy="6" r="4.2" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M9.2 9.2 12.2 12.2" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </span>
+        <span className="hidden sm:inline">Search</span>
+      </button>
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-16" role="dialog" aria-label="Jump search">
+          <div className="w-full max-w-lg rounded border border-line bg-card p-3">
+            <input
+              autoFocus
+              className="w-full rounded border border-line px-3 py-2 text-sm"
+              placeholder="Search token, ticker, or 0x address"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && results[0]) go(results[0].href);
+              }}
+            />
+            <ul className="mt-2 grid gap-1">
+              {results.length === 0 ? (
+                <li className="px-2 py-3 text-sm text-mute">No matching token or address.</li>
+              ) : (
+                results.map((row) => (
+                  <li key={`${row.href}-${row.label}`}>
+                    <button className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-raised" onClick={() => go(row.href)}>
+                      <span>{row.label}</span>
+                      <span className="text-xs text-mute">{row.detail}</span>
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
+            <button className="mt-2 text-xs text-mute" onClick={() => setOpen(false)}>
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

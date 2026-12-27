@@ -1,0 +1,130 @@
+import {
+  BaseError,
+  ContractFunctionRevertedError,
+  decodeErrorResult,
+  type Abi,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from "viem";
+
+const ERROR_ABI = [
+  { type: "error", name: "ZeroAddress", inputs: [] },
+  { type: "error", name: "EmptyName", inputs: [] },
+  { type: "error", name: "UnknownToken", inputs: [] },
+  { type: "error", name: "InvalidPreset", inputs: [] },
+  { type: "error", name: "LaunchFeeTooLow", inputs: [] },
+  { type: "error", name: "TransferFailed", inputs: [] },
+  { type: "error", name: "Slippage", inputs: [] },
+  { type: "error", name: "PoolMismatch", inputs: [] },
+  { type: "error", name: "PoolPriceMismatch", inputs: [] },
+  { type: "error", name: "NameTooLong", inputs: [] },
+  { type: "error", name: "SymbolTooLong", inputs: [] },
+  { type: "error", name: "MetadataTooLong", inputs: [] },
+  { type: "error", name: "SaltUsed", inputs: [] },
+  { type: "error", name: "NothingToCollect", inputs: [] },
+  { type: "error", name: "OnlyLocker", inputs: [] },
+  { type: "error", name: "MainTokenNotLocked", inputs: [] },
+  { type: "error", name: "NothingToClaim", inputs: [] },
+  { type: "error", name: "ClaimFailed", inputs: [] },
+  { type: "error", name: "NothingToBuyback", inputs: [] },
+  { type: "error", name: "ZeroFee", inputs: [] },
+  { type: "error", name: "RecipientMismatch", inputs: [] },
+] as const;
+
+const PLAIN: Record<string, string> = {
+  ZeroAddress: "A required address is missing.",
+  EmptyName: "Name and ticker are required.",
+  UnknownToken: "This token is not a launch from the current factory.",
+  InvalidPreset: "Starting market cap preset is not valid.",
+  LaunchFeeTooLow: "The launch fee is too low.",
+  TransferFailed: "The OKB transfer failed.",
+  Slippage: "The trade would miss the slippage limit.",
+  PoolMismatch: "The Uniswap V3 pool does not match this launch.",
+  PoolPriceMismatch: "The pool price does not match the selected starting market cap.",
+  NameTooLong: "Name is too long.",
+  SymbolTooLong: "Ticker is too long.",
+  MetadataTooLong: "Metadata is too long.",
+  SaltUsed: "This launch salt was already used. Try again.",
+  NothingToCollect: "No pool fees to collect yet.",
+  OnlyLocker: "Only the LP locker can route pool fees.",
+  MainTokenNotLocked: "Main token is not locked yet.",
+  NothingToClaim: "No creator fees to claim.",
+  ClaimFailed: "The creator fee claim failed.",
+  NothingToBuyback: "No pending buyback OKB.",
+  ZeroFee: "Collected fee amount is zero.",
+  RecipientMismatch: "The fee recipient does not match this token.",
+};
+
+export function explainRevert(err: unknown, fallback = "The transaction would revert."): string {
+  const named = namedRevert(err);
+  if (named) return named;
+  const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  if (/insufficient funds|insufficient balance/i.test(message)) return "Insufficient OKB balance.";
+  if (/transfer amount exceeds balance|ERC20: insufficient/i.test(message)) return "Insufficient token balance.";
+  if (/STF|Too little received|slippage/i.test(message)) return "The trade would miss the slippage limit.";
+  if (message) {
+    const short = message.split("\n")[0]?.trim();
+    if (short && short.length < 180) return short;
+  }
+  return fallback;
+}
+
+function namedRevert(err: unknown): string | null {
+  if (err instanceof BaseError) {
+    const reverted = err.walk((item) => item instanceof ContractFunctionRevertedError);
+    if (reverted instanceof ContractFunctionRevertedError) {
+      const name = reverted.data?.errorName || reverted.reason;
+      if (name && PLAIN[name]) return PLAIN[name];
+      if (reverted.reason) return reverted.reason;
+    }
+  }
+  const data = revertData(err);
+  if (data) {
+    try {
+      const decoded = decodeErrorResult({ abi: ERROR_ABI, data });
+      if (decoded.errorName && PLAIN[decoded.errorName]) return PLAIN[decoded.errorName];
+      if (decoded.errorName) return decoded.errorName;
+    } catch {
+      /* fall through */
+    }
+  }
+  const message = err instanceof Error ? err.message : "";
+  for (const [name, plain] of Object.entries(PLAIN)) {
+    if (message.includes(name)) return plain;
+  }
+  return null;
+}
+
+function revertData(err: unknown): Hex | null {
+  if (!err || typeof err !== "object") return null;
+  const row = err as { data?: unknown; cause?: unknown };
+  if (typeof row.data === "string" && row.data.startsWith("0x")) return row.data as Hex;
+  if (row.cause) return revertData(row.cause);
+  return null;
+}
+
+export async function preflightContract(
+  client: PublicClient,
+  request: {
+    account: Address;
+    address: Address;
+    abi: Abi;
+    functionName: string;
+    args?: readonly unknown[];
+    value?: bigint;
+  },
+) {
+  try {
+    await client.simulateContract({
+      account: request.account,
+      address: request.address,
+      abi: request.abi,
+      functionName: request.functionName,
+      args: request.args as never,
+      value: request.value,
+    });
+  } catch (err) {
+    throw new Error(explainRevert(err));
+  }
+}
