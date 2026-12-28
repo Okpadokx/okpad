@@ -93,14 +93,6 @@ export async function POST(request: NextRequest) {
   const chain = request.nextUrl.searchParams.get("chain");
   if (chain !== "mainnet" && chain !== "testnet") return jsonError(400, "Unknown chain");
 
-  const ip = extractClientIp(request.headers);
-  const limit = ipRateLimiter.allow(ip);
-  if (!limit.allowed) {
-    return jsonError(429, "Rate limit exceeded", {
-      "retry-after": String(limit.retryAfterSec ?? 60),
-    });
-  }
-
   // Reject oversized bodies before buffering request text into memory.
   if (isContentLengthTooLarge(request.headers.get("content-length"), MAX_RPC_BODY_BYTES)) {
     return jsonError(413, "Request too large");
@@ -143,6 +135,17 @@ export async function POST(request: NextRequest) {
         headers: { "content-type": "application/json", "cache-control": "no-store" },
       });
     }
+  }
+
+  const ip = extractClientIp(request.headers);
+  const limit = ipRateLimiter.allow(ip);
+  if (!limit.allowed) {
+    return jsonError(429, "Rate limit exceeded", {
+      "retry-after": String(limit.retryAfterSec ?? 60),
+    });
+  }
+
+  if (cacheable) {
     let pending = inflight.get(key);
     if (!pending) {
       pending = forward(chain, raw)
