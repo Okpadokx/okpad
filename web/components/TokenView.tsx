@@ -380,14 +380,14 @@ export function TokenView({
                 <TokenAvatar symbol={token.symbol} address={token.address} image={meta?.image} size={48} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <h1 className="font-display text-lg font-semibold">
+                    <h1 className="font-display text-xl font-semibold tracking-tight text-white">
                       {token.name} <span className="text-mute">{token.symbol}</span>
                     </h1>
                     <button
                       type="button"
                       aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
                       aria-pressed={watched}
-                      className={`rounded-lg border px-2 py-1 text-sm ${watched ? "border-lime text-lime" : "border-line text-mute"}`}
+                      className={`rounded-lg border px-2 py-1 text-sm transition-colors ${watched ? "border-[#00E38A]/50 bg-[#00E38A]/10 text-[#00E38A]" : "border-white/[0.08] text-mute hover:border-white/20 hover:text-ink"}`}
                       onClick={() => setWatched(toggleWatchlist(token.address).includes(token.address.toLowerCase()))}
                     >
                       ★
@@ -503,10 +503,10 @@ export function TokenView({
                   loading={marketLoading}
                 />
               </div>
-              <div id="token-swap-panel" className="mt-4 grid scroll-mt-28 grid-cols-2 gap-2">
+              <div id="token-swap-panel" className="mt-4 grid scroll-mt-28 grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
                 <button
                   type="button"
-                  className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "buy" ? "bg-cta text-cta-ink shadow-[0_0_18px_rgba(0,227,138,0.20)] hover:bg-cta-hover" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
                   onClick={() => {
                     setSide("buy");
                     setFeedback(null);
@@ -516,7 +516,7 @@ export function TokenView({
                 </button>
                 <button
                   type="button"
-                  className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "sell" ? "bg-sell text-paper" : "border border-line text-mute"}`}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "sell" ? "bg-rose-500 text-white shadow-[0_0_18px_rgba(244,63,94,0.22)] hover:bg-rose-400" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
                   onClick={() => {
                     setSide("sell");
                     setFeedback(null);
@@ -579,14 +579,14 @@ export function TokenView({
                   </button>
                 ))}
               </div>
-              <div className="mt-3 rounded-xl border border-line bg-raised p-3 text-sm tabular">
+              <div className="mt-3 rounded-xl border border-white/[0.06] bg-black/25 p-3 text-sm tabular shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
                 Quoted out: {side === "buy" ? formatTokens(quote) : `${formatQuote(quote, payWithOkb || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${payWithOkb || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}
               </div>
               <button
                 type="button"
                 data-testid="trade-submit"
                 disabled={submitting}
-                className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`}
+                className={`mt-3 w-full rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta text-cta-ink hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" : "bg-rose-500 text-white hover:bg-rose-400 hover:shadow-[0_0_20px_rgba(244,63,94,0.22)]"}`}
                 onClick={() => void trade()}
               >
                 {submitting
@@ -601,9 +601,9 @@ export function TokenView({
             </section>
             <aside className="grid gap-4">
               {holderDividends ? <HolderDividendsPanel token={token} onStatus={setStatus} /> : null}
-              <section className="panel rounded-2xl p-3">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">Top Holders</h2>
+              <section className="panel relative overflow-hidden rounded-2xl p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
+                  <h2 className="font-display text-sm font-semibold tracking-tight text-white">Top Holders</h2>
                   <span className="tabular text-xs text-mute">Top 10: {top10Pct}%</span>
                 </div>
                 {displayHolders.length === 0 ? (
@@ -629,14 +629,18 @@ export function TokenView({
                   </ul>
                 )}
               </section>
-              <section className="panel rounded-2xl p-3">
-                <h2 className="mb-2 text-sm font-semibold">Trade tape</h2>
+              <section className="panel relative overflow-hidden rounded-2xl p-3.5">
+                <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/70 to-transparent" />
+                <h2 className="mb-2 border-b border-white/[0.06] pb-2 font-display text-sm font-semibold tracking-tight text-white">Trade tape</h2>
                 {market && market.trades.length > 0 ? (
                   market.trades.slice(0, 15).map((item) => (
                     <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`tabular font-medium ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
-                          {item.kind === "buy" ? "Buy" : "Sell"} {formatUsdVolume(item.volumeUsd)}
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${item.kind === "buy" ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]" : "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"}`}>
+                            {item.kind === "buy" ? "Buy" : "Sell"}
+                          </span>
+                          <span className={`tabular truncate font-semibold ${item.kind === "buy" ? "text-[#00E38A]" : "text-rose-400"}`}>{formatUsdVolume(item.volumeUsd)}</span>
                         </span>
                         <span className="tabular text-xs text-mute">{formatRelativeTime(item.timestamp)}</span>
                       </div>
@@ -653,12 +657,15 @@ export function TokenView({
                     </div>
                   ))
                 ) : tape.length === 0 ? (
-                  <p className="text-sm text-mute">{marketLoading ? "Loading trades…" : "No trades recorded yet."}</p>
+                  <p className="rounded-lg border border-dashed border-white/10 bg-white/[0.015] px-3 py-5 text-center text-sm text-zinc-400">{marketLoading ? "Loading trades…" : "No trades recorded yet."}</p>
                 ) : (
                   tape.slice(0, 12).map((item) => (
                     <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
-                      <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
-                        {item.kind === "buy" ? "Buy" : "Sell"} {formatOkb(item.okb)} OKB
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${item.kind === "buy" ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]" : "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"}`}>
+                          {item.kind === "buy" ? "Buy" : "Sell"}
+                        </span>
+                        <span className={`tabular text-sm font-semibold ${item.kind === "buy" ? "text-[#00E38A]" : "text-rose-400"}`}>{formatOkb(item.okb)} OKB</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <AddressLink address={item.trader} />
@@ -707,7 +714,7 @@ function MobileTradeBar({
 }) {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur sm:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 glass-bar border-t sm:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Quick trade actions"
       data-testid="mobile-trade-bar"
@@ -747,12 +754,18 @@ function MobileTradeBar({
 }
 
 function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "up" | "down" }) {
-  const toneClass = tone === "up" ? "text-emerald" : tone === "down" ? "text-sell" : "";
+  const toneClass = tone === "up" ? "text-[#00E38A]" : tone === "down" ? "text-rose-400" : "text-white";
+  const edge =
+    tone === "up"
+      ? "border-[#00E38A]/20 bg-[#00E38A]/[0.04]"
+      : tone === "down"
+        ? "border-rose-500/20 bg-rose-500/[0.04]"
+        : "border-white/[0.07] bg-white/[0.02]";
   return (
-    <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
-      <div className="text-[11px] text-mute">{label}</div>
-      <div className={`tabular mt-1 text-sm font-medium ${toneClass}`}>{value}</div>
-      {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
+    <div className={`relative min-w-0 overflow-hidden rounded-xl border px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-150 hover:border-white/[0.16] ${edge}`}>
+      <div className="truncate text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-400">{label}</div>
+      <div className={`tabular mt-1 truncate text-base font-semibold tracking-tight sm:text-lg ${toneClass}`}>{value}</div>
+      {hint ? <div className="tabular mt-0.5 truncate text-[11px] text-zinc-500">{hint}</div> : null}
     </div>
   );
 }

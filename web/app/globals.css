@@ -4,13 +4,13 @@
 
 :root {
   color-scheme: dark;
-  --canvas: #06070a;
-  --surface: #0b0d12;
-  --raised: #10141c;
+  --canvas: #06080b;
+  --surface: #0c1017;
+  --raised: #101620;
   --line: rgba(255, 255, 255, 0.08);
-  --hairline: #1c222d;
+  --hairline: rgba(255, 255, 255, 0.07);
   --lime: #b8ff2c;
-  --emerald: #00e599;
+  --emerald: #00e38a;
   --ink: #f5f7fa;
 }
 
@@ -27,8 +27,28 @@ html {
 }
 
 body {
+  position: relative;
   min-height: 100vh;
   background-color: var(--canvas);
+  /* Subtle carbon gradient: a touch lighter at the top, settling into the base. */
+  background-image: linear-gradient(180deg, #090c11 0%, #06080b 38%, #05070a 100%);
+  background-attachment: fixed;
+}
+
+/* Tasteful emerald ambient top-glow behind the main container. */
+body::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 560px;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse 80% 40% at 50% -10%, rgba(0, 227, 138, 0.09), transparent 70%);
+}
+
+body > * {
+  position: relative;
+  z-index: 1;
 }
 
 .tabular {
@@ -40,13 +60,39 @@ body {
   font-family: var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Layered dark-carbon card: top-lit gradient, crisp 1px top-edge hairline highlight. */
 .panel {
-  border: 1px solid var(--hairline);
-  background: var(--surface);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.022) 0%, rgba(255, 255, 255, 0) 42%),
+    #0c1017;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 18px 40px -28px rgba(0, 0, 0, 0.8);
 }
 
 .hairline {
   border-color: var(--hairline);
+}
+
+/* Glassmorphic sticky bars. */
+.glass-bar {
+  background-color: rgba(6, 8, 11, 0.85);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+/* Primary CTA: #00E38A with a subtle emerald glow on hover. */
+.bg-cta {
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.bg-cta:hover {
+  box-shadow: 0 0 20px rgba(0, 227, 138, 0.22);
 }
 
 input,
@@ -59,9 +105,20 @@ button {
 input,
 select,
 textarea {
-  background: #10141c;
+  background: #090c12;
   color: #f5f7fa;
   border-color: rgba(255, 255, 255, 0.08);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: rgba(0, 227, 138, 0.6);
+  box-shadow: 0 0 0 1px rgba(0, 227, 138, 0.25);
 }
 
 img {
@@ -80,14 +137,30 @@ h3 {
 }
 
 ::placeholder {
-  color: #8b93a7;
+  color: #7d8699;
 }
 
 ::selection {
-  background: rgba(184, 255, 44, 0.28);
+  background: rgba(0, 227, 138, 0.3);
   color: #f5f7fa;
 }
 
 input[type="range"] {
-  accent-color: #b8ff2c;
+  accent-color: #00e38a;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
 }

@@ -12,7 +12,7 @@ import { GithubStarButton } from "@/components/GithubStarButton";
 export function SiteHeader({ title }: { title?: string }) {
   const wallet = useWalletSession();
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
+    <header className="sticky top-0 z-30 glass-bar border-b">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/" className="flex items-center gap-2 font-display text-sm font-semibold tracking-tight">

@@ -346,7 +346,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
+      <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
             <BrandMark size={28} />
@@ -379,7 +379,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`rounded-lg px-3 py-1.5 text-sm ${tab === item.id ? "bg-cta hover:bg-cta-hover text-cta-ink" : "text-mute hover:text-ink"}`}
+              className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${tab === item.id ? "bg-cta font-semibold text-cta-ink hover:bg-cta-hover" : "text-mute hover:bg-white/[0.04] hover:text-ink"}`}
             >
               {item.label}
             </button>
@@ -511,13 +511,13 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
       </main>
       <SiteFooter padded />
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
+      <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
         <div className="grid grid-cols-5">
           {MOBILE_TABS.map((item) => (
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-lime" : "text-mute"}`}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-[#00E38A]" : "text-mute"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
               {item.label}
@@ -540,7 +540,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
 }
 
 function TabIcon({ id, active }: { id: Tab; active: boolean }) {
-  const stroke = active ? "#B8FF2C" : "#8B93A7";
+  const stroke = active ? "#00E38A" : "#8B93A7";
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
       {id === "explore" ? <circle cx="8" cy="8" r="4.5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
@@ -553,13 +553,80 @@ function TabIcon({ id, active }: { id: Tab; active: boolean }) {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({
+  label,
+  value,
+  hint,
+  variant = "tile",
+  accent = false,
+  pill,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  variant?: "tile" | "hero" | "metric";
+  accent?: boolean;
+  pill?: React.ReactNode;
+}) {
+  if (variant === "hero") {
+    return (
+      <div
+        className={`group relative min-w-0 overflow-hidden rounded-xl border bg-card px-3.5 py-3 transition-colors duration-150 ${
+          accent ? "border-[#00E38A]/20 hover:border-[#00E38A]/40" : "border-white/[0.07] hover:border-white/[0.16]"
+        }`}
+        style={{
+          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06), 0 10px 30px -22px rgba(0,0,0,0.9)",
+          backgroundImage: accent
+            ? "linear-gradient(180deg, rgba(0,227,138,0.07) 0%, rgba(0,227,138,0) 70%)"
+            : "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0) 70%)",
+        }}
+      >
+        <span
+          aria-hidden="true"
+          className={`absolute inset-x-3 top-0 h-px ${
+            accent
+              ? "bg-gradient-to-r from-transparent via-[#00E38A]/80 to-transparent"
+              : "bg-gradient-to-r from-transparent via-white/20 to-transparent"
+          }`}
+        />
+        <div className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">{label}</div>
+        <div className="tabular mt-1.5 truncate text-xl font-semibold tracking-tight text-white sm:text-2xl">{value}</div>
+        {hint ? <div className="tabular mt-1 truncate text-[11px] text-zinc-500">{hint}</div> : null}
+      </div>
+    );
+  }
+  if (variant === "metric") {
+    return (
+      <div className="min-w-0 px-3 py-1.5">
+        <div className="truncate text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">{label}</div>
+        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="tabular truncate text-sm font-semibold text-white">{value}</span>
+          {pill}
+        </div>
+        {hint ? <div className="tabular mt-0.5 truncate text-[11px] text-zinc-500">{hint}</div> : null}
+      </div>
+    );
+  }
   return (
-    <div className="rounded-lg border border-line bg-raised px-2.5 py-2">
-      <div className="text-[11px] text-mute">{label}</div>
-      <div className="tabular mt-0.5 text-sm font-medium text-ink">{value}</div>
+    <div className="min-w-0 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+      <div className="text-[11px] uppercase tracking-[0.06em] text-zinc-400">{label}</div>
+      <div className="tabular mt-0.5 text-sm font-semibold text-white">{value}</div>
       {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
     </div>
+  );
+}
+
+function ChangePill({ value }: { value: number }) {
+  const tone =
+    value > 0
+      ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]"
+      : value < 0
+        ? "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"
+        : "border-white/10 bg-white/[0.05] text-zinc-300";
+  return (
+    <span className={`tabular inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${tone}`}>
+      {formatPctChange(value)}
+    </span>
   );
 }
 
@@ -629,16 +696,16 @@ function ExploreView({
         <button
           type="button"
           onClick={onLaunch}
-          className="inline-flex h-8 items-center justify-center rounded-lg bg-cta hover:bg-cta-hover px-3.5 text-xs font-semibold text-cta-ink sm:h-9 sm:px-4 sm:text-sm"
+          className="inline-flex h-8 items-center justify-center rounded-lg bg-cta px-3.5 text-xs font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-cta-glow sm:h-9 sm:px-4 sm:text-sm"
         >
           Launch Token
         </button>
       </section>
       <section className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
-        <Stat label="Tokens Launched" value={ready ? String(stats.tokensLaunched) : "…"} />
-        <Stat label="24h Volume" value={ready ? formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0)) : "…"} hint={ready ? `${quotePairs} quote pairs` : undefined} />
-        <Stat label="Fees Collected" value={ready ? `${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB` : "…"} />
-        <Stat label="Buyback Reserve" value={ready ? `${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB` : "…"} />
+        <Stat variant="hero" label="Tokens Launched" value={ready ? String(stats.tokensLaunched) : "…"} />
+        <Stat variant="hero" accent label="24h Volume" value={ready ? formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0)) : "…"} hint={ready ? `${quotePairs} quote pairs` : undefined} />
+        <Stat variant="hero" accent label="Fees Collected" value={ready ? `${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB` : "…"} />
+        <Stat variant="hero" label="Buyback Reserve" value={ready ? `${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB` : "…"} />
       </section>
       <div className="flex min-w-0 items-center gap-2">
         <div
@@ -652,8 +719,10 @@ function ExploreView({
               type="button"
               role="tab"
               aria-selected={filter === item.id}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors ${
-                filter === item.id ? "border-ink bg-ink font-medium text-paper" : "border-line text-mute hover:border-hairline hover:text-ink"
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${
+                filter === item.id
+                  ? "border-[#00E38A] bg-[#00E38A] font-semibold text-[#05070B] shadow-[0_0_16px_rgba(0,227,138,0.18)]"
+                  : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
               }`}
               onClick={() => setFilter(item.id)}
             >
@@ -670,8 +739,10 @@ function ExploreView({
               key={id}
               type="button"
               aria-pressed={quoteFilter === id}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors ${
-                quoteFilter === id ? "border-ink text-ink" : "border-line text-mute hover:border-hairline hover:text-ink"
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${
+                quoteFilter === id
+                  ? "border-[#00E38A]/50 bg-[#00E38A]/[0.12] font-semibold text-[#00E38A]"
+                  : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
               }`}
               onClick={() => setQuoteFilter(quoteFilter === id ? "all" : id)}
             >
@@ -692,7 +763,7 @@ function ExploreView({
               aria-label="Search tokens"
               autoComplete="off"
               spellCheck={false}
-              className="w-full rounded-xl border border-line py-2 pl-3 pr-16 text-sm [&::-webkit-search-cancel-button]:hidden"
+              className="w-full rounded-xl border border-white/[0.08] bg-[#080B10] py-2.5 pl-9 pr-16 text-sm text-ink outline-none transition-colors placeholder:text-zinc-500 focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25 [&::-webkit-search-cancel-button]:hidden"
               placeholder="Search name, ticker, or address"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -704,6 +775,16 @@ function ExploreView({
                 }
               }}
             />
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"
+              width="15"
+              height="15"
+              viewBox="0 0 16 16"
+            >
+              <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
             {query ? (
               <button
                 type="button"
@@ -716,24 +797,24 @@ function ExploreView({
             ) : (
               <kbd
                 aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 font-mono text-[11px] leading-5 text-mute"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-white/10 bg-white/[0.04] px-1.5 font-mono text-[11px] leading-5 text-zinc-400 shadow-[inset_0_-1px_0_rgba(255,255,255,0.08)]"
               >
                 /
               </kbd>
             )}
           </div>
           {!ready ? (
-            <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
               <div className="text-sm font-medium">Reading live markets.</div>
               <p className="mt-1 text-sm text-mute">Loading tokens and counters from X Layer.</p>
             </div>
           ) : filter === "dividends" && !dividendsChecked ? (
-            <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
               <div className="text-sm font-medium">Checking dividend tokens.</div>
               <p className="mt-1 text-sm text-mute">Reading HolderDividendPool fee recipients from X Layer.</p>
             </div>
           ) : tokens.length === 0 ? (
-            <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
               <div className="text-sm font-medium">
                 {filter === "watch"
                   ? "No watched tokens"
@@ -765,12 +846,12 @@ function ExploreView({
                 const meta = parseMetadata(token.metadataURI);
                 const watched = watchlist.includes(token.address.toLowerCase());
                 return (
-                  <article key={token.address} data-testid="token-card" className="min-w-0 rounded-lg border border-line bg-raised p-3 hover:border-hairline">
+                  <article key={token.address} data-testid="token-card" className="group min-w-0 rounded-xl border border-white/[0.07] bg-[#0E131B] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:-translate-y-[1px] hover:border-[#00E38A]/40 hover:bg-[#101620] hover:shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                        <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={36} />
+                        <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={42} />
                         <div className="min-w-0 flex-1">
-                          <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block min-w-0 truncate font-display font-medium hover:underline">
+                          <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block min-w-0 truncate font-display text-[15px] font-semibold tracking-tight text-white hover:underline">
                             {token.name} <span className="text-mute">{token.symbol}</span>
                           </Link>
                           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -800,14 +881,14 @@ function ExploreView({
                           type="button"
                           aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
                           aria-pressed={watched}
-                          className={`rounded-lg border px-2 py-1 text-sm ${watched ? "border-lime text-lime" : "border-line text-mute"}`}
+                          className={`rounded-lg border px-2 py-1 text-sm transition-colors ${watched ? "border-[#00E38A]/50 bg-[#00E38A]/10 text-[#00E38A]" : "border-white/[0.08] text-mute hover:border-white/20 hover:text-ink"}`}
                           onClick={() => onToggleWatch(token.address)}
                         >
                           ★
                         </button>
                         <button
                           data-testid="token-trade"
-                          className="shrink-0 rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-sm font-semibold text-cta-ink"
+                          className="shrink-0 rounded-lg bg-cta px-3.5 py-1.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]"
                           onClick={() => onTrade(token.address)}
                         >
                           Trade
@@ -824,24 +905,28 @@ function ExploreView({
                         LP Locked
                       </span>
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="mt-3 grid grid-cols-2 overflow-hidden rounded-lg border border-white/[0.05] bg-black/20 py-1 sm:grid-cols-4 sm:divide-x sm:divide-white/[0.06] [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-white/[0.06] sm:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(2)]:border-l [&>*:nth-child(2)]:border-white/[0.06] [&>*:nth-child(4)]:border-l [&>*:nth-child(4)]:border-white/[0.06]">
                       <Stat
+                        variant="metric"
                         label="Price"
                         value={formatUsdPrice(token.priceUsd)}
-                        hint={token.priceChange24hPct !== null ? `24h ${formatPctChange(token.priceChange24hPct)}` : `${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
+                        pill={token.priceChange24hPct !== null ? <ChangePill value={token.priceChange24hPct} /> : undefined}
+                        hint={token.priceChange24hPct !== null ? undefined : `${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
                       />
                       <Stat
+                        variant="metric"
                         label="Market cap"
                         value={formatUsdCompact(token.marketCapUsd)}
                         hint={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`}
                       />
                       <Stat
+                        variant="metric"
                         label="24h Volume"
                         value={formatUsdVolume(token.volume24hUsd)}
                         hint={`${(token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0)} txns`}
                       />
-                      <div data-testid="token-liquidity">
-                        <Stat label="Liquidity" value={formatPoolLiquidity(token.liquidity)} />
+                      <div data-testid="token-liquidity" className="min-w-0">
+                        <Stat variant="metric" label="Liquidity" value={formatPoolLiquidity(token.liquidity)} />
                       </div>
                     </div>
                   </article>
@@ -850,24 +935,44 @@ function ExploreView({
             </div>
           )}
         </section>
-        <aside className="panel rounded-2xl p-3" aria-label="Live trade tape">
-          <h2 className="mb-2 text-sm font-semibold">Live trade tape</h2>
+        <aside className="panel relative self-start overflow-hidden rounded-2xl" aria-label="Live trade tape">
+          <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/70 to-transparent" />
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-3.5 py-3">
+            <h2 className="font-display text-sm font-semibold tracking-tight text-white">Live trade tape</h2>
+            <span className="tabular text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
+              {tape.length ? `${tape.length} trades` : "Idle"}
+            </span>
+          </div>
           {tape.length === 0 ? (
-            <div className="rounded border border-line bg-raised px-3 py-6">
-              <div className="text-sm font-medium">Tape idle</div>
-              <p className="mt-1 text-sm text-mute">No on-chain trades in the current read window.</p>
+            <div className="px-4 py-8 text-center">
+              <svg aria-hidden="true" className="mx-auto mb-3 text-[#00E38A]/70" width="72" height="22" viewBox="0 0 72 22" fill="none">
+                <path d="M1 14h10l5-8 6 12 6-9 5 5h8l5-10 6 14 5-7 5 3h9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <div className="text-sm font-medium text-white">Tape idle</div>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400">No on-chain trades in the current read window. New buys and sells stream in here.</p>
             </div>
           ) : (
-            <ul className="space-y-2 text-sm">
+            <ul className="divide-y divide-white/[0.06] px-3.5 text-sm">
               {tape.map((item) => (
-                <li key={`${item.txHash}-${item.kind}`} className="border-b border-line pb-2" data-testid="trade-tape-row">
-                  <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
-                    {item.kind === "buy" ? "Buy" : "Sell"} {formatOkb(item.okb)} OKB
+                <li key={`${item.txHash}-${item.kind}`} className="py-2.5" data-testid="trade-tape-row">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${
+                        item.kind === "buy"
+                          ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]"
+                          : "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"
+                      }`}
+                    >
+                      {item.kind === "buy" ? "Buy" : "Sell"}
+                    </span>
+                    <span className={`tabular text-sm font-semibold ${item.kind === "buy" ? "text-[#00E38A]" : "text-rose-400"}`}>
+                      {formatOkb(item.okb)} OKB
+                    </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                     <AddressLink address={item.trader} />
                     <span className="text-mute">·</span>
-                    <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer">
+                    <a className="tabular text-xs text-cobalt hover:underline" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer">
                       {shortAddr(item.txHash)}
                     </a>
                   </div>
@@ -1073,8 +1178,9 @@ function LaunchView({
 
   return (
     <div className="grid gap-4 pb-8 lg:grid-cols-2">
-      <section className="panel rounded-2xl p-4">
-        <h2 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Launch a token</h2>
+      <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
+        <span aria-hidden="true" className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/60 to-transparent" />
+        <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">Launch a token</h2>
         <p className="tabular mb-4 mt-1.5 text-sm text-mute">
           1B fixed supply · 100% LP permanently locked · {LAUNCH_FEE_OKB} OKB fee
         </p>
@@ -1084,12 +1190,12 @@ function LaunchView({
           <Field label="Artwork URL" value={image} onChange={setImage} />
           <label className="text-sm text-mute">
             Description
-            <textarea className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-ink outline-none transition-colors focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
           <Field label="X profile URL" value={twitter} onChange={setTwitter} />
           <Field label="Telegram" value={telegram} onChange={setTelegram} />
           <Field label="Website" value={website} onChange={setWebsite} />
-          <div className="scroll-mb-32 space-y-3 rounded-xl border border-line bg-raised p-4 sm:p-5">
+          <div className="scroll-mb-32 space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-5">
             <button
               type="button"
               role="switch"
@@ -1099,7 +1205,7 @@ function LaunchView({
               className="flex w-full items-center justify-between gap-4 text-left"
             >
               <span className="text-sm font-medium text-ink">Send 100% of Creator Fees to Token Holders</span>
-              <span className={`relative h-6 w-11 shrink-0 rounded-full ${holderDividends ? "bg-lime" : "bg-line"}`}>
+              <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${holderDividends ? "bg-[#00E38A]" : "bg-white/10"}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-paper transition ${holderDividends ? "left-5" : "left-0.5"}`} />
               </span>
             </button>
@@ -1112,7 +1218,7 @@ function LaunchView({
               <label className="text-sm text-mute">
                 Creator fee recipient (optional)
                 <input
-                  className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink"
+                  className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-ink outline-none transition-colors focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25"
                   placeholder="0x... X Layer wallet address"
                   value={feeRecipient}
                   onChange={(e) => setFeeRecipient(e.target.value)}
@@ -1159,7 +1265,7 @@ function LaunchView({
                 step={100}
                 value={taxBps}
                 aria-label="Tax"
-                className="h-1.5 w-full accent-lime"
+                className="h-1.5 w-full accent-[#00E38A]"
                 onChange={(e) => setTaxBps(Number(e.target.value))}
               />
               <span className="tabular shrink-0 text-sm text-ink">{taxBps / 100}%</span>
@@ -1190,7 +1296,7 @@ function LaunchView({
                     type="button"
                     data-testid="launch-preset"
                     onClick={() => setPreset(item.id)}
-                    className={`rounded-lg border px-3 py-2.5 text-left ${preset === item.id ? "border-lime bg-raised" : "border-line bg-raised text-mute"}`}
+                    className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${preset === item.id ? "border-[#00E38A]/60 bg-[#00E38A]/[0.08] shadow-[0_0_18px_rgba(0,227,138,0.10)]" : "border-white/[0.08] bg-white/[0.02] text-mute hover:border-white/20"}`}
                   >
                     <div className="tabular text-sm text-ink">{label}</div>
                   </button>
@@ -1220,14 +1326,15 @@ function LaunchView({
             onSaltMined={setLaunchSalt}
           />
         </div>
-        <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-cta hover:bg-cta-hover px-3 py-2.5 text-sm font-semibold text-cta-ink" onClick={submit}>
+        <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-cta px-3 py-2.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" onClick={submit}>
           Launch token
         </button>
         {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Awaiting deployment. Launch stays disabled until contract addresses are set.</p> : null}
       </section>
-      <aside className="panel rounded-2xl p-4">
-        <h2 className="mb-3 font-display text-base font-semibold">Token card preview</h2>
-        <div className="rounded-2xl border border-line bg-raised p-3">
+      <aside className="panel relative self-start overflow-hidden rounded-2xl p-4 sm:p-5">
+        <span aria-hidden="true" className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+        <h2 className="mb-3 font-display text-base font-semibold text-white">Token card preview</h2>
+        <div className="rounded-2xl border border-white/[0.07] bg-[#0E131B] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <div className="flex items-center gap-2">
             {previewImage ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -1241,7 +1348,7 @@ function LaunchView({
             </div>
           </div>
           <p className="mt-2 text-sm text-mute">{description || "Description appears here."}</p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
             <Stat label="Starting MC" value={presetLabel} />
             <Stat label="Pool" value={`Uniswap V3 1% · ${quoteAsset.symbol}`} />
           </div>
@@ -1263,7 +1370,7 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   return (
     <label className="text-sm text-mute">
       {label}
-      <input className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink" value={value} onChange={(e) => onChange(e.target.value)} />
+      <input className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-ink outline-none transition-colors focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25" value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }
@@ -1479,7 +1586,7 @@ function TradeView({
           ))}
         </select>
         {!token ? (
-          <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+          <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
             <div className="text-sm font-medium">No market selected</div>
             <p className="mt-1 text-sm text-mute">{deployed ? "Launch a token to open the trading view." : "Awaiting deployment."}</p>
           </div>
@@ -1499,7 +1606,7 @@ function TradeView({
                 </div>
               </div>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
               <Stat
                 label="Market cap"
                 value={formatUsdCompact(token.marketCapUsd)}
@@ -1513,10 +1620,10 @@ function TradeView({
             </div>
           </>
         )}
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
           <button
             type="button"
-            className={`rounded px-3 py-2 text-sm font-medium ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`}
+            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "buy" ? "bg-cta text-cta-ink shadow-[0_0_18px_rgba(0,227,138,0.20)] hover:bg-cta-hover" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
             onClick={() => {
               setSide("buy");
               setFeedback(null);
@@ -1526,7 +1633,7 @@ function TradeView({
           </button>
           <button
             type="button"
-            className={`rounded px-3 py-2 text-sm font-medium ${side === "sell" ? "bg-sell text-paper" : "border border-line text-mute"}`}
+            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "sell" ? "bg-rose-500 text-white shadow-[0_0_18px_rgba(244,63,94,0.22)] hover:bg-rose-400" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
             onClick={() => {
               setSide("sell");
               setFeedback(null);
@@ -1603,7 +1710,7 @@ function TradeView({
           type="button"
           data-testid="trade-submit"
           disabled={submitting}
-          className={`mt-3 w-full rounded px-3 py-2 text-sm font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`}
+          className={`mt-3 w-full rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta text-cta-ink hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" : "bg-rose-500 text-white hover:bg-rose-400 hover:shadow-[0_0_20px_rgba(244,63,94,0.22)]"}`}
           onClick={() => void trade()}
         >
           {submitting
