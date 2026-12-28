@@ -5,6 +5,13 @@ All notable changes to OKPad are recorded here.
 ## Unreleased
 
 ### Added
+- **Holder Dividends live on X Layer Mainnet `196`:** Deployed `HolderDividendFactory` at `0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675` (block `79687464`, tx `0xf1b8a6e69761c12a2b44a0376ad978cb7099c01305d534a1298bf827102282c8`), wired to the live `FeeRouter` and `DirectLaunchFactory`. Its `HolderDividendPool` implementation is `0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC`. The address is recorded in `deployments/xlayer-196.json`, `sdk/src/addresses.ts`, and `web/lib/config.ts`.
+- **HolderDividendVault add-on:** `HolderDividendFactory` and `HolderDividendPool` let a creator route 100% of their 70% creator fee share to token holders as claimable OKB or ERC-20 quote dividends, with a binary toggle and no partial split. Includes the `@okpad/sdk` dividends module and `docs/HOLDER_DIVIDENDS.md`.
+
+### Changed
+- **Foundry git submodules:** `contracts/lib/forge-std` (v1.18.0) and `contracts/lib/openzeppelin-contracts` (5.7.0) are now git submodules pinned to the upstream commits matching the previously vendored sources, and CI checks out submodules recursively.
+
+### Added
 - **Live X Layer quote pairs expanded from 15 to 32:** Enabled 17 additional quote assets on `DirectLaunchFactory` (`0x404d34F44eE7774d87b2de1F67553b3B94b756bc`): `USDG`, `USDT0`, `xBTC`, `xETH`, `xSOL`, `wQQQx`, `wPOPMTx`, `wXIAOx`, `wGMEx`, `wTCENTx`, `wBRK.Bx`, `wKOx`, `wANTx`, `wMCDx`, `wMEITx`, `wTTWOx`, and `wBABAx`. `allowedQuoteCount()` is 32. The registry, web launch list, and SDK quote list include all 32 pairs and the `setQuote` transaction hashes.
 
 
