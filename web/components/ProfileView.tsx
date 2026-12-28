@@ -240,7 +240,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                     >
                       {copied ? "Copied" : "Copy"}
                     </button>
-                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, address)} target="_blank" rel="noreferrer">
+                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, address)} target="_blank" rel="noopener noreferrer">
                       OKX Explorer
                     </a>
                   </div>

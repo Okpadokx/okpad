@@ -543,29 +543,20 @@ function ExploreView({
 }) {
   return (
     <div className="grid min-w-0 gap-3">
-      <section className="panel min-w-0 overflow-hidden rounded-xl p-3 sm:p-4">
+      <section className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className={`inline-flex items-center border border-line bg-raised px-2 py-0.5 ${rpcOk ? "text-ink" : "text-mute"}`}>
             X Layer Mainnet · {chainId}
           </span>
           <span className="tabular text-mute">{blockNumber ? `Block #${blockNumber.toString()}` : "Block n/a"}</span>
         </div>
-        <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 max-w-2xl">
-            <div className="mb-2 flex items-center gap-2">
-              <BrandMark size={28} />
-              <p className="font-display text-[11px] uppercase tracking-[0.16em] text-mute">OKPad</p>
-            </div>
-            <h1 className="break-words font-display text-lg font-semibold leading-snug tracking-tight text-ink sm:text-2xl">Direct Uniswap V3 launches on X Layer. No bonding curve. Permanent LP lock.</h1>
-          </div>
-          <button
-            type="button"
-            onClick={onLaunch}
-            className="inline-flex h-9 items-center justify-center rounded-lg bg-lime px-4 text-sm font-semibold text-paper"
-          >
-            Launch Token
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onLaunch}
+          className="inline-flex h-8 items-center justify-center rounded-lg bg-lime px-3.5 text-xs font-semibold text-paper sm:h-9 sm:px-4 sm:text-sm"
+        >
+          Launch Token
+        </button>
       </section>
       <section className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
         <Stat label="Tokens Launched" value={ready ? String(stats.tokensLaunched) : "…"} />
@@ -728,7 +719,7 @@ function ExploreView({
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <AddressLink address={item.trader} />
                     <span className="text-mute">·</span>
-                    <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noreferrer">
+                    <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer">
                       {shortAddr(item.txHash)}
                     </a>
                   </div>
@@ -1767,7 +1758,7 @@ function BurnView({
               <div className="tabular">
                 {formatOkb(b.okbSpent)} OKB bought and burned {formatTokens(b.tokensBurned)} tokens
               </div>
-              <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${b.txHash}`} target="_blank" rel="noreferrer">
+              <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${b.txHash}`} target="_blank" rel="noopener noreferrer">
                 {shortAddr(b.txHash)}
               </a>
             </li>

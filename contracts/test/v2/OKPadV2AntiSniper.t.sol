@@ -379,19 +379,20 @@ contract OKPadV2AntiSniperTest is Test {
         pm.callBeforeSwap(keyA, trader, sp, "");
         pm.callAfterSwap(keyA, trader, sp, BalanceDelta.wrap(0), "");
 
-        IOKPadV2Hook.PoolFeeAccounting memory accA = hook.getPoolAccounting(idA);
-        assertEq(accA.totalFeesAccrued, 50 ether);
-        assertEq(accA.creatorFeesAccrued, 35 ether); // 70%
-        assertEq(accA.treasuryFeesAccrued, 5 ether); // 10%
-        assertEq(accA.buybackFeesAccrued, 10 ether); // 20%
+        // afterSwap emits telemetry without adding unbacked phantom fees
+        assertEq(hook.getPoolAccounting(idA).totalFeesAccrued, 0);
 
-        // Settle real ERC-20 fees through depositAndAccrueFee and claim all shares
+        // Settle real ERC-20 fees through depositAndAccrueFee and verify exact 70/10/20 accounting + dust conservation
         uint256 depositAmt = 50 ether + 7; // odd wei to test dust conservation
         quoteToken.mint(trader, depositAmt);
         vm.startPrank(trader);
         quoteToken.approve(address(hook), depositAmt);
         hook.depositAndAccrueFee(idA, address(quoteToken), depositAmt);
         vm.stopPrank();
+
+        IOKPadV2Hook.PoolFeeAccounting memory accA = hook.getPoolAccounting(idA);
+        assertEq(accA.totalFeesAccrued, depositAmt);
+        assertEq(accA.creatorFeesAccrued + accA.treasuryFeesAccrued + accA.buybackFeesAccrued, depositAmt);
 
         vm.prank(creator);
         uint256 cClaimed = hook.claimCreatorFees(idA, address(quoteToken));

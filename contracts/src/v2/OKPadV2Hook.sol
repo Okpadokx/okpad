@@ -19,6 +19,21 @@ import {
 } from "./interfaces/IV4PoolManagerMinimal.sol";
 import {IOKPadV2Hook} from "./interfaces/IOKPadV2Hook.sol";
 
+interface IV1DividendPoolProbe {
+    function isTrackedAsset(address asset) external view returns (bool);
+    function feeRouter() external view returns (address);
+    function launchFactory() external view returns (address);
+}
+
+interface IV1FeeRouterProbe {
+    function creatorFeesQuote(address recipient, address asset) external view returns (uint256);
+}
+
+interface IV1LaunchFactoryProbe {
+    function quoteOf(address token) external view returns (address);
+    function wokb() external view returns (address);
+}
+
 /// @title OKPadV2Hook
 /// @notice Native OKPad V2 Uniswap V4 launchpad hook for X Layer Mainnet (196).
 /// @dev Enforces permanent LP lock, optional immutable Anti-Sniper Opening Fee Decay
@@ -78,6 +93,7 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
     mapping(PoolId => mapping(address => bool)) private _exemptWallets;
     mapping(PoolId => uint256) private _exemptWalletCounts;
     mapping(PoolId => mapping(address => uint256)) private _lastSwapBlock;
+    mapping(address => bool) public trustedRouters;
 
     // Claimable ERC-20 fee balances per (poolId, asset)
     mapping(PoolId => mapping(address => uint256)) public claimableCreator;
@@ -110,6 +126,9 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
     error UnauthorizedClaim();
     error NothingToClaim();
     error ZeroAmount();
+    error UnsupportedDividendRewardAsset();
+
+    event TrustedRouterUpdated(address indexed router, bool trusted);
 
     modifier onlyPoolManager() {
         if (msg.sender != poolManager) revert OnlyPoolManager();
@@ -143,6 +162,14 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         if (factory_ == address(0)) revert ZeroAddress();
         factory = factory_;
         factoryLocked = true;
+    }
+
+    /// @notice Configures trusted router contracts permitted to forward end-user attribution in hookData.
+    function setTrustedRouter(address router, bool trusted) external {
+        if (msg.sender != deployer) revert OnlyDeployer();
+        if (router == address(0)) revert ZeroAddress();
+        trustedRouters[router] = trusted;
+        emit TrustedRouterUpdated(router, trusted);
     }
 
     /// @inheritdoc IOKPadV2Hook
@@ -350,7 +377,7 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         revert PermanentLpLock();
     }
 
-    function beforeSwap(address sender, PoolKey calldata key, SwapParams calldata params, bytes calldata hookData)
+    function beforeSwap(address sender, PoolKey calldata key, SwapParams calldata, bytes calldata hookData)
         external
         override
         onlyPoolManager
@@ -370,14 +397,6 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
                 if (_lastSwapBlock[poolId][trader] == block.number) {
                     revert AntiMevSameBlockThrottle();
                 }
-
-                uint256 swapSize = _abs256(params.amountSpecified);
-                uint256 refCap = _antiMevReferenceCap(cfg.launchToken);
-                uint256 maxAllowed = (refCap * cfg.antiMevMaxSwapBps) / BPS_DENOMINATOR;
-                if (maxAllowed > 0 && swapSize > maxAllowed) {
-                    revert AntiMevMaxSwapExceeded();
-                }
-
                 _lastSwapBlock[poolId][trader] = block.number;
             }
         }
@@ -398,6 +417,23 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         if (!cfg.initialized) revert PoolNotInitialized();
 
         address trader = _resolveTrader(sender, hookData);
+        bool exempt = _exemptWallets[poolId][trader];
+
+        // Enforce Anti-MEV max-swap cap against the actual launch-token leg of BalanceDelta
+        // so 6-decimal quotes (e.g. USDC) and 18-decimal launch tokens are never unit-mismatched.
+        if ((cfg.moduleFlags & MODULE_ANTI_MEV) != 0 && !exempt) {
+            AntiSniperConfig storage asc = _antiSniperConfigs[poolId];
+            uint64 window = asc.enabled ? asc.decayDurationSeconds : antiMevWindow(cfg.antiSnipeMode);
+            if (block.timestamp < uint256(cfg.launchTimestamp) + uint256(window)) {
+                uint256 launchTokenAmount = _extractLaunchTokenDelta(cfg.launchToken, key, delta);
+                uint256 refCap = _antiMevReferenceCap(cfg.launchToken);
+                uint256 maxAllowed = (refCap * cfg.antiMevMaxSwapBps) / BPS_DENOMINATOR;
+                if (maxAllowed > 0 && launchTokenAmount > maxAllowed) {
+                    revert AntiMevMaxSwapExceeded();
+                }
+            }
+        }
+
         bool isBuy = _isBuySwap(cfg.launchToken, key, params.zeroForOne);
         uint16 taxBps = isBuy ? cfg.buyTaxBps : cfg.sellTaxBps;
         uint24 effectiveFeePips = quoteEffectiveFeePips(poolId, trader, block.timestamp);
@@ -407,10 +443,10 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         uint256 taxFeePart = (notional * taxBps) / BPS_DENOMINATOR;
         uint256 totalFee = lpFeePart + taxFeePart;
 
-        if (totalFee > 0) {
-            _accrueFeeAccounting(poolId, cfg, totalFee);
-        }
-
+        // NOTE: Do NOT call _accrueFeeAccounting here; afterSwap returns 0 delta and does not
+        // pull ERC-20 tokens from PoolManager. _poolAccounting is updated exclusively by
+        // depositAndAccrueFee when real tokens enter this contract, preventing phantom fees
+        // and double-counting.
         emit SwapProcessed(poolId, trader, isBuy, taxBps, effectiveFeePips, totalFee);
         return (IHooks.afterSwap.selector, 0);
     }
@@ -516,6 +552,9 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
 
         amount = claimableCreator[poolId][asset];
         if (amount == 0) revert NothingToClaim();
+        if (cfg.holderDividendsEnabled && !isDividendRecipientCompatible(cfg.feeRecipient, cfg.launchToken, asset)) {
+            revert UnsupportedDividendRewardAsset();
+        }
         claimableCreator[poolId][asset] = 0;
 
         IERC20(asset).safeTransfer(cfg.feeRecipient, amount);
@@ -779,11 +818,65 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         );
     }
 
-    /// @dev Always attribute swaps to the PoolManager-authenticated sender.
-    ///      Never decode arbitrary trader addresses from untrusted hookData, which would allow
-    ///      callers to spoof snipe-exempt wallets or grief other traders' same-block throttles.
-    function _resolveTrader(address sender, bytes calldata) internal pure returns (address trader) {
+    /// @notice Returns false if recipient is a V1 HolderDividendPool that would revert with
+    ///         UnsupportedRewardAsset() for `asset`, preventing permanent lock of V2 ERC-20 fees.
+    function isDividendRecipientCompatible(address recipient, address launchToken, address asset)
+        public
+        view
+        returns (bool)
+    {
+        if (recipient.code.length == 0) return true;
+        try IV1DividendPoolProbe(recipient).isTrackedAsset(asset) returns (bool tracked) {
+            if (tracked) return true;
+            try IV1DividendPoolProbe(recipient).feeRouter() returns (address v1FeeRouter) {
+                if (v1FeeRouter.code.length > 0) {
+                    try IV1FeeRouterProbe(v1FeeRouter).creatorFeesQuote(recipient, asset) returns (uint256 queued) {
+                        if (queued > 0) return true;
+                    } catch {}
+                }
+            } catch {}
+            try IV1DividendPoolProbe(recipient).launchFactory() returns (address v1Factory) {
+                if (v1Factory.code.length > 0) {
+                    try IV1LaunchFactoryProbe(v1Factory).quoteOf(launchToken) returns (address v1Quote) {
+                        if (v1Quote == asset && v1Quote != address(0)) {
+                            address wokbAddr = address(0);
+                            try IV1LaunchFactoryProbe(v1Factory).wokb() returns (address w) {
+                                wokbAddr = w;
+                            } catch {}
+                            if (asset != wokbAddr) return true;
+                        }
+                    } catch {}
+                }
+            } catch {}
+            return false;
+        } catch {
+            // Not a V1 HolderDividendPool (e.g., a V2-native dividend vault)
+            return true;
+        }
+    }
+
+    /// @dev Attributes swaps to the PoolManager-authenticated sender, OR to the end-user trader
+    ///      encoded in hookData ONLY when `sender` is an explicitly whitelisted trusted router.
+    ///      Untrusted callers can never spoof hookData.
+    function _resolveTrader(address sender, bytes calldata hookData) internal view returns (address trader) {
+        if (trustedRouters[sender] && hookData.length == 32) {
+            address attributed = abi.decode(hookData, (address));
+            if (attributed != address(0)) {
+                return attributed;
+            }
+        }
         return sender;
+    }
+
+    function _extractLaunchTokenDelta(address launchToken, PoolKey calldata key, BalanceDelta delta)
+        internal
+        pure
+        returns (uint256)
+    {
+        int128 launchDelta = Currency.unwrap(key.currency0) == launchToken
+            ? V4DeltaLibrary.amount0(delta)
+            : V4DeltaLibrary.amount1(delta);
+        return _abs128(launchDelta);
     }
 
     function _isBuySwap(address launchToken, PoolKey calldata key, bool zeroForOne) internal pure returns (bool) {

@@ -17,6 +17,7 @@ import {
     MockSwapRouter
 } from "./helpers/OKPadMocks.sol";
 import {
+    Currency,
     PoolId,
     PoolKey,
     SwapParams,
@@ -549,14 +550,17 @@ contract OKPadSecurityEdgeCasesTest is Test {
 
         bytes memory spoofedExemptData = abi.encode(exemptWallet);
 
-        // 1) Attacker tries oversized swap with hookData = abi.encode(exemptWallet) -> must revert AntiMevMaxSwapExceeded
+        // 1) Attacker tries oversized launch-token swap with hookData = abi.encode(exemptWallet) -> must revert AntiMevMaxSwapExceeded in afterSwap
         SwapParams memory bigSp = SwapParams({
             zeroForOne: true,
-            amountSpecified: -int256(60_000 ether), // > 5% of 1M supply
+            amountSpecified: -int256(100 ether),
             sqrtPriceLimitX96: 0
         });
+        BalanceDelta bigDelta = Currency.unwrap(key.currency0) == address(p.launchToken)
+            ? V4DeltaLibrary.toBalanceDelta(60_000 ether, -100 ether)
+            : V4DeltaLibrary.toBalanceDelta(-100 ether, 60_000 ether);
         vm.expectRevert(OKPadV2Hook.AntiMevMaxSwapExceeded.selector);
-        v4Pm.callBeforeSwap(key, attacker, bigSp, spoofedExemptData);
+        v4Pm.callAfterSwap(key, attacker, bigSp, bigDelta, spoofedExemptData);
 
         // 2) Attacker swaps within size limit with hookData = abi.encode(exemptWallet) -> still pays launchFeePips
         SwapParams memory smallSp = SwapParams({zeroForOne: true, amountSpecified: -1 ether, sqrtPriceLimitX96: 0});

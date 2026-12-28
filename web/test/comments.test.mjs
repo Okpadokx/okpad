@@ -225,3 +225,58 @@ test("per-wallet rate limits enforce 15s cooldown and 20/hour cap", async () => 
     (err) => err.status === 429 && /maximum 20 comments per hour/i.test(err.message),
   );
 });
+
+test("concurrent identical signed POSTs allow only 1 through (atomic nonce replay guard)", async () => {
+  const store = createInMemoryCommentStore();
+  const t0 = 1_767_000_000_000;
+  const sub = await signSubmission(alice, { timestamp: t0, nonce: "nonce_race_001", body: "Race test thesis" });
+
+  const results = await Promise.allSettled([
+    verifyAndStoreComment(sub, { store, nowMs: t0 }),
+    verifyAndStoreComment(sub, { store, nowMs: t0 }),
+  ]);
+
+  const fulfilled = results.filter((r) => r.status === "fulfilled");
+  const rejected = results.filter((r) => r.status === "rejected");
+  assert.equal(fulfilled.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.match(rejected[0].reason.message, /Replay detected/);
+  assert.equal((await store.list(TOKEN)).length, 1);
+});
+
+test("concurrent distinct-nonce POSTs within cooldown allow only 1 through (atomic rate-limit guard)", async () => {
+  const store = createInMemoryCommentStore();
+  const t0 = 1_767_000_000_000;
+  const subA = await signSubmission(bob, { timestamp: t0, nonce: "nonce_rl_race_a", body: "Thesis A" });
+  const subB = await signSubmission(bob, { timestamp: t0, nonce: "nonce_rl_race_b", body: "Thesis B" });
+
+  const results = await Promise.allSettled([
+    verifyAndStoreComment(subA, { store, nowMs: t0 }),
+    verifyAndStoreComment(subB, { store, nowMs: t0 }),
+  ]);
+
+  const fulfilled = results.filter((r) => r.status === "fulfilled");
+  const rejected = results.filter((r) => r.status === "rejected");
+  assert.equal(fulfilled.length, 1);
+  assert.equal(rejected.length, 1);
+  assert.match(rejected[0].reason.message, /Rate limit/);
+});
+
+test("rejects zero tokenAddress", async () => {
+  const store = createInMemoryCommentStore();
+  const t0 = 1_767_000_000_000;
+  await assert.rejects(
+    verifyAndStoreComment(
+      {
+        tokenAddress: "0x0000000000000000000000000000000000000000",
+        author: alice.address,
+        body: "Zero address test",
+        timestamp: t0,
+        nonce: "nonce_zero_001",
+        signature: "0x" + "11".repeat(65),
+      },
+      { store, nowMs: t0 },
+    ),
+    /Invalid token address/,
+  );
+});
