@@ -1,5 +1,12 @@
 # OKPad
 
+[![CI](https://github.com/Okpadokx/okpad/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Okpadokx/okpad/actions/workflows/ci.yml)
+[![Security](https://github.com/Okpadokx/okpad/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Okpadokx/okpad/actions/workflows/security.yml)
+
+**[Continuous Automated Security Verification — Slither Static Analysis, Foundry Fuzzing & Stateful Invariants, and Live Mainnet 196 On-Chain Verification (independently reproducible via GitHub Actions)](https://github.com/Okpadokx/okpad/actions/workflows/security.yml)** · [CI runs](https://github.com/Okpadokx/okpad/actions/workflows/ci.yml) · [Security runs](https://github.com/Okpadokx/okpad/actions/workflows/security.yml) · [Security & Coverage Report](./docs/SECURITY_AUDIT_REPORT.md)
+
+Test, Slither, and live Mainnet 196 on-chain verification results are published in the live [GitHub Actions logs](https://github.com/Okpadokx/okpad/actions) and run artifacts, so they can be reproduced independently rather than taken from this repository's own reports.
+
 Direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain ID 196)**.
 
 Every token launches with a fixed `1,000,000,000` supply directly into a single-sided 1% Uniswap V3 pool, permanently locks its LP NFT in `LpLocker`, and routes all trading and optional tax fees through `FeeRouter` on an exact **70% creator / 10% treasury / 20% buyback & burn** split — with a binary **Holder Dividends** option that routes 100% of the 70% creator share to token stakers.
