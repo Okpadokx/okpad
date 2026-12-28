@@ -41,8 +41,8 @@ async function rpc(method, params = []) {
 }
 
 async function installProvider(page, options) {
-  await page.exposeFunction("__xforgeRpc", async (method, params) => rpc(method, params || []));
-  await page.exposeFunction("__xforgeSend", async (tx) => {
+  await page.exposeFunction("__okpadRpc", async (method, params) => rpc(method, params || []));
+  await page.exposeFunction("__okpadSend", async (tx) => {
     if (options.rejectTx) {
       const err = new Error("User rejected the request.");
       err.code = 4001;
@@ -69,7 +69,7 @@ async function installProvider(page, options) {
       rejectSwitch: cfg.rejectSwitch,
       switchCalls: [],
     };
-    window.__xforgeWallet = state;
+    window.__okpadWallet = state;
     const provider = {
       isMetaMask: true,
       request: async ({ method, params }) => {
@@ -86,8 +86,8 @@ async function installProvider(page, options) {
           return null;
         }
         if (method === "wallet_addEthereumChain") return null;
-        if (method === "eth_sendTransaction") return window.__xforgeSend(params[0]);
-        return window.__xforgeRpc(method, params || []);
+        if (method === "eth_sendTransaction") return window.__okpadSend(params[0]);
+        return window.__okpadRpc(method, params || []);
       },
       on: () => {},
       removeListener: () => {},
@@ -206,7 +206,7 @@ async function runViewport(browser, viewport, label) {
   await connectWallet(wrongPage);
   await wrongPage.getByRole("status").waitFor();
   const wrongStatus = await statusText(wrongPage);
-  const switchCalls = await wrongPage.evaluate(() => window.__xforgeWallet.switchCalls);
+  const switchCalls = await wrongPage.evaluate(() => window.__okpadWallet.switchCalls);
   if (!switchCalls.includes("0xc4") && !wrongStatus.includes("chain ID 196")) {
     fail(`${label} wrong network did not prompt chain 196: ${wrongStatus} ${switchCalls}`);
   }

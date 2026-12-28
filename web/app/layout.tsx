@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
-import { WalletSessionProvider } from "@/components/WalletSession";
+import { AppProviders } from "@/components/AppProviders";
 import { APP_NAME } from "@/lib/config";
 import "./globals.css";
 
@@ -33,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="twitter:card" content="summary_large_image" />
       </head>
       <body className="bg-paper font-sans text-ink antialiased">
-        <WalletSessionProvider>{children}</WalletSessionProvider>
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

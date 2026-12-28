@@ -5,7 +5,7 @@ import Link from "next/link";
 import { isAddress, recoverMessageAddress, type Address } from "viem";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useWalletSession } from "@/components/WalletSession";
-import { FEE_ROUTER_ADDRESS, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, contractsReady } from "@/lib/config";
+import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady } from "@/lib/config";
 import { formatOkb, formatTokens, pillAddr } from "@/lib/format";
 import {
   emptyProfile,
@@ -29,7 +29,7 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { assertSelectedChain, personalSign, walletErrorMessage } from "@/lib/wallet";
-import { viemChainFor } from "@/lib/chains";
+import { explorerAddressUrl, viemChainFor } from "@/lib/chains";
 
 type Tab = "created" | "holdings" | "fees" | "activity";
 
@@ -142,7 +142,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
 
   async function collectAndClaim() {
     if (!own || !wallet.account || !wallet.walletClient || !wallet.provider) return setStatus("Connect this wallet to collect and claim.");
-    if (!contractsReady() || !LP_LOCKER_ADDRESS || !FEE_ROUTER_ADDRESS) return setStatus("Awaiting deployment.");
+    if (!contractsReady(wallet.chainKey) || !LP_LOCKER_ADDRESS || !FEE_ROUTER_ADDRESS) return setStatus("Awaiting deployment.");
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const client = getPublicClient(wallet.chainKey);
@@ -229,7 +229,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                     >
                       {copied ? "Copied" : "Copy"}
                     </button>
-                    <a className="text-xs text-cobalt" href={`https://www.okx.com/web3/explorer/xlayer/address/${address}`} target="_blank" rel="noreferrer">
+                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, address)} target="_blank" rel="noreferrer">
                       OKX Explorer
                     </a>
                   </div>
@@ -374,7 +374,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                 </div>
               ) : null}
             </section>
-            {!LAUNCHPAD_ADDRESS ? <p className="mt-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p> : null}
+            {!deployed ? <p className="mt-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p> : null}
           </>
         )}
       </main>

@@ -5,6 +5,7 @@ export type EthereumProvider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
   on?: (event: string, handler: (...args: unknown[]) => void) => void;
   removeListener?: (event: string, handler: (...args: unknown[]) => void) => void;
+  off?: (event: string, handler: (...args: unknown[]) => void) => void;
   isOkxWallet?: boolean;
   isMetaMask?: boolean;
   isRabby?: boolean;
@@ -13,6 +14,11 @@ export type EthereumProvider = {
   isBitgetWallet?: boolean;
   isTrust?: boolean;
 };
+
+export const WALLET_DISCONNECTED_KEY = "okpad.wallet.disconnected";
+export const WALLET_PROVIDER_KEY = "okpad.wallet.provider";
+
+export type WalletErrorKind = "tx" | "connect" | "switch";
 
 export type WalletId = "okx" | "metamask" | "rabby" | "coinbase" | "phantom" | "bitget" | "trust";
 
@@ -112,10 +118,12 @@ export async function assertSelectedChain(provider: EthereumProvider, chainKey: 
   }
 }
 
-export function walletErrorMessage(err: unknown, fallback: string): string {
+export function walletErrorMessage(err: unknown, fallback: string, kind: WalletErrorKind = "tx"): string {
   const code = typeof err === "object" && err && "code" in err ? Number((err as { code?: number }).code) : undefined;
   const message = err instanceof Error ? err.message : typeof err === "string" ? err : fallback;
   if (code === 4001 || /user rejected|rejected the request|denied/i.test(message)) {
+    if (kind === "connect") return "Connection request rejected in wallet.";
+    if (kind === "switch") return "Network switch rejected.";
     return "Transaction rejected in wallet.";
   }
   if (/insufficient funds|insufficient balance/i.test(message)) {
@@ -132,10 +140,82 @@ export async function connectWallet(prefer: "okx" | "injected"): Promise<{ addre
   return connectProvider(provider);
 }
 
+export async function readAccounts(provider: EthereumProvider): Promise<string[]> {
+  const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
+  return Array.isArray(accounts) ? accounts : [];
+}
+
 export async function connectProvider(provider: EthereumProvider): Promise<{ address: `0x${string}`; provider: EthereumProvider }> {
   const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   if (!accounts?.[0] || !isAddress(accounts[0])) throw new Error("Wallet returned no account.");
   return { address: accounts[0], provider };
+}
+
+export function wasExplicitlyDisconnected(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(WALLET_DISCONNECTED_KEY) === "1";
+}
+
+export function markWalletDisconnected() {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(WALLET_DISCONNECTED_KEY, "1");
+}
+
+export function clearWalletDisconnected() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(WALLET_DISCONNECTED_KEY);
+}
+
+export function rememberWalletProvider(id: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(WALLET_PROVIDER_KEY, id);
+}
+
+export function rememberedWalletProvider(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(WALLET_PROVIDER_KEY);
+}
+
+export function providerStorageId(provider: EthereumProvider, detected: DetectedProvider[]): string {
+  const match = detected.find((row) => row.provider === provider);
+  if (match) return matchWalletId(match) || match.uuid;
+  if (provider.isOkxWallet || provider === getOkxProvider()) return "okx";
+  return "injected";
+}
+
+export function pickRestoreProvider(detected: DetectedProvider[]): EthereumProvider | null {
+  const remembered = rememberedWalletProvider();
+  if (remembered) {
+    const row = detected.find((item) => (matchWalletId(item) || item.uuid) === remembered);
+    if (row) return row.provider;
+    if (remembered === "okx" && getOkxProvider()) return getOkxProvider();
+    if (remembered === "injected" && getInjectedProvider()) return getInjectedProvider();
+  }
+  return detected[0]?.provider ?? getOkxProvider() ?? getInjectedProvider();
+}
+
+export function subscribeProvider(
+  provider: EthereumProvider,
+  handlers: {
+    onAccounts: (accounts: string[]) => void;
+    onChain: (chainId: string) => void;
+  },
+): () => void {
+  const onAccounts = (...args: unknown[]) => {
+    const accounts = Array.isArray(args[0]) ? (args[0] as string[]) : [];
+    handlers.onAccounts(accounts);
+  };
+  const onChain = (...args: unknown[]) => {
+    handlers.onChain(String(args[0] ?? ""));
+  };
+  provider.on?.("accountsChanged", onAccounts);
+  provider.on?.("chainChanged", onChain);
+  return () => {
+    provider.removeListener?.("accountsChanged", onAccounts);
+    provider.removeListener?.("chainChanged", onChain);
+    provider.off?.("accountsChanged", onAccounts);
+    provider.off?.("chainChanged", onChain);
+  };
 }
 
 export async function personalSign(provider: EthereumProvider, address: string, message: string): Promise<string> {

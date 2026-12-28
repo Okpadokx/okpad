@@ -46,8 +46,17 @@ export const CHAINS: Record<ChainKey, XLayerChain> = {
   },
 };
 
-export const DEFAULT_CHAIN: ChainKey =
-  process.env.NEXT_PUBLIC_DEFAULT_CHAIN === "mainnet" ? "mainnet" : "testnet";
+export const DEFAULT_CHAIN: ChainKey = "mainnet";
+
+export function explorerAddressUrl(chainKey: ChainKey, address: string): string {
+  return `${CHAINS[chainKey].explorer}/address/${address}`;
+}
+
+export function chainKeyFromId(chainId: number): ChainKey | null {
+  if (chainId === CHAINS.mainnet.id) return "mainnet";
+  if (chainId === CHAINS.testnet.id) return "testnet";
+  return null;
+}
 
 export function viemChainFor(chainKey: ChainKey) {
   const chain = CHAINS[chainKey];

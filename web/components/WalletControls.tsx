@@ -1,18 +1,27 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { formatOkb, pillAddr } from "@/lib/format";
-import { CHAINS } from "@/lib/chains";
+import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { WALLET_OPTIONS, matchWalletId, type DetectedProvider, type WalletId } from "@/lib/wallet";
 import { useWalletSession } from "@/components/WalletSession";
-
-const EXPLORER = "https://www.okx.com/web3/explorer/xlayer/address";
 
 export function WalletControls() {
   const wallet = useWalletSession();
   const [modal, setModal] = useState(false);
   const [popover, setPopover] = useState(false);
+
+  const closeModal = useCallback(() => setModal(false), []);
+
+  function openConnect() {
+    wallet.clearConnectError();
+    if (wallet.authMode === "privy") {
+      wallet.openLogin();
+      return;
+    }
+    setModal(true);
+  }
 
   if (wallet.account) {
     return (
@@ -30,10 +39,10 @@ export function WalletControls() {
 
   return (
     <>
-      <button className="rounded bg-ink px-2.5 py-1.5 text-xs font-medium text-paper sm:text-sm" onClick={() => setModal(true)}>
-        Connect Wallet
+      <button className="rounded bg-ink px-2.5 py-1.5 text-xs font-medium text-paper sm:text-sm" onClick={openConnect}>
+        {wallet.authMode === "privy" ? "Connect" : "Connect Wallet"}
       </button>
-      {modal ? <ConnectModal onClose={() => setModal(false)} /> : null}
+      {modal ? <ConnectModal onClose={closeModal} /> : null}
     </>
   );
 }
@@ -49,7 +58,15 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
       <div className="text-xs text-mute">Connected account</div>
       <div className="mt-1 tabular text-sm">{pillAddr(address)}</div>
       <div className="mt-1 text-xs tabular text-mute">{formatOkb(wallet.balance)} OKB</div>
+      {wallet.walletKind ? (
+        <div className="mt-2 inline-flex rounded border border-line px-1.5 py-0.5 text-[11px] text-emerald">
+          {wallet.walletKind === "embedded" ? "Embedded wallet" : "External wallet"}
+        </div>
+      ) : null}
       <div className="mt-3 grid gap-1.5">
+        <Link href="/profile" className="rounded border border-line px-2 py-1.5 text-sm" onClick={onClose}>
+          Profile
+        </Link>
         <button
           className="rounded border border-line px-2 py-1.5 text-left text-sm"
           onClick={async () => {
@@ -63,9 +80,25 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
         >
           {copied ? "Copied" : "Copy address"}
         </button>
-        <a className="rounded border border-line px-2 py-1.5 text-sm" href={`${EXPLORER}/${address}`} target="_blank" rel="noreferrer">
+        <a
+          className="rounded border border-line px-2 py-1.5 text-sm"
+          href={explorerAddressUrl(wallet.chainKey, address)}
+          target="_blank"
+          rel="noreferrer"
+        >
           OKX Explorer
         </a>
+        {wallet.exportEmbeddedWallet ? (
+          <button
+            className="rounded border border-line px-2 py-1.5 text-left text-sm"
+            onClick={async () => {
+              await wallet.exportEmbeddedWallet?.();
+              onClose();
+            }}
+          >
+            Export wallet
+          </button>
+        ) : null}
         <button
           className="rounded border border-line px-2 py-1.5 text-left text-sm"
           onClick={async () => {
@@ -75,9 +108,17 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
         >
           Add / Switch to X Layer (196)
         </button>
-        <Link href="/profile" className="rounded border border-line px-2 py-1.5 text-sm" onClick={onClose}>
-          Go to Profile
-        </Link>
+        {wallet.authMode === "privy" ? (
+          <button
+            className="rounded border border-line px-2 py-1.5 text-left text-sm"
+            onClick={() => {
+              wallet.connectAnother();
+              onClose();
+            }}
+          >
+            Switch / Connect another wallet
+          </button>
+        ) : null}
         <button
           className="rounded border border-line px-2 py-1.5 text-left text-sm text-sell"
           onClick={() => {
@@ -106,22 +147,42 @@ function ConnectModal({ onClose }: { onClose: () => void }) {
   const extra = wallet.detected.filter((row) => !matchWalletId(row));
   const chain = CHAINS[wallet.chainKey];
 
+  const clearConnectError = wallet.clearConnectError;
+  useEffect(() => {
+    clearConnectError();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [clearConnectError, onClose]);
+
   async function connectDetected(provider: DetectedProvider["provider"]) {
+    wallet.clearConnectError();
     try {
       await wallet.connect(provider);
       onClose();
     } catch {
-      /* status is set by the session */
+      /* error is shown inside this modal */
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-label="Connect Wallet">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded border border-line bg-card p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Connect Wallet"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded border border-line bg-card p-4"
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold">Connect Wallet</h2>
-            <p className="mt-1 text-sm text-mute">Choose a wallet for OKPad on X Layer.</p>
+            <p className="mt-1 text-sm text-mute">Choose a wallet for OKPad on X Layer Mainnet 196.</p>
           </div>
           <button className="rounded border border-line px-2 py-1 text-xs text-mute" onClick={onClose}>
             Close
@@ -133,11 +194,22 @@ function ConnectModal({ onClose }: { onClose: () => void }) {
             <span>
               App chain {chain.id}. Target X Layer 196.
             </span>
-            <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => wallet.switchMainnet()}>
+            <button
+              className="rounded border border-line px-2 py-1 text-xs"
+              onClick={async () => {
+                wallet.clearConnectError();
+                await wallet.switchMainnet();
+              }}
+            >
               Add / Switch to X Layer (196)
             </button>
           </div>
         </div>
+        {wallet.connectError ? (
+          <p className="mt-3 rounded border border-sell/40 bg-raised px-3 py-2 text-sm text-sell" role="alert">
+            {wallet.connectError}
+          </p>
+        ) : null}
         <div className="mt-3 grid gap-2">
           {WALLET_OPTIONS.map((option) => {
             const detected = detectedById.get(option.id);
@@ -157,6 +229,12 @@ function ConnectModal({ onClose }: { onClose: () => void }) {
                   <button className="mt-2 w-full rounded bg-ink px-3 py-1.5 text-sm text-paper" onClick={() => connectDetected(detected.provider)}>
                     Connect {option.name}
                   </button>
+                ) : option.id === "rabby" ? (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <a className="rounded border border-line px-2 py-1 text-xs" href={option.installUrl} target="_blank" rel="noreferrer">
+                      Install Rabby
+                    </a>
+                  </div>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-2">
                     <a className="rounded border border-line px-2 py-1 text-xs" href={option.deepLink(pageUrl)}>

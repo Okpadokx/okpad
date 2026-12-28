@@ -2,8 +2,25 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { APP_NAME, FEE_ROUTER_ADDRESS, LAUNCHPAD_ADDRESS, LAUNCH_FEE_OKB } from "@/lib/config";
-import { CHAINS } from "@/lib/chains";
+import {
+  APP_GITHUB_URL,
+  APP_NAME,
+  APP_SITE_URL,
+  APP_X_HANDLE,
+  APP_X_URL,
+  FEE_ROUTER_ADDRESS,
+  LAUNCHPAD_ADDRESS,
+  LAUNCH_FEE_OKB,
+  LP_LOCKER_ADDRESS,
+  MAIN_TOKEN_ADDRESS,
+  PLATFORM_TREASURY_ADDRESS,
+  TAX_ROUTER_ADDRESS,
+  TEST_LP_NFT_ID,
+  TEST_POOL_ADDRESS,
+  TEST_TOKEN_ADDRESS,
+  mainTokenUnset,
+} from "@/lib/config";
+import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 
 const SECTIONS = [
   { id: "intro", title: "Introduction and architecture" },
@@ -35,7 +52,19 @@ export default function DocsPage() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-4">
           <div>
             <div className="text-lg font-semibold">{APP_NAME} docs</div>
-            <div className="text-sm text-mute">okpad.family · @okpadfamily</div>
+            <div className="text-sm text-mute">
+              <a className="text-cobalt" href={APP_SITE_URL} target="_blank" rel="noopener noreferrer">
+                okpad.family
+              </a>
+              {" · "}
+              <a className="text-cobalt" href={APP_X_URL} target="_blank" rel="noopener noreferrer">
+                {APP_X_HANDLE}
+              </a>
+              {" · "}
+              <a className="text-cobalt" href={APP_GITHUB_URL} target="_blank" rel="noopener noreferrer">
+                GitHub
+              </a>
+            </div>
           </div>
           <Link href="/" className="rounded border border-line px-3 py-1.5 text-sm text-mute">
             Back to app
@@ -64,6 +93,19 @@ export default function DocsPage() {
               </a>
             ))}
           </nav>
+          <div className="mt-3 border-t border-line pt-3 text-xs text-mute">
+            <a className="text-cobalt" href={APP_SITE_URL} target="_blank" rel="noopener noreferrer">
+              okpad.family
+            </a>
+            {" · "}
+            <a className="text-cobalt" href={APP_X_URL} target="_blank" rel="noopener noreferrer">
+              {APP_X_HANDLE}
+            </a>
+            {" · "}
+            <a className="text-cobalt" href={APP_GITHUB_URL} target="_blank" rel="noopener noreferrer">
+              GitHub
+            </a>
+          </div>
         </aside>
         <article className="min-w-0 space-y-4 break-words">
           <div className="lg:hidden">
@@ -77,10 +119,22 @@ export default function DocsPage() {
 
           <Section id="intro" title="Introduction and architecture">
             <p>
-              {APP_NAME} launches each token directly into a Uniswap V3 1% pool on X Layer. The pair quote is OKB, USDC, or a verified xStock wrapper. The full 1,000,000,000 supply is deposited as single-sided liquidity and the LP NFT is locked in LpLocker from block 1. Site: okpad.family. X: @okpadfamily.
+              {APP_NAME} launches each token directly into a Uniswap V3 1% pool on X Layer. The pair quote is OKB, USDC, or a verified xStock wrapper. The full 1,000,000,000 supply is deposited as single-sided liquidity and the LP NFT is locked in LpLocker from block 1. Site:{" "}
+              <a className="text-cobalt" href={APP_SITE_URL} target="_blank" rel="noopener noreferrer">
+                okpad.family
+              </a>
+              . X:{" "}
+              <a className="text-cobalt" href={APP_X_URL} target="_blank" rel="noopener noreferrer">
+                {APP_X_HANDLE}
+              </a>
+              . GitHub:{" "}
+              <a className="text-cobalt" href={APP_GITHUB_URL} target="_blank" rel="noopener noreferrer">
+                GitHub
+              </a>
+              .
             </p>
             <p>Collected pool fees split 70% to the token creator fee recipient, 10% to the platform treasury, and 20% to buy back and burn the main platform token.</p>
-            <p>Mainnet chain ID 196 is the live Uniswap V3 target. The network switcher also lists X Layer Testnet chain ID 1952.</p>
+            <p>OKPad V1 is LIVE on X Layer Mainnet 196. The network switcher also lists X Layer Testnet chain ID 1952.</p>
           </Section>
 
           <Section id="quickstart" title="Quickstart">
@@ -156,19 +210,29 @@ export default function DocsPage() {
             </ul>
             <p>Creator and treasury balances use pull claims: claimCreatorFees and claimTreasuryFees. A reverting recipient cannot block later collects.</p>
             <p>Before the main token is locked, the 20% buyback share accumulates in pendingBuybackOKB. executeBuybackAndBurn reverts with MainTokenNotLocked until the owner calls setAndLockMainToken. After that lock, anyone can swap pending OKB through the main token 1% pool and burn the bought tokens, which reduces totalSupply.</p>
-            <p>The main platform token status stays Unset until that token is deployed and locked on-chain.</p>
+            <p>Main Platform Token: Unset (no official token deployed). The 20% buyback share stays in pendingBuybackOKB until an official token is deployed and locked.</p>
           </Section>
 
           <Section id="contracts" title="Smart contracts and ABIs">
-            <CopyRow label="DirectLaunchFactory address" value={LAUNCHPAD_ADDRESS || "Awaiting deployment"} />
-            <CopyRow label="FeeRouter address" value={FEE_ROUTER_ADDRESS || "Awaiting deployment"} />
-            <CopyRow label="Multicall3" value="0xcA11bde05977b3631167028862bE2a173976CA11" />
-            <CopyRow label="Mainnet WOKB" value={CHAINS.mainnet.wokb || ""} />
-            <CopyRow label="UniswapV3Factory" value={CHAINS.mainnet.v3Factory || ""} />
-            <CopyRow label="NonfungiblePositionManager" value={CHAINS.mainnet.positionManager || ""} />
-            <CopyRow label="SwapRouter02" value={CHAINS.mainnet.swapRouter02 || ""} />
-            <CopyRow label="QuoterV2" value={CHAINS.mainnet.quoterV2 || ""} />
-            <p>Deploy with contracts/script/DeployMainnet.s.sol on chain 196.</p>
+            <p>OKPad V1 is LIVE on X Layer Mainnet 196. These are the verified contract addresses.</p>
+            <ContractRow label="DirectLaunchFactory" value={LAUNCHPAD_ADDRESS} />
+            <ContractRow label="FeeRouter" value={FEE_ROUTER_ADDRESS} />
+            <ContractRow label="LpLocker" value={LP_LOCKER_ADDRESS} />
+            <ContractRow label="TaxRouter" value={TAX_ROUTER_ADDRESS} />
+            <ContractRow label="Platform Treasury" value={PLATFORM_TREASURY_ADDRESS} />
+            <CopyRow
+              label="Main Platform Token"
+              value={mainTokenUnset(MAIN_TOKEN_ADDRESS) ? "Unset (no official token deployed)" : MAIN_TOKEN_ADDRESS}
+            />
+            <ContractRow label="Live test token OKTEST" value={TEST_TOKEN_ADDRESS} />
+            <ContractRow label="OKTEST pool" value={TEST_POOL_ADDRESS} />
+            <CopyRow label="OKTEST LP NFT" value={`#${TEST_LP_NFT_ID.toString()} locked in LpLocker`} />
+            <ContractRow label="Multicall3" value="0xcA11bde05977b3631167028862bE2a173976CA11" />
+            <ContractRow label="Mainnet WOKB" value={CHAINS.mainnet.wokb || ""} />
+            <ContractRow label="UniswapV3Factory" value={CHAINS.mainnet.v3Factory || ""} />
+            <ContractRow label="NonfungiblePositionManager" value={CHAINS.mainnet.positionManager || ""} />
+            <ContractRow label="SwapRouter02" value={CHAINS.mainnet.swapRouter02 || ""} />
+            <ContractRow label="QuoterV2" value={CHAINS.mainnet.quoterV2 || ""} />
             <CopyBlock
               value={`launchQuoted(string name, string symbol, string metadataURI, address feeRecipient, uint8 preset, bytes32 salt, uint256 minTokensOut, address quote, uint16 extraTaxBps, uint256 quoteBuyAmount)
 collectFees(uint256 tokenId)
@@ -188,10 +252,10 @@ executeBuybackAndBurn(uint256 minTokensOut)`}
 
           <Section id="faq" title="FAQ">
             <p>Why does the default starting market cap use 32 OKB? That preset opens near $2.7k at $84.30 per OKB. Creators can still choose 100 OKB or 200 OKB.</p>
-            <p>Why do counters show 0? If factory and fee router addresses are unset, the app shows zeros and an awaiting-deployment state. It does not invent tokens or volume.</p>
+            <p>Why can counters show 0? The app reads live X Layer Mainnet 196 contracts. It does not invent tokens or volume. Testnet 1952 has no OKPad deployment, so that network stays at zero.</p>
             <p>Who can run buyback and burn? Anyone, after the main token is locked and pendingBuybackOKB is greater than zero.</p>
             <p>What happens to rounding dust? Creator share receives the remainder after the 10% treasury and 20% buyback cuts, so no wei is left unassigned.</p>
-            <p>What is the main platform token status today? It is Unset until the token is deployed and locked on-chain with setAndLockMainToken.</p>
+            <p>What is the main platform token status today? Main Platform Token: Unset (no official token deployed).</p>
           </Section>
 
           <Section id="vision" title="Bigger Picture & Vision">
@@ -202,7 +266,7 @@ executeBuybackAndBurn(uint256 minTokensOut)`}
               Each launch opens a direct Uniswap V3 single-sided pool. The full supply sits in that pool from block 1, and LpLocker holds the LP NFT permanently. Trading starts on the live pool from the first block. That path removes the bonding-curve graduation step that would later move liquidity. The locked LP has no withdraw, transfer, or decrease path, so the pool stays in place after buyers arrive.
             </p>
             <p>
-              Collected pool fees send 20% into a permissionless buyback-and-burn of the main platform token. After that token is locked, anyone can spend the pending OKB, buy the main token on its 1% pool, and burn the bought tokens. That path ties platform growth to real trading volume over time. The main platform token status is Unset until the token is deployed and locked on-chain. Until then, the 20% share waits in pendingBuybackOKB and executeBuybackAndBurn stays closed.
+              Collected pool fees send 20% into a permissionless buyback-and-burn of the main platform token. After that token is locked, anyone can spend the pending OKB, buy the main token on its 1% pool, and burn the bought tokens. That path ties platform growth to real trading volume over time. Main Platform Token: Unset (no official token deployed). Until an official token is locked, the 20% share waits in pendingBuybackOKB and executeBuybackAndBurn stays closed.
             </p>
           </Section>
 
@@ -253,6 +317,22 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       <div className="min-w-0">
         <div className="text-xs text-mute">{label}</div>
         <div className="tabular break-all text-sm">{value}</div>
+      </div>
+      <CopyButton value={value} />
+    </div>
+  );
+}
+
+function ContractRow({ label, value }: { label: string; value: string }) {
+  const explorer = explorerAddressUrl("mainnet", value);
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-2 rounded border border-line bg-raised px-3 py-2">
+      <div className="min-w-0">
+        <div className="text-xs text-mute">{label}</div>
+        <div className="tabular break-all text-sm">{value}</div>
+        <a className="text-xs text-cobalt" href={explorer} target="_blank" rel="noopener noreferrer">
+          Explorer
+        </a>
       </div>
       <CopyButton value={value} />
     </div>

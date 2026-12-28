@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
 
-const APP = process.env.E2E_APP_URL || "http://127.0.0.1:3000";
+const APP = process.env.E2E_APP_URL || "http://localhost:3000";
 const ARTIFACTS = "/opt/cursor/artifacts";
 fs.mkdirSync(ARTIFACTS, { recursive: true });
 
@@ -60,6 +60,17 @@ async function assertNoOverflow(page, label) {
   }
 }
 
+async function assertExternalLink(page, name, href, label) {
+  const link = page.getByRole("link", { name, exact: true }).filter({ visible: true }).first();
+  await link.waitFor();
+  const actualHref = await link.getAttribute("href");
+  const target = await link.getAttribute("target");
+  const rel = await link.getAttribute("rel");
+  if (actualHref !== href) fail(`${label} ${name} href ${actualHref}`);
+  if (target !== "_blank") fail(`${label} ${name} target ${target}`);
+  if (!rel || !rel.includes("noopener") || !rel.includes("noreferrer")) fail(`${label} ${name} rel ${rel}`);
+}
+
 async function assertClean(bag, label) {
   if (bag.consoleErrors.length) fail(`${label} console errors: ${bag.consoleErrors.join(" | ")}`);
   if (bag.pageErrors.length) fail(`${label} page errors: ${bag.pageErrors.join(" | ")}`);
@@ -77,21 +88,81 @@ async function clickTab(page, name) {
 
 async function installMockWallet(page, options = {}) {
   await page.addInitScript((cfg) => {
-    const account = cfg.account;
+    const listeners = { accountsChanged: [], chainChanged: [] };
+    const state = {
+      account: localStorage.getItem("okpad.e2e.account") || cfg.account,
+      chainId: cfg.chainId,
+      authorized: localStorage.getItem("okpad.e2e.authorized") === "1",
+      rejectConnect: Boolean(cfg.rejectConnect),
+      rejectSwitch: Boolean(cfg.rejectSwitch),
+      requestAccounts: 0,
+      ethAccounts: 0,
+    };
+    const emit = (event, payload) => {
+      for (const handler of listeners[event] || []) handler(payload);
+    };
     const provider = {
       isMetaMask: true,
-      request: async ({ method }) => {
-        if (method === "eth_chainId") return cfg.chainId;
-        if (method === "eth_accounts" || method === "eth_requestAccounts") return [account];
-        if (method === "wallet_switchEthereumChain" || method === "wallet_addEthereumChain") return null;
+      request: async ({ method, params }) => {
+        if (method === "eth_chainId") return state.chainId;
+        if (method === "eth_accounts") {
+          state.ethAccounts += 1;
+          return state.authorized ? [state.account] : [];
+        }
+        if (method === "eth_requestAccounts") {
+          state.requestAccounts += 1;
+          if (state.rejectConnect) {
+            const err = new Error("User rejected the request.");
+            err.code = 4001;
+            throw err;
+          }
+          state.authorized = true;
+          localStorage.setItem("okpad.e2e.authorized", "1");
+          return [state.account];
+        }
+        if (method === "wallet_switchEthereumChain") {
+          if (state.rejectSwitch) {
+            const err = new Error("User rejected the request.");
+            err.code = 4001;
+            throw err;
+          }
+          state.chainId = params[0].chainId;
+          emit("chainChanged", state.chainId);
+          return null;
+        }
+        if (method === "wallet_addEthereumChain") return null;
         if (method === "personal_sign") return "0x" + "11".repeat(65);
         if (method === "eth_getBalance") return "0x0";
         throw new Error(`unsupported ${method}`);
       },
-      on: () => {},
-      removeListener: () => {},
+      on: (event, handler) => {
+        listeners[event] = listeners[event] || [];
+        listeners[event].push(handler);
+      },
+      removeListener: (event, handler) => {
+        listeners[event] = (listeners[event] || []).filter((item) => item !== handler);
+      },
+      off: (event, handler) => {
+        listeners[event] = (listeners[event] || []).filter((item) => item !== handler);
+      },
     };
     window.ethereum = provider;
+    window.__okpadMock = {
+      state,
+      setAccount(next) {
+        state.account = next;
+        if (next) localStorage.setItem("okpad.e2e.account", next);
+        else localStorage.removeItem("okpad.e2e.account");
+        emit("accountsChanged", next ? [next] : []);
+      },
+      setChain(next) {
+        state.chainId = next;
+        emit("chainChanged", next);
+      },
+      listenerCount() {
+        return (listeners.accountsChanged || []).length + (listeners.chainChanged || []).length;
+      },
+    };
     const announce = () => {
       window.dispatchEvent(
         new CustomEvent("eip6963:announceProvider", {
@@ -104,18 +175,55 @@ async function installMockWallet(page, options = {}) {
     };
     window.addEventListener("eip6963:requestProvider", announce);
     announce();
-  }, { account: SAMPLE, chainId: options.chainId || "0x7a0" });
+  }, {
+    account: options.account || SAMPLE,
+    chainId: options.chainId || "0xc4",
+    rejectConnect: Boolean(options.rejectConnect),
+    rejectSwitch: Boolean(options.rejectSwitch),
+  });
+}
+
+const DOWNLOAD_HOST = /metamask\.io|rabby\.io|phantom\.app|coinbase\.com\/wallet|chromewebstore\.google\.com|chrome\.google\.com\/webstore|addons\.mozilla\.org|microsoftedge\.microsoft\.com\/addons/i;
+
+async function assertPrivyConnect(page, label) {
+  const popups = [];
+  const onPopup = (popup) => popups.push(popup);
+  page.on("popup", onPopup);
+  const before = page.url();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByText("Connect to OKPad").waitFor({ timeout: 20000 });
+  await page.getByText("Log in with email or socials").waitFor();
+  await page.getByText("I have a passkey").waitFor();
+  await page.getByText("MetaMask", { exact: true }).waitFor();
+  await page.waitForTimeout(800);
+  const after = page.url();
+  if (new URL(after).origin !== new URL(before).origin) fail(`${label} Connect redirected away from the app: ${after}`);
+  if (DOWNLOAD_HOST.test(after)) fail(`${label} Connect redirected to a wallet download page: ${after}`);
+  for (const popup of popups) {
+    const popupUrl = popup.url();
+    if (DOWNLOAD_HOST.test(popupUrl)) fail(`${label} Connect opened a wallet download page: ${popupUrl}`);
+  }
+  const body = await page.locator("body").innerText();
+  if (/Download MetaMask|Install MetaMask|Download Rabby|Install Rabby/i.test(body)) {
+    fail(`${label} Connect showed a wallet download prompt`);
+  }
+  const modalText = body;
+  await assertNoOverflow(page, `${label} privy modal`);
+  page.off("popup", onPopup);
+  return modalText;
 }
 
 async function runViewport(browser, viewport, label) {
   const bag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  page.setDefaultNavigationTimeout(90000);
   attachGuards(page, bag);
 
   await page.goto(APP, { waitUntil: "networkidle" });
   await page.getByText("OKPad").first().waitFor({ state: "visible" });
-  await page.getByText("Tokens Launched").waitFor();
+  await page.getByText("LIVE X Layer Mainnet 196").waitFor();
+  await page.getByText("OKTEST").first().waitFor();
   await page.getByText("Tokens Launched").waitFor();
   await page.getByText("24h Volume").waitFor();
   await page.getByText("Total Trades").waitFor();
@@ -148,6 +256,8 @@ async function runViewport(browser, viewport, label) {
       fail("mobile quick links still group Profile with Docs");
     }
   }
+  await assertExternalLink(page, "@okpadfamily", "https://x.com/okpadfamily", `${label} footer`);
+  await assertExternalLink(page, "GitHub", "https://github.com/Okpadokx/okpad", `${label} footer`);
   await assertNoOverflow(page, `${label} explore`);
   if (label === "mobile") {
     await page.screenshot({ path: path.join(ARTIFACTS, "v1-explore-mobile.png"), fullPage: true });
@@ -167,22 +277,16 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("dialog", { name: "Jump search" }).waitFor();
   await page.getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Connect Wallet" }).click();
-  const modal = page.getByRole("dialog", { name: "Connect Wallet" });
-  await modal.waitFor();
-  for (const name of ["OKX Wallet", "MetaMask", "Rabby", "Coinbase Wallet", "Phantom", "Bitget Wallet", "Trust Wallet"]) {
-    await modal.getByText(name, { exact: true }).waitFor();
-  }
-  await modal.getByRole("link", { name: "Open OKX Wallet" }).waitFor();
-  await modal.getByRole("link", { name: "Install MetaMask" }).waitFor();
-  await modal.getByRole("button", { name: "Add / Switch to X Layer (196)" }).waitFor();
-  await assertNoOverflow(page, `${label} wallet modal`);
-  if (label === "mobile") {
-    await modal.getByText("Trust Wallet", { exact: true }).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: path.join(ARTIFACTS, "wallet-modal-mobile.png") });
-    await modal.getByText("OKX Wallet", { exact: true }).scrollIntoViewIfNeeded();
-  }
-  await modal.getByRole("button", { name: "Close" }).click();
+  const network = page.getByLabel("Network");
+  if ((await network.inputValue()) !== "mainnet") fail(`${label} default chain is not mainnet 196`);
+
+  await assertPrivyConnect(page, `${label} connect`);
+  await page.screenshot({
+    path: path.join(ARTIFACTS, label === "mobile" ? "privy-connect-mobile.png" : "privy-connect-desktop.png"),
+  });
+  await page.keyboard.press("Escape");
+  await page.locator('iframe[src*="privy"]').first().waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
+  if (new URL(page.url()).origin !== new URL(APP).origin) fail(`${label} closing Privy left the app`);
 
   await clickTab(page, "Launch");
   await page.getByRole("button", { name: "Launch token" }).waitFor();
@@ -252,7 +356,7 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: "Claim creator fees" }).click();
   await page.getByRole("status").waitFor();
   const earnStatus = (await page.getByRole("status").textContent()) || "";
-  if (!/Connect a wallet|Awaiting deployment/.test(earnStatus)) fail(`${label} earn preflight status: ${earnStatus}`);
+  if (!/Connect a wallet/.test(earnStatus)) fail(`${label} earn preflight status: ${earnStatus}`);
   await assertNoOverflow(page, `${label} earn`);
 
   await clickTab(page, "Burn");
@@ -265,7 +369,8 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: "Execute Buyback & Burn" }).click();
   await page.getByRole("status").waitFor();
   const burnStatus = (await page.getByRole("status").textContent()) || "";
-  if (!/Connect a wallet|Awaiting deployment/.test(burnStatus)) fail(`${label} burn preflight status: ${burnStatus}`);
+  if (!/Connect a wallet/.test(burnStatus)) fail(`${label} burn preflight status: ${burnStatus}`);
+  await page.getByText("Main Platform Token: Unset (no official token deployed).").waitFor();
   await assertNoOverflow(page, `${label} burn`);
 
   await page.goto(`${APP}/profile`, { waitUntil: "networkidle" });
@@ -304,11 +409,14 @@ async function runViewport(browser, viewport, label) {
   await page.goto(`${APP}/leaderboard`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Top Creators" }).waitFor();
   await page.getByRole("heading", { name: "Top Traders" }).waitFor();
-  await page.getByText("Awaiting deployment. Counters stay at 0.").first().waitFor();
+  const leaderboardText = await page.locator("body").innerText();
+  if (/Awaiting deployment/.test(leaderboardText)) fail(`${label} leaderboard still awaiting deployment`);
   await assertNoOverflow(page, `${label} leaderboard`);
 
   await page.goto(`${APP}/docs`, { waitUntil: "networkidle" });
   await page.getByText("OKPad docs").waitFor();
+  await assertExternalLink(page, "@okpadfamily", "https://x.com/okpadfamily", `${label} docs`);
+  await assertExternalLink(page, "GitHub", "https://github.com/Okpadokx/okpad", `${label} docs`);
   for (const title of SECTIONS) {
     await page.getByRole("heading", { name: title }).waitFor();
   }
@@ -322,7 +430,26 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("heading", { name: "Bigger Picture & Vision" }).waitFor();
   const vision = await page.locator("#vision").innerText();
   if (!vision.includes("196")) fail(`${label} docs vision missing chain 196`);
-  if (!vision.includes("Unset")) fail(`${label} docs vision missing Unset`);
+  if (!vision.includes("Unset (no official token deployed)")) fail(`${label} docs vision missing Unset`);
+  const contracts = await page.locator("#contracts").innerText();
+  for (const address of [
+    "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
+    "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
+    "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+    "0x9916b85f6fcf412290fBc3Fd3262d510727da922",
+    "0x3679a78B588e75877017875Da74ea62ea966239A",
+    "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
+  ]) {
+    if (!contracts.toLowerCase().includes(address.toLowerCase())) fail(`${label} docs missing ${address}`);
+    const href = `https://www.okx.com/web3/explorer/xlayer/address/${address}`.toLowerCase();
+    const hasExplorer = await page.locator("#contracts a").evaluateAll(
+      (nodes, target) => nodes.some((node) => (node.getAttribute("href") || "").toLowerCase() === target),
+      href,
+    );
+    if (!hasExplorer) fail(`${label} docs explorer missing ${href}`);
+  }
+  if (!contracts.includes("Unset (no official token deployed)")) fail(`${label} docs main token not marked unset`);
+  if (/Awaiting deployment/.test(contracts)) fail(`${label} docs contracts still awaiting deployment`);
   const builders = await page.locator("#builders").innerText();
   if (!builders.includes("70%")) fail(`${label} docs builders missing 70%`);
   if (!builders.includes("Planned")) fail(`${label} docs builders missing Planned`);
@@ -353,32 +480,11 @@ async function runViewport(browser, viewport, label) {
   const walletBag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
   const walletCtx = await browser.newContext({ viewport });
   const walletPage = await walletCtx.newPage();
+  walletPage.setDefaultNavigationTimeout(90000);
   attachGuards(walletPage, walletBag);
-  await installMockWallet(walletPage);
   await walletPage.goto(APP, { waitUntil: "networkidle" });
-  await walletPage.getByRole("button", { name: "Connect Wallet" }).click();
-  const detected = walletPage.getByRole("dialog", { name: "Connect Wallet" });
-  await detected.waitFor();
-  await detected.getByText("Detected").first().waitFor();
-  await detected.getByRole("button", { name: "Connect MetaMask" }).click();
-  await walletPage.getByText("OKB ·").waitFor();
-  await walletPage.getByText("OKB ·").click();
-  await walletPage.getByRole("dialog", { name: "Account" }).waitFor();
-  await walletPage.getByRole("button", { name: "Copy address" }).waitFor();
-  await walletPage.getByRole("link", { name: "OKX Explorer" }).waitFor();
-  await walletPage.getByRole("button", { name: "Add / Switch to X Layer (196)" }).waitFor();
-  await walletPage.getByRole("link", { name: "Go to Profile" }).waitFor();
-  await walletPage.getByRole("button", { name: "Disconnect" }).waitFor();
-  await assertNoOverflow(walletPage, `${label} account popover`);
-  await clickTab(walletPage, "Launch");
-  await walletPage.getByRole("button", { name: "Launch token" }).click();
-  await walletPage.getByRole("status").waitFor();
-  const launchStatus = (await walletPage.getByRole("status").textContent()) || "";
-  if (!/Awaiting deployment/.test(launchStatus)) fail(`${label} connected launch status: ${launchStatus}`);
-  await clickTab(walletPage, "Earn");
-  await walletPage.getByRole("button", { name: "Claim creator fees" }).click();
-  await walletPage.getByRole("status").getByText("Awaiting deployment.", { exact: true }).waitFor();
-  await assertClean(walletBag, `${label} wallet`);
+  await assertPrivyConnect(walletPage, `${label} privy`);
+  await assertClean(walletBag, `${label} privy`);
   await walletCtx.close();
 
   return { label, viewport, sections: SECTIONS.length };

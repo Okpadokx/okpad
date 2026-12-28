@@ -1,0 +1,256 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createWalletClient, custom, isAddress, type WalletClient } from "viem";
+import { useActiveWallet, useExportWallet, usePrivy, useWallets, type ConnectedWallet } from "@privy-io/react-auth";
+import { CHAINS, DEFAULT_CHAIN, chainKeyFromId, viemChainFor, type ChainKey } from "@/lib/chains";
+import { readOkbBalance } from "@/lib/rpc";
+import { readChainId, subscribeProvider, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+import { WalletSessionContext, type WalletKind } from "@/components/WalletSession";
+
+function asProvider(provider: { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> }): EthereumProvider {
+  return provider as EthereumProvider;
+}
+
+function chainIdFromWallet(wallet: ConnectedWallet | undefined, fallback: number | null): number | null {
+  if (!wallet?.chainId) return fallback;
+  const raw = wallet.chainId.includes(":") ? wallet.chainId.split(":")[1] : wallet.chainId;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function isEmbedded(wallet: ConnectedWallet | undefined): boolean {
+  const type = wallet?.walletClientType || "";
+  return type === "privy" || type === "privy-v2";
+}
+
+function pickWallet(wallets: ConnectedWallet[], preferred?: string | null): ConnectedWallet | undefined {
+  const ethereum = wallets.filter((wallet) => wallet.type === "ethereum" || !wallet.type);
+  if (preferred) {
+    const match = ethereum.find((wallet) => wallet.address.toLowerCase() === preferred.toLowerCase());
+    if (match) return match;
+  }
+  return ethereum[0];
+}
+
+export function PrivyWalletSessionProvider({ children }: { children: React.ReactNode }) {
+  const { ready, authenticated, login, logout, connectWallet } = usePrivy();
+  const { wallets, ready: walletsReady } = useWallets();
+  const { wallet: activeWallet } = useActiveWallet();
+  const { exportWallet } = useExportWallet();
+  const [chainKey, setChainKeyState] = useState<ChainKey>(DEFAULT_CHAIN);
+  const [account, setAccount] = useState<`0x${string}` | null>(null);
+  const [provider, setProvider] = useState<EthereumProvider | null>(null);
+  const [balance, setBalance] = useState(0n);
+  const [status, setStatus] = useState("");
+  const [connectError, setConnectError] = useState("");
+  const [walletChainId, setWalletChainId] = useState<number | null>(null);
+  const [walletKind, setWalletKind] = useState<WalletKind | null>(null);
+  const activeWalletRef = useRef<ConnectedWallet | null>(null);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  const detachProvider = useCallback(() => {
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
+  }, []);
+
+  const applyWalletChain = useCallback((chainId: number) => {
+    setWalletChainId(chainId);
+    const nextKey = chainKeyFromId(chainId);
+    if (nextKey) setChainKeyState(nextKey);
+    if (chainId !== CHAINS.mainnet.id) {
+      setStatus("Switch back to X Layer 196.");
+    } else {
+      setStatus((current) => (current === "Switch back to X Layer 196." ? "" : current));
+    }
+  }, []);
+
+  const attachProvider = useCallback(
+    (next: EthereumProvider) => {
+      detachProvider();
+      unsubscribeRef.current = subscribeProvider(next, {
+        onAccounts: (accounts) => {
+          const first = accounts[0];
+          if (!first || !isAddress(first)) {
+            setAccount(null);
+            setBalance(0n);
+            setStatus("Wallet disconnected.");
+            return;
+          }
+          setAccount(first);
+          setStatus(`Connected ${first.slice(0, 6)}…${first.slice(-4)}`);
+        },
+        onChain: (chainIdHex) => {
+          const chainId = Number(chainIdHex);
+          if (!Number.isFinite(chainId)) return;
+          applyWalletChain(chainId);
+        },
+      });
+    },
+    [applyWalletChain, detachProvider],
+  );
+
+  useEffect(() => () => detachProvider(), [detachProvider]);
+
+  useEffect(() => {
+    if (!ready || !walletsReady) return;
+    if (!authenticated) {
+      detachProvider();
+      activeWalletRef.current = null;
+      setAccount(null);
+      setProvider(null);
+      setBalance(0n);
+      setWalletChainId(null);
+      setWalletKind(null);
+      return;
+    }
+
+    const preferred = activeWallet && "address" in activeWallet ? activeWallet.address : null;
+    const nextWallet = pickWallet(wallets, preferred);
+    if (!nextWallet || !isAddress(nextWallet.address)) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        if (chainIdFromWallet(nextWallet, null) !== CHAINS.mainnet.id) {
+          await nextWallet.switchChain(CHAINS.mainnet.id);
+        }
+        const nextProvider = asProvider(await nextWallet.getEthereumProvider());
+        if (cancelled) return;
+        const chainId = await readChainId(nextProvider).catch(() => chainIdFromWallet(nextWallet, CHAINS.mainnet.id) ?? CHAINS.mainnet.id);
+        if (cancelled) return;
+        activeWalletRef.current = nextWallet;
+        setAccount(nextWallet.address as `0x${string}`);
+        setProvider(nextProvider);
+        setWalletKind(isEmbedded(nextWallet) ? "embedded" : "external");
+        attachProvider(nextProvider);
+        applyWalletChain(chainId);
+        setStatus(`Connected ${nextWallet.address.slice(0, 6)}…${nextWallet.address.slice(-4)}`);
+      } catch (err) {
+        if (cancelled) return;
+        const message = walletErrorMessage(err, "Could not switch network", "switch");
+        setConnectError(message);
+        setStatus(message);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWallet, applyWalletChain, attachProvider, authenticated, detachProvider, ready, wallets, walletsReady]);
+
+  const refreshBalance = useCallback(async () => {
+    if (!account) {
+      setBalance(0n);
+      return;
+    }
+    try {
+      setBalance(await readOkbBalance(chainKey, account));
+    } catch {
+      setBalance(0n);
+    }
+  }, [account, chainKey]);
+
+  useEffect(() => {
+    refreshBalance();
+    const id = setInterval(refreshBalance, 12_000);
+    return () => clearInterval(id);
+  }, [refreshBalance]);
+
+  const walletClient = useMemo(() => {
+    if (!provider) return null;
+    return createWalletClient({ chain: viemChainFor(chainKey), transport: custom(provider) });
+  }, [provider, chainKey]);
+
+  const switchChain = useCallback(
+    async (key: ChainKey) => {
+      setChainKeyState(key);
+      const active = activeWalletRef.current;
+      if (!active) return;
+      try {
+        await active.switchChain(CHAINS[key].id);
+        const nextProvider = asProvider(await active.getEthereumProvider());
+        setProvider(nextProvider);
+        attachProvider(nextProvider);
+        const current = await readChainId(nextProvider);
+        applyWalletChain(current);
+      } catch (err) {
+        const message = walletErrorMessage(err, "Could not switch network", "switch");
+        setConnectError(message);
+        setStatus(message);
+      }
+    },
+    [applyWalletChain, attachProvider],
+  );
+
+  const switchMainnet = useCallback(async () => {
+    await switchChain("mainnet");
+  }, [switchChain]);
+
+  const disconnect = useCallback(() => {
+    detachProvider();
+    activeWalletRef.current = null;
+    setAccount(null);
+    setProvider(null);
+    setBalance(0n);
+    setWalletChainId(null);
+    setWalletKind(null);
+    setConnectError("");
+    setStatus("Wallet disconnected.");
+    void logout();
+  }, [detachProvider, logout]);
+
+  const exportEmbeddedWallet = useCallback(async () => {
+    if (!account || walletKind !== "embedded") return;
+    await exportWallet({ address: account });
+  }, [account, exportWallet, walletKind]);
+
+  const value = useMemo(
+    () => ({
+      chainKey,
+      setChainKey: setChainKeyState,
+      account,
+      provider,
+      walletClient: walletClient as WalletClient | null,
+      balance,
+      detected: [],
+      status,
+      connectError,
+      walletChainId,
+      authMode: "privy" as const,
+      walletKind,
+      setStatus,
+      clearConnectError: () => setConnectError(""),
+      connect: async () => {
+        login();
+      },
+      openLogin: () => login(),
+      connectAnother: () => connectWallet(),
+      exportEmbeddedWallet: walletKind === "embedded" ? exportEmbeddedWallet : null,
+      disconnect,
+      switchChain,
+      switchMainnet,
+      refreshBalance,
+    }),
+    [
+      chainKey,
+      account,
+      provider,
+      walletClient,
+      balance,
+      status,
+      connectError,
+      walletChainId,
+      walletKind,
+      login,
+      connectWallet,
+      exportEmbeddedWallet,
+      disconnect,
+      switchChain,
+      switchMainnet,
+      refreshBalance,
+    ],
+  );
+
+  return <WalletSessionContext.Provider value={value}>{children}</WalletSessionContext.Provider>;
+}

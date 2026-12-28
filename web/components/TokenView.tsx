@@ -8,7 +8,7 @@ import { PriceChart } from "@/components/PriceChart";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useWalletSession } from "@/components/WalletSession";
 import { POOL_FEE } from "@/lib/config";
-import { CHAINS, viemChainFor } from "@/lib/chains";
+import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
 import { formatOkb, formatQuote, formatTokens, parseOkb, pillAddr } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
 import { executeTrade, quoteTrade } from "@/lib/trade";
@@ -367,7 +367,7 @@ export function TokenView({ rawAddress }: { rawAddress: string }) {
                     >
                       {copied ? "Copied" : "Copy"}
                     </button>
-                    <a className="text-xs text-cobalt" href={`https://www.okx.com/web3/explorer/xlayer/address/${token.address}`} target="_blank" rel="noreferrer">
+                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, token.address)} target="_blank" rel="noreferrer">
                       OKX Explorer
                     </a>
                   </div>

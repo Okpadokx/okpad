@@ -45,6 +45,14 @@ export function SiteHeader({ title }: { title?: string }) {
         <span className="hidden sm:inline">
           {chain.name} · chain {chain.id}
         </span>
+        {wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? (
+          <span className="flex flex-wrap items-center gap-2 text-sell" role="status">
+            Switch back to X Layer 196.
+            <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => wallet.switchMainnet()}>
+              Switch to 196
+            </button>
+          </span>
+        ) : null}
         <div className="flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
           <Link href="/?tab=burn" className="rounded border border-line px-2 py-1">
             Burn

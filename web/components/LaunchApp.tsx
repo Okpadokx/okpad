@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { encodeFunctionData, formatEther, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
@@ -24,7 +24,7 @@ import { formatGas, formatOkb, formatQuote, formatTokens, parseOkb, shortAddr } 
 import { QUOTE_ASSETS, TAX_PRESETS, quoteKind } from "@/lib/quotes";
 import { fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
 import { executeTrade, quoteTrade } from "@/lib/trade";
-import { APP_DOMAIN, APP_X_HANDLE } from "@/lib/config";
+import { APP_DOMAIN, APP_GITHUB_URL, APP_SITE_URL, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
 import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi, swapRouterAbi, wokbAbi } from "@/lib/abi";
 import {
@@ -89,24 +89,31 @@ export default function LaunchApp() {
 
   const chain = CHAINS[chainKey];
 
+  const refreshLock = useRef(false);
   const refresh = useCallback(async () => {
-    const [tel, state, burnLogs] = await Promise.all([
-      readTelemetry(chainKey),
-      readLaunchpadState(chainKey),
-      readBurnTape(chainKey).catch(() => []),
-    ]);
-    const trades = await readTradeTape(chainKey, state.tokens).catch(() => []);
-    const history = await readSwapHistory(chainKey, state.tokens).catch(() => []);
-    const nextStats = protocolStatsFrom(state.tokens, state.feeRouter, history);
-    setTelemetry(tel);
-    setTokens(state.tokens);
-    setFeeRouter(state.feeRouter);
-    setDeployed(state.deployed);
-    setTape(trades);
-    setSwaps(history);
-    setStats(nextStats);
-    setBurns(burnLogs);
-    if (!selected && state.tokens[0]) setSelected(state.tokens[0].address);
+    if (refreshLock.current) return;
+    refreshLock.current = true;
+    try {
+      const [tel, state, burnLogs] = await Promise.all([
+        readTelemetry(chainKey),
+        readLaunchpadState(chainKey),
+        readBurnTape(chainKey).catch(() => []),
+      ]);
+      const trades = await readTradeTape(chainKey, state.tokens).catch(() => []);
+      const history = await readSwapHistory(chainKey, state.tokens).catch(() => []);
+      const nextStats = protocolStatsFrom(state.tokens, state.feeRouter, history);
+      setTelemetry(tel);
+      setTokens(state.tokens);
+      setFeeRouter(state.feeRouter);
+      setDeployed(state.deployed);
+      setTape(trades);
+      setSwaps(history);
+      setStats(nextStats);
+      setBurns(burnLogs);
+      if (!selected && state.tokens[0]) setSelected(state.tokens[0].address);
+    } finally {
+      refreshLock.current = false;
+    }
   }, [chainKey, selected]);
 
   useEffect(() => {
@@ -219,7 +226,11 @@ export default function LaunchApp() {
           <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
           <span className="tabular">{formatGas(telemetry.gasPrice)}</span>
         </div>
-        {!deployed ? <p className="mb-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p> : null}
+        {!deployed ? (
+          <p className="mb-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
+        ) : chainKey === "mainnet" ? (
+          <p className="mb-3 text-xs text-emerald">LIVE X Layer Mainnet 196</p>
+        ) : null}
         <div className="mb-3 flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
           <button
             type="button"
@@ -235,6 +246,14 @@ export default function LaunchApp() {
             Docs
           </Link>
         </div>
+        {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
+          <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
+            Switch back to X Layer 196.
+            <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>
+              Switch to 196
+            </button>
+          </p>
+        ) : null}
         {status || session.status ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">
             {status || session.status}
@@ -317,7 +336,18 @@ export default function LaunchApp() {
         )}
       </main>
       <footer className="mx-auto max-w-6xl px-3 pb-32 text-xs text-mute sm:px-4 md:pb-6">
-        {APP_NAME} · {APP_DOMAIN} · {APP_X_HANDLE}
+        {APP_NAME} ·{" "}
+        <a className="text-cobalt" href={APP_SITE_URL} target="_blank" rel="noopener noreferrer">
+          {APP_DOMAIN}
+        </a>{" "}
+        ·{" "}
+        <a className="text-cobalt" href={APP_X_URL} target="_blank" rel="noopener noreferrer">
+          {APP_X_HANDLE}
+        </a>{" "}
+        ·{" "}
+        <a className="text-cobalt" href={APP_GITHUB_URL} target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
       </footer>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
@@ -1329,6 +1359,7 @@ function EarnView({
     <section className="rounded border border-line bg-card p-3">
       <h2 className="text-base font-semibold">Creator earnings</h2>
       <p className="mt-1 text-sm text-mute">Collect pool fees, then claim the 70% creator share in OKB with one transaction.</p>
+      <p className="mt-2 text-xs text-mute">Main Platform Token: Unset (no official token deployed).</p>
       <div className="mt-3 rounded border border-line bg-raised p-3">
         <div className="text-sm text-mute">Claimable 70% creator fees</div>
         <div className="tabular text-2xl font-semibold">{formatOkb(creatorClaim)} OKB</div>
@@ -1437,7 +1468,9 @@ function BurnView({
         <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
         <Stat label="Main token" value={mainTokenLabel} />
       </div>
-      {mainTokenLabel === "Unset" ? <p className="mt-3 text-xs text-mute">Main token status is Unset until it is deployed and locked on-chain.</p> : null}
+      {mainTokenLabel === "Unset" ? (
+        <p className="mt-3 text-xs text-mute">Main Platform Token: Unset (no official token deployed).</p>
+      ) : null}
       <button className="mt-3 w-full rounded bg-emerald px-3 py-2 text-sm font-medium text-paper" onClick={execute}>
         Execute Buyback & Burn
       </button>

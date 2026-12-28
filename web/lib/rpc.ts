@@ -90,19 +90,98 @@ export type BurnTapeItem = {
   blockNumber: bigint;
 };
 
+function rpcEndpoint(chain: XLayerChain): string {
+  if (typeof window !== "undefined") return `${window.location.origin}/api/rpc?chain=${chain.key}`;
+  return rpcUrlsFor(chain)[0];
+}
+
 function clientFor(chain: XLayerChain): PublicClient {
   return createPublicClient({
-    transport: http(rpcUrlsFor(chain)[0], { timeout: 12_000 }),
+    transport: http(rpcEndpoint(chain), { timeout: 20_000 }),
   });
+}
+
+const LOG_RANGE = 100n;
+
+type CachedLogs = { from: bigint; to: bigint; logs: unknown[] };
+
+const logCache = new Map<string, CachedLogs>();
+const logInflight = new Map<string, Promise<unknown[]>>();
+let logQueue: Promise<void> = Promise.resolve();
+
+function logCacheKey(args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>): string {
+  const event = "event" in args ? args.event : undefined;
+  const eventName = event && typeof event === "object" && "name" in event ? String(event.name) : "";
+  const filterArgs = "args" in args ? args.args ?? null : null;
+  return JSON.stringify({
+    address: args.address ?? null,
+    event: eventName,
+    args: filterArgs,
+  });
+}
+
+function queuedGetLogs(
+  client: PublicClient,
+  args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>,
+): Promise<unknown[]> {
+  const run = logQueue.then(() => client.getLogs(args as never) as Promise<unknown[]>);
+  logQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function getLogsChunked<T>(
+  client: PublicClient,
+  args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>,
+): Promise<T[]> {
+  const latest = typeof args.toBlock === "bigint" ? args.toBlock : await client.getBlockNumber();
+  const start = typeof args.fromBlock === "bigint" ? args.fromBlock : 0n;
+  if (start > latest) return [];
+  const key = logCacheKey(args);
+  const pending = logInflight.get(key);
+  if (pending) return (await pending) as T[];
+
+  let settle: (logs: unknown[]) => void = () => undefined;
+  let fail: (error: unknown) => void = () => undefined;
+  const task = new Promise<unknown[]>((resolve, reject) => {
+    settle = resolve;
+    fail = reject;
+  });
+  logInflight.set(key, task);
+
+  void (async () => {
+    const cached = logCache.get(key);
+    let logs: unknown[] = [];
+    let from = start;
+    if (cached && cached.from === start && cached.to <= latest) {
+      logs = cached.logs.slice();
+      from = cached.to + 1n;
+    }
+    for (let cursor = from; cursor <= latest; cursor += LOG_RANGE + 1n) {
+      const toBlock = cursor + LOG_RANGE > latest ? latest : cursor + LOG_RANGE;
+      const part = await queuedGetLogs(client, { ...args, fromBlock: cursor, toBlock } as typeof args);
+      logs.push(...part);
+    }
+    logCache.set(key, { from: start, to: latest, logs });
+    return logs;
+  })()
+    .then(settle, fail)
+    .finally(() => {
+      logInflight.delete(key);
+    });
+
+  return (await task) as T[];
 }
 
 export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
   const chain = CHAINS[chainKey];
-  const urls = rpcUrlsFor(chain);
+  const urls = typeof window !== "undefined" ? [rpcEndpoint(chain)] : rpcUrlsFor(chain);
   let lastError = "RPC unavailable";
   for (const url of urls) {
     try {
-      const client = createPublicClient({ transport: http(url, { timeout: 12_000 }) });
+      const client = createPublicClient({ transport: http(url, { timeout: 20_000 }) });
       const [chainIdHex, blockNumber, gasPrice] = await Promise.all([
         client.request({ method: "eth_chainId" }),
         client.getBlockNumber(),
@@ -155,7 +234,7 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
   deployed: boolean;
 }> {
   const empty = { tokens: [] as TokenRow[], feeRouter: null, launchFee: 10n ** 16n, deployed: false };
-  if (!contractsReady()) return empty;
+  if (!contractsReady(chainKey)) return empty;
 
   const client = clientFor(CHAINS[chainKey]);
   const launchpad = LAUNCHPAD_ADDRESS as Address;
@@ -275,23 +354,23 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
 }
 
 export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
-  if (!contractsReady() || tokens.length === 0) return [];
+  if (!contractsReady(chainKey) || tokens.length === 0) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
   const items: TradeTapeItem[] = [];
   for (const token of tokens) {
-    const logs = await client.getLogs({
+    const logs = await getLogsChunked<{
+      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
+      transactionHash: `0x${string}`;
+      blockNumber: bigint;
+    }>(client, {
       address: token.pool,
       event: poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never,
       fromBlock,
       toBlock: latest,
     });
-    for (const raw of logs as Array<{
-      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
-      transactionHash: `0x${string}`;
-      blockNumber: bigint;
-    }>) {
+    for (const raw of logs) {
       const wokbDelta = token.tokenIsToken0 ? raw.args.amount1 : raw.args.amount0;
       const tokenDelta = token.tokenIsToken0 ? raw.args.amount0 : raw.args.amount1;
       const buy = wokbDelta > 0n;
@@ -311,24 +390,24 @@ export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Pro
 }
 
 export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
-  if (!contractsReady() || tokens.length === 0) return [];
+  if (!contractsReady(chainKey) || tokens.length === 0) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
   const items: TradeTapeItem[] = [];
   const stamps = new Map<string, number>();
   for (const token of tokens) {
-    const logs = await client.getLogs({
+    const logs = await getLogsChunked<{
+      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
+      transactionHash: `0x${string}`;
+      blockNumber: bigint;
+    }>(client, {
       address: token.pool,
       event: poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never,
       fromBlock,
       toBlock: latest,
     });
-    for (const raw of logs as Array<{
-      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
-      transactionHash: `0x${string}`;
-      blockNumber: bigint;
-    }>) {
+    for (const raw of logs) {
       const key = raw.blockNumber.toString();
       if (!stamps.has(key)) {
         try {
@@ -378,22 +457,22 @@ export function protocolStatsFrom(tokens: TokenRow[], feeRouter: FeeRouterState 
 
 export async function readProtocolStats(chainKey: ChainKey, tokens: TokenRow[], feeRouter: FeeRouterState | null): Promise<ProtocolStats> {
   const empty = { tokensLaunched: 0, volume24h: 0n, totalTrades: 0, pendingBuybackOKB: 0n };
-  if (!contractsReady()) return empty;
+  if (!contractsReady(chainKey)) return empty;
   const swaps = await readSwapHistory(chainKey, tokens).catch(() => []);
   return protocolStatsFrom(tokens, feeRouter, swaps);
 }
 
 export async function readBurnTape(chainKey: ChainKey): Promise<BurnTapeItem[]> {
-  if (!contractsReady()) return [];
+  if (!contractsReady(chainKey)) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
-  const logs = (await client.getLogs({
+  const logs = await getLogsChunked<{ args: { okbSpent: bigint; tokensBurned: bigint }; transactionHash: `0x${string}`; blockNumber: bigint }>(client, {
     address: FEE_ROUTER_ADDRESS as Address,
     event: feeRouterAbi.find((x) => x.type === "event" && x.name === "BuybackAndBurn") as never,
     fromBlock,
     toBlock: latest,
-  })) as Array<{ args: { okbSpent: bigint; tokensBurned: bigint }; transactionHash: `0x${string}`; blockNumber: bigint }>;
+  });
   return logs
     .map((log) => ({
       okbSpent: log.args.okbSpent,
@@ -409,12 +488,12 @@ export async function readHolders(chainKey: ChainKey, token: Address): Promise<{
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
-  const logs = (await client.getLogs({
+  const logs = await getLogsChunked<{ args: { from: Address; to: Address } }>(client, {
     address: token,
     event: erc20Abi.find((x) => x.type === "event" && x.name === "Transfer") as never,
     fromBlock,
     toBlock: latest,
-  })) as Array<{ args: { from: Address; to: Address } }>;
+  });
   const set = new Set<Address>();
   for (const log of logs) {
     if (log.args.from !== "0x0000000000000000000000000000000000000000") set.add(log.args.from);
@@ -462,17 +541,17 @@ export async function readCreatorFeeShares(
   chainKey: ChainKey,
   recipient: Address,
 ): Promise<{ token: Address; creatorShare: bigint }[]> {
-  if (!contractsReady()) return [];
+  if (!contractsReady(chainKey)) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
-  const logs = (await client.getLogs({
+  const logs = await getLogsChunked<{ args: { token: Address; creatorShare: bigint } }>(client, {
     address: FEE_ROUTER_ADDRESS as Address,
     event: feeRoutedEvent,
     args: { feeRecipient: recipient },
     fromBlock,
     toBlock: latest,
-  })) as Array<{ args: { token: Address; creatorShare: bigint } }>;
+  });
   const totals = new Map<string, bigint>();
   for (const log of logs) {
     const key = log.args.token.toLowerCase();
@@ -482,7 +561,7 @@ export async function readCreatorFeeShares(
 }
 
 export async function readCreatorFees(chainKey: ChainKey, account: Address): Promise<bigint> {
-  if (!contractsReady()) return 0n;
+  if (!contractsReady(chainKey)) return 0n;
   const client = clientFor(CHAINS[chainKey]);
   return client.readContract({
     address: FEE_ROUTER_ADDRESS as Address,
