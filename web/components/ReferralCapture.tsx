@@ -5,7 +5,7 @@ import { captureReferrerFromUrl } from "@/lib/referrals";
 
 export function ReferralCapture() {
   useEffect(() => {
-    captureReferrerFromUrl();
+    void captureReferrerFromUrl();
   }, []);
 
   return null;
