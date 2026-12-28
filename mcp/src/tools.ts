@@ -30,6 +30,16 @@ import {
   type Address,
   type PartnerLaunchRequest,
   type QuoteCategory,
+  ANTI_SNIPE_MODE_NAMES,
+  V2_MAX_EXEMPT_WALLETS,
+  V2_MAX_TAX_BPS,
+  XLAYER_MAINNET_UNISWAP_V4_ADDRESSES,
+  antiMevWindow,
+  antiSnipeModeName,
+  computeAntiSnipeFee,
+  parseAntiSnipeMode,
+  validateV2LaunchConfig,
+  type V2LaunchConfig,
 } from "@okpad/sdk";
 
 const positionManagerOwnerAbi = [
@@ -169,6 +179,78 @@ export const TOOLS: readonly ToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: READ_ONLY,
+  },
+  {
+    name: "okpad_v2_calculate_antisnipe_fee",
+    description:
+      "Compute the OKPad V2 Uniswap V4 anti-snipe launch fee at a timestamp offset, exactly as OKPadV2Hook.quoteEffectiveFeePips: linear decay from launchFeePips to baseFeePips over the selected window (Off = constant base fee, Fast3s = 3s, Medium20s = 20s, Slow60s = 60s). Fees are Uniswap V4 pips (1e-6; 10000 pips = 1%). Offline.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        antiSnipeMode: {
+          oneOf: [
+            { type: "string", enum: [...ANTI_SNIPE_MODE_NAMES, "0", "1", "2", "3"] },
+            { type: "integer", enum: [0, 1, 2, 3] },
+          ],
+          description: "Off, Fast3s, Medium20s, Slow60s (or 0..3)",
+        },
+        baseFeePips: { type: "integer", minimum: 0, maximum: 100000, description: "Base LP fee in pips after decay (max 100000 = 10%)" },
+        launchFeePips: { type: "integer", minimum: 0, maximum: 500000, description: "Starting LP fee in pips at launch (max 500000 = 50%)" },
+        elapsedSeconds: { type: "integer", description: "Seconds since pool launch (may be negative for before-launch). Default 0." },
+        launchTimestamp: uintString("Optional absolute launch timestamp (use with timestamp)"),
+        timestamp: uintString("Optional absolute timestamp to quote (use with launchTimestamp)"),
+        exempt: { type: "boolean", description: "True if the trader is on the pool's snipe-exempt list (pays baseFeePips)" },
+        curve: { type: "boolean", description: "If true, also return the fee at every whole second from 0 through duration + 1" },
+      },
+      required: ["antiSnipeMode", "baseFeePips", "launchFeePips"],
+      additionalProperties: false,
+    },
+    annotations: OFFLINE_BUILD,
+  },
+  {
+    name: "okpad_v2_validate_launch_config",
+    description:
+      "Validate a full OKPad V2 launch config against OKPadV2Factory.registerAndInitializePool and OKPadV2Hook.registerPool: buy/sell tax caps (<= 500 bps each), up to 32 exempt wallets, anti-snipe mode, fee pips bounds, partner fee, modular antiMev/autoBurn/deepenLp flags, and the binary Holder Dividends rule (100% to holders or 100% to creator, no 50/50). Returns resolved params and module flags. Offline.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        launchToken: addressSchema,
+        quoteToken: addressSchema,
+        feeRecipient: addressSchema,
+        partnerFeeRecipient: addressSchema,
+        partnerFeeBps: { type: "integer", minimum: 0 },
+        buyTaxBps: { type: "integer", minimum: 0 },
+        sellTaxBps: { type: "integer", minimum: 0 },
+        baseFeePips: { type: "integer", minimum: 0 },
+        launchFeePips: { type: "integer", minimum: 0 },
+        tickSpacing: { type: "integer" },
+        sqrtPriceX96: uintString("Initial sqrtPriceX96"),
+        antiSnipeMode: { description: "Off, Fast3s, Medium20s, Slow60s (or 0..3)" },
+        modules: {
+          type: "object",
+          properties: {
+            antiMev: { type: "boolean" },
+            autoBurn: { type: "boolean" },
+            deepenLp: { type: "boolean" },
+            autoBurnBps: { type: "integer", minimum: 0 },
+            deepenLpBps: { type: "integer", minimum: 0 },
+            antiMevMaxSwapBps: { type: "integer", minimum: 0 },
+          },
+          additionalProperties: false,
+        },
+        holderDividendsEnabled: { type: "boolean", description: "Binary Holder Dividends toggle" },
+        holderDividendShareBps: {
+          type: "integer",
+          description: "Optional explicit holder share of the creator fee: only 0 or 10000 are valid",
+        },
+        editableProfile: { type: "boolean" },
+        metadataURI: { type: "string" },
+        exemptWallets: { type: "array", items: addressSchema, description: "Up to 32 snipe-exempt wallets" },
+      },
+      required: ["launchToken", "quoteToken", "tickSpacing", "sqrtPriceX96", "antiSnipeMode"],
+      additionalProperties: true,
+    },
+    annotations: OFFLINE_BUILD,
   },
 ];
 
@@ -590,6 +672,118 @@ async function buildDividendTx(args: Args) {
   };
 }
 
+function requireInt(args: Args, key: string): number {
+  const v = args[key];
+  if (typeof v === "number" && Number.isInteger(v)) return v;
+  if (typeof v === "string" && /^-?[0-9]+$/.test(v)) return Number(v);
+  throw new ToolInputError(`${key} must be an integer`);
+}
+
+function parseModeArg(value: unknown): number {
+  if (typeof value !== "string" && typeof value !== "number") {
+    throw new ToolInputError("antiSnipeMode must be Off, Fast3s, Medium20s, Slow60s, or 0..3");
+  }
+  try {
+    return parseAntiSnipeMode(value);
+  } catch (err) {
+    throw new ToolInputError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function v2AntiSnipeFee(args: Args) {
+  if (args.antiSnipeMode === undefined) throw new ToolInputError("antiSnipeMode is required");
+  const mode = parseModeArg(args.antiSnipeMode);
+  if (args.baseFeePips === undefined) throw new ToolInputError("baseFeePips is required");
+  if (args.launchFeePips === undefined) throw new ToolInputError("launchFeePips is required");
+  const baseFeePips = requireInt(args, "baseFeePips");
+  const launchFeePips = requireInt(args, "launchFeePips");
+  const exempt = optionalBool(args, "exempt") ?? false;
+
+  let elapsedSeconds: bigint | undefined;
+  let launchTimestamp: bigint | undefined;
+  let timestamp: bigint | undefined;
+  if (args.elapsedSeconds !== undefined) {
+    elapsedSeconds = BigInt(requireInt(args, "elapsedSeconds"));
+  } else if (args.launchTimestamp !== undefined || args.timestamp !== undefined) {
+    if (args.launchTimestamp === undefined || args.timestamp === undefined) {
+      throw new ToolInputError("launchTimestamp and timestamp must be provided together");
+    }
+    launchTimestamp = parseUint(args.launchTimestamp, "launchTimestamp");
+    timestamp = parseUint(args.timestamp, "timestamp");
+  }
+
+  let r;
+  try {
+    r = computeAntiSnipeFee({
+      antiSnipeMode: mode,
+      baseFeePips,
+      launchFeePips,
+      elapsedSeconds,
+      launchTimestamp,
+      timestamp,
+      exempt,
+    });
+  } catch (err) {
+    throw new ToolInputError(err instanceof Error ? err.message : String(err));
+  }
+
+  const includeCurve = optionalBool(args, "curve") ?? false;
+  const curve = includeCurve
+    ? Array.from({ length: r.durationSeconds + 2 }, (_, t) => {
+        const c = computeAntiSnipeFee({ antiSnipeMode: mode, baseFeePips, launchFeePips, elapsedSeconds: t, exempt });
+        return { elapsedSeconds: t, effectiveFeePips: c.effectiveFeePips, effectiveFeeBps: c.effectiveFeeBps };
+      })
+    : undefined;
+
+  return {
+    chainId: XLAYER_MAINNET_CHAIN_ID,
+    uniswapV4PoolManager: XLAYER_MAINNET_UNISWAP_V4_ADDRESSES.PoolManager,
+    antiSnipeMode: r.antiSnipeMode,
+    antiSnipeModeName: r.antiSnipeModeName,
+    durationSeconds: r.durationSeconds,
+    antiMevWindowSeconds: antiMevWindow(r.antiSnipeMode),
+    elapsedSeconds: r.elapsedSeconds,
+    baseFeePips: r.baseFeePips,
+    launchFeePips: r.launchFeePips,
+    effectiveFeePips: r.effectiveFeePips,
+    effectiveFeeBps: r.effectiveFeeBps,
+    effectiveFeePercent: r.effectiveFeePercent,
+    decayActive: r.decayActive,
+    exempt: r.exempt,
+    units: "Uniswap V4 pips (1e-6): 10000 pips = 1% = 100 bps",
+    formula:
+      "effectiveFeePips = baseFeePips + (launchFeePips - baseFeePips) * (duration - elapsed) / duration, for 0 < elapsed < duration; launchFeePips at elapsed <= 0; baseFeePips at elapsed >= duration, when Off, or when exempt",
+    ...(curve ? { curve } : {}),
+  };
+}
+
+async function v2ValidateLaunchConfig(args: Args) {
+  const result = validateV2LaunchConfig(args as unknown as V2LaunchConfig);
+  const mode =
+    result.ok && result.params
+      ? { value: result.params.antiSnipeMode, name: antiSnipeModeName(result.params.antiSnipeMode) }
+      : null;
+  return {
+    chainId: XLAYER_MAINNET_CHAIN_ID,
+    ok: result.ok,
+    errors: result.errors,
+    antiSnipeMode: mode,
+    moduleFlags: result.moduleFlags ?? null,
+    distinctExemptWallets: result.distinctExemptWallets ?? null,
+    resolvedParams: result.params ?? null,
+    limits: {
+      maxTaxBps: V2_MAX_TAX_BPS,
+      maxExemptWallets: V2_MAX_EXEMPT_WALLETS,
+      maxBaseFeePips: 100_000,
+      maxLaunchFeePips: 500_000,
+      maxPartnerFeeBps: 500,
+      maxModuleAllocationBps: 5_000,
+    },
+    holderDividendsRule:
+      "Binary: holderDividendsEnabled=true routes 100% of the 70% creator share to the token's HolderDividendPool; false routes 100% to the creator fee recipient. No partial splits.",
+  };
+}
+
 export async function callTool(name: string, rawArgs: unknown): Promise<unknown> {
   const args = asArgs(rawArgs);
   switch (name) {
@@ -607,6 +801,10 @@ export async function callTool(name: string, rawArgs: unknown): Promise<unknown>
       return buildLaunchTx(args);
     case "okpad_build_dividend_tx":
       return buildDividendTx(args);
+    case "okpad_v2_calculate_antisnipe_fee":
+      return v2AntiSnipeFee(args);
+    case "okpad_v2_validate_launch_config":
+      return v2ValidateLaunchConfig(args);
     default:
       throw new ToolInputError(`Unknown tool: ${name}`);
   }
