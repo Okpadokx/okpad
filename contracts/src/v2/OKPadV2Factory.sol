@@ -16,8 +16,9 @@ import {IHolderDividendFactory} from "../interfaces/IHolderDividendFactory.sol";
 
 /// @title OKPadV2Factory
 /// @notice Registers and initializes OKPad V2 pools on Uniswap V4 PoolManager, enforces
-///         binary Holder Dividends routing, editableProfile immutability, partner fee hook-in,
-///         and provides deterministic CREATE2 hook salt mining helpers.
+///         binary Holder Dividends routing, optional immutable Anti-Sniper Opening Fee Decay,
+///         editableProfile immutability, partner fee hook-in, and provides deterministic CREATE2
+///         hook salt mining helpers.
 contract OKPadV2Factory is IOKPadV2Factory {
     using V4PoolIdLibrary for PoolKey;
 
@@ -55,6 +56,24 @@ contract OKPadV2Factory is IOKPadV2Factory {
         override
         returns (PoolId poolId, PoolKey memory key, int24 tick)
     {
+        return _registerAndInitializePool(
+            params, false, IOKPadV2Hook.AntiSniperParams({enabled: false, openingFeeBps: 0, decayDurationSeconds: 0})
+        );
+    }
+
+    /// @inheritdoc IOKPadV2Factory
+    function registerAndInitializePoolWithAntiSniper(
+        LaunchV2Params calldata params,
+        IOKPadV2Hook.AntiSniperParams calldata antiSniper
+    ) external override returns (PoolId poolId, PoolKey memory key, int24 tick) {
+        return _registerAndInitializePool(params, true, antiSniper);
+    }
+
+    function _registerAndInitializePool(
+        LaunchV2Params calldata params,
+        bool useCustomAntiSniper,
+        IOKPadV2Hook.AntiSniperParams memory antiSniper
+    ) internal returns (PoolId poolId, PoolKey memory key, int24 tick) {
         if (params.launchToken == address(0) || params.quoteToken == address(0)) revert ZeroAddress();
         if (params.launchToken == params.quoteToken) revert IdenticalTokens();
         if (params.tickSpacing <= 0) revert InvalidTickSpacing();
@@ -85,25 +104,29 @@ contract OKPadV2Factory is IOKPadV2Factory {
 
         poolId = key.toId();
 
-        hook.registerPool(
-            IOKPadV2Hook.RegisterPoolParams({
-                poolId: poolId,
-                launchToken: params.launchToken,
-                quoteToken: params.quoteToken,
-                creator: msg.sender,
-                feeRecipient: resolvedFeeRecipient,
-                partnerFeeRecipient: params.partnerFeeRecipient,
-                partnerFeeBps: params.partnerFeeBps,
-                buyTaxBps: params.buyTaxBps,
-                sellTaxBps: params.sellTaxBps,
-                baseFeePips: params.baseFeePips,
-                launchFeePips: params.launchFeePips,
-                antiSnipeMode: params.antiSnipeMode,
-                modules: params.modules,
-                holderDividendsEnabled: params.holderDividendsEnabled,
-                exemptWallets: params.exemptWallets
-            })
-        );
+        IOKPadV2Hook.RegisterPoolParams memory regParams = IOKPadV2Hook.RegisterPoolParams({
+            poolId: poolId,
+            launchToken: params.launchToken,
+            quoteToken: params.quoteToken,
+            creator: msg.sender,
+            feeRecipient: resolvedFeeRecipient,
+            partnerFeeRecipient: params.partnerFeeRecipient,
+            partnerFeeBps: params.partnerFeeBps,
+            buyTaxBps: params.buyTaxBps,
+            sellTaxBps: params.sellTaxBps,
+            baseFeePips: params.baseFeePips,
+            launchFeePips: params.launchFeePips,
+            antiSnipeMode: params.antiSnipeMode,
+            modules: params.modules,
+            holderDividendsEnabled: params.holderDividendsEnabled,
+            exemptWallets: params.exemptWallets
+        });
+
+        if (useCustomAntiSniper) {
+            hook.registerPoolWithAntiSniper(regParams, antiSniper);
+        } else {
+            hook.registerPool(regParams);
+        }
 
         tick = poolManager.initialize(key, params.sqrtPriceX96);
 
