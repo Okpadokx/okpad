@@ -9,18 +9,14 @@ import { useWalletSession } from "@/components/WalletSession";
 
 export function WalletControls() {
   const wallet = useWalletSession();
-  const [modal, setModal] = useState(false);
   const [popover, setPopover] = useState(false);
+  const { setConnectModalOpen } = wallet;
 
-  const closeModal = useCallback(() => setModal(false), []);
+  const closeModal = useCallback(() => setConnectModalOpen(false), [setConnectModalOpen]);
 
   function openConnect() {
     wallet.clearConnectError();
-    if (wallet.authMode === "privy") {
-      wallet.openLogin();
-      return;
-    }
-    setModal(true);
+    wallet.openLogin();
   }
 
   if (wallet.account) {
@@ -42,7 +38,7 @@ export function WalletControls() {
       <button className="rounded-lg bg-cta hover:bg-cta-hover px-2.5 py-1.5 text-xs font-semibold text-cta-ink sm:text-sm" onClick={openConnect}>
         {wallet.authMode === "privy" ? "Connect" : "Connect Wallet"}
       </button>
-      {modal ? <ConnectModal onClose={closeModal} /> : null}
+      {wallet.connectModalOpen ? <ConnectModal onClose={closeModal} /> : null}
     </>
   );
 }

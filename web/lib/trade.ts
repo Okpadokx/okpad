@@ -1,7 +1,7 @@
-import { encodePacked, type Address, type WalletClient } from "viem";
+import { encodeFunctionData, encodePacked, type Address, type Hex, type WalletClient } from "viem";
 import { CHAINS, viemChainFor, type ChainKey } from "./chains";
 import { POOL_FEE, TAX_ROUTER_ADDRESS } from "./config";
-import { erc20Abi, quoterPathAbi, swapRouterAbi, taxRouterAbi, wokbAbi } from "./abi";
+import { erc20Abi, quoterPathAbi, swapRouterAbi, taxRouterAbi } from "./abi";
 import { getPublicClient, quoteSwap } from "./rpc";
 import { quoteByAddress } from "./quotes";
 import { preflightContract } from "./preflight";
@@ -73,201 +73,321 @@ export async function executeTrade(opts: {
   payWithOkb: boolean;
   amountIn: bigint;
   minOut: bigint;
-}): Promise<void> {
+  onProgress?: (message: string) => void;
+}): Promise<Hex> {
   const chain = CHAINS[opts.chainKey];
   if (!chain.swapRouter02 || !chain.wokb) throw new Error("Uniswap V3 is available on X Layer Mainnet 196.");
   const client = getPublicClient(opts.chainKey);
   const asset = quoteByAddress(opts.quote);
   const taxed = opts.extraTaxBps > 0 && Boolean(TAX_ROUTER_ADDRESS);
   const useHop = Boolean(opts.payWithOkb && asset && asset.kind !== "okb");
+  const minAmountOut = opts.minOut > 0n ? opts.minOut : 1n;
 
   if (taxed && !useHop) {
     if (opts.side === "buy" && asset?.kind === "okb") {
+      opts.onProgress?.("Checking OKB balance…");
+      const balance = await client.getBalance({ address: opts.account });
+      if (balance < opts.amountIn) throw new Error("Insufficient OKB balance.");
       await preflightContract(client, {
         account: opts.account,
         address: TAX_ROUTER_ADDRESS as Address,
         abi: taxRouterAbi,
         functionName: "buyWithOkb",
-        args: [opts.token, opts.minOut > 0n ? opts.minOut : 1n],
+        args: [opts.token, minAmountOut],
         value: opts.amountIn,
       });
+      opts.onProgress?.("Confirm buy in wallet…");
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
         address: TAX_ROUTER_ADDRESS as Address,
         abi: taxRouterAbi,
         functionName: "buyWithOkb",
-        args: [opts.token, opts.minOut > 0n ? opts.minOut : 1n],
+        args: [opts.token, minAmountOut],
         value: opts.amountIn,
       });
+      opts.onProgress?.("Waiting for X Layer confirmation…");
       await client.waitForTransactionReceipt({ hash });
-      return;
+      return hash;
     }
     if (opts.side === "buy") {
-      await approve(opts, opts.quote, TAX_ROUTER_ADDRESS as Address, opts.amountIn);
+      await ensureBalance(client, opts.quote, opts.account, opts.amountIn, `Insufficient ${asset?.symbol ?? "quote"} balance.`);
+      await ensureAllowance(opts, opts.quote, TAX_ROUTER_ADDRESS as Address, opts.amountIn);
+      await preflightContract(client, {
+        account: opts.account,
+        address: TAX_ROUTER_ADDRESS as Address,
+        abi: taxRouterAbi,
+        functionName: "buyWithQuote",
+        args: [opts.token, opts.amountIn, minAmountOut],
+      });
+      opts.onProgress?.("Confirm buy in wallet…");
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
         address: TAX_ROUTER_ADDRESS as Address,
         abi: taxRouterAbi,
         functionName: "buyWithQuote",
-        args: [opts.token, opts.amountIn, opts.minOut > 0n ? opts.minOut : 1n],
+        args: [opts.token, opts.amountIn, minAmountOut],
       });
+      opts.onProgress?.("Waiting for X Layer confirmation…");
       await client.waitForTransactionReceipt({ hash });
-      return;
+      return hash;
     }
-    await approve(opts, opts.token, TAX_ROUTER_ADDRESS as Address, opts.amountIn);
+    await ensureBalance(client, opts.token, opts.account, opts.amountIn, "Insufficient token balance.");
+    await ensureAllowance(opts, opts.token, TAX_ROUTER_ADDRESS as Address, opts.amountIn);
+    await preflightContract(client, {
+      account: opts.account,
+      address: TAX_ROUTER_ADDRESS as Address,
+      abi: taxRouterAbi,
+      functionName: "sellForQuote",
+      args: [opts.token, opts.amountIn, minAmountOut],
+    });
+    opts.onProgress?.("Confirm sell in wallet…");
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
       address: TAX_ROUTER_ADDRESS as Address,
       abi: taxRouterAbi,
       functionName: "sellForQuote",
-      args: [opts.token, opts.amountIn, opts.minOut > 0n ? opts.minOut : 1n],
+      args: [opts.token, opts.amountIn, minAmountOut],
     });
+    opts.onProgress?.("Waiting for X Layer confirmation…");
     await client.waitForTransactionReceipt({ hash });
-    return;
+    return hash;
   }
 
   if (opts.side === "buy") {
     if (opts.payWithOkb || asset?.kind === "okb") {
-      const depositHash = await opts.walletClient.writeContract({
-        account: opts.account,
-        chain: viemChainFor(opts.chainKey),
-        address: chain.wokb,
-        abi: wokbAbi,
-        functionName: "deposit",
-        value: opts.amountIn,
-      });
-      await client.waitForTransactionReceipt({ hash: depositHash });
-      await approve(opts, chain.wokb, chain.swapRouter02, opts.amountIn);
+      opts.onProgress?.("Checking OKB balance…");
+      const balance = await client.getBalance({ address: opts.account });
+      if (balance < opts.amountIn) throw new Error("Insufficient OKB balance.");
       if (useHop) {
         const path = hopPath(opts.quote, opts.token, true);
         if (!path) throw new Error("No live OKB route for this quote.");
+        const exactInputArgs = [{ path, recipient: opts.account, amountIn: opts.amountIn, amountOutMinimum: minAmountOut }] as const;
+        await preflightContract(client, {
+          account: opts.account,
+          address: chain.swapRouter02,
+          abi: swapRouterAbi,
+          functionName: "exactInput",
+          args: exactInputArgs,
+          value: opts.amountIn,
+        });
+        opts.onProgress?.("Confirm buy in wallet…");
         const hash = await opts.walletClient.writeContract({
           account: opts.account,
           chain: viemChainFor(opts.chainKey),
           address: chain.swapRouter02,
           abi: swapRouterAbi,
           functionName: "exactInput",
-          args: [{ path, recipient: opts.account, amountIn: opts.amountIn, amountOutMinimum: opts.minOut > 0n ? opts.minOut : 1n }],
+          args: exactInputArgs,
+          value: opts.amountIn,
         });
+        opts.onProgress?.("Waiting for X Layer confirmation…");
         await client.waitForTransactionReceipt({ hash });
-        return;
+        return hash;
       }
+      const buyArgs = [
+        {
+          tokenIn: chain.wokb,
+          tokenOut: opts.token,
+          fee: POOL_FEE,
+          recipient: opts.account,
+          amountIn: opts.amountIn,
+          amountOutMinimum: minAmountOut,
+          sqrtPriceLimitX96: 0n,
+        },
+      ] as const;
+      await preflightContract(client, {
+        account: opts.account,
+        address: chain.swapRouter02,
+        abi: swapRouterAbi,
+        functionName: "exactInputSingle",
+        args: buyArgs,
+        value: opts.amountIn,
+      });
+      opts.onProgress?.("Confirm buy in wallet…");
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
         address: chain.swapRouter02,
         abi: swapRouterAbi,
         functionName: "exactInputSingle",
-        args: [{
-          tokenIn: chain.wokb,
-          tokenOut: opts.token,
-          fee: POOL_FEE,
-          recipient: opts.account,
-          amountIn: opts.amountIn,
-          amountOutMinimum: opts.minOut > 0n ? opts.minOut : 1n,
-          sqrtPriceLimitX96: 0n,
-        }],
+        args: buyArgs,
+        value: opts.amountIn,
       });
+      opts.onProgress?.("Waiting for X Layer confirmation…");
       await client.waitForTransactionReceipt({ hash });
-      return;
+      return hash;
     }
-    await approve(opts, opts.quote, chain.swapRouter02, opts.amountIn);
+    await ensureBalance(client, opts.quote, opts.account, opts.amountIn, `Insufficient ${asset?.symbol ?? "quote"} balance.`);
+    await ensureAllowance(opts, opts.quote, chain.swapRouter02, opts.amountIn);
+    const quoteBuyArgs = [
+      {
+        tokenIn: opts.quote,
+        tokenOut: opts.token,
+        fee: POOL_FEE,
+        recipient: opts.account,
+        amountIn: opts.amountIn,
+        amountOutMinimum: minAmountOut,
+        sqrtPriceLimitX96: 0n,
+      },
+    ] as const;
+    await preflightContract(client, {
+      account: opts.account,
+      address: chain.swapRouter02,
+      abi: swapRouterAbi,
+      functionName: "exactInputSingle",
+      args: quoteBuyArgs,
+    });
+    opts.onProgress?.("Confirm buy in wallet…");
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
       address: chain.swapRouter02,
       abi: swapRouterAbi,
       functionName: "exactInputSingle",
-      args: [{
-        tokenIn: opts.quote,
-        tokenOut: opts.token,
-        fee: POOL_FEE,
-        recipient: opts.account,
-        amountIn: opts.amountIn,
-        amountOutMinimum: opts.minOut > 0n ? opts.minOut : 1n,
-        sqrtPriceLimitX96: 0n,
-      }],
+      args: quoteBuyArgs,
     });
+    opts.onProgress?.("Waiting for X Layer confirmation…");
     await client.waitForTransactionReceipt({ hash });
-    return;
+    return hash;
   }
 
-  await approve(opts, opts.token, chain.swapRouter02, opts.amountIn);
+  await ensureBalance(client, opts.token, opts.account, opts.amountIn, "Insufficient token balance.");
+  await ensureAllowance(opts, opts.token, chain.swapRouter02, opts.amountIn);
   if (useHop) {
     const path = hopPath(opts.quote, opts.token, false);
     if (!path) throw new Error("No live OKB route for this quote.");
+    const sellHopArgs = [{ path, recipient: opts.account, amountIn: opts.amountIn, amountOutMinimum: minAmountOut }] as const;
+    await preflightContract(client, {
+      account: opts.account,
+      address: chain.swapRouter02,
+      abi: swapRouterAbi,
+      functionName: "exactInput",
+      args: sellHopArgs,
+    });
+    opts.onProgress?.("Confirm sell in wallet…");
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
       address: chain.swapRouter02,
       abi: swapRouterAbi,
       functionName: "exactInput",
-      args: [{ path, recipient: opts.account, amountIn: opts.amountIn, amountOutMinimum: opts.minOut > 0n ? opts.minOut : 1n }],
+      args: sellHopArgs,
     });
+    opts.onProgress?.("Waiting for X Layer confirmation…");
     await client.waitForTransactionReceipt({ hash });
-    return;
+    return hash;
   }
   if (asset?.kind === "okb" || opts.payWithOkb) {
-    const { encodeFunctionData } = await import("viem");
+    const multicallArgs = [
+      [
+        encodeFunctionData({
+          abi: swapRouterAbi,
+          functionName: "exactInputSingle",
+          args: [
+            {
+              tokenIn: opts.token,
+              tokenOut: chain.wokb,
+              fee: POOL_FEE,
+              recipient: ADDRESS_THIS,
+              amountIn: opts.amountIn,
+              amountOutMinimum: minAmountOut,
+              sqrtPriceLimitX96: 0n,
+            },
+          ],
+        }),
+        encodeFunctionData({
+          abi: swapRouterAbi,
+          functionName: "unwrapWETH9",
+          args: [minAmountOut, opts.account],
+        }),
+      ],
+    ] as const;
+    await preflightContract(client, {
+      account: opts.account,
+      address: chain.swapRouter02,
+      abi: swapRouterAbi,
+      functionName: "multicall",
+      args: multicallArgs,
+    });
+    opts.onProgress?.("Confirm sell in wallet…");
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
       address: chain.swapRouter02,
       abi: swapRouterAbi,
       functionName: "multicall",
-      args: [[
-        encodeFunctionData({
-          abi: swapRouterAbi,
-          functionName: "exactInputSingle",
-          args: [{
-            tokenIn: opts.token,
-            tokenOut: chain.wokb,
-            fee: POOL_FEE,
-            recipient: ADDRESS_THIS,
-            amountIn: opts.amountIn,
-            amountOutMinimum: opts.minOut > 0n ? opts.minOut : 1n,
-            sqrtPriceLimitX96: 0n,
-          }],
-        }),
-        encodeFunctionData({
-          abi: swapRouterAbi,
-          functionName: "unwrapWETH9",
-          args: [opts.minOut > 0n ? opts.minOut : 1n, opts.account],
-        }),
-      ]],
+      args: multicallArgs,
     });
+    opts.onProgress?.("Waiting for X Layer confirmation…");
     await client.waitForTransactionReceipt({ hash });
-    return;
+    return hash;
   }
+  const sellQuoteArgs = [
+    {
+      tokenIn: opts.token,
+      tokenOut: opts.quote,
+      fee: POOL_FEE,
+      recipient: opts.account,
+      amountIn: opts.amountIn,
+      amountOutMinimum: minAmountOut,
+      sqrtPriceLimitX96: 0n,
+    },
+  ] as const;
+  await preflightContract(client, {
+    account: opts.account,
+    address: chain.swapRouter02,
+    abi: swapRouterAbi,
+    functionName: "exactInputSingle",
+    args: sellQuoteArgs,
+  });
+  opts.onProgress?.("Confirm sell in wallet…");
   const hash = await opts.walletClient.writeContract({
     account: opts.account,
     chain: viemChainFor(opts.chainKey),
     address: chain.swapRouter02,
     abi: swapRouterAbi,
     functionName: "exactInputSingle",
-    args: [{
-      tokenIn: opts.token,
-      tokenOut: opts.quote,
-      fee: POOL_FEE,
-      recipient: opts.account,
-      amountIn: opts.amountIn,
-      amountOutMinimum: opts.minOut > 0n ? opts.minOut : 1n,
-      sqrtPriceLimitX96: 0n,
-    }],
+    args: sellQuoteArgs,
   });
+  opts.onProgress?.("Waiting for X Layer confirmation…");
   await client.waitForTransactionReceipt({ hash });
+  return hash;
 }
 
-async function approve(
-  opts: { chainKey: ChainKey; walletClient: WalletClient; account: Address },
+async function ensureBalance(
+  client: ReturnType<typeof getPublicClient>,
+  token: Address,
+  account: Address,
+  amount: bigint,
+  errorMessage: string,
+) {
+  const bal = (await client.readContract({
+    address: token,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: [account],
+  })) as bigint;
+  if (bal < amount) throw new Error(errorMessage);
+}
+
+async function ensureAllowance(
+  opts: { chainKey: ChainKey; walletClient: WalletClient; account: Address; onProgress?: (message: string) => void },
   token: Address,
   spender: Address,
   amount: bigint,
 ) {
   const client = getPublicClient(opts.chainKey);
+  const current = (await client.readContract({
+    address: token,
+    abi: erc20Abi,
+    functionName: "allowance",
+    args: [opts.account, spender],
+  })) as bigint;
+  if (current >= amount) return;
+  opts.onProgress?.("Approve token in wallet…");
   const hash = await opts.walletClient.writeContract({
     account: opts.account,
     chain: viemChainFor(opts.chainKey),
@@ -276,5 +396,6 @@ async function approve(
     functionName: "approve",
     args: [spender, amount],
   });
+  opts.onProgress?.("Waiting for approval confirmation…");
   await client.waitForTransactionReceipt({ hash });
 }

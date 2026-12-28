@@ -6,7 +6,7 @@ export const APP_X_HANDLE = "@okpadfamily";
 export const APP_SITE_URL = "https://okpad.family";
 export const APP_X_URL = "https://x.com/okpadfamily";
 export const APP_GITHUB_URL = "https://github.com/Okpadokx/okpad";
-export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmy6itjv901vk0hl9yeyuzvdx").trim();
+export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID === "disabled" ? "" : (process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmy6itjv901vk0hl9yeyuzvdx")).trim();
 
 export const POOL_FEE = 10_000;
 export const CREATOR_BPS = 7000;
