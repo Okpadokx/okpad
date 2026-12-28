@@ -16,6 +16,8 @@ interface IFeeRouter {
 
     function platformTreasury() external view returns (address);
 
+    function v3Factory() external view returns (address);
+
     function CREATOR_BPS() external view returns (uint256);
 
     function TREASURY_BPS() external view returns (uint256);

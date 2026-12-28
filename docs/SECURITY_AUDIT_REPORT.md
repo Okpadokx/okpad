@@ -152,3 +152,24 @@ All production contracts compile cleanly under the EIP-170 runtime bytecode limi
   - `reentrancy-no-eth` notices on `LpLocker.sol:180` (inside `collectFees`, protected by `nonReentrant`), `HolderDividendPool.sol:250,264` (only called from `nonReentrant` entry points), and `HolderDividendFactory.sol:64` (deterministic CREATE2 clone initialized immediately to immutable `feeRouter`/`launchFactory` addresses).
   - `encode-packed-collision` notice on `DirectLaunchFactory.sol:442` (`abi.encodePacked(type(LaunchpadToken).creationCode, abi.encode(name, symbol, address(this)))` — standard CREATE2 initCode construction where `abi.encode` already ABI-encodes all dynamic arguments cleanly).
   - `uninitialized-local` notice on `OKPadV2Hook.sol:201` (struct/local initialized before use in `registerPool`, covered by 10 unit tests + 8,192 invariant calls).
+
+---
+
+## 7. V1.1 Pre-Launch Security Fixes & Slither `0.11.6` Verification
+
+Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 contract findings and three ultra-thin xStock quote pairs were resolved in `contracts/src/` and `contracts/script/DeployMainnet.s.sol`. Full upgrade and redeploy instructions live in [`docs/V1_1_UPGRADE_NOTES.md`](./V1_1_UPGRADE_NOTES.md).
+
+| ID | Contract | Finding & Root Cause | V1.1 Fix | Automated Proof |
+| --- | --- | --- | --- | --- |
+| **V1.1-01** | `FeeRouter.sol` | `executeBuybackAndBurnQuote` calls `IWOKB(wokb).withdraw(wokbOut)` into `FeeRouter`, which lacked a `receive()` handler and reverted on every ERC-20 quote buyback. | Added WOKB-restricted `receive() external payable { if (msg.sender != wokb) revert OnlyWokb(); }`. | `test_FeeRouter_ReceiveAcceptsWokbUnwrap`, `test_FeeRouter_ReceiveRejectsDirectOKBFromStranger`, `test_FeeRouter_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken`, `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
+| **V1.1-02** | `LpLocker.sol` | `_swapTokenFees` swapped collected token-side LP fees with `amountOutMinimum: 0`, making permissionless `collectFees` sandwichable. | Added overloaded `collectFees(uint256 tokenId, uint256 minQuoteOut)` and `collectFeesForToken(address token, uint256 minQuoteOut)` (preserving 1-arg ABI compatibility) plus an on-chain 5-minute Uniswap V3 `observe([300, 0])` TWAP floor (`MAX_SLIPPAGE_BPS = 500`, 5%). Explicit `minQuoteOut > 0` strictly reverts with `Slippage()`; 1-arg permissionless calls preserve tokens in `pendingTokenFees` if a sandwich breaches the TWAP floor. | `test_LpLocker_CollectFees_ExplicitMinQuoteOutEnforced`, `test_LpLocker_CollectFees_TwapFloorBlocksSandwich`, `test_LpLocker_CollectFees_TwapFloorPassesWhenFairPrice`, `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
+| **V1.1-03** | `FeeRouter.sol` | Permissionless `executeBuybackAndBurn(uint256 minTokensOut)` and `executeBuybackAndBurnQuote(address quote, uint256 minTokensOut)` accepted `minTokensOut == 0`. | Enforced `if (minTokensOut == 0) revert ZeroMinOut();` on both buyback entry points. | `test_FeeRouter_ExecuteBuybackAndBurn_RevertsOnZeroMinOut`, `test_FeeRouter_ExecuteBuybackAndBurnQuote_RevertsOnZeroMinOut`, `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
+| **V1.1-04** | `DeployMainnet.s.sol` | Three xStock quote pairs (`wHOODx`, `wCOINx`, `wAMZNx`) had under $600 pool liquidity on X Layer Mainnet `196`. | Removed `wHOODx`, `wCOINx`, and `wAMZNx` from `DeployMainnet._configureQuotes`, leaving **29 liquid quote pairs** (WOKB + 28 deep ERC-20s). | `DeployMainnet.s.sol` dry-run (`allowedQuoteCount == 29`), `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
+
+### V1.1 Slither `0.11.6` & Bytecode Size Results
+- **Slither `0.11.6`:** `0` new High/Critical findings (`2` previously reviewed false positives remain unchanged in `contracts/slither-reviewed.json`: `TaxRouter.sol:106 sellForQuote` and `FeeRouter.sol:263 _buyMainAndBurn`).
+- **Updated V1.1 Runtime Bytecode Sizes (EIP-170 limit `24,576 B`):**
+  - `FeeRouter`: `9,028 B` runtime (`15,548 B` margin)
+  - `LpLocker`: `10,234 B` runtime (`14,342 B` margin)
+- **Live Mainnet `196` Dry-Run (`forge script script/DeployMainnet.s.sol --rpc-url https://rpc.xlayer.tech`, no `--broadcast`):**
+  - Estimated gas: `19,780,770` · Estimated max fee: `0.040000001 gwei` · Estimated OKB required: **`0.00079123 OKB`**

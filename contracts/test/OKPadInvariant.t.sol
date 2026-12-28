@@ -68,6 +68,15 @@ contract MockV3Pool is IUniswapV3Pool {
     {
         return (sqrtPriceX96, 0, 0, 1, 1, 0, true);
     }
+
+    function observe(uint32[] calldata)
+        external
+        pure
+        override
+        returns (int56[] memory, uint160[] memory)
+    {
+        revert("OLD");
+    }
 }
 
 contract MockV3Factory is IUniswapV3Factory {
