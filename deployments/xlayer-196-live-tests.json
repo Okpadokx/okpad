@@ -1,0 +1,197 @@
+{
+  "network": "X Layer Mainnet",
+  "chainId": 196,
+  "rpc": "https://rpc.xlayer.tech",
+  "generatedAt": "2026-12-27T22:25:00-05:00",
+  "contracts": {
+    "DirectLaunchFactory": "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
+    "FeeRouter": "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
+    "LpLocker": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+    "TaxRouter": "0x9916b85f6fcf412290fBc3Fd3262d510727da922",
+    "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
+    "WOKB": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+    "nonfungiblePositionManager": "0x315e413A11AB0df498eF83873012430ca36638Ae"
+  },
+  "before": {
+    "deployerBalanceOKB": "0.224584424424852247",
+    "platformTreasuryBalanceOKB": "0.010000000000000000",
+    "tokenCount": 1,
+    "feeRouterTotalFeesCollectedWei": "989299554201560"
+  },
+  "existingToken": {
+    "symbol": "OKTEST",
+    "token": "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
+    "pool": "0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596",
+    "lpNftTokenId": 97322,
+    "lpNftOwner": "0xF843eB7764B600ed269A7268eAAf5148449ABa79"
+  },
+  "launches": [
+    {
+      "n": 1,
+      "name": "OKPad Live Test 2",
+      "symbol": "OKTEST2",
+      "token": "0xfBe8A51CB0E69461F220350CA68895a4B94a1A76",
+      "pool": "0x013ef8274D5cf651DaA182a9951170c5b43cB89A",
+      "lpNftTokenId": 97486,
+      "lpNftOwner": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+      "preset": 0,
+      "startingMcOKB": "32",
+      "extraTaxBps": 0,
+      "feeRecipient": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "initialBuyOKB": "0.005",
+      "initialBuyTokensWei": "154912300233329098859660",
+      "txHash": "0xa4e3891fbe0eabe71712af8c756c75efcc27a54eb34b41dd7ca30df80e2ba470",
+      "block": 79659066,
+      "status": "success",
+      "launchedAt": "2026-12-27 22:21:42 EST",
+      "siteStatus": 200
+    },
+    {
+      "n": 2,
+      "name": "OKPad Tax 1 Test",
+      "symbol": "OKTAX1",
+      "token": "0xa16212393AA7C060fb468999bafF4f9fF3d8EC78",
+      "pool": "0x5eC0d8C2E1BcC07830ee96e8DdDDC1b53cd8635C",
+      "lpNftTokenId": 97487,
+      "lpNftOwner": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+      "preset": 0,
+      "startingMcOKB": "32",
+      "extraTaxBps": 100,
+      "feeRecipient": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "initialBuyOKB": "0.005",
+      "initialBuyTokensWei": "154912300233329098859603",
+      "txHash": "0x68714397710da47fa30c88e97c3eeb825fad8885553c713cd6d9bba6ec4434c8",
+      "block": 79659103,
+      "status": "success",
+      "launchedAt": "2026-12-27 22:22:19 EST",
+      "siteStatus": 200
+    },
+    {
+      "n": 3,
+      "name": "OKPad Tax 2 Test",
+      "symbol": "OKTAX2",
+      "token": "0x049F4c038F6F9D813Bfcffa6E63f656318072526",
+      "pool": "0x5f55029B17Ee807544CC324DB2CE223EDA204fc1",
+      "lpNftTokenId": 97488,
+      "lpNftOwner": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+      "preset": 1,
+      "startingMcOKB": "100",
+      "extraTaxBps": 200,
+      "feeRecipient": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "initialBuyOKB": "0.005",
+      "initialBuyTokensWei": "49551945291735874372659",
+      "txHash": "0xacea746fa14fbcd280633f790db3a94f8165be1f1f394d68e5e7670b869dd292",
+      "block": 79659106,
+      "status": "success",
+      "launchedAt": "2026-12-27 22:22:22 EST",
+      "siteStatus": 200
+    },
+    {
+      "n": 4,
+      "name": "OKPad Recipient Test",
+      "symbol": "OKRECIP",
+      "token": "0xB751991bdcf4e8244bf24D047Ca280051C83d8b6",
+      "pool": "0xA707a2a79dBa7ECb90307e3B859Bb1E2300876Bc",
+      "lpNftTokenId": 97489,
+      "lpNftOwner": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+      "preset": 0,
+      "startingMcOKB": "32",
+      "extraTaxBps": 0,
+      "feeRecipient": "0x3679a78B588e75877017875Da74ea62ea966239A",
+      "initialBuyOKB": "0.005",
+      "initialBuyTokensWei": "154912300233329098859603",
+      "txHash": "0x2855737baa0ee5b28aaa2396cb488da1741fff3dcaf4fba73fafeefa7cf1baa2",
+      "block": 79659108,
+      "status": "success",
+      "launchedAt": "2026-12-27 22:22:24 EST",
+      "siteStatus": 200
+    },
+    {
+      "n": 5,
+      "name": "OKPad Tax 3 Test",
+      "symbol": "OKTAX3",
+      "token": "0x28130bD14797Ae344988b454aD489382fB7c0267",
+      "pool": "0x84DD0534C3A77372b4f5a58812ACEcD8Af384207",
+      "lpNftTokenId": 97490,
+      "lpNftOwner": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+      "preset": 2,
+      "startingMcOKB": "200",
+      "extraTaxBps": 300,
+      "feeRecipient": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "initialBuyOKB": "0.005",
+      "initialBuyTokensWei": "24608242836476184992420",
+      "txHash": "0x496c75aacda85c3664488c4c9715dbdbe7bd8520880c0d9d14fc0aba2b884ce4",
+      "block": 79659128,
+      "status": "success",
+      "launchedAt": "2026-12-27 22:22:44 EST",
+      "siteStatus": 200
+    }
+  ],
+  "oktax3SellAndFees": {
+    "approveTx": "0xb65962378c7dc850b4bf4bc6c7554374e8973c78d7eda1c6c0798aa5bcec3c62",
+    "sellTx": "0xc0bb093d25572e5102e3438f21e85bdd00a9ba8956df1b38ab4e7c9e7d2edb86",
+    "sellRoute": "TaxRouter.sellForQuote",
+    "tokensSoldWei": "12304121418238092496210",
+    "tokensRemainingWei": "12304121418238092496210",
+    "grossWokbOutWei": "2450280450033647",
+    "sellTaxWei": "73508413501009",
+    "sellerReceivedOKBWei": "2376772036532638",
+    "sellTaxSplitWei": {
+      "total": "73508413501009",
+      "creator70": "51455889450708",
+      "treasury10": "7350841350100",
+      "buyback20": "14701682700201"
+    },
+    "collectFeesTx": "0xb9277cda54b57af5a6107343f1a541e929782b3cbf6315fbefe3ab6fd6bb5800",
+    "collectRoute": "LpLocker.collectFeesForToken",
+    "lpFeesCollected": {
+      "tokenFeesWei": "123041214182380924974",
+      "wokbFeesWei": "49999999999999",
+      "tokenFeesSwappedToWokbWei": "24502503041293",
+      "routedOKBWei": "74502503041292"
+    },
+    "lpFeeSplitWei": {
+      "total": "74502503041292",
+      "creator70": "52151752128905",
+      "treasury10": "7450250304129",
+      "buyback20": "14900500608258"
+    },
+    "splitMatches70_10_20": true
+  },
+  "after": {
+    "tokenCount": 6,
+    "allSixLpNftsOwnedByLpLocker": true,
+    "platformTreasuryBalanceOKB": "0.060000000000000000",
+    "platformTreasuryIncreaseOKB": "0.05",
+    "deployerBalanceOKB": "0.151317358002344045",
+    "okrecipFeeRecipient": "0x3679a78B588e75877017875Da74ea62ea966239A",
+    "extraTaxBpsByIndex": [
+      0,
+      0,
+      100,
+      200,
+      0,
+      300
+    ],
+    "extraTaxBpsNewTokens": {
+      "OKTEST2": 0,
+      "OKTAX1": 100,
+      "OKTAX2": 200,
+      "OKRECIP": 0,
+      "OKTAX3": 300
+    },
+    "feeRouter": {
+      "totalFeesCollectedWei": "1137310470743861",
+      "creatorFeesClaimableByDeployerWei": "103607641579613",
+      "treasuryFeesClaimableWei": "113731047074385",
+      "pendingBuybackOKBWei": "227462094148771"
+    },
+    "mainToken": "0x0000000000000000000000000000000000000000",
+    "mainTokenLocked": false,
+    "siteTokenPagesHttp200": true
+  },
+  "notes": [
+    "Launch-time initial buys go through the factory directly, so the extra tax is not charged on them; the 3% tax was verified on the OKTAX3 sell through TaxRouter.",
+    "HTTP 200 confirms each token page is served; the pages render token data client-side, so the HTML contains the address but not the symbol."
+  ]
+}
