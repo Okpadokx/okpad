@@ -221,6 +221,8 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
       walletKind,
       setStatus,
       clearConnectError: () => setConnectError(""),
+      connectModalOpen: false,
+      setConnectModalOpen: () => {},
       connect: async () => {
         login();
       },

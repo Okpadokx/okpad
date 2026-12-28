@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { encodeFunctionData, formatEther, type Address, type WalletClient } from "viem";
+import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { GithubStarButton } from "@/components/GithubStarButton";
@@ -18,6 +18,7 @@ import {
 } from "@/components/SearchShortcut";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
+import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
@@ -28,7 +29,6 @@ import {
   LAUNCH_FEE_OKB,
   LAUNCHPAD_ADDRESS,
   LP_LOCKER_ADDRESS,
-  POOL_FEE,
   holderDividendFactoryReady,
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
@@ -40,7 +40,7 @@ import { executeTrade, quoteTrade } from "@/lib/trade";
 import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
-import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi, swapRouterAbi, wokbAbi } from "@/lib/abi";
+import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
 import {
   getPublicClient,
   readBurnTape,
@@ -58,7 +58,7 @@ import {
   type TokenRow,
   type TradeTapeItem,
 } from "@/lib/rpc";
-import { assertAddress, assertSelectedChain, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
 
 type Tab = "explore" | "launch" | "trade" | "earn" | "burn";
 type Filter = "all" | "trending" | "volume" | "newest" | "tax" | "dividends" | "mcap" | "movers" | "last" | "watch";
@@ -448,6 +448,9 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             onTrade={(addr) => {
               setSelected(addr);
               setTab("trade");
+              if (typeof window !== "undefined") {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
             }}
           />
         )}
@@ -1290,6 +1293,7 @@ function TradeView({
   setStatus: (v: string) => void;
   onDone: () => void;
 }) {
+  const wallet = useWalletSession();
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("0.1");
   const [slippage, setSlippage] = useState("1");
@@ -1297,7 +1301,14 @@ function TradeView({
   const [tokenBalance, setTokenBalance] = useState(0n);
   const [holders, setHolders] = useState<{ address: Address; balance: bigint }[]>([]);
   const [payWithOkb, setPayWithOkb] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<TradeFeedback | null>(null);
   const chain = CHAINS[chainKey];
+
+  const inputDecimals =
+    side === "buy" && token && !payWithOkb && quoteKind(token.quote) !== "okb"
+      ? token.quoteDecimals
+      : 18;
 
   useEffect(() => {
     if (!token) {
@@ -1323,7 +1334,8 @@ function TradeView({
     }
     let amountWei = 0n;
     try {
-      amountWei = parseOkb(amount);
+      const cleaned = amount.trim();
+      amountWei = cleaned ? (inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals)) : 0n;
     } catch {
       setQuote(0n);
       return;
@@ -1336,169 +1348,101 @@ function TradeView({
       payWithOkb,
       amountIn: amountWei,
     }).then(setQuote).catch(() => setQuote(0n));
-  }, [amount, side, token, chain.wokb, chainKey, payWithOkb]);
+  }, [amount, side, token, chain.wokb, chainKey, payWithOkb, inputDecimals]);
 
   async function trade() {
-    if (!deployed || !token) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to trade.");
-    if (!chain.wokb || !chain.swapRouter02) return setStatus("Uniswap V3 is available on X Layer Mainnet 196.");
+    if (submitting) return;
+    if (!deployed || !token) {
+      const msg = "Market is still loading. Try again in a moment.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+    if (!walletClient || !account || !provider) {
+      const noExtension = wallet.authMode === "injected" && !hasInjectedWallet(wallet.detected);
+      const msg = noExtension
+        ? "No wallet extension detected. Install or open OKX Wallet or MetaMask to trade."
+        : "Connect a wallet to complete your trade.";
+      setFeedback({ tone: noExtension ? "error" : "info", message: msg, needsWalletInstall: noExtension });
+      setStatus(msg);
+      wallet.openLogin();
+      return;
+    }
+    if (!chain.wokb || !chain.swapRouter02) {
+      const msg = "Uniswap V3 is available on X Layer Mainnet 196.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+
+    let amountWei = 0n;
     try {
-      await assertSelectedChain(provider, chainKey);
-      const amountWei = parseOkb(amount);
+      const cleaned = amount.trim();
+      if (!cleaned) throw new Error("Enter an amount greater than 0.");
+      amountWei = inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals);
       if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
-      const slip = Number(slippage);
-      if (!Number.isFinite(slip) || slip < 0 || slip > 50) throw new Error("Slippage must be between 0 and 50.");
-      const minOut = (quote * BigInt(Math.floor((100 - slip) * 100))) / 10_000n;
-      const client = getPublicClient(chainKey);
-      if (quoteKind(token.quote) !== "okb" || token.extraTaxBps > 0) {
-        await executeTrade({
-          chainKey,
-          walletClient,
-          account,
-          token: token.address,
-          quote: token.quote,
-          extraTaxBps: token.extraTaxBps,
-          side,
-          payWithOkb,
-          amountIn: amountWei,
-          minOut,
-        });
-        setStatus(side === "buy" ? "Buy submitted." : "Sell submitted.");
-        onDone();
-        return;
+    } catch {
+      const msg = "Enter a valid amount greater than 0.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+
+    const slip = Number(slippage);
+    if (!Number.isFinite(slip) || slip < 0 || slip > 50) {
+      const msg = "Slippage must be between 0 and 50%.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback({ tone: "info", message: "Checking network…" });
+    try {
+      const currentChain = await readChainId(provider).catch(() => null);
+      if (currentChain !== chain.id) {
+        setFeedback({ tone: "info", message: `Switching wallet to ${chain.name} (${chain.id})…` });
+        if (wallet.authMode === "privy") {
+          await wallet.switchChain(chainKey);
+        } else {
+          await ensureSelectedChain(provider, chainKey);
+        }
+        await assertSelectedChain(provider, chainKey);
       }
-      if (side === "buy") {
-        const balance = await client.getBalance({ address: account });
-        if (balance < amountWei) throw new Error("Insufficient OKB balance.");
-        await preflightContract(client, {
-          account,
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "deposit",
-          value: amountWei,
-        });
-        const depositHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "deposit",
-          value: amountWei,
-        });
-        await client.waitForTransactionReceipt({ hash: depositHash });
-        await preflightContract(client, {
-          account,
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        const approveHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        await client.waitForTransactionReceipt({ hash: approveHash });
-        const buyArgs = [
-          {
-            tokenIn: chain.wokb,
-            tokenOut: token.address,
-            fee: POOL_FEE,
-            recipient: account,
-            amountIn: amountWei,
-            amountOutMinimum: minOut > 0n ? minOut : 1n,
-            sqrtPriceLimitX96: 0n,
-          },
-        ] as const;
-        await preflightContract(client, {
-          account,
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "exactInputSingle",
-          args: buyArgs,
-        });
-        const buyHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "exactInputSingle",
-          args: buyArgs,
-        });
-        await client.waitForTransactionReceipt({ hash: buyHash });
-      } else {
-        const tokenBal = await client.readContract({
-          address: token.address,
-          abi: erc20Abi,
-          functionName: "balanceOf",
-          args: [account],
-        });
-        if (tokenBal < amountWei) throw new Error("Insufficient token balance.");
-        await preflightContract(client, {
-          account,
-          address: token.address,
-          abi: erc20Abi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        const approveHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: token.address,
-          abi: erc20Abi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        await client.waitForTransactionReceipt({ hash: approveHash });
-        const minSellOut = minOut > 0n ? minOut : 1n;
-        const sellArgs = [
-          [
-            encodeFunctionData({
-              abi: swapRouterAbi,
-              functionName: "exactInputSingle",
-              args: [
-                {
-                  tokenIn: token.address,
-                  tokenOut: chain.wokb,
-                  fee: POOL_FEE,
-                  recipient: "0x0000000000000000000000000000000000000002",
-                  amountIn: amountWei,
-                  amountOutMinimum: minSellOut,
-                  sqrtPriceLimitX96: 0n,
-                },
-              ],
-            }),
-            encodeFunctionData({
-              abi: swapRouterAbi,
-              functionName: "unwrapWETH9",
-              args: [minSellOut, account],
-            }),
-          ],
-        ] as const;
-        await preflightContract(client, {
-          account,
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "multicall",
-          args: sellArgs,
-        });
-        const sellHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "multicall",
-          args: sellArgs,
-        });
-        await client.waitForTransactionReceipt({ hash: sellHash });
-      }
-      setStatus(side === "buy" ? "Buy submitted." : "Sell submitted.");
+      setFeedback({ tone: "info", message: "Fetching live quote…" });
+      const liveQuote = await quoteTrade({
+        chainKey,
+        token: token.address,
+        quote: token.quote,
+        side,
+        payWithOkb,
+        amountIn: amountWei,
+      }).catch(() => 0n);
+      const minOut = (liveQuote * BigInt(Math.floor((100 - slip) * 100))) / 10_000n;
+      const txHash = await executeTrade({
+        chainKey,
+        walletClient,
+        account,
+        token: token.address,
+        quote: token.quote,
+        extraTaxBps: token.extraTaxBps,
+        side,
+        payWithOkb,
+        amountIn: amountWei,
+        minOut,
+        onProgress: (message) => setFeedback({ tone: "info", message }),
+      });
+      const okMsg = side === "buy" ? "Buy confirmed on X Layer." : "Sell confirmed on X Layer.";
+      setFeedback({ tone: "success", message: okMsg, txHash });
+      setStatus(okMsg);
+      void wallet.refreshBalance();
       onDone();
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Trade failed"));
+      const msg = walletErrorMessage(err, side === "buy" ? "Buy failed." : "Sell failed.");
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -1522,7 +1466,10 @@ function TradeView({
         <select
           className="mb-3 max-w-full rounded-xl border border-line px-2 py-2 text-sm"
           value={token?.address || ""}
-          onChange={(e) => setSelected(e.target.value as Address)}
+          onChange={(e) => {
+            setSelected(e.target.value as Address);
+            setFeedback(null);
+          }}
         >
           {tokens.length === 0 ? <option value="">No tokens</option> : null}
           {tokens.map((t) => (
@@ -1568,14 +1515,22 @@ function TradeView({
         )}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
+            type="button"
             className={`rounded px-3 py-2 text-sm font-medium ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`}
-            onClick={() => setSide("buy")}
+            onClick={() => {
+              setSide("buy");
+              setFeedback(null);
+            }}
           >
             Buy
           </button>
           <button
+            type="button"
             className={`rounded px-3 py-2 text-sm font-medium ${side === "sell" ? "bg-sell text-paper" : "border border-line text-mute"}`}
-            onClick={() => setSide("sell")}
+            onClick={() => {
+              setSide("sell");
+              setFeedback(null);
+            }}
           >
             Sell
           </button>
@@ -1592,9 +1547,31 @@ function TradeView({
         ) : null}
         <label className="mt-3 block text-sm text-mute">
           {side === "buy" ? (payWithOkb || !token || quoteKind(token.quote) === "okb" ? "OKB amount" : `${token.quoteSymbol} amount`) : "Token amount"}
-          <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            className="mt-1 w-full rounded border border-line px-3 py-2 text-ink"
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              if (feedback?.tone === "error") setFeedback(null);
+            }}
+          />
         </label>
-        {side === "sell" ? (
+        {side === "buy" ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {["0.1", "0.5", "1", "5"].map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="rounded border border-line px-2.5 py-1 text-xs tabular text-mute hover:border-hairline hover:text-ink"
+                onClick={() => setAmount(value)}
+              >
+                {value} OKB
+              </button>
+            ))}
+          </div>
+        ) : (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {[25, 50, 75, 100].map((pct) => (
               <button
@@ -1612,7 +1589,7 @@ function TradeView({
             ))}
             <span className="self-center text-xs tabular text-mute">Balance {formatTokens(tokenBalance)}</span>
           </div>
-        ) : null}
+        )}
         <label className="mt-2 block text-sm text-mute">
           Slippage %
           <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={slippage} onChange={(e) => setSlippage(e.target.value)} />
@@ -1623,11 +1600,21 @@ function TradeView({
           <div className="tabular text-mute">Pool fee: 1%.</div>
         </div>
         <button
-          className={`mt-3 w-full rounded px-3 py-2 text-sm font-medium ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`}
-          onClick={trade}
+          type="button"
+          data-testid="trade-submit"
+          disabled={submitting}
+          className={`mt-3 w-full rounded px-3 py-2 text-sm font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`}
+          onClick={() => void trade()}
         >
-          {side === "buy" ? "Buy on Uniswap V3" : "Sell on Uniswap V3"}
+          {submitting
+            ? side === "buy"
+              ? "Buying…"
+              : "Selling…"
+            : side === "buy"
+              ? "Buy on Uniswap V3"
+              : "Sell on Uniswap V3"}
         </button>
+        <TradeFeedbackBanner feedback={feedback} explorer={chain.explorer} />
       </section>
       <aside className="rounded border border-line bg-card p-3">
         <h2 className="mb-2 text-sm font-semibold">Holders</h2>

@@ -110,10 +110,30 @@ export async function readChainId(provider: EthereumProvider): Promise<number> {
   return Number(hex);
 }
 
+export function hasInjectedWallet(detected: DetectedProvider[] = []): boolean {
+  return detected.length > 0 || Boolean(getOkxProvider() || getInjectedProvider());
+}
+
 export async function assertSelectedChain(provider: EthereumProvider, chainKey: ChainKey) {
   const chain = CHAINS[chainKey];
   const current = await readChainId(provider);
   if (current !== chain.id) {
+    throw new Error(`Switch the wallet to ${chain.name} chain ID ${chain.id} before signing.`);
+  }
+}
+
+export async function ensureSelectedChain(
+  provider: EthereumProvider,
+  chainKey: ChainKey,
+  onSwitching?: () => void,
+) {
+  const chain = CHAINS[chainKey];
+  const current = await readChainId(provider);
+  if (current === chain.id) return;
+  onSwitching?.();
+  await switchOrAddChain(provider, chainKey);
+  const after = await readChainId(provider);
+  if (after !== chain.id) {
     throw new Error(`Switch the wallet to ${chain.name} chain ID ${chain.id} before signing.`);
   }
 }
