@@ -1,5 +1,20 @@
 import { NextRequest } from "next/server";
 import { CHAINS, rpcUrlsFor, type ChainKey } from "@/lib/chains";
+import {
+  LruResponseCache,
+  MAX_RPC_BODY_BYTES,
+  MAX_RPC_CACHE_ENTRIES,
+  RPC_RATE_LIMIT_MAX_REQUESTS,
+  RPC_RATE_LIMIT_WINDOW_MS,
+  MAX_RATE_LIMIT_IPS,
+  SlidingWindowIpRateLimiter,
+  canonicalCacheKey,
+  extractClientIp,
+  isByteLengthTooLarge,
+  isContentLengthTooLarge,
+  reinjectRpcId,
+  validateGetLogsParams,
+} from "@/lib/rpcGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,17 +40,16 @@ const CACHEABLE = new Set(["eth_chainId", "eth_blockNumber", "eth_gasPrice", "et
 const CACHE_TTL_MS = 3_000;
 const RPC_TIMEOUT_MS = 4_500;
 
-type CacheEntry = { body: string; expires: number };
-
-const responseCache = new Map<string, CacheEntry>();
+const responseCache = new LruResponseCache(MAX_RPC_CACHE_ENTRIES);
+const ipRateLimiter = new SlidingWindowIpRateLimiter(
+  RPC_RATE_LIMIT_MAX_REQUESTS,
+  RPC_RATE_LIMIT_WINDOW_MS,
+  MAX_RATE_LIMIT_IPS,
+);
 const inflight = new Map<string, Promise<{ status: number; body: string }>>();
 
-function jsonError(status: number, message: string) {
-  return Response.json({ error: message }, { status });
-}
-
-function cacheKey(chain: ChainKey, raw: string): string {
-  return `${chain}:${raw}`;
+function jsonError(status: number, message: string, extraHeaders?: Record<string, string>) {
+  return Response.json({ error: message }, { status, headers: extraHeaders });
 }
 
 async function postRpc(url: string, body: string): Promise<{ status: number; body: string }> {
@@ -74,12 +88,25 @@ export async function POST(request: NextRequest) {
   const chain = request.nextUrl.searchParams.get("chain");
   if (chain !== "mainnet" && chain !== "testnet") return jsonError(400, "Unknown chain");
 
-  const raw = await request.text();
-  if (raw.length > 100_000) return jsonError(413, "Request too large");
+  const ip = extractClientIp(request.headers);
+  const limit = ipRateLimiter.allow(ip);
+  if (!limit.allowed) {
+    return jsonError(429, "Rate limit exceeded", {
+      "retry-after": String(limit.retryAfterSec ?? 60),
+    });
+  }
 
-  let payload: { method?: unknown };
+  // Reject oversized bodies before buffering request text into memory.
+  if (isContentLengthTooLarge(request.headers.get("content-length"), MAX_RPC_BODY_BYTES)) {
+    return jsonError(413, "Request too large");
+  }
+
+  const raw = await request.text();
+  if (isByteLengthTooLarge(raw, MAX_RPC_BODY_BYTES)) return jsonError(413, "Request too large");
+
+  let payload: { id?: unknown; jsonrpc?: unknown; method?: unknown; params?: unknown };
   try {
-    payload = JSON.parse(raw) as { method?: unknown };
+    payload = JSON.parse(raw) as { id?: unknown; jsonrpc?: unknown; method?: unknown; params?: unknown };
   } catch {
     return jsonError(400, "Invalid JSON");
   }
@@ -87,12 +114,28 @@ export async function POST(request: NextRequest) {
     return jsonError(400, "Unsupported RPC method");
   }
 
+  if (payload.method === "eth_getLogs") {
+    const check = validateGetLogsParams(payload.params);
+    if (!check.ok) {
+      return jsonError(400, check.error);
+    }
+  }
+
   const cacheable = CACHEABLE.has(payload.method);
-  const key = cacheKey(chain, raw);
+  const key = canonicalCacheKey(chain, {
+    jsonrpc: payload.jsonrpc,
+    method: payload.method,
+    params: payload.params,
+  });
+
   if (cacheable) {
-    const cached = responseCache.get(key);
-    if (cached && cached.expires > Date.now()) {
-      return new Response(cached.body, { status: 200, headers: { "content-type": "application/json" } });
+    const nowMs = Date.now();
+    const cached = responseCache.get(key, nowMs);
+    if (cached) {
+      return new Response(reinjectRpcId(cached.body, payload.id), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     }
     let pending = inflight.get(key);
     if (!pending) {
@@ -110,7 +153,8 @@ export async function POST(request: NextRequest) {
     }
     try {
       const shared = await pending;
-      return new Response(shared.body, { status: shared.status, headers: { "content-type": "application/json" } });
+      const body = shared.status === 200 ? reinjectRpcId(shared.body, payload.id) : shared.body;
+      return new Response(body, { status: shared.status, headers: { "content-type": "application/json" } });
     } catch {
       return jsonError(502, "RPC unavailable");
     }

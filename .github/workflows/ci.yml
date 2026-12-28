@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 jobs:
@@ -41,6 +41,12 @@ jobs:
       - name: Build and test Agent MCP server (@okpad/mcp)
         working-directory: mcp
         run: npm ci && npm test
+      - name: Build and test Developer CLI (@okpad/cli)
+        working-directory: cli
+        run: npm ci && npm run typecheck && npm test
+      - name: Build and test X Layer Event Indexer (@okpad/indexer)
+        working-directory: indexer
+        run: npm ci && npm run typecheck && npm test
 
   web:
     name: Web (Next.js)
@@ -55,12 +61,15 @@ jobs:
         run: forge build
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install web dependencies
         working-directory: web
         run: npm ci
+      - name: Run web security & market data unit tests
+        working-directory: web
+        run: node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts
       - name: Check frontend ABIs against compiled contracts
         working-directory: web
         run: node scripts/check-abi.mjs

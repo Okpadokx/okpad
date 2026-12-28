@@ -11,7 +11,9 @@ export const MAX_COMMENTS_PER_TOKEN = 200;
 export const MAX_TOKENS_TRACKED = 500;
 export const MAX_NONCES_TRACKED = 10_000;
 export const MAX_RATE_LIMIT_WALLETS = 5_000;
+export const COMMENT_LIST_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days
 
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const NONCE_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 const SIGNATURE_RE = /^0x[0-9a-fA-F]{130}$/;
 // ASCII control characters (except \n and \t) and Unicode bidirectional overrides/isolates
@@ -36,13 +38,17 @@ export interface CommentSubmission {
   signature: string;
 }
 
+export type RateLimitConsumeResult =
+  | { allowed: true }
+  | { allowed: false; reason: string };
+
 export interface CommentStorageAdapter {
   list(tokenAddress: Address, limit?: number): Promise<TokenComment[]>;
   add(comment: TokenComment): Promise<void>;
-  hasNonce(author: Address, nonce: string, nowMs: number): Promise<boolean>;
-  recordNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<void>;
-  getAuthorTimestamps(author: Address, sinceMs: number): Promise<number[]>;
-  recordAuthorTimestamp(author: Address, timestampMs: number, nowMs: number): Promise<void>;
+  /** Atomically claims a single-use nonce; returns true if newly claimed, false if already seen. */
+  consumeNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<boolean>;
+  /** Atomically enforces cooldown & hourly cap and records the slot if allowed. */
+  consumeRateLimitSlot(author: Address, nowMs: number): Promise<RateLimitConsumeResult>;
 }
 
 export class CommentValidationError extends Error {
@@ -57,6 +63,11 @@ export class CommentValidationError extends Error {
 
 export function isValidNonce(nonce: unknown): nonce is string {
   return typeof nonce === "string" && NONCE_RE.test(nonce);
+}
+
+export function isValidNonZeroAddress(addr: unknown): addr is Address {
+  if (typeof addr !== "string" || !isAddress(addr)) return false;
+  return getAddress(addr) !== ZERO_ADDRESS;
 }
 
 /**
@@ -92,10 +103,10 @@ export function buildCommentSignMessage(params: {
   timestamp: number;
   nonce: string;
 }): string {
-  if (!isAddress(params.tokenAddress)) {
+  if (!isValidNonZeroAddress(params.tokenAddress)) {
     throw new CommentValidationError("Invalid token address", 400);
   }
-  if (!isAddress(params.author)) {
+  if (!isValidNonZeroAddress(params.author)) {
     throw new CommentValidationError("Invalid author address", 400);
   }
   if (!Number.isSafeInteger(params.timestamp) || params.timestamp <= 0) {
@@ -122,7 +133,7 @@ export function buildCommentSignMessage(params: {
 
 /**
  * Bounded in-memory comment store with ring-buffer eviction per token
- * and bounded nonce / rate-limit maps so memory cannot be exhausted.
+ * and synchronous single-tick atomic nonce & rate-limit consumption.
  */
 export class InMemoryCommentStore implements CommentStorageAdapter {
   private readonly commentsByToken = new Map<string, TokenComment[]>();
@@ -139,7 +150,6 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
   async add(comment: TokenComment): Promise<void> {
     const key = comment.tokenAddress.toLowerCase();
     const existing = this.commentsByToken.get(key) ?? [];
-    // Refresh insertion order for LRU eviction when at MAX_TOKENS_TRACKED
     if (this.commentsByToken.has(key)) {
       this.commentsByToken.delete(key);
     } else if (this.commentsByToken.size >= MAX_TOKENS_TRACKED) {
@@ -150,19 +160,16 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
     this.commentsByToken.set(key, next);
   }
 
-  async hasNonce(author: Address, nonce: string, nowMs: number): Promise<boolean> {
+  consumeNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<boolean> {
+    // Synchronous check-and-insert before any await prevents TOCTOU replay races.
     const key = `${author.toLowerCase()}:${nonce}`;
-    const exp = this.seenNonces.get(key);
-    if (exp === undefined) return false;
-    if (exp <= nowMs) {
-      this.seenNonces.delete(key);
-      return false;
+    const existingExp = this.seenNonces.get(key);
+    if (existingExp !== undefined && existingExp > nowMs) {
+      return Promise.resolve(false);
     }
-    return true;
-  }
-
-  async recordNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<void> {
-    if (this.seenNonces.size >= MAX_NONCES_TRACKED) {
+    if (existingExp !== undefined) {
+      this.seenNonces.delete(key);
+    } else if (this.seenNonces.size >= MAX_NONCES_TRACKED) {
       for (const [k, exp] of this.seenNonces) {
         if (exp <= nowMs) this.seenNonces.delete(k);
       }
@@ -172,26 +179,34 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
         this.seenNonces.delete(oldest);
       }
     }
-    const key = `${author.toLowerCase()}:${nonce}`;
     this.seenNonces.set(key, expiresAtMs);
+    return Promise.resolve(true);
   }
 
-  async getAuthorTimestamps(author: Address, sinceMs: number): Promise<number[]> {
-    const key = author.toLowerCase();
-    const list = this.authorTimestamps.get(key);
-    if (!list) return [];
-    const active = list.filter((ts) => ts >= sinceMs);
-    if (active.length === 0) {
-      this.authorTimestamps.delete(key);
-    } else {
-      this.authorTimestamps.set(key, active);
-    }
-    return active;
-  }
-
-  async recordAuthorTimestamp(author: Address, timestampMs: number, nowMs: number): Promise<void> {
+  consumeRateLimitSlot(author: Address, nowMs: number): Promise<RateLimitConsumeResult> {
+    // Synchronous check-and-insert before any await prevents concurrent rate-limit bypasses.
     const key = author.toLowerCase();
     const cutoff = nowMs - RATE_LIMIT_HOUR_MS;
+    const existing = this.authorTimestamps.get(key) ?? [];
+    const active = existing.filter((ts) => ts >= cutoff);
+
+    if (active.length > 0) {
+      const latest = Math.max(...active);
+      if (nowMs - latest < RATE_LIMIT_COOLDOWN_MS) {
+        const waitSec = Math.ceil((RATE_LIMIT_COOLDOWN_MS - (nowMs - latest)) / 1000);
+        return Promise.resolve({
+          allowed: false,
+          reason: `Rate limit: please wait ${waitSec}s before posting again`,
+        });
+      }
+    }
+    if (active.length >= RATE_LIMIT_HOURLY_MAX) {
+      return Promise.resolve({
+        allowed: false,
+        reason: `Rate limit: maximum ${RATE_LIMIT_HOURLY_MAX} comments per hour per wallet`,
+      });
+    }
+
     if (!this.authorTimestamps.has(key) && this.authorTimestamps.size >= MAX_RATE_LIMIT_WALLETS) {
       for (const [k, list] of this.authorTimestamps) {
         if (list.every((ts) => ts < cutoff)) this.authorTimestamps.delete(k);
@@ -202,9 +217,10 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
         this.authorTimestamps.delete(oldest);
       }
     }
-    const prev = (this.authorTimestamps.get(key) ?? []).filter((ts) => ts >= cutoff);
-    prev.push(timestampMs);
-    this.authorTimestamps.set(key, prev);
+
+    active.push(nowMs);
+    this.authorTimestamps.set(key, active);
+    return Promise.resolve({ allowed: true });
   }
 }
 
@@ -212,6 +228,9 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
  * Optional Upstash / Vercel KV REST storage adapter.
  * Automatically activated when KV_REST_API_URL + KV_REST_API_TOKEN
  * (or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) are configured.
+ *
+ * Uses atomic Redis SET ... NX for single-use nonce consumption and cooldown locking,
+ * and sets a 90-day TTL on per-token comment lists so Redis memory stays bounded.
  */
 export class UpstashRestCommentStore implements CommentStorageAdapter {
   constructor(
@@ -259,35 +278,42 @@ export class UpstashRestCommentStore implements CommentStorageAdapter {
     const key = `okpad:comments:${comment.tokenAddress.toLowerCase()}`;
     await this.command(["LPUSH", key, JSON.stringify(comment)]);
     await this.command(["LTRIM", key, 0, MAX_COMMENTS_PER_TOKEN - 1]);
+    await this.command(["EXPIRE", key, COMMENT_LIST_TTL_SECONDS]);
   }
 
-  async hasNonce(author: Address, nonce: string): Promise<boolean> {
-    const key = `okpad:comment-nonce:${author.toLowerCase()}:${nonce}`;
-    const res = await this.command(["EXISTS", key]);
-    return Number(res) > 0;
-  }
-
-  async recordNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<void> {
+  async consumeNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<boolean> {
     const key = `okpad:comment-nonce:${author.toLowerCase()}:${nonce}`;
     const ttlMs = Math.max(1000, expiresAtMs - nowMs);
-    await this.command(["SET", key, "1", "PX", ttlMs]);
+    const res = await this.command(["SET", key, "1", "PX", ttlMs, "NX"]);
+    return res === "OK";
   }
 
-  async getAuthorTimestamps(author: Address, sinceMs: number): Promise<number[]> {
-    const key = `okpad:comment-rl:${author.toLowerCase()}`;
-    await this.command(["ZREMRANGEBYSCORE", key, "-inf", sinceMs - 1]);
-    const res = (await this.command(["ZRANGEBYSCORE", key, sinceMs, "+inf"])) as string[] | null;
-    if (!Array.isArray(res)) return [];
-    return res
-      .map((entry) => Number(entry.split(":")[0]))
-      .filter((n) => Number.isFinite(n));
-  }
+  async consumeRateLimitSlot(author: Address, nowMs: number): Promise<RateLimitConsumeResult> {
+    const cooldownKey = `okpad:comment-cd:${author.toLowerCase()}`;
+    const lock = await this.command(["SET", cooldownKey, "1", "PX", RATE_LIMIT_COOLDOWN_MS, "NX"]);
+    if (lock !== "OK") {
+      const waitSec = Math.ceil(RATE_LIMIT_COOLDOWN_MS / 1000);
+      return {
+        allowed: false,
+        reason: `Rate limit: please wait ${waitSec}s before posting again`,
+      };
+    }
 
-  async recordAuthorTimestamp(author: Address, timestampMs: number): Promise<void> {
-    const key = `okpad:comment-rl:${author.toLowerCase()}`;
-    const member = `${timestampMs}:${Math.random().toString(36).slice(2, 10)}`;
-    await this.command(["ZADD", key, timestampMs, member]);
-    await this.command(["PEXPIRE", key, RATE_LIMIT_HOUR_MS + 60_000]);
+    const rlKey = `okpad:comment-rl:${author.toLowerCase()}`;
+    const sinceMs = nowMs - RATE_LIMIT_HOUR_MS;
+    await this.command(["ZREMRANGEBYSCORE", rlKey, "-inf", sinceMs - 1]);
+    const count = Number(await this.command(["ZCARD", rlKey]));
+    if (Number.isFinite(count) && count >= RATE_LIMIT_HOURLY_MAX) {
+      return {
+        allowed: false,
+        reason: `Rate limit: maximum ${RATE_LIMIT_HOURLY_MAX} comments per hour per wallet`,
+      };
+    }
+
+    const member = `${nowMs}:${Math.random().toString(36).slice(2, 10)}`;
+    await this.command(["ZADD", rlKey, nowMs, member]);
+    await this.command(["PEXPIRE", rlKey, RATE_LIMIT_HOUR_MS + 60_000]);
+    return { allowed: true };
   }
 }
 
@@ -316,12 +342,12 @@ export function getDefaultCommentStore(): CommentStorageAdapter {
  * Verifies an EIP-191 wallet-signed comment submission and stores it.
  *
  * Security ordering:
- * 1. Validate all fields, timestamp replay window (±5 min), and signature format.
+ * 1. Validate all fields (including non-zero token/author addresses), timestamp replay window (±5 min), and signature format.
  * 2. Verify cryptographic EIP-191 signature BEFORE touching nonce or rate-limit state
  *    (so unauthenticated callers cannot exhaust a victim wallet's rate limit).
- * 3. Enforce single-use nonce replay protection.
- * 4. Enforce per-wallet rate limits (1/15s cooldown, 20/hr cap).
- * 5. Record nonce, rate-limit timestamp, and store comment in ring buffer.
+ * 3. Atomically claim the single-use nonce (SET ... NX / synchronous in-memory check-and-set).
+ * 4. Atomically claim the per-wallet rate-limit slot (1/15s cooldown, 20/hr cap).
+ * 5. Persist the comment into the bounded ring buffer (with 90-day Redis TTL).
  */
 export async function verifyAndStoreComment(
   submission: CommentSubmission,
@@ -333,10 +359,10 @@ export async function verifyAndStoreComment(
   if (!submission || typeof submission !== "object") {
     throw new CommentValidationError("Invalid request payload", 400);
   }
-  if (!isAddress(submission.tokenAddress)) {
+  if (!isValidNonZeroAddress(submission.tokenAddress)) {
     throw new CommentValidationError("Invalid token address", 400);
   }
-  if (!isAddress(submission.author)) {
+  if (!isValidNonZeroAddress(submission.author)) {
     throw new CommentValidationError("Invalid author address", 400);
   }
   if (typeof submission.signature !== "string" || !SIGNATURE_RE.test(submission.signature)) {
@@ -384,21 +410,14 @@ export async function verifyAndStoreComment(
 
   const store = options?.store ?? getDefaultCommentStore();
 
-  const alreadyUsed = await store.hasNonce(author, submission.nonce, nowMs);
-  if (alreadyUsed) {
+  const nonceClaimed = await store.consumeNonce(author, submission.nonce, nowMs + REPLAY_WINDOW_MS * 2, nowMs);
+  if (!nonceClaimed) {
     throw new CommentValidationError("Replay detected: nonce already used", 409);
   }
 
-  const recent = await store.getAuthorTimestamps(author, nowMs - RATE_LIMIT_HOUR_MS);
-  if (recent.length > 0) {
-    const latest = Math.max(...recent);
-    if (nowMs - latest < RATE_LIMIT_COOLDOWN_MS) {
-      const waitSec = Math.ceil((RATE_LIMIT_COOLDOWN_MS - (nowMs - latest)) / 1000);
-      throw new CommentValidationError(`Rate limit: please wait ${waitSec}s before posting again`, 429);
-    }
-  }
-  if (recent.length >= RATE_LIMIT_HOURLY_MAX) {
-    throw new CommentValidationError(`Rate limit: maximum ${RATE_LIMIT_HOURLY_MAX} comments per hour per wallet`, 429);
+  const slot = await store.consumeRateLimitSlot(author, nowMs);
+  if (!slot.allowed) {
+    throw new CommentValidationError(slot.reason, 429);
   }
 
   const comment: TokenComment = {
@@ -411,8 +430,6 @@ export async function verifyAndStoreComment(
     signature,
   };
 
-  await store.recordNonce(author, submission.nonce, nowMs + REPLAY_WINDOW_MS * 2, nowMs);
-  await store.recordAuthorTimestamp(author, nowMs, nowMs);
   await store.add(comment);
 
   return comment;
