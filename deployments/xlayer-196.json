@@ -8,7 +8,8 @@
     "FeeRouter": "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
     "LpLocker": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
     "DirectLaunchFactory": "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
-    "TaxRouter": "0x9916b85f6fcf412290fBc3Fd3262d510727da922"
+    "TaxRouter": "0x9916b85f6fcf412290fBc3Fd3262d510727da922",
+    "HolderDividendFactory": "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675"
   },
   "mainToken": "0x0000000000000000000000000000000000000000",
   "mainTokenStatus": "Unset (locked reserve; setAndLockMainToken has not been called)",
@@ -272,6 +273,17 @@
       "block": 79646639,
       "gasUsed": 144828,
       "feeWei": "3043207474164"
+    },
+    {
+      "type": "CREATE",
+      "contract": "HolderDividendFactory",
+      "function": null,
+      "address": "0x0e5a639f612164c4fa7f4a90400f5ea50e86a675",
+      "hash": "0xf1b8a6e69761c12a2b44a0376ad978cb7099c01305d534a1298bf827102282c8",
+      "status": "0x1",
+      "block": 79687464,
+      "gasUsed": 2148997,
+      "feeWei": "42979942148997"
     }
   ],
   "testTransactions": {
@@ -330,5 +342,16 @@
     "testGasUsed": 7258710,
     "testFeeOKB": "0.000151490050375752",
     "totalGasFeeOKB": "0.000402442354845047"
+  },
+  "holderDividends": {
+    "HolderDividendFactory": "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675",
+    "HolderDividendPoolImplementation": "0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC",
+    "deployBlock": 79687464,
+    "deployTransaction": "0xf1b8a6e69761c12a2b44a0376ad978cb7099c01305d534a1298bf827102282c8",
+    "wiredFeeRouter": "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
+    "wiredDirectLaunchFactory": "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
+    "gasUsed": 2148997,
+    "feeWei": "42979942148997",
+    "status": "0x1"
   }
 }

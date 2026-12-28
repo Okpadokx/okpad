@@ -7,23 +7,29 @@ on:
 
 jobs:
   contracts:
+    name: Contracts (Foundry)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: contracts
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge build
       - run: forge test --no-match-path "*Fork*" -vv
 
   sdk:
+    name: SDK (@okpad/sdk)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: sdk
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -34,9 +40,12 @@ jobs:
       - run: npm test
 
   web:
+    name: Web (Next.js)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
       - name: Build contracts for ABI check
         working-directory: contracts
@@ -57,9 +66,12 @@ jobs:
         run: npm run build
 
   verify:
+    name: Manifest & ABI Integrity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 20
