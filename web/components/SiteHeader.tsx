@@ -37,6 +37,9 @@ export function SiteHeader({ title }: { title?: string }) {
           <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
             Leaderboard
           </Link>
+          <Link href="/referrals" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
+            Referrals
+          </Link>
           <Link href="/docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
             Docs
           </Link>
@@ -63,6 +66,9 @@ export function SiteHeader({ title }: { title?: string }) {
           </Link>
           <Link href="/leaderboard" className="rounded border border-line px-2 py-1">
             Leaderboard
+          </Link>
+          <Link href="/referrals" className="rounded border border-line px-2 py-1">
+            Referrals
           </Link>
           <Link href="/docs" className="rounded border border-line px-2 py-1">
             Docs

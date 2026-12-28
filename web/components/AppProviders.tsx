@@ -3,6 +3,7 @@
 import { PrivyProvider, type WalletListEntry } from "@privy-io/react-auth";
 import { PrivyWalletSessionProvider } from "@/components/PrivyWalletSession";
 import { WalletSessionProvider } from "@/components/WalletSession";
+import { ReferralCapture } from "@/components/ReferralCapture";
 import { PRIVY_APP_ID, xlayerMainnet } from "@/lib/privy";
 
 const WALLET_LIST: WalletListEntry[] = [
@@ -18,7 +19,12 @@ const WALLET_LIST: WalletListEntry[] = [
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   if (!PRIVY_APP_ID) {
-    return <WalletSessionProvider>{children}</WalletSessionProvider>;
+    return (
+      <WalletSessionProvider>
+        <ReferralCapture />
+        {children}
+      </WalletSessionProvider>
+    );
   }
 
   return (
@@ -42,7 +48,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         },
       }}
     >
-      <PrivyWalletSessionProvider>{children}</PrivyWalletSessionProvider>
+      <PrivyWalletSessionProvider>
+        <ReferralCapture />
+        {children}
+      </PrivyWalletSessionProvider>
     </PrivyProvider>
   );
 }
