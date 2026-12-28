@@ -10,6 +10,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { HolderDividendsBadge, HolderDividendsPanel } from "@/components/HolderDividendsPanel";
 import { TokenAvatar } from "@/components/TokenAvatar";
+import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
 import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
 import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
@@ -679,6 +680,9 @@ export function TokenView({
                 Back to Explore
               </Link>
             </aside>
+            <div className="lg:col-span-2">
+              <TokenComments tokenAddress={token.address} />
+            </div>
           </div>
         )}
       </main>

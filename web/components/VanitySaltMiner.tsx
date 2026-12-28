@@ -1,0 +1,279 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { isAddress, type Address, type Hex } from "viem";
+import type { ChainKey } from "@/lib/chains";
+import { LAUNCHPAD_ADDRESS, ZERO_ADDRESS } from "@/lib/config";
+import { getPublicClient } from "@/lib/rpc";
+import {
+  MAX_VANITY_HEX_LENGTH,
+  computeDirectLaunchDeploySalt,
+  computeLaunchTokenInitCodeHash,
+  mineVanitySalt,
+  normalizeVanityHex,
+} from "@/lib/vanity";
+
+const LAUNCH_NONCE_ABI = [
+  {
+    type: "function",
+    name: "launchNonce",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+] as const;
+
+const CHUNK_SIZE = 1_500;
+const UI_MAX_ITERATIONS = 500_000;
+const QUICK_SUFFIXES = ["0000", "0cad", "beef", "cafe"] as const;
+
+export function VanitySaltMiner({
+  chainKey,
+  creator,
+  tokenName,
+  tokenSymbol,
+  currentSalt,
+  onSaltMined,
+}: {
+  chainKey: ChainKey;
+  creator: Address | null;
+  tokenName: string;
+  tokenSymbol: string;
+  currentSalt: Hex | "";
+  onSaltMined: (salt: Hex | "") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [suffix, setSuffix] = useState("");
+  const [caseSensitive, setCaseSensitive] = useState(false);
+  const [mining, setMining] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  const [ratePerSec, setRatePerSec] = useState(0);
+  const [predictedAddress, setPredictedAddress] = useState<Address | null>(null);
+  const [error, setError] = useState("");
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      cancelledRef.current = true;
+    };
+  }, []);
+
+  function stopMining() {
+    cancelledRef.current = true;
+    setMining(false);
+  }
+
+  async function startMining() {
+    setError("");
+    setPredictedAddress(null);
+
+    const cleanName = tokenName.trim();
+    const cleanSymbol = tokenSymbol.trim();
+    if (!creator) {
+      setError("Connect your wallet first so the salt binds to your deployer address.");
+      return;
+    }
+    if (!cleanName || !cleanSymbol) {
+      setError("Enter a token name and symbol first.");
+      return;
+    }
+    if (!isAddress(LAUNCHPAD_ADDRESS) || LAUNCHPAD_ADDRESS === ZERO_ADDRESS) {
+      setError("Launch factory address is not configured.");
+      return;
+    }
+
+    let cleanSuffix = "";
+    try {
+      cleanSuffix = normalizeVanityHex(suffix, "suffix");
+      if (!cleanSuffix) {
+        setError("Enter 1–6 hex characters (0-9, a-f) for your vanity suffix.");
+        return;
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid hex suffix.");
+      return;
+    }
+
+    cancelledRef.current = false;
+    setMining(true);
+    setAttempts(0);
+    setRatePerSec(0);
+
+    try {
+      const factory = LAUNCHPAD_ADDRESS as Address;
+      const client = getPublicClient(chainKey);
+      const launchNonce = (await client.readContract({
+        address: factory,
+        abi: LAUNCH_NONCE_ABI,
+        functionName: "launchNonce",
+      })) as bigint;
+
+      if (cancelledRef.current) return;
+
+      const initCodeHash = computeLaunchTokenInitCodeHash(cleanName, cleanSymbol, factory);
+      const transformSalt = (candidate: Hex) =>
+        computeDirectLaunchDeploySalt(creator, candidate, launchNonce);
+
+      const randBytes = new Uint8Array(8);
+      crypto.getRandomValues(randBytes);
+      let cursor = BigInt(
+        "0x" + Array.from(randBytes, (b) => b.toString(16).padStart(2, "0")).join(""),
+      );
+
+      let totalTried = 0;
+      const startedAt = performance.now();
+
+      while (!cancelledRef.current && totalTried < UI_MAX_ITERATIONS) {
+        const remaining = UI_MAX_ITERATIONS - totalTried;
+        const batch = Math.min(CHUNK_SIZE, remaining);
+
+        const res = mineVanitySalt({
+          deployer: factory,
+          initCodeHash,
+          suffix: cleanSuffix,
+          caseSensitive,
+          maxIterations: batch,
+          startNonce: cursor,
+          transformSalt,
+        });
+
+        totalTried += res.iterations;
+        cursor += BigInt(res.iterations);
+        const elapsedSec = Math.max(0.001, (performance.now() - startedAt) / 1000);
+        setAttempts(totalTried);
+        setRatePerSec(Math.round(totalTried / elapsedSec));
+
+        if (res.found && res.salt && res.address) {
+          setPredictedAddress(res.address);
+          onSaltMined(res.salt);
+          setMining(false);
+          return;
+        }
+
+        // Yield back to the browser event loop so the UI stays responsive
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+
+      if (!cancelledRef.current) {
+        setError(
+          `No match found within ${UI_MAX_ITERATIONS.toLocaleString()} attempts. Try a shorter suffix (2–4 hex chars).`,
+        );
+      }
+    } catch (err) {
+      if (!cancelledRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to mine vanity salt.");
+      }
+    } finally {
+      setMining(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between text-left text-xs font-medium text-ink"
+      >
+        <span>Vanity contract address (optional CREATE2 miner)</span>
+        <span className="tabular text-mute">{open ? "Hide" : currentSalt ? "Custom salt set" : "Configure"}</span>
+      </button>
+
+      {open ? (
+        <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={suffix}
+              onChange={(e) => setSuffix(e.target.value.replace(/^0x/i, "").slice(0, MAX_VANITY_HEX_LENGTH))}
+              disabled={mining}
+              placeholder="Hex suffix (e.g. 0cad, beef)"
+              aria-label="Vanity address hex suffix"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-lime focus:outline-none"
+            />
+            {mining ? (
+              <button
+                type="button"
+                onClick={stopMining}
+                className="rounded-lg border border-sell px-3 py-1.5 text-xs font-medium text-sell"
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={startMining}
+                className="rounded-lg bg-lime px-3 py-1.5 text-xs font-semibold text-paper"
+              >
+                Mine salt
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_SUFFIXES.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={mining}
+                  onClick={() => setSuffix(preset)}
+                  className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
+                    suffix.toLowerCase() === preset ? "border-lime text-lime" : "border-line text-mute hover:text-ink"
+                  }`}
+                >
+                  …{preset}
+                </button>
+              ))}
+            </div>
+            <label className="flex items-center gap-1.5 text-[11px] text-mute">
+              <input
+                type="checkbox"
+                checked={caseSensitive}
+                disabled={mining}
+                onChange={(e) => setCaseSensitive(e.target.checked)}
+                className="accent-lime"
+              />
+              Case-sensitive
+            </label>
+          </div>
+
+          {mining || attempts > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute tabular">
+              <span>{mining ? "Mining locally in browser..." : "Search complete"}</span>
+              <span>
+                {attempts.toLocaleString()} tries · {ratePerSec.toLocaleString()}/sec
+              </span>
+            </div>
+          ) : null}
+
+          {predictedAddress && currentSalt ? (
+            <div className="space-y-1 rounded-lg border border-line bg-card px-2.5 py-2 font-mono text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-mute">Predicted token</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPredictedAddress(null);
+                    onSaltMined("");
+                  }}
+                  className="font-sans text-[11px] text-cobalt hover:underline"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="break-all text-emerald">{predictedAddress}</div>
+              <div className="truncate text-mute">Salt: {currentSalt}</div>
+            </div>
+          ) : null}
+
+          {error ? <p className="text-xs text-sell">{error}</p> : null}
+
+          <p className="text-[11px] text-mute">
+            Max {MAX_VANITY_HEX_LENGTH} hex chars. Salt binds to your wallet, token name, symbol, and current factory nonce.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}

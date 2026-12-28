@@ -8,6 +8,7 @@ import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { GithubStarButton } from "@/components/GithubStarButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
+import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
@@ -1083,6 +1084,14 @@ function LaunchView({
               </button>
             ))}
           </div>
+          <VanitySaltMiner
+            chainKey={chainKey}
+            creator={account}
+            tokenName={name}
+            tokenSymbol={symbol}
+            currentSalt={launchSalt}
+            onSaltMined={setLaunchSalt}
+          />
         </div>
         <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-lime px-3 py-2.5 text-sm font-semibold text-paper" onClick={submit}>
           Launch token
