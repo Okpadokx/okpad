@@ -11,7 +11,33 @@ export type ClientSnapshot = {
   tokens: TokenRow[];
 };
 
+type PrefetchWindow = Window & {
+  __okpadLaunchSnapshot?: Promise<LaunchSnapshot>;
+  __okpadTokenSnapshot?: Promise<TokenSnapshot>;
+};
+
 async function readJson<T>(url: string): Promise<T> {
+  if (typeof window !== "undefined") {
+    const prefetch = window as PrefetchWindow;
+    if (url === "/api/snapshot?chain=mainnet" && prefetch.__okpadLaunchSnapshot) {
+      const pending = prefetch.__okpadLaunchSnapshot;
+      prefetch.__okpadLaunchSnapshot = undefined;
+      try {
+        return (await pending) as T;
+      } catch {
+        /* fall through to a fresh request */
+      }
+    }
+    if (url.startsWith("/api/token/") && url.endsWith("?chain=mainnet") && prefetch.__okpadTokenSnapshot) {
+      const pending = prefetch.__okpadTokenSnapshot;
+      prefetch.__okpadTokenSnapshot = undefined;
+      try {
+        return (await pending) as T;
+      } catch {
+        /* fall through to a fresh request */
+      }
+    }
+  }
   const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4_500) });
   if (!response.ok) throw new Error(`Snapshot request failed (${response.status})`);
   return (await response.json()) as T;

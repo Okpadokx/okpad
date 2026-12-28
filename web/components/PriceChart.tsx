@@ -37,14 +37,14 @@ export function PriceChart({ points }: { points: SwapPoint[] }) {
   }, [visible]);
 
   return (
-    <div className="rounded border border-line bg-raised p-3">
+    <div className="rounded-2xl border border-line bg-raised p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-medium">Price chart</div>
+        <div className="font-display text-sm font-medium">Price chart</div>
         <div className="flex flex-wrap gap-1">
           {RANGES.map((item) => (
             <button
               key={item.id}
-              className={`rounded border px-2 py-0.5 text-[11px] ${range === item.id ? "border-ink text-ink" : "border-line text-mute"}`}
+              className={`rounded-lg border px-2 py-0.5 text-[11px] ${range === item.id ? "border-lime text-lime" : "border-line text-mute"}`}
               onClick={() => setRange(item.id)}
             >
               {item.label}
@@ -59,15 +59,15 @@ export function PriceChart({ points }: { points: SwapPoint[] }) {
         </div>
       ) : (
         <div>
-          <svg viewBox="0 0 320 120" className="h-36 w-full" role="img" aria-label="On-chain price chart">
-            <path d={chart.path} fill="none" stroke="#00E589" strokeWidth="2" />
+          <svg viewBox="0 0 320 120" className="h-40 w-full" role="img" aria-label="On-chain price chart">
+            <path d={chart.path} fill="none" stroke="#B8FF2C" strokeWidth="2.2" />
             {chart.coords.map((item, index) => (
               <circle
                 key={`${item.point.blockNumber}-${index}`}
                 cx={item.x}
                 cy={item.y}
                 r={hover === index ? 4 : 2.5}
-                fill="#F4F5F7"
+                fill="#00E599"
                 onMouseEnter={() => setHover(index)}
                 onMouseLeave={() => setHover(null)}
               />
@@ -75,7 +75,7 @@ export function PriceChart({ points }: { points: SwapPoint[] }) {
           </svg>
           <div className="mt-1 text-xs tabular text-mute">
             {hover !== null && visible[hover]
-              ? `${formatOkb(visible[hover].price, 8)} OKB · ${new Date(visible[hover].timestamp * 1000).toLocaleString()}`
+              ? `${formatOkb(visible[hover].price, 8)} ${"OKB"} · ${new Date(visible[hover].timestamp * 1000).toLocaleString()}`
               : `${visible.length} on-chain swap${visible.length === 1 ? "" : "s"}`}
           </div>
         </div>

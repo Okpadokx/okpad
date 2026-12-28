@@ -1,5 +1,17 @@
 export const launchpadAbi = [
   { type: "function", name: "tokenCount", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  {
+    type: "function",
+    name: "predictToken",
+    stateMutability: "view",
+    inputs: [
+      { name: "creator", type: "address" },
+      { name: "name", type: "string" },
+      { name: "symbol", type: "string" },
+      { name: "salt", type: "bytes32" },
+    ],
+    outputs: [{ type: "address" }],
+  },
   { type: "function", name: "tokenAt", stateMutability: "view", inputs: [{ name: "index", type: "uint256" }], outputs: [{ type: "address" }] },
   { type: "function", name: "launchFeeOKB", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   {
@@ -299,6 +311,89 @@ export const swapRouterAbi = [
     stateMutability: "payable",
     inputs: [{ name: "data", type: "bytes[]" }],
     outputs: [{ name: "results", type: "bytes[]" }],
+  },
+] as const;
+
+export const holderDividendFactoryAbi = [
+  {
+    type: "function",
+    name: "poolOf",
+    stateMutability: "view",
+    inputs: [{ name: "launchToken", type: "address" }],
+    outputs: [{ type: "address" }],
+  },
+  {
+    type: "function",
+    name: "predictPool",
+    stateMutability: "view",
+    inputs: [{ name: "launchToken", type: "address" }],
+    outputs: [{ type: "address" }],
+  },
+  {
+    type: "function",
+    name: "deployPool",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "launchToken", type: "address" }],
+    outputs: [{ name: "pool", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "ensurePool",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "launchToken", type: "address" }],
+    outputs: [{ name: "pool", type: "address" }],
+  },
+] as const;
+
+export const holderDividendPoolAbi = [
+  { type: "function", name: "launchToken", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "totalStaked", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  {
+    type: "function",
+    name: "stakedBalance",
+    stateMutability: "view",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [{ type: "uint256" }],
+  },
+  { type: "function", name: "rewardAssets", stateMutability: "view", inputs: [], outputs: [{ type: "address[]" }] },
+  {
+    type: "function",
+    name: "pendingRewards",
+    stateMutability: "view",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "pendingRewardsToken",
+    stateMutability: "view",
+    inputs: [
+      { name: "user", type: "address" },
+      { name: "asset", type: "address" },
+    ],
+    outputs: [{ type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "previewPendingRewards",
+    stateMutability: "view",
+    inputs: [
+      { name: "user", type: "address" },
+      { name: "asset", type: "address" },
+    ],
+    outputs: [{ type: "uint256" }],
+  },
+  { type: "function", name: "stake", stateMutability: "nonpayable", inputs: [{ name: "amount", type: "uint256" }], outputs: [] },
+  { type: "function", name: "unstake", stateMutability: "nonpayable", inputs: [{ name: "amount", type: "uint256" }], outputs: [] },
+  { type: "function", name: "claim", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "amount", type: "uint256" }] },
+  { type: "function", name: "claimAll", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "assetsClaimed", type: "uint256" }] },
+  { type: "function", name: "syncRewards", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "distributed", type: "uint256" }] },
+  {
+    type: "function",
+    name: "syncRewardsToken",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "asset", type: "address" }],
+    outputs: [{ name: "distributed", type: "uint256" }],
   },
 ] as const;
 

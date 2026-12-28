@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { isAddress, recoverMessageAddress, type Address } from "viem";
+import { HolderDividendsPanel } from "@/components/HolderDividendsPanel";
+import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useWalletSession } from "@/components/WalletSession";
 import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady } from "@/lib/config";
@@ -207,22 +209,22 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           </p>
         ) : null}
         {!target ? (
-          <section className="rounded border border-line bg-card p-4">
-            <h1 className="text-lg font-semibold">Profile</h1>
+          <section className="panel rounded-2xl p-4">
+            <h1 className="font-display text-lg font-semibold">Profile</h1>
             <p className="mt-2 text-sm text-mute">Connect a wallet to open your profile, or paste an address in the URL.</p>
           </section>
         ) : !valid || !address ? (
-          <section className="rounded border border-line bg-card p-4">
-            <h1 className="text-lg font-semibold">Invalid address</h1>
+          <section className="panel rounded-2xl p-4">
+            <h1 className="font-display text-lg font-semibold">Invalid address</h1>
             <p className="mt-2 text-sm text-mute">This profile URL is not a valid EVM address.</p>
           </section>
         ) : (
           <>
-            <section className="rounded border border-line bg-card p-4">
+            <section className="panel rounded-2xl p-4">
               <div className="flex items-start gap-3">
                 <Avatar address={address} />
                 <div className="min-w-0">
-                  <h1 className="text-lg font-semibold">{profile.displayName || "Wallet profile"}</h1>
+                  <h1 className="font-display text-lg font-semibold">{profile.displayName || "Wallet profile"}</h1>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                     <span className="tabular">{pillAddr(address)}</span>
                     <button
@@ -266,7 +268,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                     <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={profile.telegram} onChange={(e) => setProfile({ ...profile, telegram: e.target.value })} />
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    <button className="rounded bg-ink px-3 py-2 text-sm text-paper" onClick={saveProfile}>
+                    <button className="rounded-lg bg-lime px-3 py-2 text-sm font-semibold text-paper" onClick={saveProfile}>
                       Save profile
                     </button>
                     <button className="rounded border border-line px-3 py-2 text-sm" onClick={signOwnership}>
@@ -290,7 +292,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                   key={id}
                   role="tab"
                   aria-selected={tab === id}
-                  className={`rounded px-3 py-1.5 text-sm ${tab === id ? "bg-ink text-paper" : "border border-line text-mute"}`}
+                  className={`rounded-lg px-3 py-1.5 text-sm ${tab === id ? "bg-lime text-paper" : "border border-line text-mute"}`}
                   onClick={() => setTab(id)}
                 >
                   {label}
@@ -298,7 +300,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
               ))}
             </div>
 
-            <section className="mt-3 rounded border border-line bg-card p-3">
+            <section className="panel mt-3 rounded-2xl p-3">
               {tab === "created" ? (
                 created.length === 0 ? (
                   <Empty text={!ready ? "Reading live markets." : deployed ? "This address has not launched a token on the current deployment." : "Awaiting deployment. Token count is 0."} />
@@ -316,6 +318,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                             Open token
                           </Link>
                         </div>
+                        <div className="mt-2">
+                          <HolderDividendsPanel token={token} compact onStatus={setStatus} />
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -327,11 +332,16 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                 ) : (
                   <ul className="grid gap-2">
                     {holdings.map((row) => (
-                      <li key={row.token.address} className="flex items-center justify-between gap-2 rounded border border-line bg-raised p-3 text-sm">
-                        <Link href={`/token/${row.token.address}`} className="text-cobalt">
-                          {row.token.name} ({row.token.symbol})
-                        </Link>
-                        <span className="tabular">{formatTokens(row.balance)}</span>
+                      <li key={row.token.address} className="rounded border border-line bg-raised p-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <Link href={`/token/${row.token.address}`} className="text-cobalt">
+                            {row.token.name} ({row.token.symbol})
+                          </Link>
+                          <span className="tabular">{formatTokens(row.balance)}</span>
+                        </div>
+                        <div className="mt-2">
+                          <HolderDividendsPanel token={row.token} compact onStatus={setStatus} />
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -387,6 +397,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           </>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }
