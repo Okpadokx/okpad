@@ -10,6 +10,13 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import { CommandJump } from "@/components/CommandJump";
+import { CopyAddressButton } from "@/components/CopyAddressButton";
+import { NetworkTelemetry } from "@/components/NetworkTelemetry";
+import {
+  CLEAR_TOKEN_SEARCH_EVENT,
+  FOCUS_TOKEN_SEARCH_EVENT,
+  TOKEN_SEARCH_SELECTOR,
+} from "@/components/SearchShortcut";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { useWalletSession } from "@/components/WalletSession";
@@ -25,7 +32,7 @@ import {
   POOL_FEE,
   holderDividendFactoryReady,
 } from "@/lib/config";
-import { predictLaunchDividendPool } from "@/lib/dividends";
+import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
@@ -55,7 +62,7 @@ import {
 import { assertAddress, assertSelectedChain, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
 
 type Tab = "explore" | "launch" | "trade" | "earn" | "burn";
-type Filter = "trending" | "volume" | "newest" | "mcap" | "movers" | "last" | "watch";
+type Filter = "all" | "trending" | "volume" | "newest" | "tax" | "dividends" | "mcap" | "movers" | "last" | "watch";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
@@ -136,6 +143,10 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   const [status, setStatus] = useState("");
   const [creatorClaim, setCreatorClaim] = useState(0n);
   const [quoteUsdPrices, setQuoteUsdPrices] = useState<Record<string, number>>(boot?.quoteUsdPrices ?? {});
+  const [dividendTokens, setDividendTokens] = useState<Set<string>>(new Set());
+  const [dividendsChecked, setDividendsChecked] = useState(false);
+  const dividendCache = useRef(new Map<string, boolean>());
+  const searchFocusPending = useRef(false);
 
   const chain = CHAINS[chainKey];
 
@@ -206,7 +217,79 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
     if (next === "explore" || next === "launch" || next === "trade" || next === "earn" || next === "burn") {
       setTab(next);
     }
+    if (new URLSearchParams(window.location.search).get("focusSearch") === "1") {
+      setTab("explore");
+      searchFocusPending.current = true;
+    }
   }, []);
+
+  // Resolve which launches route creator fees to a HolderDividendPool, only when that filter is used.
+  useEffect(() => {
+    if (filter !== "dividends" || tokens.length === 0) return;
+    let cancelled = false;
+    const cache = dividendCache.current;
+    (async () => {
+      const entries = await Promise.all(
+        tokens.map(async (token) => {
+          const key = chainKey + ":" + token.address.toLowerCase();
+          const cached = cache.get(key);
+          if (cached !== undefined) return [token.address.toLowerCase(), cached] as const;
+          try {
+            const resolved = await resolveDividendPool(chainKey, token);
+            cache.set(key, resolved.enabled);
+            return [token.address.toLowerCase(), resolved.enabled] as const;
+          } catch {
+            return [token.address.toLowerCase(), false] as const;
+          }
+        }),
+      );
+      if (cancelled) return;
+      setDividendTokens(new Set(entries.filter(([, enabled]) => enabled).map(([address]) => address)));
+      setDividendsChecked(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, tokens, chainKey]);
+
+  useEffect(() => {
+    setDividendsChecked(false);
+    setDividendTokens(new Set());
+  }, [chainKey]);
+
+  // "/" shortcut: switch to Explore if needed, then focus the feed search.
+  useEffect(() => {
+    const onFocus = (event: Event) => {
+      const detail = (event as CustomEvent<{ handled: boolean }>).detail;
+      if (detail) detail.handled = true;
+      const input = document.querySelector<HTMLInputElement>(TOKEN_SEARCH_SELECTOR);
+      if (input && input.getClientRects().length > 0) {
+        input.focus();
+        input.select();
+        return;
+      }
+      searchFocusPending.current = true;
+      setTab("explore");
+    };
+    const onClear = () => setQuery("");
+    window.addEventListener(FOCUS_TOKEN_SEARCH_EVENT, onFocus);
+    window.addEventListener(CLEAR_TOKEN_SEARCH_EVENT, onClear);
+    return () => {
+      window.removeEventListener(FOCUS_TOKEN_SEARCH_EVENT, onFocus);
+      window.removeEventListener(CLEAR_TOKEN_SEARCH_EVENT, onClear);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "explore" || !searchFocusPending.current) return;
+    searchFocusPending.current = false;
+    const id = window.requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>(TOKEN_SEARCH_SELECTOR);
+      input?.focus();
+      input?.select();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [tab]);
 
   useEffect(() => {
     if (!account) {
@@ -226,8 +309,10 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
       (t) => !q || t.name.toLowerCase().includes(q) || t.symbol.toLowerCase().includes(q) || t.address.toLowerCase().includes(q),
     );
     if (filter === "watch") rows = rows.filter((token) => watchlist.includes(token.address.toLowerCase()));
+    if (filter === "tax") rows = rows.filter((token) => token.extraTaxBps > 0);
+    if (filter === "dividends") rows = rows.filter((token) => dividendTokens.has(token.address.toLowerCase()));
     if (quoteFilter !== "all") rows = rows.filter((token) => quoteKind(token.quote) === quoteFilter);
-    if (filter === "trending") {
+    if (filter === "trending" || filter === "tax" || filter === "dividends") {
       const score = (token: TokenRow) => {
         const txCount = (token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0);
         return txCount * 10 + (token.volume24hUsd || 0);
@@ -255,7 +340,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
       rows = [...rows].sort((a, b) => move(b) - move(a));
     } else rows = [...rows].sort((a, b) => Number(b.createdAt - a.createdAt));
     return rows;
-  }, [tokens, query, filter, swaps, watchlist, quoteFilter]);
+  }, [tokens, query, filter, swaps, watchlist, quoteFilter, dividendTokens]);
 
   const active = tokens.find((t) => t.address === selected) || tokens[0] || null;
   const quotePairs = QUOTE_ASSETS.length;
@@ -267,10 +352,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           <div className="flex shrink-0 items-center gap-2">
             <BrandMark size={28} />
             <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
-            <div className="hidden items-center gap-1.5 rounded-full border border-line bg-card px-2 py-1 text-xs text-mute sm:flex">
-              <span className="tabular text-ink">{telemetry.chainId ?? chain.id}</span>
-              <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
-            </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <select
@@ -299,20 +380,20 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`rounded-lg px-3 py-1.5 text-sm ${tab === item.id ? "bg-lime text-paper" : "text-mute hover:text-ink"}`}
+              className={`rounded-lg px-3 py-1.5 text-sm ${tab === item.id ? "bg-cta hover:bg-cta-hover text-cta-ink" : "text-mute hover:text-ink"}`}
             >
               {item.label}
             </button>
           ))}
         </nav>
+        <div className="border-t border-line/60">
+          <div className="mx-auto max-w-6xl px-3 py-1.5 sm:px-4">
+            <NetworkTelemetry />
+          </div>
+        </div>
       </header>
 
       <main className="mx-auto min-w-0 max-w-6xl px-3 py-3 pb-32 sm:px-4 md:pb-6">
-        <div className="mb-2 flex items-center gap-2 text-xs text-mute sm:hidden">
-          <span className="tabular text-ink">Chain {telemetry.chainId ?? chain.id}</span>
-          <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
-          <span className="tabular">{formatGas(telemetry.gasPrice)}</span>
-        </div>
         {!ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
@@ -361,6 +442,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             tape={tape}
             stats={stats}
             watchlist={watchlist}
+            dividendsChecked={dividendsChecked}
             onToggleWatch={(addr) => setWatchlist(toggleWatchlist(addr))}
             explorer={chain.explorer}
             deployed={deployed}
@@ -487,9 +569,12 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "trending", label: "Trending" },
   { id: "volume", label: "Top Volume" },
   { id: "newest", label: "Newest" },
+  { id: "tax", label: "Tax Tokens" },
+  { id: "dividends", label: "Dividends" },
   { id: "mcap", label: "Market Cap" },
   { id: "movers", label: "Movers" },
   { id: "last", label: "Last Trade" },
@@ -507,6 +592,7 @@ function ExploreView({
   tape,
   stats,
   watchlist,
+  dividendsChecked,
   onToggleWatch,
   explorer,
   deployed,
@@ -529,6 +615,7 @@ function ExploreView({
   tape: TradeTapeItem[];
   stats: ProtocolStats;
   watchlist: string[];
+  dividendsChecked: boolean;
   onToggleWatch: (addr: string) => void;
   explorer: string;
   deployed: boolean;
@@ -543,17 +630,11 @@ function ExploreView({
 }) {
   return (
     <div className="grid min-w-0 gap-3">
-      <section className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className={`inline-flex items-center border border-line bg-raised px-2 py-0.5 ${rpcOk ? "text-ink" : "text-mute"}`}>
-            X Layer Mainnet · {chainId}
-          </span>
-          <span className="tabular text-mute">{blockNumber ? `Block #${blockNumber.toString()}` : "Block n/a"}</span>
-        </div>
+      <section className="flex flex-wrap items-center justify-end gap-2">
         <button
           type="button"
           onClick={onLaunch}
-          className="inline-flex h-8 items-center justify-center rounded-lg bg-lime px-3.5 text-xs font-semibold text-paper sm:h-9 sm:px-4 sm:text-sm"
+          className="inline-flex h-8 items-center justify-center rounded-lg bg-cta hover:bg-cta-hover px-3.5 text-xs font-semibold text-cta-ink sm:h-9 sm:px-4 sm:text-sm"
         >
           Launch Token
         </button>
@@ -564,58 +645,121 @@ function ExploreView({
         <Stat label="Fees Collected" value={ready ? `${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB` : "…"} />
         <Stat label="Buyback Reserve" value={ready ? `${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB` : "…"} />
       </section>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Explore sorts">
+      <div className="flex min-w-0 items-center gap-2">
+        <div
+          className="-mx-3 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
+          role="tablist"
+          aria-label="Token feed filters"
+        >
           {FILTERS.map((item) => (
             <button
               key={item.id}
-              className={`rounded-lg border px-2.5 py-1 text-xs ${filter === item.id ? "border-lime bg-lime text-paper" : "border-line text-mute"}`}
+              type="button"
+              role="tab"
+              aria-selected={filter === item.id}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors ${
+                filter === item.id ? "border-ink bg-ink font-medium text-paper" : "border-line text-mute hover:border-hairline hover:text-ink"
+              }`}
               onClick={() => setFilter(item.id)}
             >
               {item.label}
             </button>
           ))}
+          <span className="mx-0.5 w-px shrink-0 self-stretch bg-line" aria-hidden="true" />
+          {([
+            ["okb", "OKB"],
+            ["usdc", "USDC"],
+            ["stock", "Stocks"],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={quoteFilter === id}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors ${
+                quoteFilter === id ? "border-ink text-ink" : "border-line text-mute hover:border-hairline hover:text-ink"
+              }`}
+              onClick={() => setQuoteFilter(quoteFilter === id ? "all" : id)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <Link href="/leaderboard" className="text-sm text-cobalt">
+        <Link href="/leaderboard" className="hidden shrink-0 text-sm text-cobalt sm:inline">
           Leaderboard
         </Link>
       </div>
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Quote filters">
-        {([
-          ["all", "All"],
-          ["okb", "OKB"],
-          ["usdc", "USDC"],
-          ["stock", "Stocks"],
-        ] as const).map(([id, label]) => (
-          <button
-            key={id}
-            className={`rounded-lg border px-2.5 py-1 text-xs ${quoteFilter === id ? "border-lime bg-lime text-paper" : "border-line text-mute"}`}
-            onClick={() => setQuoteFilter(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       <div className="grid min-w-0 gap-4 lg:grid-cols-[1fr_280px]">
         <section className="panel min-w-0 rounded-2xl p-3">
-          <input
-            className="mb-3 w-full rounded-xl border border-line px-3 py-2 text-sm"
-            placeholder="Search name, ticker, or address"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <div className="relative mb-3">
+            <input
+              data-token-search
+              type="search"
+              aria-label="Search tokens"
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full rounded-xl border border-line py-2 pl-3 pr-16 text-sm [&::-webkit-search-cancel-button]:hidden"
+              placeholder="Search name, ticker, or address"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  if (query) setQuery("");
+                  else e.currentTarget.blur();
+                }
+              }}
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 py-0.5 text-[11px] text-mute hover:text-ink"
+                onClick={() => setQuery("")}
+              >
+                Clear
+              </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 font-mono text-[11px] leading-5 text-mute"
+              >
+                /
+              </kbd>
+            )}
+          </div>
           {!ready ? (
             <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
               <div className="text-sm font-medium">Reading live markets.</div>
               <p className="mt-1 text-sm text-mute">Loading tokens and counters from X Layer.</p>
             </div>
+          ) : filter === "dividends" && !dividendsChecked ? (
+            <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+              <div className="text-sm font-medium">Checking dividend tokens.</div>
+              <p className="mt-1 text-sm text-mute">Reading HolderDividendPool fee recipients from X Layer.</p>
+            </div>
           ) : tokens.length === 0 ? (
             <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
-              <div className="text-sm font-medium">{filter === "watch" ? "No watched tokens" : "No live markets"}</div>
+              <div className="text-sm font-medium">
+                {filter === "watch"
+                  ? "No watched tokens"
+                  : filter === "tax"
+                    ? "No tax tokens"
+                    : filter === "dividends"
+                      ? "No dividend tokens"
+                      : query
+                        ? "No matching tokens"
+                        : "No live markets"}
+              </div>
               <p className="mt-1 text-sm text-mute">
                 {filter === "watch"
                   ? "Star a token to keep it on this list."
-                  : deployed
+                  : filter === "tax"
+                    ? "Tokens with an immutable extra transfer tax show up here."
+                    : filter === "dividends"
+                      ? "Tokens that send creator fees to a HolderDividendPool show up here."
+                      : query
+                        ? "Try another name, ticker, or contract address."
+                        : deployed
                     ? "No tokens launched on this deployment yet."
                     : "Awaiting deployment. Token count is 0."}
               </p>
@@ -634,8 +778,17 @@ function ExploreView({
                           <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block min-w-0 truncate font-display font-medium hover:underline">
                             {token.name} <span className="text-mute">{token.symbol}</span>
                           </Link>
-                          <div className="mt-1 text-xs">
-                            Creator <AddressLink address={token.creator} />
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                            <span>
+                              Creator <AddressLink address={token.creator} />
+                            </span>
+                            <CopyAddressButton
+                              address={token.address}
+                              label="CA"
+                              showAddress
+                              title={"Copy contract address " + token.address}
+                              className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[11px] text-mute transition-colors hover:border-hairline hover:text-ink"
+                            />
                           </div>
                           {meta.description ? <p className="mt-1 line-clamp-2 text-sm text-mute">{meta.description}</p> : null}
                           {meta.twitter || meta.telegram || meta.website ? (
@@ -659,7 +812,7 @@ function ExploreView({
                         </button>
                         <button
                           data-testid="token-trade"
-                          className="shrink-0 rounded-lg bg-lime px-3 py-1.5 text-sm font-semibold text-paper"
+                          className="shrink-0 rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-sm font-semibold text-cta-ink"
                           onClick={() => onTrade(token.address)}
                         >
                           Trade
@@ -1003,7 +1156,7 @@ function LaunchView({
                           setQuoteId(item.id);
                           setPreset(0);
                         }}
-                        className={`rounded-full border px-2.5 py-1.5 text-xs ${quoteId === item.id ? "border-lime bg-lime text-paper" : "border-line text-mute hover:text-ink"}`}
+                        className={`rounded-full border px-2.5 py-1.5 text-xs ${quoteId === item.id ? "border-cta bg-cta hover:bg-cta-hover text-cta-ink" : "border-line text-mute hover:text-ink"}`}
                       >
                         {item.group === "equities" ? `${item.ticker} · ${item.symbol}` : item.symbol}
                       </button>
@@ -1035,7 +1188,7 @@ function LaunchView({
                   type="button"
                   aria-label={`Tax ${item.label}`}
                   onClick={() => setTaxBps(item.bps)}
-                  className={`rounded-lg border px-2.5 py-1.5 text-xs ${taxBps === item.bps ? "border-lime bg-lime text-paper" : "border-line text-mute"}`}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs ${taxBps === item.bps ? "border-cta bg-cta hover:bg-cta-hover text-cta-ink" : "border-line text-mute"}`}
                 >
                   {item.label}
                 </button>
@@ -1084,7 +1237,7 @@ function LaunchView({
             onSaltMined={setLaunchSalt}
           />
         </div>
-        <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-lime px-3 py-2.5 text-sm font-semibold text-paper" onClick={submit}>
+        <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-cta hover:bg-cta-hover px-3 py-2.5 text-sm font-semibold text-cta-ink" onClick={submit}>
           Launch token
         </button>
         {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Awaiting deployment. Launch stays disabled until contract addresses are set.</p> : null}
@@ -1435,7 +1588,7 @@ function TradeView({
         )}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
-            className={`rounded px-3 py-2 text-sm font-medium ${side === "buy" ? "bg-emerald text-paper" : "border border-line text-mute"}`}
+            className={`rounded px-3 py-2 text-sm font-medium ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`}
             onClick={() => setSide("buy")}
           >
             Buy
@@ -1490,7 +1643,7 @@ function TradeView({
           <div className="tabular text-mute">Pool fee: 1%.</div>
         </div>
         <button
-          className={`mt-3 w-full rounded px-3 py-2 text-sm font-medium text-paper ${side === "buy" ? "bg-emerald" : "bg-sell"}`}
+          className={`mt-3 w-full rounded px-3 py-2 text-sm font-medium ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`}
           onClick={trade}
         >
           {side === "buy" ? "Buy on Uniswap V3" : "Sell on Uniswap V3"}
@@ -1637,7 +1790,7 @@ function EarnView({
           <button className="rounded border border-line px-3 py-2 text-sm" onClick={collect}>
             Collect pool fees
           </button>
-          <button className="rounded-lg bg-lime px-3 py-2 text-sm font-semibold text-paper" onClick={claim}>
+          <button className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-cta-ink" onClick={claim}>
             Claim creator fees
           </button>
         </div>
@@ -1741,7 +1894,7 @@ function BurnView({
       {mainTokenLabel === "Unset" ? (
         <p className="mt-3 text-xs text-mute">Main Platform Token: Unset (no official token deployed).</p>
       ) : null}
-      <button className="mt-3 w-full rounded bg-emerald px-3 py-2 text-sm font-medium text-paper" onClick={execute}>
+      <button className="mt-3 w-full rounded bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-medium text-cta-ink" onClick={execute}>
         Execute Buyback & Burn
       </button>
       {!deployed ? <p className="mt-2 text-sm text-mute">Awaiting deployment. Counters stay at 0 until FeeRouter is live.</p> : null}

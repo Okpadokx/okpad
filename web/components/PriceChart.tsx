@@ -177,7 +177,7 @@ export function PriceChart({
           <div className="flex rounded-lg border border-line p-0.5 text-[11px]" role="group" aria-label="Chart mode">
             <button
               type="button"
-              className={`rounded-md px-2 py-0.5 ${effectiveMode === "candles" ? "bg-lime text-paper font-semibold" : "text-mute"}`}
+              className={`rounded-md px-2 py-0.5 ${effectiveMode === "candles" ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`}
               onClick={() => setMode("candles")}
               disabled={!hasCandles}
             >
@@ -185,7 +185,7 @@ export function PriceChart({
             </button>
             <button
               type="button"
-              className={`rounded-md px-2 py-0.5 ${effectiveMode === "line" ? "bg-lime text-paper font-semibold" : "text-mute"}`}
+              className={`rounded-md px-2 py-0.5 ${effectiveMode === "line" ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`}
               onClick={() => setMode("line")}
             >
               Line

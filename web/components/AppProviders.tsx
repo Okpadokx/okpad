@@ -5,6 +5,8 @@ import { PrivyWalletSessionProvider } from "@/components/PrivyWalletSession";
 import { WalletSessionProvider } from "@/components/WalletSession";
 import { ReferralCapture } from "@/components/ReferralCapture";
 import { PRIVY_APP_ID, xlayerMainnet } from "@/lib/privy";
+import { ToastProvider } from "@/components/ToastProvider";
+import { SearchShortcut } from "@/components/SearchShortcut";
 
 const WALLET_LIST: WalletListEntry[] = [
   "okx_wallet",
@@ -21,8 +23,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   if (!PRIVY_APP_ID) {
     return (
       <WalletSessionProvider>
-        <ReferralCapture />
-        {children}
+        <ToastProvider>
+          <ReferralCapture />
+          <SearchShortcut />
+          {children}
+        </ToastProvider>
       </WalletSessionProvider>
     );
   }
@@ -49,8 +54,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }}
     >
       <PrivyWalletSessionProvider>
-        <ReferralCapture />
-        {children}
+        <ToastProvider>
+          <ReferralCapture />
+          <SearchShortcut />
+          {children}
+        </ToastProvider>
       </PrivyWalletSessionProvider>
     </PrivyProvider>
   );

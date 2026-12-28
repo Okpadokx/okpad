@@ -203,7 +203,7 @@ export function VanitySaltMiner({
               <button
                 type="button"
                 onClick={startMining}
-                className="rounded-lg bg-lime px-3 py-1.5 text-xs font-semibold text-paper"
+                className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink"
               >
                 Mine salt
               </button>

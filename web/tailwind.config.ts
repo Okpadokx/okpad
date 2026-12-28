@@ -16,6 +16,9 @@ const config: Config = {
         lime: "#B8FF2C",
         emerald: "#00E599",
         sell: "#FF5C7A",
+        cta: "#00E38A",
+        "cta-hover": "#00CC7A",
+        "cta-ink": "#05070B",
       },
       fontFamily: {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
