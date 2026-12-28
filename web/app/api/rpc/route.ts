@@ -36,8 +36,10 @@ const ALLOWED_METHODS = new Set([
   "eth_maxPriorityFeePerGas",
 ]);
 
-const CACHEABLE = new Set(["eth_chainId", "eth_blockNumber", "eth_gasPrice", "eth_call", "eth_getLogs"]);
+const CACHEABLE = new Set(["eth_chainId", "eth_blockNumber", "eth_gasPrice", "eth_call", "eth_getLogs", "eth_getCode"]);
+const LONG_CACHE_METHODS = new Set(["eth_chainId", "eth_getCode"]);
 const CACHE_TTL_MS = 3_000;
+const LONG_CACHE_TTL_MS = 60_000;
 const RPC_TIMEOUT_MS = 4_500;
 
 const responseCache = new LruResponseCache(MAX_RPC_CACHE_ENTRIES);
@@ -49,7 +51,10 @@ const ipRateLimiter = new SlidingWindowIpRateLimiter(
 const inflight = new Map<string, Promise<{ status: number; body: string }>>();
 
 function jsonError(status: number, message: string, extraHeaders?: Record<string, string>) {
-  return Response.json({ error: message }, { status, headers: extraHeaders });
+  return Response.json(
+    { error: message },
+    { status, headers: { "Cache-Control": "no-store", ...extraHeaders } },
+  );
 }
 
 async function postRpc(url: string, body: string): Promise<{ status: number; body: string }> {
@@ -122,6 +127,7 @@ export async function POST(request: NextRequest) {
   }
 
   const cacheable = CACHEABLE.has(payload.method);
+  const ttlMs = LONG_CACHE_METHODS.has(payload.method) ? LONG_CACHE_TTL_MS : CACHE_TTL_MS;
   const key = canonicalCacheKey(chain, {
     jsonrpc: payload.jsonrpc,
     method: payload.method,
@@ -134,7 +140,7 @@ export async function POST(request: NextRequest) {
     if (cached) {
       return new Response(reinjectRpcId(cached.body, payload.id), {
         status: 200,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
       });
     }
     let pending = inflight.get(key);
@@ -142,7 +148,7 @@ export async function POST(request: NextRequest) {
       pending = forward(chain, raw)
         .then((result) => {
           if (result.status === 200) {
-            responseCache.set(key, { body: result.body, expires: Date.now() + CACHE_TTL_MS });
+            responseCache.set(key, { body: result.body, expires: Date.now() + ttlMs });
           }
           return result;
         })
@@ -154,7 +160,10 @@ export async function POST(request: NextRequest) {
     try {
       const shared = await pending;
       const body = shared.status === 200 ? reinjectRpcId(shared.body, payload.id) : shared.body;
-      return new Response(body, { status: shared.status, headers: { "content-type": "application/json" } });
+      return new Response(body, {
+        status: shared.status,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
     } catch {
       return jsonError(502, "RPC unavailable");
     }
@@ -162,7 +171,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await forward(chain, raw);
-    return new Response(result.body, { status: result.status, headers: { "content-type": "application/json" } });
+    return new Response(result.body, {
+      status: result.status,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
   } catch {
     return jsonError(502, "RPC unavailable");
   }

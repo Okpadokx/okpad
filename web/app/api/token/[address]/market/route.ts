@@ -7,7 +7,7 @@ import { tokenFromJson } from "@/lib/snapshotCodec";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MARKET_CACHE_CONTROL = "public, s-maxage=15, stale-while-revalidate=30";
+const MARKET_CACHE_CONTROL = "public, s-maxage=15, stale-while-revalidate=60";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ address: string }> }) {
   const { address } = await context.params;
@@ -22,12 +22,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ add
   try {
     const snapshot = await getTokenSnapshot(chain, address);
     if (!snapshot.token) {
-      return Response.json({ error: "Token not found" }, { status: 404 });
+      return Response.json({ error: "Token not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
     const token = tokenFromJson(snapshot.token);
     const payload = await getTokenMarketData(chain, token, timeframe);
-    return Response.json(payload, { headers: { "Cache-Control": MARKET_CACHE_CONTROL } });
+    return Response.json(payload, {
+      headers: {
+        "Cache-Control": MARKET_CACHE_CONTROL,
+        Vary: "Accept-Encoding",
+      },
+    });
   } catch {
-    return Response.json({ error: "Market data unavailable" }, { status: 502 });
+    return Response.json({ error: "Market data unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

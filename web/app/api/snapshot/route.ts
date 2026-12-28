@@ -11,8 +11,13 @@ export async function GET(request: NextRequest) {
   }
   try {
     const snapshot = await getLaunchSnapshot(chain);
-    return Response.json(snapshot, { headers: { "Cache-Control": SNAPSHOT_CACHE_CONTROL } });
+    return Response.json(snapshot, {
+      headers: {
+        "Cache-Control": SNAPSHOT_CACHE_CONTROL,
+        Vary: "Accept-Encoding",
+      },
+    });
   } catch {
-    return Response.json({ error: "Snapshot unavailable" }, { status: 502 });
+    return Response.json({ error: "Snapshot unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

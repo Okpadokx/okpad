@@ -16,8 +16,12 @@ const csp = [
   "object-src 'none'",
 ].join("; ");
 
+const STATIC_ASSET_CACHE = "public, max-age=86400, stale-while-revalidate=604800";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  compress: true,
+  poweredByHeader: false,
   async headers() {
     return [
       {
@@ -29,6 +33,10 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
+      },
+      {
+        source: "/(okpad-logo\.svg|og\.jpg|favicon\.ico)",
+        headers: [{ key: "Cache-Control", value: STATIC_ASSET_CACHE }],
       },
     ];
   },
