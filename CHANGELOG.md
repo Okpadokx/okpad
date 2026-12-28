@@ -4,29 +4,23 @@ All notable changes to OKPad are recorded here.
 
 ## Unreleased
 
-### Fixed
-
-- Added `@solana/kit`, `@solana-program/system`, and `@solana-program/token` as direct dependencies. Privy imports them statically, and clean installs that skip optional packages failed the Next.js production build in CI.
-
 ### Added
+- **`@okpad/sdk` (`sdk/`):** Standalone TypeScript SDK with X Layer Mainnet `196` addresses, all 15 quote assets, typed ABIs, exact 70/10/20 & `sqrtPriceX96` math helpers, launch parameter validator, calldata encoders, and unit test suite.
+- **Stateful Protocol Invariant Fuzzing (`contracts/test/OKPadInvariant.t.sol`):** End-to-end 128-run / 8,192-call invariant suite covering launches, taxed buys/sells, LP fee collection, and claims, plus `contracts/.gas-snapshot`.
+- **Mainnet Verification Receipts & Scripts:** `deployments/xlayer-196-live-tests.json` (5 additional live mainnet launches `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3` with verified 70/10/20 wei splits), `deployments/xlayer-196-quotes.json`, `scripts/check-manifests.mjs`, and `scripts/verify-live-mainnet.mjs`.
+- **Technical Documentation & Repo Standards:** `docs/` (`CONTRACTS.md`, `FEES_AND_BUYBACK.md`, `QUOTES.md`, `TESTING.md`, `DEPLOYMENT.md`, `V2_SPEC.md`), `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and GitHub issue/PR templates.
+- **4-Job CI Pipeline:** Expanded GitHub Actions CI to run `contracts`, `sdk`, `web`, and `verify` jobs on every push and PR.
 
-- Public deployment manifest `deployments/xlayer-196.json`.
-- `ARCHITECTURE.md`, `SECURITY.md`, and this changelog.
-- README updated with mainnet addresses, the live `OKTEST` proof, quote pairs, test commands and results, and the Planned (V2) roadmap.
+### Fixed
+- Added `@solana/kit`, `@solana-program/system`, and `@solana-program/token` as direct dependencies so clean installs resolve Privy's static imports during Next.js production builds.
 
-## V1 web: Privy and live mainnet contracts
-
-- Privy sign-in with wallet, email, passkey, and X, plus embedded Ethereum wallets.
-- Web app wired to the live X Layer Mainnet `196` contracts: `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, and `TaxRouter`.
-- Same-origin RPC proxy at `/api/rpc`.
-- OKPad logo.
-
-## V1 mainnet deployment (Dec 27, 2026)
+## V1 Mainnet Deployment & Web Launch (Dec 27, 2026)
 
 - Deployed `FeeRouter`, `LpLocker`, `DirectLaunchFactory`, and `TaxRouter` to X Layer Mainnet `196`.
-- Enabled 15 quote assets: OKB, USDC, and 13 Backed xStocks.
-- Live `OKTEST` launch, buy, sell, fee collection, and creator fee claim on mainnet.
+- Configured 15 quote assets: OKB, USDC, and 13 Backed xStocks.
+- Verified live mainnet launches (`OKTEST` + 5 preset/tax/recipient test tokens), buys, sells, LP fee collection, and creator claims.
+- Shipped Next.js web app at `okpad.family` with Privy auth, live mainnet contracts, and same-origin `/api/rpc` proxy.
 
-## V1 initial release
+## V1 Initial Release
 
-- Direct-to-Uniswap V3 launchpad contracts, Foundry tests, and the Next.js web app.
+- Direct-to-Uniswap V3 launchpad contracts, Foundry unit & invariant tests, and Next.js web application.
