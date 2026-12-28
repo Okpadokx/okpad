@@ -3,6 +3,7 @@
 import { PrivyProvider, type WalletListEntry } from "@privy-io/react-auth";
 import { PrivyWalletSessionProvider } from "@/components/PrivyWalletSession";
 import { WalletSessionProvider } from "@/components/WalletSession";
+import { ReferralCapture } from "@/components/ReferralCapture";
 import { PRIVY_APP_ID, xlayerMainnet } from "@/lib/privy";
 import { TraderEasterEgg } from "@/components/TraderEasterEgg";
 
@@ -19,7 +20,13 @@ const WALLET_LIST: WalletListEntry[] = [
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   if (!PRIVY_APP_ID) {
-    return <WalletSessionProvider>{children}<TraderEasterEgg /></WalletSessionProvider>;
+    return (
+      <WalletSessionProvider>
+        <ReferralCapture />
+        {children}
+        <TraderEasterEgg />
+      </WalletSessionProvider>
+    );
   }
 
   return (
@@ -43,7 +50,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         },
       }}
     >
-      <PrivyWalletSessionProvider>{children}<TraderEasterEgg /></PrivyWalletSessionProvider>
+      <PrivyWalletSessionProvider>
+        <ReferralCapture />
+        {children}
+        <TraderEasterEgg />
+      </PrivyWalletSessionProvider>
     </PrivyProvider>
   );
 }

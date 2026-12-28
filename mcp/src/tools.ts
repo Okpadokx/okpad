@@ -23,6 +23,11 @@ import {
   encodeUnstakeDividendTokens,
   getProtocolSnapshot,
   holderDividendFactoryAbi,
+  getDividendPoolForToken,
+  getDividendPoolState,
+  getLivePoolMarketStats,
+  getLivePoolRecentTrades,
+  MarketDataError,
   lpLockerAbi,
   previewPartnerFeeSplit,
   quoteByAddress,
@@ -251,6 +256,40 @@ export const TOOLS: readonly ToolDefinition[] = [
       additionalProperties: true,
     },
     annotations: OFFLINE_BUILD,
+  },
+  {
+    name: "okpad_get_dividend_pool",
+    description:
+      "Read live HolderDividendPool state on X Layer Mainnet (196) for any launch token (or pool address) plus optional holder account: deployed status, totalStaked, userStake, pendingDividends, totalDistributed, and per-asset breakdown.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        token: { ...addressSchema, description: "Launch token address (resolves pool via HolderDividendFactory)" },
+        pool: { ...addressSchema, description: "HolderDividendPool address (optional when token is provided)" },
+        account: { ...addressSchema, description: "Optional holder wallet address to query stake and pending dividends" },
+        asset: { ...addressSchema, description: "Optional reward asset address (defaults to native OKB 0x000...000)" },
+      },
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
+  },
+  {
+    name: "okpad_get_pool_market_stats",
+    description:
+      "Read live 24h USD volume, 24h % price change, transaction counts, latest price, and optional recent trades for an OKPad Uniswap V3 pool on X Layer Mainnet (196).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        pool: { ...addressSchema, description: "Uniswap V3 pool address on X Layer Mainnet (196)" },
+        includeRecentTrades: {
+          type: "boolean",
+          description: "If true, also fetch recent pool trades from GeckoTerminal (default false)",
+        },
+      },
+      required: ["pool"],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
   },
 ];
 
@@ -784,6 +823,71 @@ async function v2ValidateLaunchConfig(args: Args) {
   };
 }
 
+async function getDividendPool(args: Args) {
+  const token = optionalAddress(args, "token");
+  const poolArg = optionalAddress(args, "pool");
+  const account = optionalAddress(args, "account");
+  const asset = optionalAddress(args, "asset");
+  if (!token && !poolArg) {
+    throw new ToolInputError("provide token or pool");
+  }
+
+  const { result, rpcUrl } = await withRpcFailover(async (client) => {
+    const lookup = token ? await getDividendPoolForToken(token, { client }) : null;
+    const targetPool = poolArg ?? lookup!.pool;
+    const state = await getDividendPoolState(targetPool, account, { client, asset });
+    return { lookup, state };
+  });
+
+  const { lookup, state } = result;
+  return {
+    chainId: XLAYER_MAINNET_CHAIN_ID,
+    rpcUrl,
+    factory: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+    poolImplementation: XLAYER_MAINNET_ADDRESSES.HolderDividendPoolImplementation,
+    token: token ?? state.launchToken,
+    pool: state.pool,
+    deployed: state.deployed,
+    predictedPool: lookup?.predictedPool ?? null,
+    feeRouter: state.feeRouter,
+    account: state.account,
+    totalStaked: state.totalStaked,
+    userStake: state.userStake,
+    userLastStakeBlock: state.userLastStakeBlock,
+    pendingDividends: state.pendingDividends,
+    totalDistributed: state.totalDistributed,
+    totalReceived: state.totalReceived,
+    totalClaimed: state.totalClaimed,
+    undistributed: state.undistributed,
+    rewardAssets: state.rewardAssets,
+    assets: state.assets,
+  };
+}
+
+async function getPoolMarketStats(args: Args) {
+  const pool = requireAddress(args, "pool");
+  const includeRecentTrades = optionalBool(args, "includeRecentTrades") ?? false;
+  const apiBaseUrl = process.env.OKPAD_MARKET_API_BASE || undefined;
+
+  try {
+    const stats = await getLivePoolMarketStats(pool, { apiBaseUrl });
+    if (!includeRecentTrades) {
+      return stats;
+    }
+    const recentTrades = await getLivePoolRecentTrades(pool, { apiBaseUrl });
+    return {
+      ...stats,
+      recentTradesCount: recentTrades.length,
+      recentTrades,
+    };
+  } catch (err) {
+    if (err instanceof MarketDataError && err.code === "INVALID_ADDRESS") {
+      throw new ToolInputError(err.message);
+    }
+    throw err;
+  }
+}
+
 export async function callTool(name: string, rawArgs: unknown): Promise<unknown> {
   const args = asArgs(rawArgs);
   switch (name) {
@@ -805,6 +909,10 @@ export async function callTool(name: string, rawArgs: unknown): Promise<unknown>
       return v2AntiSnipeFee(args);
     case "okpad_v2_validate_launch_config":
       return v2ValidateLaunchConfig(args);
+    case "okpad_get_dividend_pool":
+      return getDividendPool(args);
+    case "okpad_get_pool_market_stats":
+      return getPoolMarketStats(args);
     default:
       throw new ToolInputError(`Unknown tool: ${name}`);
   }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
-import { APP_NAME } from "@/lib/config";
+import { APP_NAME, APP_SITE_URL } from "@/lib/config";
 import "./globals.css";
 
 const sans = Plus_Jakarta_Sans({
@@ -22,23 +22,31 @@ const display = Space_Grotesk({
   display: "swap",
 });
 
+const defaultDescription = `${APP_NAME} launches tokens on X Layer into locked Uniswap V3 liquidity. Site ${"okpad.family"}. X ${"@okpadfamily"}. Fee split is 70% creator, 10% platform treasury, and 20% buyback-and-burn.`;
+
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_SITE_URL),
   title: `${APP_NAME} on X Layer`,
-  description: `${APP_NAME} launches tokens on X Layer into locked Uniswap V3 liquidity. Site ${"okpad.family"}. X ${"@okpadfamily"}. Fee split is 70% creator, 10% platform treasury, and 20% buyback-and-burn.`,
+  description: defaultDescription,
   icons: { icon: "/okpad-logo.svg" },
+  openGraph: {
+    title: APP_NAME,
+    description: defaultDescription,
+    siteName: APP_NAME,
+    type: "website",
+    images: [{ url: "/og.jpg", width: 1200, height: 630, type: "image/jpeg" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: APP_NAME,
+    description: defaultDescription,
+    images: ["/og.jpg"],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable}`}>
-      <head>
-        <meta property="og:title" content={APP_NAME} />
-        <meta property="og:image" content="/og.jpg" />
-        <meta property="og:image:type" content="image/jpeg" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta name="twitter:card" content="summary_large_image" />
-      </head>
       <body className="bg-paper font-sans text-ink antialiased">
         <script
           dangerouslySetInnerHTML={{

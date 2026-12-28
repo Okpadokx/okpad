@@ -1,0 +1,33 @@
+{
+  "name": "@okpad/cli",
+  "version": "0.1.0",
+  "description": "OKPad developer CLI — inspect quotes, tokens, fees, and dividends on X Layer Mainnet (196) and build unsigned launch calldata",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "okpad": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "npm --prefix ../sdk run build && tsc -p tsconfig.json && chmod +x dist/index.js",
+    "typecheck": "npm --prefix ../sdk run build && tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "smoke:live": "npm run build && node test/live-smoke.mjs"
+  },
+  "dependencies": {
+    "@okpad/sdk": "file:../sdk",
+    "viem": "2.35.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.7",
+    "typescript": "5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

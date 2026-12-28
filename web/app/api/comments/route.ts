@@ -1,0 +1,102 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getAddress, isAddress } from "viem";
+import {
+  CommentValidationError,
+  getDefaultCommentStore,
+  verifyAndStoreComment,
+  type CommentSubmission,
+} from "@/lib/comments";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const MAX_REQUEST_BYTES = 8192;
+
+const SECURITY_HEADERS = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+
+export async function GET(request: NextRequest) {
+  const tokenParam = request.nextUrl.searchParams.get("token");
+  if (!tokenParam || !isAddress(tokenParam)) {
+    return NextResponse.json(
+      { error: "Missing or invalid token address" },
+      { status: 400, headers: SECURITY_HEADERS },
+    );
+  }
+
+  const limitParam = Number(request.nextUrl.searchParams.get("limit") ?? "50");
+  const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(Math.floor(limitParam), 100)) : 50;
+  const tokenAddress = getAddress(tokenParam);
+
+  try {
+    const store = getDefaultCommentStore();
+    const comments = await store.list(tokenAddress, limit);
+    return NextResponse.json(
+      { token: tokenAddress, comments },
+      { status: 200, headers: SECURITY_HEADERS },
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to load comments" },
+      { status: 500, headers: SECURITY_HEADERS },
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+    return NextResponse.json(
+      { error: "Request body too large" },
+      { status: 413, headers: SECURITY_HEADERS },
+    );
+  }
+
+  let rawText = "";
+  try {
+    rawText = await request.text();
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to read request body" },
+      { status: 400, headers: SECURITY_HEADERS },
+    );
+  }
+
+  if (rawText.length > MAX_REQUEST_BYTES) {
+    return NextResponse.json(
+      { error: "Request body too large" },
+      { status: 413, headers: SECURITY_HEADERS },
+    );
+  }
+
+  let payload: CommentSubmission;
+  try {
+    payload = JSON.parse(rawText) as CommentSubmission;
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON body" },
+      { status: 400, headers: SECURITY_HEADERS },
+    );
+  }
+
+  try {
+    const comment = await verifyAndStoreComment(payload);
+    return NextResponse.json(
+      { comment },
+      { status: 201, headers: SECURITY_HEADERS },
+    );
+  } catch (error) {
+    if (error instanceof CommentValidationError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status, headers: SECURITY_HEADERS },
+      );
+    }
+    return NextResponse.json(
+      { error: "Failed to verify or store comment" },
+      { status: 500, headers: SECURITY_HEADERS },
+    );
+  }
+}

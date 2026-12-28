@@ -127,4 +127,82 @@ contract OKPadV2ForkTest is Test {
 
         console2.log("Initialized LIVE Uniswap V4 pool on X Layer 196 via OKPadV2Hook:", address(hook));
     }
+
+    function test_Fork_LiveXLayer196_AntiSniperOpeningFeeDecay_And_HolderDividends() public {
+        bytes memory initCode = abi.encodePacked(
+            type(OKPadV2Hook).creationCode,
+            abi.encode(LIVE_V4_POOL_MANAGER, LIVE_FEE_ROUTER, LIVE_FEE_ROUTER, address(0))
+        );
+        bytes32 initCodeHash = keccak256(initCode);
+
+        bytes32 salt;
+        bool found;
+        for (uint256 i = 0; i < 200_000; i++) {
+            salt = bytes32(i);
+            address predicted =
+                address(uint160(uint256(keccak256(abi.encodePacked(bytes1(0xff), address(this), salt, initCodeHash)))));
+            if (V4HookFlags.hasExactPermissions(predicted, V4HookFlags.OKPAD_V2_REQUIRED_FLAGS)) {
+                found = true;
+                break;
+            }
+        }
+        assertTrue(found, "Failed to mine V4 hook salt on fork");
+
+        OKPadV2Hook hook = new OKPadV2Hook{salt: salt}(LIVE_V4_POOL_MANAGER, LIVE_FEE_ROUTER, LIVE_FEE_ROUTER, address(0));
+        OKPadV2Factory factory =
+            new OKPadV2Factory(LIVE_V4_POOL_MANAGER, address(hook), LIVE_FEE_ROUTER, LIVE_HOLDER_DIVIDEND_FACTORY);
+        hook.setFactory(address(factory));
+
+        MockERC20V2 token = new MockERC20V2("OKPad AntiSniper Fork", "ASFK", 1_000_000 ether);
+        address[] memory exempt = new address[](0);
+
+        IOKPadV2Factory.LaunchV2Params memory params = IOKPadV2Factory.LaunchV2Params({
+            launchToken: address(token),
+            quoteToken: LIVE_WOKB,
+            feeRecipient: address(this),
+            partnerFeeRecipient: address(0),
+            partnerFeeBps: 0,
+            buyTaxBps: 0,
+            sellTaxBps: 0,
+            baseFeePips: 10_000,
+            launchFeePips: 0,
+            tickSpacing: 60,
+            sqrtPriceX96: SQRT_PRICE_1_1,
+            antiSnipeMode: IOKPadV2Hook.AntiSnipeMode.Off,
+            modules: IOKPadV2Hook.HookModules({
+                antiMev: true,
+                autoBurn: false,
+                deepenLp: false,
+                autoBurnBps: 0,
+                deepenLpBps: 0,
+                antiMevMaxSwapBps: 200
+            }),
+            holderDividendsEnabled: true,
+            editableProfile: false,
+            metadataURI: "ipfs://okpad-v2-antisniper-fork",
+            exemptWallets: exempt
+        });
+
+        IOKPadV2Hook.AntiSniperParams memory asParams =
+            IOKPadV2Hook.AntiSniperParams({enabled: true, openingFeeBps: 9_500, decayDurationSeconds: 60});
+
+        uint64 t0 = uint64(block.timestamp);
+        (PoolId poolId,, int24 tick) = factory.registerAndInitializePoolWithAntiSniper(params, asParams);
+        assertEq(tick, 0);
+
+        IOKPadV2Hook.AntiSniperConfig memory asc = hook.getAntiSniperConfig(poolId);
+        assertTrue(asc.enabled);
+        assertEq(asc.openingFeeBps, 9_500);
+        assertEq(asc.baseFeeBps, 100);
+        assertEq(asc.decayDurationSeconds, 60);
+        assertEq(asc.launchTimestamp, t0);
+        assertEq(asc.decayEndTimestamp, t0 + 60);
+
+        // Verify live decay checkpoints on X Layer 196 fork
+        assertEq(hook.currentSwapFeeBps(poolId), 9_500);
+        assertEq(hook.quoteAntiSniperFeeBps(poolId, t0 + 30), 4_800);
+        assertEq(hook.quoteAntiSniperFeeBps(poolId, t0 + 60), 100);
+        assertEq(hook.quoteAntiSniperFeeBps(poolId, t0 + 600), 100);
+        assertEq(hook.getPoolConfig(poolId).feeRecipient, IHolderDividendFactory(LIVE_HOLDER_DIVIDEND_FACTORY).predictPool(address(token)));
+    }
 }

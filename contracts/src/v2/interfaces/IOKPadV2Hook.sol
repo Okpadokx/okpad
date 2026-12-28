@@ -14,6 +14,28 @@ interface IOKPadV2Hook is IHooks {
         Slow60s
     }
 
+    /// @notice Optional custom Anti-Sniper Opening Fee Decay launch parameters.
+    /// @dev When `enabled` is false, `openingFeeBps` and `decayDurationSeconds` must both be 0
+    ///      and the pool uses flat BASE_FEE_BPS (100 bps = 1.00%) from block 1.
+    ///      When `enabled` is true, `openingFeeBps` must be in [BASE_FEE_BPS, MAX_OPENING_FEE_BPS]
+    ///      (100..9900 bps) and `decayDurationSeconds` must be in [MIN_DECAY_DURATION, MAX_DECAY_DURATION]
+    ///      (5..120 seconds). All parameters are strictly immutable once registered.
+    struct AntiSniperParams {
+        bool enabled;
+        uint16 openingFeeBps;
+        uint64 decayDurationSeconds;
+    }
+
+    /// @notice Immutable on-chain Anti-Sniper Opening Fee Decay configuration for a pool.
+    struct AntiSniperConfig {
+        bool enabled;
+        uint16 openingFeeBps;
+        uint16 baseFeeBps;
+        uint64 decayDurationSeconds;
+        uint64 launchTimestamp;
+        uint64 decayEndTimestamp;
+    }
+
     /// @notice Modular hook toggles configured immutably at pool registration.
     struct HookModules {
         bool antiMev;
@@ -86,6 +108,14 @@ interface IOKPadV2Hook is IHooks {
         bool holderDividendsEnabled
     );
 
+    event AntiSniperConfigured(
+        PoolId indexed poolId,
+        bool enabled,
+        uint16 openingFeeBps,
+        uint16 baseFeeBps,
+        uint64 decayDurationSeconds
+    );
+
     event PoolInitialized(PoolId indexed poolId, uint64 launchTimestamp);
 
     event SwapProcessed(
@@ -113,7 +143,25 @@ interface IOKPadV2Hook is IHooks {
 
     function registerPool(RegisterPoolParams calldata params) external;
 
+    function registerPoolWithAntiSniper(RegisterPoolParams calldata params, AntiSniperParams calldata antiSniper)
+        external;
+
     function getPoolConfig(PoolId poolId) external view returns (PoolConfig memory);
+
+    function getAntiSniperConfig(PoolId poolId) external view returns (AntiSniperConfig memory);
+
+    function currentSwapFeeBps(PoolId poolId) external view returns (uint16);
+
+    function quoteAntiSniperFeeBps(PoolId poolId, uint256 timestamp) external view returns (uint16);
+
+    function computeAntiSniperFeeBps(
+        uint16 openingFeeBps,
+        uint64 decayDurationSeconds,
+        uint64 launchTimestamp,
+        uint256 currentTimestamp
+    ) external pure returns (uint16);
+
+    function antiSniperTimeRemaining(PoolId poolId) external view returns (uint64);
 
     function getPoolAccounting(PoolId poolId) external view returns (PoolFeeAccounting memory);
 
