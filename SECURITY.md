@@ -2,6 +2,16 @@
 
 This document describes the security properties, verified Mainnet `196` scope, and vulnerability disclosure process for OKPad. No external third-party audit is claimed. For full reproducible Foundry fuzz, invariant, coverage, and static-analysis results, see [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) and [`docs/SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md).
 
+## Supported Versions
+
+| Version | Supported |
+| --- | --- |
+| Latest tagged release (`v1.4.0`) and `main` | Yes |
+| `develop` (pre-release integration branch) | Yes, fixes land here first |
+| Older releases (`v1.0.0` – `v1.3.0`) | No, please upgrade to the latest release |
+
+Security fixes for the deployed V1 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts cannot be upgraded in place.
+
 ## In-Scope Live Contracts — X Layer Mainnet (`196`)
 
 All 6 deployed V1 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):

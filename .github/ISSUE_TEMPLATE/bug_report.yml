@@ -1,0 +1,89 @@
+name: Bug report
+description: Report a reproducible bug in OKPad contracts, SDK, CLI, MCP, scripts, or web app
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve OKPad. Please search [existing issues](https://github.com/Okpadokx/okpad/issues?q=is%3Aissue) first.
+        **Security vulnerabilities must not be reported here.** Follow [SECURITY.md](https://github.com/Okpadokx/okpad/blob/main/SECURITY.md) instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of OKPad is affected?
+      multiple: true
+      options:
+        - Contracts (contracts/)
+        - TypeScript SDK (sdk/)
+        - CLI (cli/)
+        - Agent MCP server (mcp/)
+        - Web app (web/)
+        - Indexer (indexer/)
+        - Manifests, scripts, or CI (deployments/, scripts/, .github/)
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: A clear, concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps, commands, or inputs that trigger the bug.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include error messages, logs, or screenshots. Remove private keys, signatures, and secrets before pasting.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: network
+    attributes:
+      label: Network
+      description: For example, X Layer Mainnet (chain 196), local Anvil, or not applicable.
+      placeholder: "196 (X Layer Mainnet)"
+  - type: input
+    id: tx
+    attributes:
+      label: Transaction hash or contract address
+      description: If the bug is on-chain, link the transaction or contract on the explorer.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Commit or release version, Node.js, Foundry, browser, wallet, and OS versions where relevant.
+      placeholder: |
+        OKPad version:
+        Node.js:
+        Foundry:
+        Browser / wallet:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true
