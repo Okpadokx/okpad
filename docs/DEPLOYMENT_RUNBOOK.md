@@ -168,6 +168,8 @@ The web app lists Testnet 1952 in its network switcher, but counters stay at zer
 
 `contracts/script/DeployOKPadV2.s.sol` mines a CREATE2 salt for the V4 hook permission bits, deploys `OKPadV2Hook` through the CREATE2 deployer `0x4e59b44847b379578588920cA78FbF26c0B4956C`, deploys `OKPadV2Factory`, and calls `hook.setFactory`. It references the V4 PoolManager `0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32`. Do not deploy V2 to Mainnet until the limitations listed in [`ARCHITECTURE.md`](./ARCHITECTURE.md#67-known-v2-limitations-on-develop) are fixed.
 
+`ReferralVault` is also in the repository and is not part of the six verified Mainnet addresses.
+
 ## 9. Fee collection
 
 `LpLocker.collectFeesForToken(token)` is permissionless. `contracts/script/CollectFees.s.sol` simulates the call unless the operator sets `PRIVATE_KEY`.

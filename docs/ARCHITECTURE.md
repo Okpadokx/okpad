@@ -21,6 +21,7 @@ OKPad has two generations:
 | `LaunchMath` | `contracts/src/libraries/LaunchMath.sol` | Fixed-point tick and sqrt-price helpers for non-WOKB quote ranges | Library (linked into the factory) |
 | `OKPadV2Factory` | `contracts/src/v2/OKPadV2Factory.sol` | Registers and initializes V4 pools through `OKPadV2Hook` | No |
 | `OKPadV2Hook` | `contracts/src/v2/OKPadV2Hook.sol` | V4 hook: LP removal lock, anti-snipe fee decay, modules, fee accounting | No |
+| `ReferralVault` | `contracts/src/ReferralVault.sol` | Pull-based referral registry and fee-sharing vault for add-on routers and V2 hooks; referral share capped at `MAX_REFERRAL_BPS = 2500` (25%) | No |
 
 ## 2. V1 launch flow
 
@@ -230,6 +231,8 @@ Binary holder dividends: if `holderDividendsEnabled` is true, the fee recipient 
 | `exemptWallets` | ≤ `MAX_EXEMPT_WALLETS` = 32 |
 | `autoBurnBps + deepenLpBps` | ≤ `MAX_MODULE_ALLOCATION_BPS` = 5,000 (50%) |
 | `antiMevMaxSwapBps` | 1–10,000 when the Anti-MEV module is on |
+| Custom anti-sniper `openingFeeBps` | `BASE_FEE_BPS` (100) to `MAX_OPENING_FEE_BPS` (9,900) when enabled |
+| Custom anti-sniper `decayDurationSeconds` | `MIN_DECAY_DURATION` (5) to `MAX_DECAY_DURATION` (120) seconds when enabled |
 
 ### 6.4 Anti-snipe fee decay
 
@@ -240,6 +243,14 @@ effectiveFee = baseFeePips + (launchFeePips − baseFeePips) × (duration − el
 ```
 
 Before or at `launchTimestamp` the fee is `launchFeePips`; at or after `duration` it is `baseFeePips`. `beforeSwap` returns `effectiveFee | OVERRIDE_FEE_FLAG`.
+
+A pool can instead use the custom opening-fee decay through `OKPadV2Factory.registerAndInitializePoolWithAntiSniper` / `OKPadV2Hook.registerPoolWithAntiSniper`. It cannot be combined with a non-`Off` preset mode (`InvalidAntiSniperConfig`), and its base fee is fixed at `BASE_FEE_PIPS` (10,000 pips = 1%). When enabled, for a non-exempt trader:
+
+```
+feeBps = openingFeeBps − (openingFeeBps − BASE_FEE_BPS) × elapsed / decayDurationSeconds
+```
+
+At `elapsed == 0` the fee is `openingFeeBps`, and once `elapsed >= decayDurationSeconds` it stays at `BASE_FEE_BPS` (1%). The result is converted with `BPS_TO_PIPS = 100`. Exempt wallets always pay `baseFeePips`.
 
 ### 6.5 Liquidity lock
 
@@ -278,5 +289,7 @@ These are recorded so reviewers do not mistake V2 for production-ready. V2 is no
 | `web/` | Next.js app at https://okpad.family |
 | `sdk/` | `@okpad/sdk` TypeScript SDK |
 | `mcp/` | `@okpad/mcp` agent MCP server |
+| `cli/` | `@okpad/cli` developer CLI backed by `@okpad/sdk` |
+| `indexer/` | TypeScript X Layer event indexer |
 | `deployments/` | Mainnet manifests for contracts, quotes, and live tests |
 | `scripts/` | Manifest parity, RPC health, ABI export, and live mainnet checks |
