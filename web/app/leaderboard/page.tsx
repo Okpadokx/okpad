@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AddressLink } from "@/components/AddressLink";
+import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useWalletSession } from "@/components/WalletSession";
 import { formatOkb } from "@/lib/format";
@@ -89,15 +90,15 @@ export default function LeaderboardPage() {
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Leaderboard" />
       <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-4 lg:grid-cols-2">
-        <section className="rounded border border-line bg-card p-3">
-          <h1 className="text-base font-semibold">Top Creators</h1>
+        <section className="panel rounded-2xl p-3">
+          <h1 className="font-display text-base font-semibold">Top Creators</h1>
           <p className="mt-1 text-sm text-mute">Ranked by 70% fees earned, then tokens launched.</p>
           {creators.length === 0 ? (
             <p className="mt-3 text-sm text-mute">{!ready ? "Reading live markets." : deployed ? "No creator activity in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
           ) : (
             <ol className="mt-3 grid gap-2">
               {creators.map((row, index) => (
-                <li key={row.address} className="flex items-center justify-between gap-2 rounded border border-line bg-raised px-3 py-2 text-sm">
+                <li key={row.address} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-raised px-3 py-2 text-sm">
                   <span className="flex items-center gap-2">
                     <span className="tabular text-mute">{index + 1}</span>
                     <AddressLink address={row.address} />
@@ -110,15 +111,15 @@ export default function LeaderboardPage() {
             </ol>
           )}
         </section>
-        <section className="rounded border border-line bg-card p-3">
-          <h2 className="text-base font-semibold">Top Traders</h2>
+        <section className="panel rounded-2xl p-3">
+          <h2 className="font-display text-base font-semibold">Top Traders</h2>
           <p className="mt-1 text-sm text-mute">Ranked by on-chain OKB swap volume.</p>
           {traders.length === 0 ? (
             <p className="mt-3 text-sm text-mute">{!ready ? "Reading live markets." : deployed ? "No trader volume in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
           ) : (
             <ol className="mt-3 grid gap-2">
               {traders.map((row, index) => (
-                <li key={row.address} className="flex items-center justify-between gap-2 rounded border border-line bg-raised px-3 py-2 text-sm">
+                <li key={row.address} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-raised px-3 py-2 text-sm">
                   <span className="flex items-center gap-2">
                     <span className="tabular text-mute">{index + 1}</span>
                     <AddressLink address={row.address} />
@@ -130,6 +131,7 @@ export default function LeaderboardPage() {
           )}
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }

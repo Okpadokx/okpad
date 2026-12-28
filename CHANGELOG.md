@@ -4,6 +4,9 @@ All notable changes to OKPad are recorded here.
 
 ## Unreleased
 
+### Changed
+- **Web visual redesign and Holder Dividends UI:** Rebuilt the `okpad.family` interface with a dark obsidian and electric lime/emerald theme, a geometric OKPad emblem, and upgraded token discovery cards and token terminal. Prices and market caps now render as live USD values with DEX-style subscript-zero formatting instead of scientific notation. Added a GitHub star link to the navbar and footer, a binary "Send 100% of Creator Fees to Token Holders" toggle on Launch, and a Holder Dividends panel (stake, unstake, pending dividends, claim, sync rewards) on token and profile pages wired to the live Mainnet `196` `HolderDividendFactory`. All 32 live quote pairs and the Privy Solana peer dependencies are preserved.
+
 ### Added
 - **Holder Dividends live on X Layer Mainnet `196`:** Deployed `HolderDividendFactory` at `0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675` (block `79687464`, tx `0xf1b8a6e69761c12a2b44a0376ad978cb7099c01305d534a1298bf827102282c8`), wired to the live `FeeRouter` and `DirectLaunchFactory`. Its `HolderDividendPool` implementation is `0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC`. The address is recorded in `deployments/xlayer-196.json`, `sdk/src/addresses.ts`, and `web/lib/config.ts`.
 - **HolderDividendVault add-on:** `HolderDividendFactory` and `HolderDividendPool` let a creator route 100% of their 70% creator fee share to token holders as claimable OKB or ERC-20 quote dividends, with a binary toggle and no partial split. Includes the `@okpad/sdk` dividends module and `docs/HOLDER_DIVIDENDS.md`.

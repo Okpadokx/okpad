@@ -38,16 +38,39 @@ export type TokenRow = {
   extraTaxBps: number;
   quoteDecimals: number;
   quoteSymbol: string;
+  tokenDecimals: number;
   totalSupply: bigint;
   price: bigint;
   marketCap: bigint;
   volumeOkb: bigint;
   liquidity: bigint;
+  quoteUsd: number;
+  priceUsd: number;
+  marketCapUsd: number;
 };
 
 const poolLiquidityAbi = [
   { type: "function", name: "liquidity", stateMutability: "view", inputs: [], outputs: [{ type: "uint128" }] },
 ] as const;
+
+type TokenInfo = {
+  creator: Address;
+  feeRecipient: Address;
+  name: string;
+  symbol: string;
+  metadataURI: string;
+  createdAt: bigint;
+  pool: Address;
+  positionId: bigint;
+  startingMcOkb: bigint;
+  tokenIsToken0: boolean;
+  quote: Address;
+  startingMc: bigint;
+  extraTaxBps: number;
+  quoteDecimals: number;
+};
+
+const discoveryCache = new Map<ChainKey, { count: bigint; infos: Array<{ address: Address; info: TokenInfo }> }>();
 
 const RECENT_BLOCK_WINDOW = 400n;
 
@@ -245,13 +268,28 @@ async function multicall(client: PublicClient, calls: { target: Address; callDat
   }
 }
 
-function priceFromSqrt(sqrtPriceX96: bigint, tokenIsToken0: boolean): bigint {
+export function priceFromSqrt(
+  sqrtPriceX96: bigint,
+  tokenIsToken0: boolean,
+  tokenDecimals = 18,
+  quoteDecimals = 18,
+): bigint {
   if (sqrtPriceX96 === 0n) return 0n;
+  if (tokenDecimals < 0 || quoteDecimals < 0 || quoteDecimals > 18) return 0n;
   const q192 = 2n ** 192n;
   const priceX192 = sqrtPriceX96 * sqrtPriceX96;
-  if (tokenIsToken0) return (priceX192 * 10n ** 18n) / q192;
+  // Uniswap V3 slot0 stores token1/token0 in raw units.
+  // Return quote smallest-units per 1 whole token. Human quote price is
+  // result / 10^quoteDecimals, which applies 10^(tokenDecimals - quoteDecimals).
+  const tokenScale = 10n ** BigInt(tokenDecimals);
+  if (tokenIsToken0) return (priceX192 * tokenScale) / q192;
   if (priceX192 === 0n) return 0n;
-  return (q192 * 10n ** 18n) / priceX192;
+  return (q192 * tokenScale) / priceX192;
+}
+
+export function humanQuotePrice(price: bigint, quoteDecimals = 18): number {
+  if (quoteDecimals < 0) return 0;
+  return Number(price) / 10 ** quoteDecimals;
 }
 
 export async function readLaunchpadState(chainKey: ChainKey): Promise<{
@@ -318,62 +356,52 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
     mainTokenSupply,
   };
 
-  const tokenCalls = [];
-  for (let i = 0n; i < count; i++) {
-    tokenCalls.push({
-      target: launchpad,
-      callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenAt", args: [i] }),
+  const cached = discoveryCache.get(chainKey);
+  let infos: Array<{ address: Address; info: TokenInfo }> = [];
+  if (cached && cached.count === count && cached.infos.length === Number(count)) {
+    infos = cached.infos;
+  } else {
+    const tokenCalls = [];
+    for (let i = 0n; i < count; i++) {
+      tokenCalls.push({
+        target: launchpad,
+        callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenAt", args: [i] }),
+      });
+    }
+    const tokenAddrsRaw = await multicall(client, tokenCalls);
+    const addresses: Address[] = [];
+    tokenAddrsRaw.forEach((row) => {
+      if (!row.success) return;
+      try {
+        addresses.push(decodeFunctionResult({ abi: launchpadAbi, functionName: "tokenAt", data: row.returnData }) as Address);
+      } catch {
+        /* skip */
+      }
     });
+
+    const infoRows = await multicall(
+      client,
+      addresses.map((address) => ({
+        target: launchpad,
+        callData: encodeFunctionData({ abi: launchpadAbi, functionName: "getTokenInfo", args: [address] }),
+      })),
+    );
+
+    infoRows.forEach((row, index) => {
+      if (!row.success || !row.returnData || row.returnData === "0x") return;
+      try {
+        const info = decodeFunctionResult({ abi: launchpadAbi, functionName: "getTokenInfo", data: row.returnData }) as TokenInfo;
+        infos.push({ address: addresses[index], info });
+      } catch {
+        /* skip broken rows */
+      }
+    });
+    if (infos.length === Number(count)) discoveryCache.set(chainKey, { count, infos });
   }
-  const tokenAddrsRaw = await multicall(client, tokenCalls);
-  const addresses: Address[] = [];
-  tokenAddrsRaw.forEach((row) => {
-    if (!row.success) return;
-    try {
-      addresses.push(decodeFunctionResult({ abi: launchpadAbi, functionName: "tokenAt", data: row.returnData }) as Address);
-    } catch {
-      /* skip */
-    }
-  });
-
-  const infoRows = await multicall(
-    client,
-    addresses.map((address) => ({
-      target: launchpad,
-      callData: encodeFunctionData({ abi: launchpadAbi, functionName: "getTokenInfo", args: [address] }),
-    })),
-  );
-
-  type TokenInfo = {
-    creator: Address;
-    feeRecipient: Address;
-    name: string;
-    symbol: string;
-    metadataURI: string;
-    createdAt: bigint;
-    pool: Address;
-    positionId: bigint;
-    startingMcOkb: bigint;
-    tokenIsToken0: boolean;
-    quote: Address;
-    startingMc: bigint;
-    extraTaxBps: number;
-    quoteDecimals: number;
-  };
-
-  const infos: Array<{ address: Address; info: TokenInfo }> = [];
-  infoRows.forEach((row, index) => {
-    if (!row.success || !row.returnData || row.returnData === "0x") return;
-    try {
-      const info = decodeFunctionResult({ abi: launchpadAbi, functionName: "getTokenInfo", data: row.returnData }) as TokenInfo;
-      infos.push({ address: addresses[index], info });
-    } catch {
-      /* skip broken rows */
-    }
-  });
 
   const marketCalls = infos.flatMap(({ address, info }) => [
     { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
+    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "decimals" }) },
     { target: info.pool, callData: encodeFunctionData({ abi: poolAbi, functionName: "slot0" }) },
     { target: info.pool, callData: encodeFunctionData({ abi: poolLiquidityAbi, functionName: "liquidity" }) },
   ]);
@@ -381,18 +409,24 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
 
   const tokens: TokenRow[] = [];
   infos.forEach(({ address, info }, index) => {
-    const supplyRow = marketRows[index * 3];
-    const slotRow = marketRows[index * 3 + 1];
-    const liquidityRow = marketRows[index * 3 + 2];
+    const supplyRow = marketRows[index * 4];
+    const decimalsRow = marketRows[index * 4 + 1];
+    const slotRow = marketRows[index * 4 + 2];
+    const liquidityRow = marketRows[index * 4 + 3];
     if (!supplyRow?.success || !slotRow?.success) return;
     try {
       const totalSupply = decodeFunctionResult({ abi: erc20Abi, functionName: "totalSupply", data: supplyRow.returnData }) as bigint;
+      const tokenDecimals =
+        decimalsRow?.success && decimalsRow.returnData && decimalsRow.returnData !== "0x"
+          ? Number(decodeFunctionResult({ abi: erc20Abi, functionName: "decimals", data: decimalsRow.returnData }))
+          : 18;
       const slot0 = decodeFunctionResult({ abi: poolAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
       const liquidity =
         liquidityRow?.success && liquidityRow.returnData && liquidityRow.returnData !== "0x"
           ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
           : 0n;
-      const price = priceFromSqrt(slot0[0], info.tokenIsToken0);
+      const quoteDecimals = Number(info.quoteDecimals ?? 18);
+      const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, quoteDecimals);
       tokens.push({
         address,
         creator: info.creator,
@@ -409,13 +443,17 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
         quote: (info.quote || "0xe538905cf8410324e03A5A23C1c177a474D59b2b") as Address,
         startingMc: info.startingMc ?? info.startingMcOkb,
         extraTaxBps: Number(info.extraTaxBps ?? 0),
-        quoteDecimals: Number(info.quoteDecimals ?? 18),
+        quoteDecimals,
         quoteSymbol: info.quote ? (quoteByAddress(info.quote)?.symbol ?? "QUOTE") : "OKB",
+        tokenDecimals,
         totalSupply,
         price,
-        marketCap: (price * totalSupply) / 10n ** 18n,
+        marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
         volumeOkb: 0n,
         liquidity,
+        quoteUsd: 0,
+        priceUsd: 0,
+        marketCapUsd: 0,
       });
     } catch {
       /* skip broken rows */
@@ -508,7 +546,9 @@ export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): P
 }
 
 export function priceFromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
-  if (swap.sqrtPriceX96 && swap.sqrtPriceX96 > 0n) return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0);
+  if (swap.sqrtPriceX96 && swap.sqrtPriceX96 > 0n) {
+    return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, token.tokenDecimals ?? 18, token.quoteDecimals ?? 18);
+  }
   if (swap.tokens === 0n) return 0n;
   return (swap.okb * 10n ** 18n) / swap.tokens;
 }

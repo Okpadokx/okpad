@@ -30,6 +30,12 @@ const ERROR_ABI = [
   { type: "error", name: "NothingToBuyback", inputs: [] },
   { type: "error", name: "ZeroFee", inputs: [] },
   { type: "error", name: "RecipientMismatch", inputs: [] },
+  { type: "error", name: "ZeroAmount", inputs: [] },
+  { type: "error", name: "SameBlockUnstake", inputs: [] },
+  { type: "error", name: "InsufficientStake", inputs: [] },
+  { type: "error", name: "PoolAlreadyDeployed", inputs: [] },
+  { type: "error", name: "InvalidAsset", inputs: [] },
+  { type: "error", name: "UnsupportedRewardAsset", inputs: [] },
 ] as const;
 
 const PLAIN: Record<string, string> = {
@@ -54,6 +60,12 @@ const PLAIN: Record<string, string> = {
   NothingToBuyback: "No pending buyback OKB.",
   ZeroFee: "Collected fee amount is zero.",
   RecipientMismatch: "The fee recipient does not match this token.",
+  ZeroAmount: "Enter an amount greater than zero.",
+  SameBlockUnstake: "Unstake after the next block so flash-loan dividend sniping stays blocked.",
+  InsufficientStake: "Unstake amount exceeds your staked balance.",
+  PoolAlreadyDeployed: "This HolderDividendPool is already deployed.",
+  InvalidAsset: "That reward asset is not valid for this pool.",
+  UnsupportedRewardAsset: "That reward asset is not supported by this pool.",
 };
 
 export function explainRevert(err: unknown, fallback = "The transaction would revert."): string {

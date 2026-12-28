@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { BrandMark } from "@/components/BrandMark";
+import { FeeSplitBar } from "@/components/FeeSplitBar";
+import { GithubStarButton } from "@/components/GithubStarButton";
+import { SiteFooter } from "@/components/SiteFooter";
 import {
   APP_GITHUB_URL,
   APP_NAME,
@@ -9,6 +13,8 @@ import {
   APP_X_HANDLE,
   APP_X_URL,
   FEE_ROUTER_ADDRESS,
+  HOLDER_DIVIDEND_FACTORY_ADDRESS,
+  HOLDER_DIVIDEND_POOL_IMPLEMENTATION,
   LAUNCHPAD_ADDRESS,
   LAUNCH_FEE_OKB,
   LP_LOCKER_ADDRESS,
@@ -21,6 +27,7 @@ import {
   mainTokenUnset,
 } from "@/lib/config";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
+import { QUOTE_ASSETS } from "@/lib/quotes";
 
 const SECTIONS = [
   { id: "intro", title: "Introduction and architecture" },
@@ -48,10 +55,13 @@ export default function DocsPage() {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-paper">
+      <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-4">
           <div>
-            <div className="text-lg font-semibold">{APP_NAME} docs</div>
+            <div className="flex items-center gap-2 font-display text-lg font-semibold">
+              <BrandMark size={28} />
+              {APP_NAME} docs
+            </div>
             <div className="text-sm text-mute">
               <a className="text-cobalt" href={APP_SITE_URL} target="_blank" rel="noopener noreferrer">
                 okpad.family
@@ -66,9 +76,12 @@ export default function DocsPage() {
               </a>
             </div>
           </div>
-          <Link href="/" className="rounded border border-line px-3 py-1.5 text-sm text-mute">
-            Back to app
-          </Link>
+          <div className="flex items-center gap-2">
+            <GithubStarButton />
+            <Link href="/" className="rounded-lg border border-line px-3 py-1.5 text-sm text-mute">
+              Back to app
+            </Link>
+          </div>
         </div>
         <nav className="mx-auto flex max-w-6xl min-w-0 gap-1 overflow-x-auto px-3 pb-2 lg:hidden sm:px-4" aria-label="Docs sections">
           {visible.map((s) => (
@@ -79,9 +92,9 @@ export default function DocsPage() {
         </nav>
       </header>
       <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-4 lg:grid-cols-[240px_1fr]">
-        <aside className="hidden min-w-0 rounded border border-line bg-card p-3 lg:sticky lg:top-20 lg:block lg:self-start">
+        <aside className="panel hidden min-w-0 rounded-2xl p-3 lg:sticky lg:top-20 lg:block lg:self-start">
           <input
-            className="mb-3 w-full rounded border border-line px-3 py-2 text-sm"
+            className="mb-3 w-full rounded-xl border border-line px-3 py-2 text-sm"
             placeholder="Search sections"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -119,7 +132,7 @@ export default function DocsPage() {
 
           <Section id="intro" title="Introduction and architecture">
             <p>
-              {APP_NAME} launches each token directly into a Uniswap V3 1% pool on X Layer. The pair quote is OKB, USDC, or a verified xStock wrapper. The full 1,000,000,000 supply is deposited as single-sided liquidity and the LP NFT is locked in LpLocker from block 1. Site:{" "}
+              {APP_NAME} launches each token directly into a Uniswap V3 1% pool on X Layer. The pair quote is one of 32 live assets: OKB, xBTC, xETH, xSOL, USDC, USDG, USDT0, or a verified xStock wrapper. The full 1,000,000,000 supply is deposited as single-sided liquidity and the LP NFT is locked in LpLocker from block 1. Site:{" "}
               <a className="text-cobalt" href={APP_SITE_URL} target="_blank" rel="noopener noreferrer">
                 okpad.family
               </a>
@@ -162,29 +175,15 @@ export default function DocsPage() {
           </Section>
 
           <Section id="quotes" title="Quote pairs">
-            <p>The owner allowlist includes only quotes whose address, symbol, decimals, and bytecode were verified on X Layer 196. USDG and USDT0 are routing hops, not launch quotes.</p>
-            <CopyRow label="WOKB / OKB" value="0xe538905cf8410324e03A5A23C1c177a474D59b2b" />
-            <CopyRow label="USDC" value="0xB6CEceAB302E2E4948951eE7843FC24E92933061" />
-            <CopyRow label="wNVDAx" value="0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5" />
-            <CopyRow label="wTSLAx" value="0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171" />
-            <CopyRow label="wSPCXx" value="0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072" />
-            <CopyRow label="wAAPLx" value="0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f" />
-            <CopyRow label="wSPYx" value="0xE7E553Cd128F0011777323A0b44a7b96EA1CB540" />
-            <CopyRow label="wCOINx" value="0x44C7eD7fFDF8465c9d27F60AEC845EEd3d49d56e" />
-            <CopyRow label="wMSTRx" value="0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB" />
-            <CopyRow label="wMETAx" value="0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56" />
-            <CopyRow label="wGOOGLx" value="0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f" />
-            <CopyRow label="wAMZNx" value="0x910cabdE3EBa7Fc1Ce64fD14bD680b9f60fA0F90" />
-            <CopyRow label="wMSFTx" value="0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0" />
-            <CopyRow label="wHOODx" value="0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8" />
-            <CopyRow label="wCRCLx" value="0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8" />
-            <CopyRow label="USDG hop" value="0x4ae46a509F6b1D9056937BA4500cb143933D2dc8" />
-            <CopyRow label="USDT0 hop" value="0x779Ded0c9e1022225f8E0630b35a9b54bE713736" />
-            <p>USDC and stock default starting market caps target about $3,000 from live pool prices. OKB keeps the 32 / 100 / 200 presets.</p>
+            <p>The owner allowlist includes 32 live launch quotes whose address, symbol, decimals, and bytecode were verified on X Layer 196: OKB, xBTC, xETH, xSOL, USDC, USDG, USDT0, and 25 wrapped xStocks.</p>
+            {QUOTE_ASSETS.map((asset) => (
+              <CopyRow key={asset.id} label={`${asset.symbol} · ${asset.decimals} decimals`} value={asset.address} />
+            ))}
+            <p>USDC, USDG, USDT0, wrapped majors, and xStock default starting market caps target about $3,000 from live pool prices. OKB keeps the 32 / 100 / 200 presets.</p>
           </Section>
 
           <Section id="tax" title="Launch tax">
-            <p>Standard launches use the 1% Uniswap V3 pool fee and 0% tax. A creator can choose 1%, 2%, or 3% tax at launch. The hard cap is 5% or 500 bps. Tax above 5% reverts.</p>
+            <p>Standard launches use the 1% Uniswap V3 pool fee and 0% tax. A creator can choose 1%, 2%, 3%, 4%, or 5% tax at launch. The hard cap is 5% or 500 bps. Tax above 5% reverts.</p>
             <p>The selected tax is stored on the factory at launch and cannot be raised, paused, or cleared later. The token has no mint, pause, blacklist, or transfer-tax function.</p>
             <p>TaxRouter takes the tax on buys and sells routed through OKPad and sends that tax through the same 70/10/20 split. Direct pool swaps pay only the 1% pool fee.</p>
           </Section>
@@ -202,6 +201,7 @@ export default function DocsPage() {
           </Section>
 
           <Section id="fees" title="Fee split and buyback-and-burn">
+            <FeeSplitBar />
             <p>After fees are collected and converted to OKB:</p>
             <ul className="list-disc space-y-1 pl-5">
               <li>treasuryShare = fee * 1000 / 10,000</li>
@@ -219,6 +219,8 @@ export default function DocsPage() {
             <ContractRow label="FeeRouter" value={FEE_ROUTER_ADDRESS} />
             <ContractRow label="LpLocker" value={LP_LOCKER_ADDRESS} />
             <ContractRow label="TaxRouter" value={TAX_ROUTER_ADDRESS} />
+            <ContractRow label="HolderDividendFactory" value={HOLDER_DIVIDEND_FACTORY_ADDRESS} />
+            <ContractRow label="HolderDividendPool implementation" value={HOLDER_DIVIDEND_POOL_IMPLEMENTATION} />
             <ContractRow label="Platform Treasury" value={PLATFORM_TREASURY_ADDRESS} />
             <CopyRow
               label="Main Platform Token"
@@ -298,14 +300,15 @@ executeBuybackAndBurn(uint256 minTokensOut)`}
           </Section>
         </article>
       </main>
+      <SiteFooter />
     </div>
   );
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="rounded border border-line bg-card p-4">
-      <h2 className="mb-2 text-lg font-semibold">{title}</h2>
+    <section id={id} className="panel rounded-2xl p-4">
+      <h2 className="mb-2 font-display text-lg font-semibold">{title}</h2>
       <div className="space-y-2 text-sm leading-6 text-ink">{children}</div>
     </section>
   );

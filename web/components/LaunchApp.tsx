@@ -4,6 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { encodeFunctionData, formatEther, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
+import { BrandMark, ShieldIcon } from "@/components/BrandMark";
+import { GithubStarButton } from "@/components/GithubStarButton";
+import { SiteFooter } from "@/components/SiteFooter";
+import { TokenAvatar } from "@/components/TokenAvatar";
 import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
@@ -18,15 +22,17 @@ import {
   LAUNCHPAD_ADDRESS,
   LP_LOCKER_ADDRESS,
   POOL_FEE,
+  holderDividendFactoryReady,
 } from "@/lib/config";
+import { predictLaunchDividendPool } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatQuote, formatTokens, parseOkb, shortAddr } from "@/lib/format";
-import { QUOTE_ASSETS, TAX_PRESETS, quoteKind } from "@/lib/quotes";
-import { fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
+import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, shortAddr } from "@/lib/format";
+import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteKind } from "@/lib/quotes";
+import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
 import { executeTrade, quoteTrade } from "@/lib/trade";
-import { APP_DOMAIN, APP_GITHUB_URL, APP_SITE_URL, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
 import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { feeFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi, swapRouterAbi, wokbAbi } from "@/lib/abi";
 import {
   getPublicClient,
@@ -65,27 +71,47 @@ const MOBILE_TABS: { id: Tab; label: string }[] = [
   { id: "earn", label: "Earn" },
 ];
 
-export default function LaunchApp() {
+function bootLaunchSnapshot(snapshot?: LaunchSnapshot | null) {
+  if (!snapshot) return null;
+  const tokens = snapshot.tokens.map(tokenFromJson);
+  const feeRouter = feeFromJson(snapshot.feeRouter);
+  return {
+    tokens,
+    feeRouter,
+    deployed: snapshot.deployed,
+    chainId: snapshot.chainId,
+    blockNumber: snapshot.blockNumber ? BigInt(snapshot.blockNumber) : null,
+    stats: protocolStatsFrom(tokens, feeRouter, []),
+  };
+}
+
+export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?: LaunchSnapshot | null }) {
   const session = useWalletSession();
   const chainKey = session.chainKey;
   const account = session.account;
   const provider = session.provider;
   const walletClient = session.walletClient;
+  const boot = bootLaunchSnapshot(initialSnapshot);
   const [tab, setTab] = useState<Tab>("explore");
-  const [telemetry, setTelemetry] = useState<Telemetry>({ chainId: null, blockNumber: null, gasPrice: null, rpcOk: false });
-  const [tokens, setTokens] = useState<TokenRow[]>([]);
-  const [feeRouter, setFeeRouter] = useState<FeeRouterState | null>(null);
-  const [deployed, setDeployed] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [telemetry, setTelemetry] = useState<Telemetry>({
+    chainId: boot?.chainId ?? null,
+    blockNumber: boot?.blockNumber ?? null,
+    gasPrice: null,
+    rpcOk: boot?.chainId != null,
+  });
+  const [tokens, setTokens] = useState<TokenRow[]>(boot?.tokens ?? []);
+  const [feeRouter, setFeeRouter] = useState<FeeRouterState | null>(boot?.feeRouter ?? null);
+  const [deployed, setDeployed] = useState(boot?.deployed ?? false);
+  const [ready, setReady] = useState(Boolean(boot));
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [burns, setBurns] = useState<BurnTapeItem[]>([]);
-  const [stats, setStats] = useState<ProtocolStats>({ tokensLaunched: 0, volume24h: 0n, totalTrades: 0, pendingBuybackOKB: 0n });
+  const [stats, setStats] = useState<ProtocolStats>(boot?.stats ?? { tokensLaunched: 0, volume24h: 0n, totalTrades: 0, pendingBuybackOKB: 0n });
   const [swaps, setSwaps] = useState<TradeTapeItem[]>([]);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("newest");
   const [quoteFilter, setQuoteFilter] = useState<"all" | "okb" | "usdc" | "stock">("all");
-  const [selected, setSelected] = useState<Address | null>(null);
+  const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
   const [status, setStatus] = useState("");
   const [creatorClaim, setCreatorClaim] = useState(0n);
 
@@ -110,7 +136,7 @@ export default function LaunchApp() {
       } catch {
         const [fallbackTel, fallbackState] = await Promise.all([readTelemetry(chainKey), readLaunchpadState(chainKey)]);
         tel = fallbackTel;
-        state = fallbackState;
+        state = { ...fallbackState, tokens: await attachUsdPrices(chainKey, fallbackState.tokens) };
       }
       setTelemetry(tel);
       setTokens(state.tokens);
@@ -193,14 +219,15 @@ export default function LaunchApp() {
   }, [tokens, query, filter, swaps, watchlist, quoteFilter]);
 
   const active = tokens.find((t) => t.address === selected) || tokens[0] || null;
+  const quotePairs = QUOTE_ASSETS.length;
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-paper">
+      <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
-            <BrandMark />
-            <div className="text-sm font-semibold tracking-tight">{APP_NAME}</div>
+            <BrandMark size={28} />
+            <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
             <div className="hidden items-center gap-1.5 rounded-full border border-line bg-card px-2 py-1 text-xs text-mute sm:flex">
               <span className={`h-1.5 w-1.5 rounded-full ${telemetry.rpcOk ? "bg-emerald" : "bg-mute"}`} />
               <span className="tabular text-ink">{telemetry.chainId ?? chain.id}</span>
@@ -224,6 +251,7 @@ export default function LaunchApp() {
             <Link href="/docs" aria-label="Docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
               Docs
             </Link>
+            <GithubStarButton />
             <ProfileButton />
             <WalletControls />
           </div>
@@ -233,7 +261,7 @@ export default function LaunchApp() {
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`rounded px-3 py-1.5 text-sm ${tab === item.id ? "bg-ink text-paper" : "text-mute hover:text-ink"}`}
+              className={`rounded-lg px-3 py-1.5 text-sm ${tab === item.id ? "bg-lime text-paper" : "text-mute hover:text-ink"}`}
             >
               {item.label}
             </button>
@@ -241,7 +269,7 @@ export default function LaunchApp() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-3 py-4 pb-32 sm:px-4 md:pb-6">
+      <main className="mx-auto min-w-0 max-w-6xl px-3 py-4 pb-32 sm:px-4 md:pb-6">
         <div className="mb-3 flex items-center gap-2 text-xs text-mute sm:hidden">
           <span className={`h-1.5 w-1.5 rounded-full ${telemetry.rpcOk ? "bg-emerald" : "bg-mute"}`} />
           <span className="tabular text-ink">Chain {telemetry.chainId ?? chain.id}</span>
@@ -300,6 +328,12 @@ export default function LaunchApp() {
             explorer={chain.explorer}
             deployed={deployed}
             ready={ready}
+            feeRouter={feeRouter}
+            quotePairs={quotePairs}
+            blockNumber={telemetry.blockNumber}
+            rpcOk={telemetry.rpcOk}
+            chainId={telemetry.chainId ?? chain.id}
+            onLaunch={() => setTab("launch")}
             onTrade={(addr) => {
               setSelected(addr);
               setTab("trade");
@@ -360,28 +394,15 @@ export default function LaunchApp() {
           />
         )}
       </main>
-      <footer className="mx-auto max-w-6xl px-3 pb-32 text-xs text-mute sm:px-4 md:pb-6">
-        {APP_NAME} ·{" "}
-        <a className="text-cobalt" href={APP_SITE_URL} target="_blank" rel="noopener noreferrer">
-          {APP_DOMAIN}
-        </a>{" "}
-        ·{" "}
-        <a className="text-cobalt" href={APP_X_URL} target="_blank" rel="noopener noreferrer">
-          {APP_X_HANDLE}
-        </a>{" "}
-        ·{" "}
-        <a className="text-cobalt" href={APP_GITHUB_URL} target="_blank" rel="noopener noreferrer">
-          GitHub
-        </a>
-      </footer>
+      <SiteFooter padded />
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
         <div className="grid grid-cols-5">
           {MOBILE_TABS.map((item) => (
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-ink" : "text-mute"}`}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-lime" : "text-mute"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
               {item.label}
@@ -403,18 +424,8 @@ export default function LaunchApp() {
   );
 }
 
-function BrandMark() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" className="shrink-0">
-      <rect x="1" y="1" width="20" height="20" rx="5" fill="#14161B" stroke="#22252E" />
-      <rect x="5" y="6" width="12" height="10" rx="2" fill="none" stroke="#F4F5F7" strokeWidth="1.4" />
-      <path d="M8 11.2 10.1 13.2 14.2 8.8" fill="none" stroke="#00E589" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
 function TabIcon({ id, active }: { id: Tab; active: boolean }) {
-  const stroke = active ? "#F4F5F7" : "#8B92A5";
+  const stroke = active ? "#B8FF2C" : "#8B93A7";
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
       {id === "explore" ? <circle cx="8" cy="8" r="4.5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
@@ -427,25 +438,34 @@ function TabIcon({ id, active }: { id: Tab; active: boolean }) {
   );
 }
 
-function TokenAvatar({ symbol, address }: { symbol: string; address?: string }) {
-  const hue = address ? Number.parseInt(address.slice(2, 8), 16) % 360 : 210;
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-line text-[11px] font-semibold tabular"
-      style={{ background: `hsl(${hue} 28% 18%)`, color: "#F4F5F7" }}
-    >
-      {(symbol || "?").slice(0, 3).toUpperCase()}
+    <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
+      <div className="text-[11px] text-mute">{label}</div>
+      <div className="tabular mt-1 text-sm font-medium text-ink">{value}</div>
+      {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded border border-line bg-raised px-2.5 py-2">
-      <div className="text-[11px] text-mute">{label}</div>
-      <div className="tabular text-sm font-medium text-ink">{value}</div>
-    </div>
-  );
+function formatPoolLiquidity(value: bigint): string {
+  if (value <= 0n) return "0";
+  const steps: [bigint, string][] = [
+    [10n ** 18n, "E"],
+    [10n ** 15n, "P"],
+    [10n ** 12n, "T"],
+    [10n ** 9n, "B"],
+    [10n ** 6n, "M"],
+    [10n ** 3n, "K"],
+  ];
+  for (const [div, suffix] of steps) {
+    if (value >= div) {
+      const whole = value / div;
+      const frac = ((value % div) * 100n) / div;
+      return `${whole.toString()}.${frac.toString().padStart(2, "0")}${suffix}`;
+    }
+  }
+  return value.toString();
 }
 
 const FILTERS: { id: Filter; label: string }[] = [
@@ -471,6 +491,12 @@ function ExploreView({
   explorer,
   deployed,
   ready,
+  feeRouter,
+  quotePairs,
+  blockNumber,
+  rpcOk,
+  chainId,
+  onLaunch,
   onTrade,
 }: {
   tokens: TokenRow[];
@@ -487,22 +513,53 @@ function ExploreView({
   explorer: string;
   deployed: boolean;
   ready: boolean;
+  feeRouter: FeeRouterState | null;
+  quotePairs: number;
+  blockNumber: bigint | null;
+  rpcOk: boolean;
+  chainId: number;
+  onLaunch: () => void;
   onTrade: (addr: Address) => void;
 }) {
   return (
-    <div className="grid gap-4">
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
+    <div className="grid min-w-0 gap-4">
+      <section className="panel min-w-0 overflow-hidden rounded-2xl p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 py-1 ${rpcOk ? "text-emerald" : "text-mute"}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${rpcOk ? "bg-emerald" : "bg-mute"}`} />
+            X Layer Mainnet · {chainId}
+          </span>
+          <span className="tabular text-mute">{blockNumber ? `Block #${blockNumber.toString()}` : "Block n/a"}</span>
+        </div>
+        <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0 max-w-2xl">
+            <div className="mb-3 flex items-center gap-3">
+              <BrandMark size={44} />
+              <p className="font-display text-xs uppercase tracking-[0.22em] text-lime">OKPad</p>
+            </div>
+            <h1 className="break-words font-display text-[1.65rem] font-semibold leading-tight tracking-tight text-ink sm:text-4xl">Direct Uniswap V3 launches on X Layer. No bonding curve. Permanent LP lock.</h1>
+          </div>
+          <button
+            type="button"
+            onClick={onLaunch}
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-lime px-5 text-sm font-semibold text-paper shadow-glow"
+          >
+            Launch Token
+          </button>
+        </div>
+      </section>
+      <section className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
         <Stat label="Tokens Launched" value={ready ? String(stats.tokensLaunched) : "…"} />
-        <Stat label="24h Volume" value={ready ? `${formatOkb(stats.volume24h)} OKB` : "…"} />
-        <Stat label="Total Trades" value={ready ? String(stats.totalTrades) : "…"} />
-        <Stat label="Pending Buyback OKB" value={ready ? `${formatOkb(stats.pendingBuybackOKB)} OKB` : "…"} />
+        <Stat label="Quote Pairs" value={ready ? String(quotePairs) : "…"} />
+        <Stat label="Fees Collected" value={ready ? `${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB` : "…"} />
+        <Stat label="Buyback Reserve" value={ready ? `${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB` : "…"} />
       </section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Explore sorts">
           {FILTERS.map((item) => (
             <button
               key={item.id}
-              className={`rounded border px-2.5 py-1 text-xs ${filter === item.id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+              className={`rounded-lg border px-2.5 py-1 text-xs ${filter === item.id ? "border-lime bg-lime text-paper" : "border-line text-mute"}`}
               onClick={() => setFilter(item.id)}
             >
               {item.label}
@@ -522,17 +579,17 @@ function ExploreView({
         ] as const).map(([id, label]) => (
           <button
             key={id}
-            className={`rounded border px-2.5 py-1 text-xs ${quoteFilter === id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+            className={`rounded-lg border px-2.5 py-1 text-xs ${quoteFilter === id ? "border-lime bg-lime text-paper" : "border-line text-mute"}`}
             onClick={() => setQuoteFilter(id)}
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-        <section className="rounded border border-line bg-card p-3">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[1fr_280px]">
+        <section className="panel min-w-0 rounded-2xl p-3">
           <input
-            className="mb-3 w-full rounded border border-line px-3 py-2 text-sm"
+            className="mb-3 w-full rounded-xl border border-line px-3 py-2 text-sm"
             placeholder="Search name, ticker, or address"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -559,12 +616,12 @@ function ExploreView({
                 const meta = parseMetadata(token.metadataURI);
                 const watched = watchlist.includes(token.address.toLowerCase());
                 return (
-                  <article key={token.address} className="rounded border border-line bg-raised p-3">
+                  <article key={token.address} className="min-w-0 rounded-2xl border border-line bg-raised p-3 transition hover:border-lime/40 hover:shadow-glow">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-start gap-2">
+                      <div className="flex min-w-0 items-start gap-3">
                         <TokenAvatar symbol={token.symbol} address={token.address} />
                         <div className="min-w-0">
-                          <Link href={`/token/${token.address}`} className="truncate font-medium hover:underline">
+                          <Link href={`/token/${token.address}`} className="truncate font-display font-medium hover:underline">
                             {token.name} <span className="text-mute">{token.symbol}</span>
                           </Link>
                           <div className="mt-1 text-xs">
@@ -578,26 +635,38 @@ function ExploreView({
                           type="button"
                           aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
                           aria-pressed={watched}
-                          className={`rounded border px-2 py-1 text-sm ${watched ? "border-ink text-ink" : "border-line text-mute"}`}
+                          className={`rounded-lg border px-2 py-1 text-sm ${watched ? "border-lime text-lime" : "border-line text-mute"}`}
                           onClick={() => onToggleWatch(token.address)}
                         >
                           ★
                         </button>
-                        <button className="rounded bg-ink px-3 py-1.5 text-sm text-paper" onClick={() => onTrade(token.address)}>
+                        <button className="rounded-lg bg-lime px-3 py-1.5 text-sm font-semibold text-paper" onClick={() => onTrade(token.address)}>
                           Trade
                         </button>
                       </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">Uniswap V3 1%</span>
-                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">{token.quoteSymbol}</span>
-                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">{`Tax: ${token.extraTaxBps / 100}%`}</span>
-                      <span className="rounded border border-line px-2 py-0.5 text-[11px] text-emerald">LP locked</span>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink">{token.quoteSymbol}</span>
+                      <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-mute">
+                        {token.extraTaxBps === 0 ? "0% Tax" : `${token.extraTaxBps / 100}% Immutable`}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald/30 px-2 py-0.5 text-[11px] text-emerald">
+                        <ShieldIcon />
+                        LP Locked
+                      </span>
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      <Stat label="Market cap" value={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`} />
-                      <Stat label="Price" value={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`} />
-                      <Stat label="Starting MC" value={`${formatQuote(token.startingMc, token.quoteDecimals)} ${token.quoteSymbol}`} />
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <Stat
+                        label="Price"
+                        value={formatUsdPrice(token.priceUsd)}
+                        hint={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
+                      />
+                      <Stat
+                        label="Market cap"
+                        value={formatUsdCompact(token.marketCapUsd)}
+                        hint={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`}
+                      />
+                      <Stat label="Liquidity" value={formatPoolLiquidity(token.liquidity)} />
                     </div>
                   </article>
                 );
@@ -605,7 +674,7 @@ function ExploreView({
             </div>
           )}
         </section>
-        <aside className="rounded border border-line bg-card p-3" aria-label="Live trade tape">
+        <aside className="panel rounded-2xl p-3" aria-label="Live trade tape">
           <h2 className="mb-2 text-sm font-semibold">Live trade tape</h2>
           {tape.length === 0 ? (
             <div className="rounded border border-line bg-raised px-3 py-6">
@@ -661,6 +730,9 @@ function LaunchView({
   const [telegram, setTelegram] = useState("");
   const [website, setWebsite] = useState("");
   const [feeRecipient, setFeeRecipient] = useState("");
+  const [holderDividends, setHolderDividends] = useState(false);
+  const [launchSalt, setLaunchSalt] = useState<`0x${string}` | "">("");
+  const [predictedPool, setPredictedPool] = useState("");
   const [devBuy, setDevBuy] = useState("");
   const [preset, setPreset] = useState<number>(DEFAULT_MC_PRESET);
   const [quoteId, setQuoteId] = useState("OKB");
@@ -670,7 +742,7 @@ function LaunchView({
 
   useEffect(() => {
     let cancelled = false;
-    readQuoteUsdPrices()
+    readQuoteUsdPrices(chainKey)
       .then((prices) => {
         if (!cancelled) setUsdPrices(prices);
       })
@@ -678,7 +750,39 @@ function LaunchView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [chainKey]);
+
+  useEffect(() => {
+    if (!holderDividends) {
+      setPredictedPool("");
+      return;
+    }
+    if (!launchSalt) {
+      setLaunchSalt(
+        `0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("")}` as `0x${string}`,
+      );
+      return;
+    }
+    const cleanName = sanitizeText(name, 32);
+    const cleanSymbol = sanitizeText(symbol, 12);
+    if (!account || !cleanName || !cleanSymbol || !holderDividendFactoryReady()) {
+      setPredictedPool("");
+      return;
+    }
+    let cancelled = false;
+    predictLaunchDividendPool(chainKey, account, cleanName, cleanSymbol, launchSalt)
+      .then((result) => {
+        if (!cancelled) setPredictedPool(result?.pool ?? "");
+      })
+      .catch(() => {
+        if (!cancelled) setPredictedPool("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [holderDividends, launchSalt, account, name, symbol, chainKey]);
 
   async function submit() {
     if (!deployed) return setStatus("Awaiting deployment.");
@@ -688,7 +792,19 @@ function LaunchView({
       const cleanName = sanitizeText(name, 32);
       const cleanSymbol = sanitizeText(symbol, 12);
       if (!cleanName || !cleanSymbol) throw new Error("Name and ticker are required.");
-      const recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
+      const salt = (launchSalt ||
+        (`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("")}` as `0x${string}`)) as `0x${string}`;
+      let recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
+      if (holderDividends) {
+        if (!holderDividendFactoryReady()) {
+          throw new Error("HolderDividendFactory address is not configured yet.");
+        }
+        const predicted = await predictLaunchDividendPool(chainKey, account, cleanName, cleanSymbol, salt);
+        if (!predicted?.pool) throw new Error("Could not resolve the deterministic HolderDividendPool.");
+        recipient = predicted.pool;
+      }
       const metadataURI = encodeMetadata({ description, image, twitter, telegram, website });
       const buyAmount = devBuy.trim()
         ? quoteAsset.kind === "okb"
@@ -713,9 +829,6 @@ function LaunchView({
         });
         await client.waitForTransactionReceipt({ hash: approveHash });
       }
-      const salt = `0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("")}` as `0x${string}`;
       const launchArgs = [
         cleanName,
         cleanSymbol,
@@ -767,65 +880,117 @@ function LaunchView({
 
   return (
     <div className="grid gap-4 pb-8 lg:grid-cols-2">
-      <section className="rounded border border-line bg-card p-3">
-        <h2 className="mb-1 text-base font-semibold">Launch a token</h2>
+      <section className="panel rounded-2xl p-4">
+        <h2 className="mb-1 font-display text-base font-semibold">Launch a token</h2>
         <p className="mb-3 text-sm text-mute">
           Fixed supply of 1,000,000,000. The full supply is locked as single-sided Uniswap V3 liquidity from block 1. Launch fee is {LAUNCH_FEE_OKB} OKB.
         </p>
-        <div className="grid gap-2">
+        <div className="grid gap-3">
           <Field label="Name" value={name} onChange={setName} />
           <Field label="Ticker" value={symbol} onChange={setSymbol} />
           <Field label="Artwork URL" value={image} onChange={setImage} />
           <label className="text-sm text-mute">
             Description
-            <textarea className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
           </label>
           <Field label="X profile URL" value={twitter} onChange={setTwitter} />
           <Field label="Telegram" value={telegram} onChange={setTelegram} />
           <Field label="Website" value={website} onChange={setWebsite} />
-          <div className="scroll-mb-32">
-            <label className="text-sm text-mute">
-              Creator fee recipient (optional)
-              <input
-                className="mt-1 w-full rounded border border-line px-3 py-2 text-ink"
-                placeholder="0x... X Layer wallet address"
-                value={feeRecipient}
-                onChange={(e) => setFeeRecipient(e.target.value)}
-                aria-describedby="fee-recipient-help"
-              />
-            </label>
-            <p id="fee-recipient-help" className="mt-1 text-xs text-mute">
-              Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet.
-            </p>
+          <div className="scroll-mb-32 rounded-xl border border-line bg-raised p-3">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={holderDividends}
+              aria-label="Send 100% of Creator Fees to Token Holders"
+              onClick={() => setHolderDividends((value) => !value)}
+              className="flex w-full items-center justify-between gap-3 text-left"
+            >
+              <span className="text-sm text-ink">Send 100% of Creator Fees to Token Holders</span>
+              <span className={`relative h-6 w-11 shrink-0 rounded-full ${holderDividends ? "bg-lime" : "bg-line"}`}>
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-paper transition ${holderDividends ? "left-5" : "left-0.5"}`} />
+              </span>
+            </button>
+            <p className="mt-1 text-xs text-mute">All or nothing. When on, 100% of the 70% creator share routes to the token’s HolderDividendPool.</p>
           </div>
+          {holderDividends ? (
+            <div className="scroll-mb-32 rounded-xl border border-line bg-raised p-3">
+              <div className="text-sm text-mute">HolderDividendPool fee recipient</div>
+              {predictedPool ? (
+                <div className="tabular mt-1 break-all text-sm text-ink">{predictedPool}</div>
+              ) : (
+                <p className="mt-1 text-sm text-ink">Deterministic HolderDividendPool</p>
+              )}
+              <p className="mt-1 text-xs text-mute">
+                {holderDividendFactoryReady()
+                  ? "Resolved from HolderDividendFactory.predictPool after the launch token address is predicted."
+                  : "Connect a wallet and enter a name and ticker to preview the deterministic HolderDividendPool."}
+              </p>
+            </div>
+          ) : (
+            <div className="scroll-mb-32">
+              <label className="text-sm text-mute">
+                Creator fee recipient (optional)
+                <input
+                  className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink"
+                  placeholder="0x... X Layer wallet address"
+                  value={feeRecipient}
+                  onChange={(e) => setFeeRecipient(e.target.value)}
+                  aria-describedby="fee-recipient-help"
+                />
+              </label>
+              <p id="fee-recipient-help" className="mt-1 text-xs text-mute">
+                Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet.
+              </p>
+            </div>
+          )}
           <div className="text-sm text-mute">
             Pair With
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {QUOTE_ASSETS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setQuoteId(item.id);
-                    setPreset(0);
-                  }}
-                  className={`rounded border px-2.5 py-1.5 text-xs ${quoteId === item.id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
-                >
-                  {item.kind === "stock" ? `${item.ticker} · ${item.symbol}` : item.symbol}
-                </button>
+            <div className="mt-2 grid gap-3">
+              {QUOTE_GROUPS.map((group) => (
+                <div key={group.id}>
+                  <div className="mb-1.5 text-[11px] uppercase tracking-[0.16em] text-mute">{group.label}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUOTE_ASSETS.filter((item) => item.group === group.id).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setQuoteId(item.id);
+                          setPreset(0);
+                        }}
+                        className={`rounded-full border px-2.5 py-1.5 text-xs ${quoteId === item.id ? "border-lime bg-lime text-paper" : "border-line text-mute hover:text-ink"}`}
+                      >
+                        {item.group === "equities" ? `${item.ticker} · ${item.symbol}` : item.symbol}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
           <div className="text-sm text-mute">
             Tax
-            <div className="mt-1 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <input
+                type="range"
+                min={0}
+                max={500}
+                step={100}
+                value={taxBps}
+                aria-label="Tax"
+                className="h-1.5 w-full accent-lime"
+                onChange={(e) => setTaxBps(Number(e.target.value))}
+              />
+              <span className="tabular shrink-0 text-sm text-ink">{taxBps / 100}%</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {TAX_PRESETS.map((item) => (
                 <button
                   key={item.bps}
                   type="button"
                   aria-label={`Tax ${item.label}`}
                   onClick={() => setTaxBps(item.bps)}
-                  className={`rounded border px-2.5 py-1.5 text-xs ${taxBps === item.bps ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs ${taxBps === item.bps ? "border-lime bg-lime text-paper" : "border-line text-mute"}`}
                 >
                   {item.label}
                 </button>
@@ -835,17 +1000,20 @@ function LaunchView({
           </div>
           <div className="text-sm text-mute">
             Starting market cap
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {quoteAsset.presets.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setPreset(item.id)}
-                  className={`rounded border px-2.5 py-1.5 text-xs ${preset === item.id ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
-                >
-                  {startingMcLabel(quoteAsset, item.amount, quoteUsd)}
-                </button>
-              ))}
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              {quoteAsset.presets.map((item) => {
+                const label = startingMcLabel(quoteAsset, item.amount, quoteUsd);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setPreset(item.id)}
+                    className={`rounded-xl border px-3 py-2.5 text-left ${preset === item.id ? "border-lime bg-raised shadow-glow" : "border-line bg-raised text-mute"}`}
+                  >
+                    <div className="tabular text-sm text-ink">{label}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
           <Field label={quoteAsset.kind === "okb" ? "Initial buy in OKB (optional)" : `Initial buy in ${quoteAsset.symbol} (optional)`} value={devBuy} onChange={setDevBuy} />
@@ -855,30 +1023,30 @@ function LaunchView({
                 key={value}
                 type="button"
                 onClick={() => setDevBuy(value === "0" ? "" : value)}
-                className={`rounded border px-2.5 py-1 text-xs tabular ${((value === "0" && !devBuy) || devBuy === value) ? "border-emerald text-emerald" : "border-line text-mute"}`}
+                className={`rounded-lg border px-2.5 py-1 text-xs tabular ${((value === "0" && !devBuy) || devBuy === value) ? "border-emerald text-emerald" : "border-line text-mute"}`}
               >
                 {value} {quoteAsset.symbol}
               </button>
             ))}
           </div>
         </div>
-        <button className="mt-3 mb-4 w-full scroll-mb-32 rounded bg-ink px-3 py-2 text-sm font-medium text-paper" onClick={submit}>
+        <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-lime px-3 py-2.5 text-sm font-semibold text-paper" onClick={submit}>
           Launch token
         </button>
         {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Awaiting deployment. Launch stays disabled until contract addresses are set.</p> : null}
       </section>
-      <aside className="rounded border border-line bg-card p-3">
-        <h2 className="mb-3 text-base font-semibold">Token card preview</h2>
-        <div className="rounded border border-line bg-raised p-3">
+      <aside className="panel rounded-2xl p-4">
+        <h2 className="mb-3 font-display text-base font-semibold">Token card preview</h2>
+        <div className="rounded-2xl border border-line bg-raised p-3">
           <div className="flex items-center gap-2">
             {previewImage ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={previewImage} alt="" className="h-10 w-10 rounded border border-line object-cover" />
+              <img src={previewImage} alt="" className="h-10 w-10 rounded-xl border border-line object-cover" />
             ) : (
               <TokenAvatar symbol={symbol || "TKN"} />
             )}
             <div>
-              <div className="font-medium">{name || "Token name"}</div>
+              <div className="font-display font-medium">{name || "Token name"}</div>
               <div className="text-sm text-mute">{symbol || "TICKER"}</div>
             </div>
           </div>
@@ -888,8 +1056,13 @@ function LaunchView({
             <Stat label="Pool" value={`Uniswap V3 1% · ${quoteAsset.symbol}`} />
           </div>
           <div className="mt-2 text-sm text-ink">{`Tax: ${taxBps / 100}% · immutable`}</div>
-          <div className="mt-2 text-xs text-mute">Fee recipient: {feeRecipient || account || "connected wallet"}</div>
-          <div className="mt-1 text-xs text-emerald">LP locked from block 1</div>
+          <div className="mt-2 text-xs text-mute">
+            Fee recipient: {holderDividends ? predictedPool || "Deterministic HolderDividendPool" : feeRecipient || account || "connected wallet"}
+          </div>
+          <div className="mt-1 inline-flex items-center gap-1 text-xs text-emerald">
+            <ShieldIcon />
+            LP locked from block 1
+          </div>
         </div>
       </aside>
     </div>
@@ -900,7 +1073,7 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   return (
     <label className="text-sm text-mute">
       {label}
-      <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={value} onChange={(e) => onChange(e.target.value)} />
+      <input className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink" value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }
@@ -1158,9 +1331,9 @@ function TradeView({
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-      <section className="rounded border border-line bg-card p-3">
+      <section className="panel rounded-2xl p-3">
         <select
-          className="mb-3 max-w-full rounded border border-line px-2 py-2 text-sm"
+          className="mb-3 max-w-full rounded-xl border border-line px-2 py-2 text-sm"
           value={token?.address || ""}
           onChange={(e) => setSelected(e.target.value as Address)}
         >
@@ -1193,8 +1366,16 @@ function TradeView({
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <Stat label="Market cap" value={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`} />
-              <Stat label="Price" value={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`} />
+              <Stat
+                label="Market cap"
+                value={formatUsdCompact(token.marketCapUsd)}
+                hint={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`}
+              />
+              <Stat
+                label="Price"
+                value={formatUsdPrice(token.priceUsd)}
+                hint={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
+              />
             </div>
           </>
         )}
@@ -1391,8 +1572,8 @@ function EarnView({
   }
 
   return (
-    <section className="rounded border border-line bg-card p-3">
-      <h2 className="text-base font-semibold">Creator earnings</h2>
+    <section className="panel rounded-2xl p-3">
+      <h2 className="font-display text-base font-semibold">Creator earnings</h2>
       <p className="mt-1 text-sm text-mute">Collect pool fees, then claim the 70% creator share in OKB with one transaction.</p>
       <p className="mt-2 text-xs text-mute">Main Platform Token: Unset (no official token deployed).</p>
       <div className="mt-3 rounded border border-line bg-raised p-3">
@@ -1402,7 +1583,7 @@ function EarnView({
           <button className="rounded border border-line px-3 py-2 text-sm" onClick={collect}>
             Collect pool fees
           </button>
-          <button className="rounded bg-ink px-3 py-2 text-sm text-paper" onClick={claim}>
+          <button className="rounded-lg bg-lime px-3 py-2 text-sm font-semibold text-paper" onClick={claim}>
             Claim creator fees
           </button>
         </div>
@@ -1493,8 +1674,8 @@ function BurnView({
     feeRouter?.mainToken && feeRouter.mainToken !== "0x0000000000000000000000000000000000000000" ? shortAddr(feeRouter.mainToken) : "Unset";
 
   return (
-    <section className="rounded border border-line bg-card p-3">
-      <h2 className="text-base font-semibold">Buyback and burn</h2>
+    <section className="panel rounded-2xl p-3">
+      <h2 className="font-display text-base font-semibold">Buyback and burn</h2>
       <p className="mt-1 text-sm text-mute">Collected pool fees route 20% into a permissionless main-token buyback. Bought tokens are burned.</p>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Stat label="Main token locked" value={feeRouter?.mainTokenLocked ? "Yes" : "No"} />
