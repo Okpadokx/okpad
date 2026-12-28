@@ -70,7 +70,7 @@ export function VanitySaltMiner({
     const cleanName = tokenName.trim();
     const cleanSymbol = tokenSymbol.trim();
     if (!creator) {
-      setError("Connect your wallet first so the salt binds to your deployer address.");
+      setError("Connect your wallet first to generate a custom token address.");
       return;
     }
     if (!cleanName || !cleanSymbol) {
@@ -78,7 +78,7 @@ export function VanitySaltMiner({
       return;
     }
     if (!isAddress(LAUNCHPAD_ADDRESS) || LAUNCHPAD_ADDRESS === ZERO_ADDRESS) {
-      setError("Launch factory address is not configured.");
+      setError("Custom addresses are not available on this network yet.");
       return;
     }
 
@@ -86,11 +86,11 @@ export function VanitySaltMiner({
     try {
       cleanSuffix = normalizeVanityHex(suffix, "suffix");
       if (!cleanSuffix) {
-        setError("Enter 1–6 hex characters (0-9, a-f) for your vanity suffix.");
+        setError("Enter 1–6 hex characters (0–9, a–f) for your custom address ending.");
         return;
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid hex suffix.");
+      setError(err instanceof Error ? err.message : "Use only hex characters (0–9, a–f).");
       return;
     }
 
@@ -161,7 +161,7 @@ export function VanitySaltMiner({
       }
     } catch (err) {
       if (!cancelledRef.current) {
-        setError(err instanceof Error ? err.message : "Failed to mine vanity salt.");
+        setError(err instanceof Error ? err.message : "Could not generate a custom address.");
       }
     } finally {
       setMining(false);
@@ -169,14 +169,14 @@ export function VanitySaltMiner({
   }
 
   return (
-    <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
+    <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         className="flex w-full items-center justify-between text-left text-xs font-medium text-ink"
       >
-        <span>Vanity contract address (optional CREATE2 miner)</span>
-        <span className="tabular text-mute">{open ? "Hide" : currentSalt ? "Custom salt set" : "Configure"}</span>
+        <span>Custom token address (optional)</span>
+        <span className="tabular text-mute">{open ? "Hide" : currentSalt ? "Custom ending set" : "Configure"}</span>
       </button>
 
       {open ? (
@@ -187,8 +187,8 @@ export function VanitySaltMiner({
               value={suffix}
               onChange={(e) => setSuffix(e.target.value.replace(/^0x/i, "").slice(0, MAX_VANITY_HEX_LENGTH))}
               disabled={mining}
-              placeholder="Hex suffix (e.g. 0cad, beef)"
-              aria-label="Vanity address hex suffix"
+              placeholder="Address ending (e.g. 0cad, beef)"
+              aria-label="Custom address ending"
               className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-lime focus:outline-none"
             />
             {mining ? (
@@ -205,7 +205,7 @@ export function VanitySaltMiner({
                 onClick={startMining}
                 className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink"
               >
-                Mine salt
+                Find address
               </button>
             )}
           </div>
@@ -240,7 +240,7 @@ export function VanitySaltMiner({
 
           {mining || attempts > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute tabular">
-              <span>{mining ? "Mining locally in browser..." : "Search complete"}</span>
+              <span>{mining ? "Searching locally in your browser…" : "Search complete"}</span>
               <span>
                 {attempts.toLocaleString()} tries · {ratePerSec.toLocaleString()}/sec
               </span>
@@ -250,7 +250,7 @@ export function VanitySaltMiner({
           {predictedAddress && currentSalt ? (
             <div className="space-y-1 rounded-lg border border-line bg-card px-2.5 py-2 font-mono text-[11px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-mute">Predicted token</span>
+                <span className="font-sans text-mute">Your custom token address</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -263,14 +263,14 @@ export function VanitySaltMiner({
                 </button>
               </div>
               <div className="break-all text-emerald">{predictedAddress}</div>
-              <div className="truncate text-mute">Salt: {currentSalt}</div>
+              
             </div>
           ) : null}
 
           {error ? <p className="text-xs text-sell">{error}</p> : null}
 
           <p className="text-[11px] text-mute">
-            Max {MAX_VANITY_HEX_LENGTH} hex chars. Salt binds to your wallet, token name, symbol, and current factory nonce.
+            Up to {MAX_VANITY_HEX_LENGTH} hex characters (0–9, a–f). Runs locally in your browser.
           </p>
         </div>
       ) : null}
