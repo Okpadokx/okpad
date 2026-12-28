@@ -1,0 +1,334 @@
+{
+  "network": "X Layer Mainnet",
+  "chainId": 196,
+  "explorer": "https://www.okx.com/web3/explorer/xlayer",
+  "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+  "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
+  "contracts": {
+    "FeeRouter": "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
+    "LpLocker": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+    "DirectLaunchFactory": "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
+    "TaxRouter": "0x9916b85f6fcf412290fBc3Fd3262d510727da922"
+  },
+  "mainToken": "0x0000000000000000000000000000000000000000",
+  "mainTokenStatus": "Unset (locked reserve; setAndLockMainToken has not been called)",
+  "mainTokenLocked": false,
+  "testToken": {
+    "name": "OKPad Test",
+    "symbol": "OKTEST",
+    "ca": "0x783140dddc0bca81ba0a293d5f0df47c379d2e3f",
+    "pool": "0xbdcf0003f88ce0a8a8ed4039f16a9fb4e7e57596",
+    "lpNftTokenId": 97322,
+    "lpNftOwner": "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
+    "quote": "WOKB 0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+    "startingMcPreset": "32 OKB",
+    "taxBps": 0,
+    "creatorFeeRecipient": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+  },
+  "liveTestTrades": {
+    "buyOkb": "0.05",
+    "oktestReceived": "1546966205493804557422680",
+    "sellOkbReturned": "0.049005758102516591",
+    "oktestBalanceAfterSell": "0"
+  },
+  "liveTestFees": {
+    "launchFeeToTreasuryOKB": "0.01",
+    "collectedTotalWei": "989299554201560",
+    "creatorShareWei": "692509687941092",
+    "treasuryShareWei": "98929955420156",
+    "buybackShareWei": "197859910840312",
+    "creatorClaimed": true,
+    "treasuryFeesStillClaimableWei": "98929955420156",
+    "pendingBuybackOKBWei": "197859910840312"
+  },
+  "deploymentTransactions": [
+    {
+      "type": "CREATE",
+      "contract": "FeeRouter",
+      "function": null,
+      "address": "0x56dabe3f35d95770f858ebd23bdae7aebda8ce9a",
+      "hash": "0x0da541f2b640df191da8d9eaf7f342c5156660bf9a769b03ffd6ac1389e56d2f",
+      "status": "0x1",
+      "block": 79646593,
+      "gasUsed": 2033800,
+      "feeWei": "42735350629400"
+    },
+    {
+      "type": "CREATE",
+      "contract": "LpLocker",
+      "function": null,
+      "address": "0xf843eb7764b600ed269a7268eaaf5148449aba79",
+      "hash": "0x3cdd34b4b402bde4a51297656859965b6d2318178fead4e038b3af5a67d99711",
+      "status": "0x1",
+      "block": 79646595,
+      "gasUsed": 1358448,
+      "feeWei": "28544474182224"
+    },
+    {
+      "type": "CREATE",
+      "contract": "DirectLaunchFactory",
+      "function": null,
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x113b3aee27e3382e3bb9020b6f078f3fb1af8cdd55a54df3836b58538e36aede",
+      "status": "0x1",
+      "block": 79646597,
+      "gasUsed": 5185393,
+      "feeWei": "108958397092259"
+    },
+    {
+      "type": "CREATE",
+      "contract": "TaxRouter",
+      "function": null,
+      "address": "0x9916b85f6fcf412290fbc3fd3262d510727da922",
+      "hash": "0xf9823cf0f45ba265476f03df74a96bfa774e070a8e146c1cd81ea62ede426015",
+      "status": "0x1",
+      "block": 79646599,
+      "gasUsed": 1167115,
+      "feeWei": "24524077465745"
+    },
+    {
+      "type": "CALL",
+      "contract": "LpLocker",
+      "function": "setFactory(address)",
+      "address": "0xf843eb7764b600ed269a7268eaaf5148449aba79",
+      "hash": "0xc023d9e5b525f1c142a3aa237ebb7d3e8a21d86b611e99970296f587df00bd05",
+      "status": "0x1",
+      "block": 79646601,
+      "gasUsed": 47256,
+      "feeWei": "992969677128"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setWiring(address,address)",
+      "address": "0x56dabe3f35d95770f858ebd23bdae7aebda8ce9a",
+      "hash": "0x1a6da91b0a175a5bfaf284674588622d7be91175afc4865a5fad276b3663eb3e",
+      "status": "0x1",
+      "block": 79646602,
+      "gasUsed": 92972,
+      "feeWei": "1953580007236"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setTaxRouter(address)",
+      "address": "0x56dabe3f35d95770f858ebd23bdae7aebda8ce9a",
+      "hash": "0xbd1c06b8411e718b8ccc9a9743f87c15693006db601b45cca350086af86425cc",
+      "status": "0x1",
+      "block": 79646604,
+      "gasUsed": 30629,
+      "feeWei": "643593792127"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0xd18b51482384cb7d7f248c1c7be7e1accb9c7c5fdf278d46f93eb077f9eff686",
+      "status": "0x1",
+      "block": 79646607,
+      "gasUsed": 144696,
+      "feeWei": "3040433815848"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0xad93b5f3da02d47d331719028a036b9f7799abce8722a43b569176955046555c",
+      "status": "0x1",
+      "block": 79646610,
+      "gasUsed": 144828,
+      "feeWei": "3043207474164"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x007ae15f7191b5168f48d3871ec3938c32412634131138f32546064bb2b8a22c",
+      "status": "0x1",
+      "block": 79646612,
+      "gasUsed": 144816,
+      "feeWei": "3042955323408"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x5327aef60c3538be23b1d2a45e84c16dad67c52aacf08a32239800271192136e",
+      "status": "0x1",
+      "block": 79646614,
+      "gasUsed": 144828,
+      "feeWei": "3043207474164"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0xe80fc73aaa7af28261a2cf2360f08964e50b6cff1aff9b78b259c88dd8035f87",
+      "status": "0x1",
+      "block": 79646617,
+      "gasUsed": 144816,
+      "feeWei": "3042955323408"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x448a0c796071ed8bd365fe52aa6842730f42511dab023bc35845c7a21b884bfb",
+      "status": "0x1",
+      "block": 79646620,
+      "gasUsed": 144804,
+      "feeWei": "3042703172652"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x80f5e51d2456c4e978458d7e1c10765ff53da01050eec038ef2d0fec5b3bd9ba",
+      "status": "0x1",
+      "block": 79646623,
+      "gasUsed": 144828,
+      "feeWei": "3043207474164"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x2eed61f165ce6b41f7c88ee08667d25589b65577ec16e21fb6b3fd479c95173d",
+      "status": "0x1",
+      "block": 79646625,
+      "gasUsed": 144828,
+      "feeWei": "3043207474164"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0xa7b3646a10594289d794fee769d3001f69dfb062f912aa87b1b527e978dc12aa",
+      "status": "0x1",
+      "block": 79646628,
+      "gasUsed": 144804,
+      "feeWei": "3042703172652"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x4424fd48cce2e8c3c4991648c7084d053570c722c44714f317a27fb4acbe75cf",
+      "status": "0x1",
+      "block": 79646631,
+      "gasUsed": 144816,
+      "feeWei": "3042955323408"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0xb0414c39a2eda0c99279be9e29dd953ab6784c4a6c4bed1c90f821a6c4d17eb9",
+      "status": "0x1",
+      "block": 79646632,
+      "gasUsed": 144816,
+      "feeWei": "3042955323408"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0xe5a477cfb40242093b26fa023817b1e437cd2937002e0f8bf030d6bf3fc8cb93",
+      "status": "0x1",
+      "block": 79646634,
+      "gasUsed": 144828,
+      "feeWei": "3043207474164"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x590523cc8a0a810023b78e6e17e9763eb5768e591fdee4f05f6b7454f380a880",
+      "status": "0x1",
+      "block": 79646636,
+      "gasUsed": 144816,
+      "feeWei": "3042955323408"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
+      "hash": "0x194fbef392747c26531209f4af44dfce15b6f9bcaeb800e40960bfafb4813a50",
+      "status": "0x1",
+      "block": 79646639,
+      "gasUsed": 144828,
+      "feeWei": "3043207474164"
+    }
+  ],
+  "testTransactions": {
+    "launch": {
+      "hash": "0x278a2f4a645301172191bc973810d0c5eb25f02a59f621b679b71315930ba0a7",
+      "status": "0x1",
+      "block": 79646762,
+      "gasUsed": 6238566,
+      "feeWei": "131087169355608",
+      "from": "0xf9ca8656f11e9f867363fd42a737c6837244ba1a"
+    },
+    "buy": {
+      "hash": "0x98049c69e6e285c2afe222cded8fad42d167554aa4d50824d10d36d391ed61a7",
+      "status": "0x1",
+      "block": 79647002,
+      "gasUsed": 230061,
+      "feeWei": "4601220230061",
+      "from": "0xf9ca8656f11e9f867363fd42a737c6837244ba1a"
+    },
+    "approve": {
+      "hash": "0x871302d1ca03e30be401febf0ad53715a036c8c8bd6f4d10af3a1a180d8fa305",
+      "status": "0x1",
+      "block": 79647017,
+      "gasUsed": 46017,
+      "feeWei": "920340046017",
+      "from": "0xf9ca8656f11e9f867363fd42a737c6837244ba1a"
+    },
+    "sell": {
+      "hash": "0xffa86a060dde06f3f91584eb503f47fc70107de50750e2fb9fd5f7569d01c14f",
+      "status": "0x1",
+      "block": 79647028,
+      "gasUsed": 187997,
+      "feeWei": "3759940187997",
+      "from": "0xf9ca8656f11e9f867363fd42a737c6837244ba1a"
+    },
+    "collectFees": {
+      "hash": "0x2fcd1c316ba93874bd05bf6c277dac71287fc006e4b0c72047be0a05f37c2620",
+      "status": "0x1",
+      "block": 79647049,
+      "gasUsed": 523690,
+      "feeWei": "10473800523690",
+      "from": "0xf9ca8656f11e9f867363fd42a737c6837244ba1a"
+    },
+    "claimCreatorFees": {
+      "hash": "0x887d18f6141442acb4a99ae41efe1dadc7e3226166fdf822bbf63cc7aa2aac70",
+      "status": "0x1",
+      "block": 79647070,
+      "gasUsed": 32379,
+      "feeWei": "647580032379",
+      "from": "0xf9ca8656f11e9f867363fd42a737c6837244ba1a"
+    }
+  },
+  "gas": {
+    "deploymentGasUsed": 11942965,
+    "deploymentFeeOKB": "0.000250952304469295",
+    "testGasUsed": 7258710,
+    "testFeeOKB": "0.000151490050375752",
+    "totalGasFeeOKB": "0.000402442354845047"
+  }
+}
