@@ -26,7 +26,7 @@ import {
 } from "@/lib/config";
 import { predictLaunchDividendPool } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, shortAddr } from "@/lib/format";
+import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
 import { executeTrade, quoteTrade } from "@/lib/trade";
@@ -54,7 +54,7 @@ import {
 import { assertAddress, assertSelectedChain, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
 
 type Tab = "explore" | "launch" | "trade" | "earn" | "burn";
-type Filter = "last" | "movers" | "newest" | "mcap" | "watch";
+type Filter = "trending" | "volume" | "newest" | "mcap" | "movers" | "last" | "watch";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
@@ -129,7 +129,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   const [swaps, setSwaps] = useState<TradeTapeItem[]>([]);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("newest");
+  const [filter, setFilter] = useState<Filter>("trending");
   const [quoteFilter, setQuoteFilter] = useState<"all" | "okb" | "usdc" | "stock">("all");
   const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
   const [status, setStatus] = useState("");
@@ -226,13 +226,25 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
     );
     if (filter === "watch") rows = rows.filter((token) => watchlist.includes(token.address.toLowerCase()));
     if (quoteFilter !== "all") rows = rows.filter((token) => quoteKind(token.quote) === quoteFilter);
-    if (filter === "mcap") rows = [...rows].sort((a, b) => Number(b.marketCap - a.marketCap));
-    else if (filter === "last") {
+    if (filter === "trending") {
+      const score = (token: TokenRow) => {
+        const txCount = (token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0);
+        return txCount * 10 + (token.volume24hUsd || 0);
+      };
+      rows = [...rows].sort((a, b) => (score(b) - score(a)) || (b.marketCapUsd - a.marketCapUsd) || Number(b.createdAt - a.createdAt));
+    } else if (filter === "volume") {
+      rows = [...rows].sort((a, b) => ((b.volume24hUsd || 0) - (a.volume24hUsd || 0)) || Number(b.createdAt - a.createdAt));
+    } else if (filter === "mcap") {
+      rows = [...rows].sort((a, b) => (b.marketCapUsd - a.marketCapUsd) || Number(b.marketCap - a.marketCap));
+    } else if (filter === "last") {
       const last = new Map<string, bigint>();
       for (const item of swaps) last.set(item.token.toLowerCase(), item.blockNumber);
       rows = [...rows].sort((a, b) => Number((last.get(b.address.toLowerCase()) ?? 0n) - (last.get(a.address.toLowerCase()) ?? 0n)));
     } else if (filter === "movers") {
       const move = (token: TokenRow) => {
+        if (token.priceChange24hPct !== null && Number.isFinite(token.priceChange24hPct)) {
+          return Math.abs(token.priceChange24hPct) * 100;
+        }
         if (token.startingMcOkb === 0n || token.totalSupply === 0n) return 0;
         const start = (token.startingMcOkb * 10n ** 18n) / token.totalSupply;
         if (start === 0n) return 0;
@@ -474,10 +486,12 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: "last", label: "Last Trade" },
-  { id: "movers", label: "Movers" },
+  { id: "trending", label: "Trending" },
+  { id: "volume", label: "Top Volume" },
   { id: "newest", label: "Newest" },
   { id: "mcap", label: "Market Cap" },
+  { id: "movers", label: "Movers" },
+  { id: "last", label: "Last Trade" },
   { id: "watch", label: "Watchlist ★" },
 ];
 
@@ -554,7 +568,7 @@ function ExploreView({
       </section>
       <section className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
         <Stat label="Tokens Launched" value={ready ? String(stats.tokensLaunched) : "…"} />
-        <Stat label="Quote Pairs" value={ready ? String(quotePairs) : "…"} />
+        <Stat label="24h Volume" value={ready ? formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0)) : "…"} hint={ready ? `${quotePairs} quote pairs` : undefined} />
         <Stat label="Fees Collected" value={ready ? `${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB` : "…"} />
         <Stat label="Buyback Reserve" value={ready ? `${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB` : "…"} />
       </section>
@@ -623,7 +637,7 @@ function ExploreView({
                   <article key={token.address} data-testid="token-card" className="min-w-0 rounded-lg border border-line bg-raised p-3 hover:border-hairline">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                        <TokenAvatar symbol={token.symbol} address={token.address} size={36} />
+                        <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={36} />
                         <div className="min-w-0 flex-1">
                           <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block min-w-0 truncate font-display font-medium hover:underline">
                             {token.name} <span className="text-mute">{token.symbol}</span>
@@ -632,6 +646,13 @@ function ExploreView({
                             Creator <AddressLink address={token.creator} />
                           </div>
                           {meta.description ? <p className="mt-1 line-clamp-2 text-sm text-mute">{meta.description}</p> : null}
+                          {meta.twitter || meta.telegram || meta.website ? (
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                              {meta.twitter ? <a className="text-cobalt hover:underline" href={meta.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
+                              {meta.telegram ? <a className="text-cobalt hover:underline" href={meta.telegram} target="_blank" rel="noopener noreferrer">Telegram</a> : null}
+                              {meta.website ? <a className="text-cobalt hover:underline" href={meta.website} target="_blank" rel="noopener noreferrer">Website</a> : null}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                       <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -663,16 +684,21 @@ function ExploreView({
                         LP Locked
                       </span>
                     </div>
-                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <Stat
                         label="Price"
                         value={formatUsdPrice(token.priceUsd)}
-                        hint={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
+                        hint={token.priceChange24hPct !== null ? `24h ${formatPctChange(token.priceChange24hPct)}` : `${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
                       />
                       <Stat
                         label="Market cap"
                         value={formatUsdCompact(token.marketCapUsd)}
                         hint={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`}
+                      />
+                      <Stat
+                        label="24h Volume"
+                        value={formatUsdVolume(token.volume24hUsd)}
+                        hint={`${(token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0)} txns`}
                       />
                       <div data-testid="token-liquidity">
                         <Stat label="Liquidity" value={formatPoolLiquidity(token.liquidity)} />
