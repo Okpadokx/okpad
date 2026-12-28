@@ -366,8 +366,8 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
               Leaderboard
             </Link>
-            <Link href="/docs" aria-label="Docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
-              Docs
+            <Link href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
+              Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
             </Link>
             <GithubStarButton />
             <ProfileButton />
@@ -404,8 +404,8 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           <Link href="/leaderboard" className="rounded border border-line px-2 py-1 text-xs text-mute">
             Leaderboard
           </Link>
-          <Link href="/docs" className="rounded border border-line px-2 py-1 text-xs text-mute">
-            Docs
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1 text-xs text-mute">
+            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
           </Link>
         </div>
         {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (

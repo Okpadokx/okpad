@@ -38,8 +38,8 @@ export function SiteHeader({ title }: { title?: string }) {
           <Link href="/referrals" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
             Referrals
           </Link>
-          <Link href="/docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
-            Docs
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
+            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
           </Link>
           <GithubStarButton />
           <ProfileButton />
@@ -69,8 +69,8 @@ export function SiteHeader({ title }: { title?: string }) {
           <Link href="/referrals" className="rounded border border-line px-2 py-1">
             Referrals
           </Link>
-          <Link href="/docs" className="rounded border border-line px-2 py-1">
-            Docs
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1">
+            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
           </Link>
         </div>
       </div>
