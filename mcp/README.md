@@ -41,6 +41,18 @@ Optional environment variable: `OKPAD_RPC_URL` sets a preferred X Layer RPC. Rea
 | `okpad_predict_dividend_pool` | `HolderDividendFactory.predictPool(token)` plus deployment status | Yes |
 | `okpad_build_launch_tx` | Validated unsigned `DirectLaunchFactory.launch` / `launchQuoted` payload (`to`, `data`, `value`, `chainId: 196`) | Only when Holder Dividends need live prediction |
 | `okpad_build_dividend_tx` | Unsigned `stake`, `unstake`, `claimAll`, or `syncRewards` calldata for a `HolderDividendPool` | Only when resolving a pool from a token |
+| `okpad_v2_calculate_antisnipe_fee` | OKPad V2 anti-snipe decay fee at any timestamp offset for `Off` / `Fast3s` / `Medium20s` / `Slow60s`, exactly as `OKPadV2Hook.quoteEffectiveFeePips` (pips, bps, percent, optional per-second curve) | No |
+| `okpad_v2_validate_launch_config` | Validates a full OKPad V2 launch config: buy/sell tax caps (<= 500 bps), 32-wallet exempt list, anti-snipe mode, fee pips, partner fee, modular `antiMev` / `autoBurn` / `deepenLp` flags, and binary Holder Dividends | No |
+
+## OKPad V2 anti-snipe decay
+
+OKPad V2 runs on the Uniswap V4 `PoolManager` on X Layer Mainnet (196). The launch fee is a Uniswap V4 dynamic LP fee in pips (1e-6). For an enabled mode the fee starts at `launchFeePips` and decays linearly to `baseFeePips` over 3s, 20s, or 60s:
+
+```
+effectiveFeePips = baseFeePips + (launchFeePips - baseFeePips) * (duration - elapsed) / duration
+```
+
+`Off`, exempt wallets, and elapsed time at or past the window all return `baseFeePips`. Integer division truncates exactly as the contract does.
 
 ## Holder Dividends rule
 

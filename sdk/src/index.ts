@@ -6,3 +6,4 @@ export * from "./client.js";
 export * from "./types.js";
 export * from "./dividends.js";
 export * from "./partner.js";
+export * from "./v2.js";
