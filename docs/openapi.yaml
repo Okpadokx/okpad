@@ -1,0 +1,1096 @@
+openapi: 3.1.0
+info:
+  title: OKPad Web API
+  version: 1.0.0
+  summary: Public HTTP API of the OKPad web app on X Layer.
+  description: |
+    OKPad is a direct-to-Uniswap V3 token launchpad on X Layer Mainnet (chain 196).
+    This document describes the public HTTP endpoints served by the OKPad web app
+    at https://okpad.family.
+
+    Notes:
+
+    - All endpoints are read-only except `POST /api/comments`, which stores a
+      wallet-signed comment after verifying its EIP-191 signature.
+    - Integer on-chain amounts in snapshot responses are decimal strings (wei or
+      the quote asset's smallest unit). USD values in snapshot responses are
+      plain decimal strings with no exponent.
+    - `GET /api/token/{address}/market`, `GET`/`POST /api/comments`, and
+      `GET /api/og/token/{address}` are on the `develop` branch. Until `develop`
+      is released and redeployed, those paths return the web app's HTML 404 page
+      on https://okpad.family.
+    - `POST /api/rpc` forwards only an allowlist of read-only JSON-RPC methods.
+      Transaction submission methods such as `eth_sendRawTransaction` are rejected.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: https://okpad.family
+    description: Production
+  - url: http://localhost:3000
+    description: Local Next.js development server
+tags:
+  - name: Launchpad
+    description: Launchpad snapshots read from X Layer.
+  - name: Market data
+    description: Pool stats, candles, trades, and holders for one launched token.
+  - name: Comments
+    description: Wallet-signed token comments (theses).
+  - name: Share cards
+    description: OpenGraph preview images.
+  - name: RPC
+    description: Read-only JSON-RPC proxy for X Layer.
+paths:
+  /api/snapshot:
+    get:
+      tags: [Launchpad]
+      operationId: getLaunchSnapshot
+      summary: Launchpad snapshot
+      description: |
+        Returns every launched token plus FeeRouter totals for the selected chain.
+        `chain` defaults to `mainnet` when omitted. Successful responses are cached
+        with `Cache-Control: public, s-maxage=5, stale-while-revalidate=30`.
+      parameters:
+        - $ref: "#/components/parameters/ChainDefaultMainnet"
+      responses:
+        "200":
+          description: Snapshot loaded.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/SnapshotCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LaunchSnapshot"
+              examples:
+                mainnet:
+                  summary: Mainnet snapshot (values from a live read on Dec 28, 2026)
+                  value:
+                    chainKey: mainnet
+                    deployed: true
+                    launchFee: "10000000000000000"
+                    blockNumber: "79719700"
+                    chainId: 196
+                    feeRouter:
+                      mainToken: "0x0000000000000000000000000000000000000000"
+                      mainTokenLocked: false
+                      platformTreasury: "0x3679a78B588e75877017875Da74ea62ea966239A"
+                      pendingBuybackOKB: "227462094148771"
+                      totalFeesCollected: "1137310470743861"
+                      totalCreatorFeesAccrued: "796117329520705"
+                      totalTreasuryFeesAccrued: "113731047074385"
+                      totalOkbSpentOnBuybacks: "0"
+                      totalMainTokenBurned: "0"
+                      treasuryFees: "113731047074385"
+                      mainTokenSupply: "0"
+                    tokens:
+                      - address: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F"
+                        creator: "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+                        feeRecipient: "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+                        name: OKPad Test
+                        symbol: OKTEST
+                        metadataURI: ""
+                        createdAt: "1798415798"
+                        pool: "0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596"
+                        positionId: "97322"
+                        lpNftTokenId: "97322"
+                        startingMcOkb: "32000000000000000000"
+                        tokenIsToken0: true
+                        quote: "0xe538905cf8410324e03A5A23C1c177a474D59b2b"
+                        startingMc: "32000000000000000000"
+                        extraTaxBps: 0
+                        quoteDecimals: 18
+                        quoteSymbol: OKB
+                        tokenDecimals: 18
+                        totalSupply: "999999999999999999999994810"
+                        price: "31948623239"
+                        marketCap: "31948623238999999999"
+                        volumeOkb: "0"
+                        liquidity: "178741750453454076089225"
+                        quoteUsd: "86.233491277243999207"
+                        priceUsd: "0.0000027550413234"
+                        marketCapUsd: "2755.041323400261262577"
+                    quoteUsdPrices:
+                      OKB: "86.233491277243999207"
+                      USDC: "0.999867821318000005"
+                      USDG: "1.000890454332999946"
+                      USDT0: "0.999110337870000031"
+                testnet:
+                  summary: Testnet snapshot (OKPad is not deployed on X Layer testnet)
+                  value:
+                    chainKey: testnet
+                    deployed: false
+                    launchFee: "10000000000000000"
+                    blockNumber: "50029900"
+                    chainId: 1952
+                    feeRouter: null
+                    tokens: []
+                    quoteUsdPrices:
+                      OKB: "86.519999999999996021"
+                      USDC: "1"
+                      USDG: "1"
+                      USDT0: "1"
+        "400":
+          $ref: "#/components/responses/UnknownChain"
+        "502":
+          description: The snapshot could not be read from X Layer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Snapshot unavailable
+  /api/token/{address}:
+    get:
+      tags: [Launchpad]
+      operationId: getTokenSnapshot
+      summary: Single token snapshot
+      description: |
+        Returns the launch snapshot row for one token. `token` is `null` when the
+        address is valid but is not an OKPad launch token. Address matching is
+        case-insensitive.
+      parameters:
+        - $ref: "#/components/parameters/AddressPath"
+        - $ref: "#/components/parameters/ChainDefaultMainnet"
+      responses:
+        "200":
+          description: Token lookup finished.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/SnapshotCacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenSnapshot"
+        "400":
+          description: Unknown chain or invalid address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                unknownChain:
+                  value:
+                    error: Unknown chain
+                invalidAddress:
+                  value:
+                    error: Invalid address
+        "502":
+          description: The snapshot could not be read from X Layer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Token snapshot unavailable
+  /api/token/{address}/market:
+    get:
+      tags: [Market data]
+      operationId: getTokenMarket
+      summary: Token market data
+      description: |
+        Returns 24h pool stats, OHLCV candles for the requested timeframe, the
+        latest trades (at most 50), and top holders for one launched token.
+
+        - `chain` defaults to `mainnet`.
+        - `timeframe` accepts `15m`, `1h`, `4h`, or `1d`. Any other value,
+          including an omitted value, falls back to `1h` (it is not an error).
+        - Pool stats, candles, and indexed trades come from the public
+          GeckoTerminal X Layer API and are merged with recent on-chain swaps.
+          If candles are unavailable, candles are built from the trade list.
+        - Successful responses are cached with
+          `Cache-Control: public, s-maxage=15, stale-while-revalidate=30`.
+      parameters:
+        - $ref: "#/components/parameters/AddressPath"
+        - $ref: "#/components/parameters/ChainDefaultMainnet"
+        - name: timeframe
+          in: query
+          required: false
+          description: Candle size. Unknown values fall back to `1h`.
+          schema:
+            type: string
+            enum: [15m, 1h, 4h, 1d]
+            default: 1h
+      responses:
+        "200":
+          description: Market data loaded.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: public, s-maxage=15, stale-while-revalidate=30
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenMarket"
+              example:
+                chainKey: mainnet
+                token: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F"
+                pool: "0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596"
+                timeframe: 1h
+                stats:
+                  pool: "0xbdcf0003f88ce0a8a8ed4039f16a9fb4e7e57596"
+                  volume24hUsd: 8.3595845303
+                  priceChange24hPct: -2.117
+                  txns24h:
+                    buys: 1
+                    sells: 2
+                  priceUsd: 0.00000265815338363989
+                  source: geckoterminal
+                ohlcv:
+                  - timestamp: 1798416000
+                    open: 0.0000027156378627282296
+                    high: 0.0000027156378627282296
+                    low: 0.0000026581533836398896
+                    close: 0.0000026581533836398896
+                    volumeUsd: 8.359584530308538
+                trades:
+                  - txHash: "0x98049c69e6e285c2afe222cded8fad42d167554aa4d50824d10d36d391ed61a7"
+                    kind: buy
+                    trader: "0xf9ca8656f11e9f867363fd42a737c6837244ba1a"
+                    tokenAmount: 1546966.2054938
+                    quoteAmount: 0.05
+                    quoteSymbol: OKB
+                    volumeUsd: 4.201
+                    priceUsd: 0.00000271563786272823
+                    blockNumber: 79647002
+                    timestamp: 1798416038
+                    source: geckoterminal
+                holders:
+                  - address: "0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596"
+                    balance: "999999999999999999999994810"
+                    pct: 100
+                    label: Pool
+                top10Pct: 100
+                updatedAt: 1798488755
+        "400":
+          description: Unknown chain or invalid address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                unknownChain:
+                  value:
+                    error: Unknown chain
+                invalidAddress:
+                  value:
+                    error: Invalid address
+        "404":
+          description: The address is valid but is not an OKPad launch token on this chain.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Token not found
+        "502":
+          description: Market data could not be loaded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Market data unavailable
+  /api/comments:
+    get:
+      tags: [Comments]
+      operationId: listTokenComments
+      summary: List token comments
+      description: |
+        Lists stored comments for one token, newest first. `limit` defaults to 50
+        and is clamped to the range 1..100. The token address is returned in
+        EIP-55 checksum form. Responses are not cached (`Cache-Control: no-store`).
+      parameters:
+        - name: token
+          in: query
+          required: true
+          description: Token contract address.
+          schema:
+            $ref: "#/components/schemas/Address"
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of comments to return (clamped to 1..100).
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Comments loaded.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentList"
+              example:
+                token: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F"
+                comments: []
+        "400":
+          description: Missing or invalid `token` address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Missing or invalid token address
+        "500":
+          description: Comment storage could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Failed to load comments
+    post:
+      tags: [Comments]
+      operationId: postTokenComment
+      summary: Post a wallet-signed token comment
+      description: |
+        Stores a comment after verifying an EIP-191 `personal_sign` signature from
+        the author wallet.
+
+        The signed message is the following lines joined with `\n`:
+
+        ```
+        OKPad Token Thesis
+        Domain: okpad.family
+        Token: <EIP-55 token address>
+        Author: <EIP-55 author address>
+        Timestamp: <timestamp in milliseconds>
+        Nonce: <nonce>
+
+        <sanitized body>
+        ```
+
+        Rules:
+
+        - Request bodies larger than 8192 bytes are rejected with 413.
+        - `body` is plain text, 1..500 characters after trimming. Control
+          characters (except newline and tab) and Unicode bidi overrides are removed.
+        - `timestamp` is Unix time in milliseconds and must be within 5 minutes of
+          server time.
+        - `nonce` is 8..64 characters from `A-Z`, `a-z`, `0-9`, `_`, and `-`, and
+          can be used only once per author.
+        - `signature` is a 65-byte hex signature (`0x` + 130 hex characters).
+        - Rate limits per author wallet: at most one comment every 15 seconds and
+          at most 20 comments per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommentSubmission"
+      responses:
+        "201":
+          description: Signature verified and comment stored.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comment]
+                properties:
+                  comment:
+                    $ref: "#/components/schemas/TokenComment"
+        "400":
+          description: |
+            Invalid JSON, invalid field, empty or too long body, or a timestamp
+            outside the 5 minute window.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                invalidJson:
+                  value:
+                    error: Invalid JSON body
+                invalidToken:
+                  value:
+                    error: Invalid token address
+                expired:
+                  value:
+                    error: Signature timestamp expired (must be within ±5 minutes)
+        "401":
+          description: The signature does not recover to `author`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Invalid wallet signature
+        "409":
+          description: The nonce was already used by this author.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "Replay detected: nonce already used"
+        "413":
+          description: Request body larger than 8192 bytes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Request body too large
+        "429":
+          description: Per-wallet cooldown (15 seconds) or hourly cap (20) reached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                cooldown:
+                  value:
+                    error: "Rate limit: please wait 12s before posting again"
+                hourly:
+                  value:
+                    error: "Rate limit: maximum 20 comments per hour per wallet"
+        "500":
+          description: The comment could not be verified or stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Failed to verify or store comment
+  /api/og/token/{address}:
+    get:
+      tags: [Share cards]
+      operationId: getTokenShareCard
+      summary: OpenGraph token share card (PNG)
+      description: |
+        Returns a 1200x630 PNG preview card for a token page, used for link
+        previews on social apps. If the address is invalid, unknown, or the
+        snapshot cannot be read, a generic OKPad fallback card is returned with
+        status 200 instead of an error.
+
+        `chain=testnet` selects X Layer testnet. Any other value, including an
+        omitted value, uses mainnet.
+      parameters:
+        - name: address
+          in: path
+          required: true
+          description: Token contract address. Invalid values return the fallback card.
+          schema:
+            type: string
+          example: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F"
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [mainnet, testnet]
+            default: mainnet
+      responses:
+        "200":
+          description: PNG image, 1200x630.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              example: public, s-maxage=30, stale-while-revalidate=120
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+  /api/rpc:
+    post:
+      tags: [RPC]
+      operationId: proxyJsonRpc
+      summary: Read-only X Layer JSON-RPC proxy
+      description: |
+        Forwards a single JSON-RPC request to X Layer. `chain` is required and
+        must be `mainnet` or `testnet`.
+
+        Limits:
+
+        - Request bodies larger than 100,000 characters are rejected with 413.
+        - Batch requests (JSON arrays) are rejected with 400.
+        - Allowed methods: `eth_chainId`, `eth_blockNumber`, `eth_gasPrice`,
+          `eth_call`, `eth_getLogs`, `eth_getBalance`, `eth_getCode`,
+          `eth_getBlockByNumber`, `eth_getBlockByHash`,
+          `eth_getTransactionReceipt`, `eth_getTransactionByHash`,
+          `eth_estimateGas`, `eth_feeHistory`, `eth_maxPriorityFeePerGas`.
+        - Responses for `eth_chainId`, `eth_blockNumber`, `eth_gasPrice`,
+          `eth_call`, and `eth_getLogs` are cached in memory for 3 seconds.
+        - Upstream requests time out after 4.5 seconds; if every upstream RPC
+          fails, the proxy returns 502.
+
+        Successful responses are the upstream JSON-RPC response, passed through
+        unchanged.
+      parameters:
+        - name: chain
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [mainnet, testnet]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JsonRpcRequest"
+            example:
+              jsonrpc: "2.0"
+              id: 1
+              method: eth_chainId
+              params: []
+      responses:
+        "200":
+          description: Upstream JSON-RPC response (a `result` or a JSON-RPC `error` object).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonRpcResponse"
+              example:
+                jsonrpc: "2.0"
+                id: 1
+                result: "0xc4"
+        "400":
+          description: Unknown or missing chain, invalid JSON, batch request, or method not allowed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                unknownChain:
+                  value:
+                    error: Unknown chain
+                invalidJson:
+                  value:
+                    error: Invalid JSON
+                unsupportedMethod:
+                  value:
+                    error: Unsupported RPC method
+        "413":
+          description: Request body larger than 100,000 characters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Request too large
+        "429":
+          description: Every upstream RPC returned 429. The upstream body is passed through.
+          content:
+            application/json:
+              schema:
+                type: object
+        "502":
+          description: Upstream RPC unavailable, or an upstream 5xx response passed through.
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                error: RPC unavailable
+components:
+  parameters:
+    ChainDefaultMainnet:
+      name: chain
+      in: query
+      required: false
+      description: X Layer network. Defaults to `mainnet`.
+      schema:
+        type: string
+        enum: [mainnet, testnet]
+        default: mainnet
+    AddressPath:
+      name: address
+      in: path
+      required: true
+      description: Token contract address (0x followed by 40 hex characters).
+      schema:
+        $ref: "#/components/schemas/Address"
+      example: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F"
+  headers:
+    SnapshotCacheControl:
+      schema:
+        type: string
+      example: public, s-maxage=5, stale-while-revalidate=30
+    NoStore:
+      schema:
+        type: string
+      example: no-store
+  responses:
+    UnknownChain:
+      description: '`chain` is not `mainnet` or `testnet`.'
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Unknown chain
+  schemas:
+    Address:
+      type: string
+      pattern: "^0x[0-9a-fA-F]{40}$"
+      examples: ["0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F"]
+    DecimalString:
+      type: string
+      description: Unsigned integer encoded as a base-10 string.
+      pattern: "^[0-9]+$"
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    ChainKey:
+      type: string
+      enum: [mainnet, testnet]
+    FeeRouterState:
+      type: [object, "null"]
+      description: FeeRouter totals. `null` when the FeeRouter cannot be read (for example on testnet).
+      required:
+        - mainToken
+        - mainTokenLocked
+        - platformTreasury
+        - pendingBuybackOKB
+        - totalFeesCollected
+        - totalCreatorFeesAccrued
+        - totalTreasuryFeesAccrued
+        - totalOkbSpentOnBuybacks
+        - totalMainTokenBurned
+        - treasuryFees
+        - mainTokenSupply
+      properties:
+        mainToken:
+          $ref: "#/components/schemas/Address"
+        mainTokenLocked:
+          type: boolean
+        platformTreasury:
+          $ref: "#/components/schemas/Address"
+        pendingBuybackOKB:
+          $ref: "#/components/schemas/DecimalString"
+        totalFeesCollected:
+          $ref: "#/components/schemas/DecimalString"
+        totalCreatorFeesAccrued:
+          $ref: "#/components/schemas/DecimalString"
+        totalTreasuryFeesAccrued:
+          $ref: "#/components/schemas/DecimalString"
+        totalOkbSpentOnBuybacks:
+          $ref: "#/components/schemas/DecimalString"
+        totalMainTokenBurned:
+          $ref: "#/components/schemas/DecimalString"
+        treasuryFees:
+          $ref: "#/components/schemas/DecimalString"
+        mainTokenSupply:
+          $ref: "#/components/schemas/DecimalString"
+    SnapshotToken:
+      type: object
+      description: One launched token row. Amount fields are decimal strings.
+      required:
+        - address
+        - creator
+        - feeRecipient
+        - name
+        - symbol
+        - metadataURI
+        - createdAt
+        - pool
+        - positionId
+        - lpNftTokenId
+        - startingMcOkb
+        - tokenIsToken0
+        - quote
+        - startingMc
+        - extraTaxBps
+        - quoteDecimals
+        - quoteSymbol
+        - tokenDecimals
+        - totalSupply
+        - price
+        - marketCap
+        - volumeOkb
+        - liquidity
+        - quoteUsd
+        - priceUsd
+        - marketCapUsd
+      properties:
+        address:
+          $ref: "#/components/schemas/Address"
+        creator:
+          $ref: "#/components/schemas/Address"
+        feeRecipient:
+          $ref: "#/components/schemas/Address"
+        name:
+          type: string
+        symbol:
+          type: string
+        metadataURI:
+          type: string
+        createdAt:
+          allOf:
+            - $ref: "#/components/schemas/DecimalString"
+          description: Launch time, Unix seconds.
+        pool:
+          $ref: "#/components/schemas/Address"
+        positionId:
+          $ref: "#/components/schemas/DecimalString"
+        lpNftTokenId:
+          $ref: "#/components/schemas/DecimalString"
+        startingMcOkb:
+          $ref: "#/components/schemas/DecimalString"
+        tokenIsToken0:
+          type: boolean
+        quote:
+          allOf:
+            - $ref: "#/components/schemas/Address"
+          description: Quote asset address. OKB-quoted pools use WOKB.
+        startingMc:
+          allOf:
+            - $ref: "#/components/schemas/DecimalString"
+          description: Starting market cap in the quote asset's smallest unit.
+        extraTaxBps:
+          type: integer
+          minimum: 0
+          maximum: 500
+        quoteDecimals:
+          type: integer
+        quoteSymbol:
+          type: string
+        tokenDecimals:
+          type: integer
+        totalSupply:
+          $ref: "#/components/schemas/DecimalString"
+        price:
+          allOf:
+            - $ref: "#/components/schemas/DecimalString"
+          description: Spot price as quote-asset smallest units per 1 whole token.
+        marketCap:
+          $ref: "#/components/schemas/DecimalString"
+        volumeOkb:
+          $ref: "#/components/schemas/DecimalString"
+        liquidity:
+          $ref: "#/components/schemas/DecimalString"
+        quoteUsd:
+          type: string
+          description: USD price of the quote asset, plain decimal string.
+        priceUsd:
+          type: string
+        marketCapUsd:
+          type: string
+        volume24hUsd:
+          type: string
+          description: Present once live market data is wired into the snapshot (v1.4.0).
+        priceChange24hPct:
+          type: [string, "null"]
+          description: Present once live market data is wired into the snapshot (v1.4.0).
+        txns24h:
+          type: object
+          description: Present once live market data is wired into the snapshot (v1.4.0).
+          required: [buys, sells]
+          properties:
+            buys:
+              type: integer
+            sells:
+              type: integer
+    LaunchSnapshot:
+      type: object
+      required:
+        - chainKey
+        - deployed
+        - launchFee
+        - blockNumber
+        - chainId
+        - feeRouter
+        - tokens
+        - quoteUsdPrices
+      properties:
+        chainKey:
+          $ref: "#/components/schemas/ChainKey"
+        deployed:
+          type: boolean
+        launchFee:
+          allOf:
+            - $ref: "#/components/schemas/DecimalString"
+          description: Launch fee in wei of OKB.
+        blockNumber:
+          type: [string, "null"]
+        chainId:
+          type: [integer, "null"]
+          description: 196 for mainnet, 1952 for testnet.
+        feeRouter:
+          $ref: "#/components/schemas/FeeRouterState"
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/SnapshotToken"
+        quoteUsdPrices:
+          type: object
+          description: USD prices keyed by quote asset id, plain decimal strings.
+          additionalProperties:
+            type: string
+    TokenSnapshot:
+      type: object
+      required: [chainKey, deployed, feeRouter, token]
+      properties:
+        chainKey:
+          $ref: "#/components/schemas/ChainKey"
+        deployed:
+          type: boolean
+        feeRouter:
+          $ref: "#/components/schemas/FeeRouterState"
+        token:
+          oneOf:
+            - $ref: "#/components/schemas/SnapshotToken"
+            - type: "null"
+    Timeframe:
+      type: string
+      enum: [15m, 1h, 4h, 1d]
+    PoolMarketStats:
+      type: [object, "null"]
+      required: [pool, volume24hUsd, priceChange24hPct, txns24h, priceUsd, source]
+      properties:
+        pool:
+          type: string
+          description: Lowercase pool address.
+        volume24hUsd:
+          type: number
+        priceChange24hPct:
+          type: [number, "null"]
+        txns24h:
+          type: object
+          required: [buys, sells]
+          properties:
+            buys:
+              type: integer
+            sells:
+              type: integer
+        priceUsd:
+          type: number
+        source:
+          type: string
+          enum: [geckoterminal, onchain]
+    OhlcvCandle:
+      type: object
+      required: [timestamp, open, high, low, close, volumeUsd]
+      properties:
+        timestamp:
+          type: integer
+          description: Candle open time, Unix seconds.
+        open:
+          type: number
+        high:
+          type: number
+        low:
+          type: number
+        close:
+          type: number
+        volumeUsd:
+          type: number
+    MarketTrade:
+      type: object
+      required:
+        - txHash
+        - kind
+        - trader
+        - tokenAmount
+        - quoteAmount
+        - quoteSymbol
+        - volumeUsd
+        - priceUsd
+        - blockNumber
+        - timestamp
+        - source
+      properties:
+        txHash:
+          type: string
+          pattern: "^0x[0-9a-fA-F]{64}$"
+        kind:
+          type: string
+          enum: [buy, sell]
+        trader:
+          $ref: "#/components/schemas/Address"
+        tokenAmount:
+          type: number
+        quoteAmount:
+          type: number
+        quoteSymbol:
+          type: string
+        volumeUsd:
+          type: number
+        priceUsd:
+          type: number
+        blockNumber:
+          type: integer
+        timestamp:
+          type: integer
+          description: Unix seconds.
+        source:
+          type: string
+          enum: [geckoterminal, onchain]
+    TokenHolder:
+      type: object
+      required: [address, balance, pct, label]
+      properties:
+        address:
+          $ref: "#/components/schemas/Address"
+        balance:
+          $ref: "#/components/schemas/DecimalString"
+        pct:
+          type: number
+          description: Share of total supply, in percent.
+        label:
+          type: [string, "null"]
+          enum: [Pool, LP Locker, Creator, Fee Recipient, Burn, null]
+    TokenMarket:
+      type: object
+      required:
+        - chainKey
+        - token
+        - pool
+        - timeframe
+        - stats
+        - ohlcv
+        - trades
+        - holders
+        - top10Pct
+        - updatedAt
+      properties:
+        chainKey:
+          $ref: "#/components/schemas/ChainKey"
+        token:
+          $ref: "#/components/schemas/Address"
+        pool:
+          $ref: "#/components/schemas/Address"
+        timeframe:
+          $ref: "#/components/schemas/Timeframe"
+        stats:
+          $ref: "#/components/schemas/PoolMarketStats"
+        ohlcv:
+          type: array
+          items:
+            $ref: "#/components/schemas/OhlcvCandle"
+        trades:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/MarketTrade"
+        holders:
+          type: array
+          items:
+            $ref: "#/components/schemas/TokenHolder"
+        top10Pct:
+          type: number
+        updatedAt:
+          type: integer
+          description: Unix seconds.
+    TokenComment:
+      type: object
+      required: [id, tokenAddress, author, body, timestamp, nonce, signature]
+      properties:
+        id:
+          type: string
+          description: '`<timestamp>-<nonce>`.'
+        tokenAddress:
+          $ref: "#/components/schemas/Address"
+        author:
+          $ref: "#/components/schemas/Address"
+        body:
+          type: string
+          minLength: 1
+          maxLength: 500
+        timestamp:
+          type: integer
+          description: Client timestamp, Unix milliseconds.
+        nonce:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{8,64}$"
+        signature:
+          type: string
+          pattern: "^0x[0-9a-fA-F]{130}$"
+    CommentList:
+      type: object
+      required: [token, comments]
+      properties:
+        token:
+          $ref: "#/components/schemas/Address"
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/TokenComment"
+    CommentSubmission:
+      type: object
+      required: [tokenAddress, author, body, timestamp, nonce, signature]
+      properties:
+        tokenAddress:
+          $ref: "#/components/schemas/Address"
+        author:
+          $ref: "#/components/schemas/Address"
+        body:
+          type: string
+          minLength: 1
+          maxLength: 500
+        timestamp:
+          type: integer
+          description: Unix milliseconds, within 5 minutes of server time.
+        nonce:
+          type: string
+          pattern: "^[a-zA-Z0-9_-]{8,64}$"
+        signature:
+          type: string
+          pattern: "^0x[0-9a-fA-F]{130}$"
+          description: EIP-191 personal_sign signature over the canonical comment message.
+    JsonRpcRequest:
+      type: object
+      required: [method]
+      properties:
+        jsonrpc:
+          type: string
+          example: "2.0"
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+            - type: "null"
+        method:
+          type: string
+          enum:
+            - eth_chainId
+            - eth_blockNumber
+            - eth_gasPrice
+            - eth_call
+            - eth_getLogs
+            - eth_getBalance
+            - eth_getCode
+            - eth_getBlockByNumber
+            - eth_getBlockByHash
+            - eth_getTransactionReceipt
+            - eth_getTransactionByHash
+            - eth_estimateGas
+            - eth_feeHistory
+            - eth_maxPriorityFeePerGas
+        params:
+          type: array
+    JsonRpcResponse:
+      type: object
+      properties:
+        jsonrpc:
+          type: string
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+            - type: "null"
+        result: true
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+            data: true
