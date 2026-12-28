@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Okpadokx/okpad/blob/main/SECURITY.md
+    about: Please report suspected vulnerabilities privately as described in SECURITY.md. Do not open a public issue.
+  - name: Documentation
+    url: https://okpad.family/docs
+    about: Read the OKPad docs, contract reference, and guides.
+  - name: OKPad on X
+    url: https://x.com/okpadfamily
+    about: Follow OKPad announcements and reach the team on X.

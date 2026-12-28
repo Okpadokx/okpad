@@ -1,0 +1,63 @@
+name: Feature request
+description: Propose an improvement or protocol enhancement for OKPad
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the proposal. Please check [existing issues](https://github.com/Okpadokx/okpad/issues?q=is%3Aissue) and the [roadmap in the README](https://github.com/Okpadokx/okpad#roadmap-planned-v2) first.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Contracts (contracts/)
+        - TypeScript SDK (sdk/)
+        - CLI (cli/)
+        - Agent MCP server (mcp/)
+        - Web app (web/)
+        - Indexer (indexer/)
+        - Documentation
+        - Developer experience / CI
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What problem does this solve for creators, traders, or integrators?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the contract, SDK, CLI, or UI behavior you are proposing.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches you considered and why they fall short.
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Scope and compatibility
+      description: Which deployment does this affect?
+      options:
+        - Live V1 contracts on X Layer Mainnet 196
+        - SDK, CLI, MCP, or web app only (no contract change)
+        - Planned V2 (source-only, not deployed)
+        - Not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
