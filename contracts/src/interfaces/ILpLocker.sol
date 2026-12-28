@@ -8,6 +8,10 @@ pragma solidity ^0.8.24;
 interface ILpLocker {
     function POOL_FEE() external view returns (uint24);
 
+    function TWAP_WINDOW() external view returns (uint32);
+
+    function MAX_SLIPPAGE_BPS() external view returns (uint256);
+
     function positionManager() external view returns (address);
 
     function wokb() external view returns (address);
@@ -40,7 +44,11 @@ interface ILpLocker {
 
     function collectFeesForToken(address token) external returns (uint256 routedOkb);
 
+    function collectFeesForToken(address token, uint256 minQuoteOut) external returns (uint256 routedOkb);
+
     function collectFees(uint256 tokenId) external returns (uint256 routedOkb);
+
+    function collectFees(uint256 tokenId, uint256 minQuoteOut) external returns (uint256 routedOkb);
 
     function onERC721Received(address operator, address from, uint256 tokenId, bytes calldata data)
         external

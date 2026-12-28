@@ -70,8 +70,30 @@ contract MockV3Pool is IUniswapV3Pool {
         sqrtPriceX96 = sqrtPriceX96_;
     }
 
+    bool public twapEnabled;
+    int24 public twapTick;
+
+    function setTwap(int24 tick_) external {
+        twapEnabled = true;
+        twapTick = tick_;
+    }
+
     function slot0() external view override returns (uint160, int24, uint16, uint16, uint16, uint8, bool) {
         return (sqrtPriceX96, 0, 0, 1, 1, 0, true);
+    }
+
+    function observe(uint32[] calldata secondsAgos)
+        external
+        view
+        override
+        returns (int56[] memory tickCumulatives, uint160[] memory secondsPerLiquidityCumulativeX128s)
+    {
+        require(twapEnabled, "OLD");
+        tickCumulatives = new int56[](secondsAgos.length);
+        secondsPerLiquidityCumulativeX128s = new uint160[](secondsAgos.length);
+        for (uint256 i = 0; i < secondsAgos.length; i++) {
+            tickCumulatives[i] = -int56(twapTick) * int56(uint56(secondsAgos[i]));
+        }
     }
 }
 
