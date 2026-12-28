@@ -50,3 +50,23 @@ npm ci
 npm run typecheck
 npm test
 ```
+
+## Modules
+
+| File | Role |
+| --- | --- |
+| `src/addresses.ts` | X Layer Mainnet `196` addresses, deploy block `79646597`, explorer links |
+| `src/abis.ts` | Typed ABIs for the deployed V1 contracts |
+| `src/quotes.ts` | The 15 configured quote assets and tax presets |
+| `src/math.ts` | 70/10/20 split, extra-tax math, `sqrtPriceX96` conversion, WOKB preset ticks |
+| `src/types.ts` | Shared public types re-exported by the package |
+| `src/client.ts` | viem client, calldata builders, and `getProtocolSnapshot` |
+| `src/index.ts` | Package entry point |
+
+## Examples
+
+```bash
+npm run build
+node --experimental-strip-types examples/calculate-fee-split.ts
+node --experimental-strip-types examples/read-factory-state.ts
+```

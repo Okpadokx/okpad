@@ -160,3 +160,62 @@ export function validateLaunchParams(params: LaunchParamsInput): ValidationResul
 
   return { ok: errors.length === 0, errors };
 }
+
+/** Tick spacing of the 1% Uniswap V3 pools OKPad opens. */
+export const TICK_SPACING = 200;
+export const MIN_USABLE_TICK = -887_200;
+export const MAX_USABLE_TICK = 887_200;
+
+const WOKB_PRESET_RANGES = {
+  0: {
+    lowerIfToken0: -172_600,
+    upperIfToken1: 172_600,
+    sqrtIfToken0: 14_160_672_437_088_442_034_756_227n,
+    sqrtIfToken1: 443_254_932_399_781_146_543_600_852_788_155n,
+  },
+  1: {
+    lowerIfToken0: -161_200,
+    upperIfToken1: 161_200,
+    sqrtIfToken0: 25_039_136_918_650_194_307_097_883n,
+    sqrtIfToken1: 250_679_083_876_963_342_606_219_872_040_704n,
+  },
+  2: {
+    lowerIfToken0: -154_200,
+    upperIfToken1: 154_200,
+    sqrtIfToken0: 35_531_604_878_964_821_176_485_486n,
+    sqrtIfToken1: 176_653_655_955_546_853_378_467_418_172_841n,
+  },
+} as const;
+
+/**
+ * Returns the single-sided WOKB launch range used by DirectLaunchFactory._range.
+ * Preset 0/1/2 are the 32 / 100 / 200 OKB starting market-cap presets.
+ */
+export function wokbPresetRange(preset: number, tokenIsToken0: boolean): {
+  preset: 0 | 1 | 2;
+  tokenIsToken0: boolean;
+  tickLower: number;
+  tickUpper: number;
+  sqrtPriceX96: bigint;
+} {
+  if (preset !== 0 && preset !== 1 && preset !== 2) {
+    throw new RangeError("preset must be 0, 1, or 2");
+  }
+  const row = WOKB_PRESET_RANGES[preset];
+  if (tokenIsToken0) {
+    return {
+      preset,
+      tokenIsToken0,
+      tickLower: row.lowerIfToken0,
+      tickUpper: MAX_USABLE_TICK,
+      sqrtPriceX96: row.sqrtIfToken0,
+    };
+  }
+  return {
+    preset,
+    tokenIsToken0,
+    tickLower: MIN_USABLE_TICK,
+    tickUpper: row.upperIfToken1,
+    sqrtPriceX96: row.sqrtIfToken1,
+  };
+}

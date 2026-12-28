@@ -1,0 +1,38 @@
+"""Indexed OKPad protocol state derived from X Layer Mainnet (196) logs."""
+
+type Token @entity {
+  id: ID!
+  creator: Bytes!
+  feeRecipient: Bytes!
+  pool: Bytes!
+  positionId: BigInt!
+  quote: Bytes!
+  startingMc: BigInt!
+  extraTaxBps: Int!
+  name: String!
+  symbol: String!
+  metadataURI: String!
+  launchedAtBlock: BigInt!
+  launchTx: Bytes!
+  lpLocked: Boolean!
+}
+
+type FeeRoute @entity {
+  id: ID!
+  token: Bytes!
+  feeRecipient: Bytes!
+  quote: Bytes
+  totalFee: BigInt!
+  creatorShare: BigInt!
+  treasuryShare: BigInt!
+  buybackShare: BigInt!
+  blockNumber: BigInt!
+  txHash: Bytes!
+}
+
+type ProtocolStats @entity {
+  id: ID!
+  tokenCount: Int!
+  feeRoutedOkb: BigInt!
+  buybackOkb: BigInt!
+}

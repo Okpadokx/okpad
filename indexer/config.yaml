@@ -1,0 +1,28 @@
+# OKPad event indexer configuration for X Layer Mainnet.
+# startBlock is the DirectLaunchFactory deployment block.
+network: xlayer
+chainId: 196
+rpc:
+  - https://rpc.xlayer.tech
+  - https://xlayerrpc.okx.com
+startBlock: 79646597
+contracts:
+  DirectLaunchFactory: "0x404d34F44eE7774d87b2de1F67553b3B94b756bc"
+  FeeRouter: "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A"
+  LpLocker: "0xF843eB7764B600ed269A7268eAAf5148449ABa79"
+  TaxRouter: "0x9916b85f6fcf412290fBc3Fd3262d510727da922"
+events:
+  DirectLaunchFactory:
+    - TokenLaunched(address indexed token, address indexed creator, address indexed feeRecipient, address pool, uint256 positionId, uint256 startingMcOkb, string name, string symbol, string metadataURI)
+    - QuotedLaunch(address indexed token, address indexed quote, uint256 startingMc, uint16 extraTaxBps)
+  FeeRouter:
+    - FeeRouted(address indexed token, address indexed feeRecipient, uint256 totalFee, uint256 creatorShare, uint256 treasuryShare, uint256 buybackShare)
+    - QuoteFeeRouted(address indexed token, address indexed quote, address indexed feeRecipient, uint256 totalFee, uint256 creatorShare, uint256 treasuryShare, uint256 buybackShare)
+    - BuybackAndBurn(uint256 okbSpent, uint256 tokensBurned)
+  LpLocker:
+    - PositionLocked(address indexed token, uint256 indexed tokenId)
+    - FeesCollected(address indexed token, uint256 indexed tokenId, uint256 wokbFees, uint256 tokenFees, uint256 tokenFeesSwappedToWokb, uint256 routedOkb)
+    - QuoteFeesCollected(address indexed token, address indexed quote, uint256 quoteFees, uint256 tokenFees, uint256 routedQuote)
+  TaxRouter:
+    - TaxedBuy(address indexed token, address indexed buyer, uint256 quoteIn, uint256 taxQuote, uint256 tokensOut)
+    - TaxedSell(address indexed token, address indexed seller, uint256 tokensIn, uint256 taxQuote, uint256 quoteOut)
