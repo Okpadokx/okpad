@@ -9,6 +9,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/docs", changeFrequency: "weekly", priority: 0.7 },
     { path: "/referrals", changeFrequency: "weekly", priority: 0.5 },
     { path: "/profile", changeFrequency: "daily", priority: 0.5 },
+    { path: "/terms", changeFrequency: "monthly", priority: 0.3 },
+    { path: "/privacy", changeFrequency: "monthly", priority: 0.3 },
   ];
   return routes.map((route) => ({
     url: route.path === "/" ? `${APP_SITE_URL}/` : `${APP_SITE_URL}${route.path}`,
