@@ -1,5 +1,13 @@
-import { encodeFunctionData, type Address, type Hex } from "viem";
-import { ZERO_ADDRESS } from "./addresses.js";
+import {
+  encodeFunctionData,
+  getAddress,
+  isAddress,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from "viem";
+import { XLAYER_MAINNET_ADDRESSES, ZERO_ADDRESS } from "./addresses.js";
+import { createOkpadPublicClient } from "./client.js";
 
 /** Native OKB sentinel asset address inside HolderDividendPool. */
 export const DIVIDEND_NATIVE_ASSET: Address = ZERO_ADDRESS;
@@ -229,6 +237,258 @@ export interface DividendModeResolution {
   creatorWalletFeeBps: 0 | 7000;
 }
 
+export interface DividendReadOptions {
+  /** Optional viem PublicClient; defaults to an X Layer Mainnet (196) client. */
+  client?: PublicClient;
+  /** Optional RPC URL used when client is not supplied. */
+  rpcUrl?: string;
+  /** Optional HolderDividendFactory override; defaults to XLAYER_MAINNET_ADDRESSES.HolderDividendFactory. */
+  factoryAddress?: Address;
+}
+
+export interface DividendPoolStateOptions {
+  /** Optional viem PublicClient; defaults to an X Layer Mainnet (196) client. */
+  client?: PublicClient;
+  /** Optional RPC URL used when client is not supplied. */
+  rpcUrl?: string;
+  /** Reward asset used for top-level pendingDividends & totalDistributed (defaults to native OKB sentinel ZERO_ADDRESS). */
+  asset?: Address;
+}
+
+export interface DividendPoolLookup {
+  readonly token: Address;
+  readonly factory: Address;
+  /** Deployed pool address when deployed, otherwise the deterministic CREATE2 predicted address. */
+  readonly pool: Address;
+  /** Deployed pool address, or null if not yet deployed. */
+  readonly deployedPool: Address | null;
+  /** Deterministic CREATE2 address predicted by HolderDividendFactory.predictPool(token). */
+  readonly predictedPool: Address;
+  readonly deployed: boolean;
+}
+
+export interface DividendAssetSnapshot {
+  readonly asset: Address;
+  readonly accRewardPerShare: bigint;
+  readonly undistributed: bigint;
+  readonly totalReceived: bigint;
+  readonly totalClaimed: bigint;
+  readonly totalDistributed: bigint;
+  readonly accountedBalance: bigint;
+  readonly pendingForAccount: bigint;
+}
+
+export interface DividendPoolState {
+  readonly pool: Address;
+  readonly deployed: boolean;
+  readonly launchToken: Address | null;
+  readonly feeRouter: Address | null;
+  readonly account: Address | null;
+  readonly totalStaked: bigint;
+  readonly userStake: bigint;
+  readonly userLastStakeBlock: bigint;
+  readonly pendingDividends: bigint;
+  readonly totalDistributed: bigint;
+  readonly totalReceived: bigint;
+  readonly totalClaimed: bigint;
+  readonly undistributed: bigint;
+  readonly rewardAssets: readonly Address[];
+  readonly assets: readonly DividendAssetSnapshot[];
+}
+
+function normalizeAddress(addr: string, label: string): Address {
+  if (!isAddress(addr, { strict: false })) {
+    throw new TypeError(`${label} must be a valid 0x-prefixed EVM address`);
+  }
+  return getAddress(addr);
+}
+
+function resolveClient(options?: { client?: PublicClient; rpcUrl?: string }): PublicClient {
+  return options?.client ?? createOkpadPublicClient(options?.rpcUrl);
+}
+
+/**
+ * Look up the HolderDividendPool for a launch token on X Layer Mainnet (196).
+ * Reads both `poolOf(token)` and `predictPool(token)` on HolderDividendFactory.
+ */
+export async function getDividendPoolForToken(
+  token: Address,
+  options?: DividendReadOptions,
+): Promise<DividendPoolLookup> {
+  const normalizedToken = normalizeAddress(token, "token");
+  const factory = options?.factoryAddress
+    ? normalizeAddress(options.factoryAddress, "factoryAddress")
+    : XLAYER_MAINNET_ADDRESSES.HolderDividendFactory;
+  const client = resolveClient(options);
+
+  const [deployedAddr, predictedAddr] = await Promise.all([
+    client.readContract({
+      address: factory,
+      abi: holderDividendFactoryAbi,
+      functionName: "poolOf",
+      args: [normalizedToken],
+    }),
+    client.readContract({
+      address: factory,
+      abi: holderDividendFactoryAbi,
+      functionName: "predictPool",
+      args: [normalizedToken],
+    }),
+  ]);
+
+  const deployed = deployedAddr !== ZERO_ADDRESS;
+  return {
+    token: normalizedToken,
+    factory,
+    pool: deployed ? deployedAddr : predictedAddr,
+    deployedPool: deployed ? deployedAddr : null,
+    predictedPool: predictedAddr,
+    deployed,
+  };
+}
+
+/**
+ * Read live state from a HolderDividendPool clone on X Layer Mainnet (196).
+ * If the pool address has no deployed bytecode yet, returns a zeroed state with `deployed: false`.
+ */
+export async function getDividendPoolState(
+  pool: Address,
+  account?: Address,
+  options?: DividendPoolStateOptions,
+): Promise<DividendPoolState> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const normalizedAccount =
+    account && account !== ZERO_ADDRESS ? normalizeAddress(account, "account") : null;
+  const primaryAsset = options?.asset
+    ? normalizeAddress(options.asset, "asset")
+    : DIVIDEND_NATIVE_ASSET;
+  const client = resolveClient(options);
+
+  const code = await client.getCode({ address: normalizedPool });
+  if (!code || code === "0x") {
+    return {
+      pool: normalizedPool,
+      deployed: false,
+      launchToken: null,
+      feeRouter: null,
+      account: normalizedAccount,
+      totalStaked: 0n,
+      userStake: 0n,
+      userLastStakeBlock: 0n,
+      pendingDividends: 0n,
+      totalDistributed: 0n,
+      totalReceived: 0n,
+      totalClaimed: 0n,
+      undistributed: 0n,
+      rewardAssets: [],
+      assets: [],
+    };
+  }
+
+  const [launchToken, feeRouter, totalStaked, rawRewardAssets] = await Promise.all([
+    client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "launchToken",
+    }),
+    client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "feeRouter",
+    }),
+    client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "totalStaked",
+    }),
+    client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "rewardAssets",
+    }),
+  ]);
+
+  const assetList: Address[] = [...rawRewardAssets];
+  if (!assetList.some((a) => a.toLowerCase() === primaryAsset.toLowerCase())) {
+    assetList.unshift(primaryAsset);
+  }
+
+  const [accountReads, assetSnapshots] = await Promise.all([
+    normalizedAccount
+      ? Promise.all([
+          client.readContract({
+            address: normalizedPool,
+            abi: holderDividendPoolAbi,
+            functionName: "stakedBalance",
+            args: [normalizedAccount],
+          }),
+          client.readContract({
+            address: normalizedPool,
+            abi: holderDividendPoolAbi,
+            functionName: "lastStakeBlock",
+            args: [normalizedAccount],
+          }),
+        ])
+      : Promise.resolve([0n, 0n] as const),
+    Promise.all(
+      assetList.map(async (asset): Promise<DividendAssetSnapshot> => {
+        const [stateTuple, pendingForAccount] = await Promise.all([
+          client.readContract({
+            address: normalizedPool,
+            abi: holderDividendPoolAbi,
+            functionName: "assetState",
+            args: [asset],
+          }),
+          normalizedAccount
+            ? client.readContract({
+                address: normalizedPool,
+                abi: holderDividendPoolAbi,
+                functionName: "previewPendingRewards",
+                args: [normalizedAccount, asset],
+              })
+            : Promise.resolve(0n),
+        ]);
+        const [accRewardPerShare, undistributed, totalReceived, totalClaimed, accountedBalance] =
+          stateTuple;
+        const totalDistributed = totalReceived >= undistributed ? totalReceived - undistributed : 0n;
+        return {
+          asset,
+          accRewardPerShare,
+          undistributed,
+          totalReceived,
+          totalClaimed,
+          totalDistributed,
+          accountedBalance,
+          pendingForAccount,
+        };
+      }),
+    ),
+  ]);
+
+  const [userStake, userLastStakeBlock] = accountReads;
+  const primarySnapshot =
+    assetSnapshots.find((s) => s.asset.toLowerCase() === primaryAsset.toLowerCase()) ??
+    assetSnapshots[0];
+
+  return {
+    pool: normalizedPool,
+    deployed: true,
+    launchToken,
+    feeRouter,
+    account: normalizedAccount,
+    totalStaked,
+    userStake,
+    userLastStakeBlock,
+    pendingDividends: primarySnapshot?.pendingForAccount ?? 0n,
+    totalDistributed: primarySnapshot?.totalDistributed ?? 0n,
+    totalReceived: primarySnapshot?.totalReceived ?? 0n,
+    totalClaimed: primarySnapshot?.totalClaimed ?? 0n,
+    undistributed: primarySnapshot?.undistributed ?? 0n,
+    rewardAssets: rawRewardAssets,
+    assets: assetSnapshots,
+  };
+}
+
 /**
  * Resolve the binary Holder Dividends launch toggle.
  * There is no partial split: either 100% of the 70% creator share goes to stakers via
@@ -310,5 +570,55 @@ export function encodeSyncDividendRewards(): Hex {
   return encodeFunctionData({
     abi: holderDividendPoolAbi,
     functionName: "syncRewards",
+  });
+}
+
+/** Encode HolderDividendPool.stake(amount) calldata with positive-amount guard. */
+export function encodeStakeCalldata(amount: bigint): Hex {
+  if (amount <= 0n) {
+    throw new RangeError("amount must be greater than 0");
+  }
+  return encodeStakeDividendTokens(amount);
+}
+
+/** Encode HolderDividendPool.unstake(amount) calldata with positive-amount guard. */
+export function encodeUnstakeCalldata(amount: bigint): Hex {
+  if (amount <= 0n) {
+    throw new RangeError("amount must be greater than 0");
+  }
+  return encodeUnstakeDividendTokens(amount);
+}
+
+/**
+ * Encode HolderDividendPool claim calldata.
+ * When `asset` is omitted or ZERO_ADDRESS, encodes `claim()` (native OKB).
+ * When an ERC-20 `asset` address is provided, encodes `claimToken(asset)`.
+ */
+export function encodeClaimDividendsCalldata(asset?: Address): Hex {
+  if (!asset || asset === ZERO_ADDRESS) {
+    return encodeClaimDividends();
+  }
+  const normalizedAsset = normalizeAddress(asset, "asset");
+  return encodeFunctionData({
+    abi: holderDividendPoolAbi,
+    functionName: "claimToken",
+    args: [normalizedAsset],
+  });
+}
+
+/**
+ * Encode HolderDividendPool reward sync calldata.
+ * When `asset` is omitted or ZERO_ADDRESS, encodes `syncRewards()` (native OKB).
+ * When an ERC-20 `asset` address is provided, encodes `syncRewardsToken(asset)`.
+ */
+export function encodeSyncRewardsCalldata(asset?: Address): Hex {
+  if (!asset || asset === ZERO_ADDRESS) {
+    return encodeSyncDividendRewards();
+  }
+  const normalizedAsset = normalizeAddress(asset, "asset");
+  return encodeFunctionData({
+    abi: holderDividendPoolAbi,
+    functionName: "syncRewardsToken",
+    args: [normalizedAsset],
   });
 }
