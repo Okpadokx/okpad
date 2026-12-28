@@ -56,7 +56,7 @@ export default function DocsPage() {
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
+      <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-3 sm:px-4">
           <div>
             <div className="flex items-center gap-2 font-display text-lg font-semibold">
