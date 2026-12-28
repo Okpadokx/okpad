@@ -2,10 +2,23 @@ import { formatUnits, getAddress, isAddress, type Address } from "viem";
 import type { ChainKey } from "./chains";
 import { ZERO_ADDRESS } from "./config";
 import { getPublicClient } from "./rpc";
+import {
+  lookupReferralCode,
+  normalizeReferralCode,
+  validateCustomReferralCode,
+} from "./referralCodes";
+
+export {
+  extractReferralInput,
+  lookupReferralCode,
+  normalizeReferralCode,
+  readCustomReferralCode,
+  validateCustomReferralCode,
+} from "./referralCodes";
 
 export const REFERRAL_STORAGE_KEY = "okpad_referrer";
+export const REFERRAL_LABEL_STORAGE_KEY = "okpad_referrer_code";
 export const REFERRAL_BASE_URL = "https://okpad.family";
-
 const rawVaultAddress = (process.env.NEXT_PUBLIC_REFERRAL_VAULT_ADDRESS || "").trim();
 
 export const REFERRAL_VAULT_ADDRESS: Address | null =
@@ -155,7 +168,7 @@ export function readStoredReferrer(): Address | null {
 
 export function storeReferrer(
   raw: string | null | undefined,
-  options?: { overwrite?: boolean; selfAddress?: string | null },
+  options?: { overwrite?: boolean; selfAddress?: string | null; label?: string | null },
 ): Address | null {
   const normalized = normalizeReferrer(raw);
   if (!normalized || typeof window === "undefined") return null;
@@ -166,29 +179,85 @@ export function storeReferrer(
     const existing = readStoredReferrer();
     if (existing && !options?.overwrite) return existing;
     window.localStorage.setItem(REFERRAL_STORAGE_KEY, normalized);
+    const label = (options?.label || "").trim();
+    if (label && label.toLowerCase() !== normalized.toLowerCase()) {
+      window.localStorage.setItem(REFERRAL_LABEL_STORAGE_KEY, label.toLowerCase());
+    } else {
+      window.localStorage.removeItem(REFERRAL_LABEL_STORAGE_KEY);
+    }
     return normalized;
   } catch {
     return normalized;
   }
 }
 
-export function captureReferrerFromUrl(search?: string): Address | null {
+/** The custom code the saved referrer was entered as, if it was entered as a code rather than an address. */
+export function readStoredReferrerLabel(): string | null {
   if (typeof window === "undefined") return null;
-  const query = search ?? window.location.search;
-  if (!query) return readStoredReferrer();
   try {
-    const params = new URLSearchParams(query);
-    const refParam = params.get("ref");
-    if (!refParam) return readStoredReferrer();
-    return storeReferrer(refParam, { overwrite: false });
+    if (!readStoredReferrer()) return null;
+    const label = (window.localStorage.getItem(REFERRAL_LABEL_STORAGE_KEY) || "").trim().toLowerCase();
+    return label || null;
   } catch {
-    return readStoredReferrer();
+    return null;
   }
 }
 
-export function buildReferralLink(referrer: Address, baseUrl = REFERRAL_BASE_URL): string {
+export function clearStoredReferrer(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(REFERRAL_STORAGE_KEY);
+    window.localStorage.removeItem(REFERRAL_LABEL_STORAGE_KEY);
+  } catch {
+    // Storage unavailable; nothing to clear.
+  }
+}
+
+export function readRefParam(search?: string): string | null {
+  if (typeof window === "undefined" && search === undefined) return null;
+  const query = search ?? window.location.search;
+  if (!query) return null;
+  try {
+    const refParam = new URLSearchParams(query).get("ref");
+    const trimmed = (refParam || "").trim();
+    return trimmed || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Saves a `?ref=` value from the URL (first invite wins; an existing saved referrer is kept).
+ * Accepts a wallet address or a custom referral code, which is looked up in the code directory.
+ */
+export async function captureReferrerFromUrl(search?: string): Promise<Address | null> {
+  if (typeof window === "undefined") return null;
+  const refParam = readRefParam(search);
+  if (!refParam) return readStoredReferrer();
+  const existing = readStoredReferrer();
+  if (existing) return existing;
+
+  const asAddress = normalizeReferrer(refParam);
+  if (asAddress) return storeReferrer(asAddress, { overwrite: false });
+
+  const code = normalizeReferralCode(refParam);
+  if (!validateCustomReferralCode(code).ok) return readStoredReferrer();
+  const resolved = await lookupReferralCode(code);
+  if (!resolved) return readStoredReferrer();
+  // Re-check: the user may have entered a referrer manually while the lookup was running.
+  if (readStoredReferrer()) return readStoredReferrer();
+  return storeReferrer(resolved, { overwrite: false, label: code });
+}
+
+export function buildReferralLink(
+  referrer: Address,
+  baseUrl = REFERRAL_BASE_URL,
+  customCode?: string | null,
+): string {
   const cleanBase = baseUrl.replace(/\/+$/, "");
-  return `${cleanBase}/?ref=${getAddress(referrer)}`;
+  const code = customCode ? normalizeReferralCode(customCode) : "";
+  const ref = code && validateCustomReferralCode(code).ok ? code : getAddress(referrer);
+  return `${cleanBase}/?ref=${ref}`;
 }
 
 export function formatAssetAmount(amount: bigint, decimals: number): string {
