@@ -5,7 +5,6 @@ import Link from "next/link";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
-import { GithubStarButton } from "@/components/GithubStarButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
@@ -298,10 +297,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
     readCreatorFees(chainKey, account).then(setCreatorClaim).catch(() => setCreatorClaim(0n));
   }, [account, chainKey, feeRouter]);
 
-  async function onSwitchChain(next: ChainKey) {
-    await session.switchChain(next);
-  }
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     let rows = tokens.filter(
@@ -342,72 +337,62 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   }, [tokens, query, filter, swaps, watchlist, quoteFilter, dividendTokens]);
 
   const active = tokens.find((t) => t.address === selected) || tokens[0] || null;
-  const quotePairs = QUOTE_ASSETS.length;
+  const rawStatus = status || session.status;
+  // "Connected 0x…" is redundant with the wallet button, so it never gets a banner.
+  const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) ? "" : rawStatus;
 
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 glass-bar border-b">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
             <BrandMark size={28} />
             <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <select
-              aria-label="Network"
-              className="max-w-[5.5rem] rounded border border-line bg-card px-1.5 py-1.5 text-xs sm:max-w-none sm:px-2 sm:text-sm"
-              value={chainKey}
-              onChange={(e) => onSwitchChain(e.target.value as ChainKey)}
+          <nav className="hidden min-w-0 items-center gap-0.5 md:flex" aria-label="App sections">
+            {TABS.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "bg-cta font-semibold text-cta-ink hover:bg-cta-hover" : "text-mute hover:bg-white/[0.04] hover:text-ink"}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <button
+              type="button"
+              className={`rounded-lg px-2 py-1.5 text-xs md:hidden ${tab === "burn" ? "text-ink" : "text-mute hover:text-ink"}`}
+              onClick={() => setTab("burn")}
             >
-              <option value="testnet">Testnet 1952</option>
-              <option value="mainnet">Mainnet 196</option>
-            </select>
-            <CommandJump />
-            <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
+              Burn
+            </button>
+            <Link href="/leaderboard" className="rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink md:text-sm">
               Leaderboard
             </Link>
-            <Link href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:px-3 sm:text-sm">
-              Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
+            <Link
+              href="/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Docs (opens in a new tab)"
+              className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm"
+            >
+              Docs ↗
             </Link>
-            <GithubStarButton />
             <ProfileButton />
             <WalletControls />
           </div>
         </div>
-        <nav className="mx-auto hidden max-w-6xl gap-1 px-3 pb-2 md:flex sm:px-4" aria-label="App sections">
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setTab(item.id)}
-              className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${tab === item.id ? "bg-cta font-semibold text-cta-ink hover:bg-cta-hover" : "text-mute hover:bg-white/[0.04] hover:text-ink"}`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
+        <CommandJump trigger={false} />
       </header>
 
-      <main className="mx-auto min-w-0 max-w-6xl px-3 pb-32 pt-2 sm:px-4 md:pb-6">
+      <main className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
         {!ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
         ) : null}
-        <div className="mb-3 flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
-          <button
-            type="button"
-            className={`rounded border px-2 py-1 text-xs ${tab === "burn" ? "border-ink text-ink" : "border-line text-mute"}`}
-            onClick={() => setTab("burn")}
-          >
-            Burn
-          </button>
-          <Link href="/leaderboard" className="rounded border border-line px-2 py-1 text-xs text-mute">
-            Leaderboard
-          </Link>
-          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1 text-xs text-mute">
-            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
-          </Link>
-        </div>
         {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
           <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
             Switch back to X Layer 196.
@@ -416,9 +401,9 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             </button>
           </p>
         ) : null}
-        {status || session.status ? (
+        {bannerStatus ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">
-            {status || session.status}
+            {bannerStatus}
           </p>
         ) : null}
 
@@ -429,8 +414,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             setQuery={setQuery}
             filter={filter}
             setFilter={setFilter}
-            quoteFilter={quoteFilter}
-            setQuoteFilter={setQuoteFilter}
             tape={tape}
             stats={stats}
             watchlist={watchlist}
@@ -440,10 +423,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             deployed={deployed}
             ready={ready}
             feeRouter={feeRouter}
-            quotePairs={quotePairs}
-            blockNumber={telemetry.blockNumber}
-            rpcOk={telemetry.rpcOk}
-            chainId={telemetry.chainId ?? chain.id}
             onLaunch={() => setTab("launch")}
             onTrade={(addr) => {
               setSelected(addr);
@@ -633,14 +612,9 @@ function ChangePill({ value }: { value: number }) {
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "trending", label: "Trending" },
+  { id: "newest", label: "New" },
   { id: "volume", label: "Top Volume" },
-  { id: "newest", label: "Newest" },
-  { id: "tax", label: "Tax Tokens" },
-  { id: "dividends", label: "Dividends" },
-  { id: "mcap", label: "Market Cap" },
-  { id: "movers", label: "Movers" },
-  { id: "last", label: "Last Trade" },
-  { id: "watch", label: "Watchlist ★" },
+  { id: "tax", label: "Tax" },
 ];
 
 function ExploreView({
@@ -649,8 +623,6 @@ function ExploreView({
   setQuery,
   filter,
   setFilter,
-  quoteFilter,
-  setQuoteFilter,
   tape,
   stats,
   watchlist,
@@ -660,10 +632,6 @@ function ExploreView({
   deployed,
   ready,
   feeRouter,
-  quotePairs,
-  blockNumber,
-  rpcOk,
-  chainId,
   onLaunch,
   onTrade,
 }: {
@@ -672,8 +640,6 @@ function ExploreView({
   setQuery: (v: string) => void;
   filter: Filter;
   setFilter: (v: Filter) => void;
-  quoteFilter: "all" | "okb" | "usdc" | "stock";
-  setQuoteFilter: (v: "all" | "okb" | "usdc" | "stock") => void;
   tape: TradeTapeItem[];
   stats: ProtocolStats;
   watchlist: string[];
@@ -683,33 +649,14 @@ function ExploreView({
   deployed: boolean;
   ready: boolean;
   feeRouter: FeeRouterState | null;
-  quotePairs: number;
-  blockNumber: bigint | null;
-  rpcOk: boolean;
-  chainId: number;
   onLaunch: () => void;
   onTrade: (addr: Address) => void;
 }) {
   return (
     <div className="grid min-w-0 gap-3">
-      <section className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onLaunch}
-          className="inline-flex h-8 items-center justify-center rounded-lg bg-cta px-3.5 text-xs font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-cta-glow sm:h-9 sm:px-4 sm:text-sm"
-        >
-          Launch Token
-        </button>
-      </section>
-      <section className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
-        <Stat variant="hero" label="Tokens Launched" value={ready ? String(stats.tokensLaunched) : "…"} />
-        <Stat variant="hero" accent label="24h Volume" value={ready ? formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0)) : "…"} hint={ready ? `${quotePairs} quote pairs` : undefined} />
-        <Stat variant="hero" accent label="Fees Collected" value={ready ? `${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB` : "…"} />
-        <Stat variant="hero" label="Buyback Reserve" value={ready ? `${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB` : "…"} />
-      </section>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center" data-testid="explore-toolbar">
         <div
-          className="-mx-3 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden"
+          className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="tablist"
           aria-label="Token feed filters"
         >
@@ -729,80 +676,66 @@ function ExploreView({
               {item.label}
             </button>
           ))}
-          <span className="mx-0.5 w-px shrink-0 self-stretch bg-line" aria-hidden="true" />
-          {([
-            ["okb", "OKB"],
-            ["usdc", "USDC"],
-            ["stock", "Stocks"],
-          ] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={quoteFilter === id}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${
-                quoteFilter === id
-                  ? "border-[#00E38A]/50 bg-[#00E38A]/[0.12] font-semibold text-[#00E38A]"
-                  : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
-              }`}
-              onClick={() => setQuoteFilter(quoteFilter === id ? "all" : id)}
-            >
-              {label}
-            </button>
-          ))}
         </div>
-        <Link href="/leaderboard" className="hidden shrink-0 text-sm text-cobalt sm:inline">
-          Leaderboard
-        </Link>
-      </div>
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[1fr_280px]">
-        <section className="panel min-w-0 rounded-2xl p-3">
-          <div className="relative mb-3">
-            <input
-              data-token-search
-              type="search"
-              aria-label="Search tokens"
-              autoComplete="off"
-              spellCheck={false}
-              className="w-full rounded-xl border border-white/[0.08] bg-[#080B10] py-2.5 pl-9 pr-16 text-sm text-ink outline-none transition-colors placeholder:text-zinc-500 focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25 [&::-webkit-search-cancel-button]:hidden"
-              placeholder="Search name, ticker, or address"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  if (query) setQuery("");
-                  else e.currentTarget.blur();
-                }
-              }}
-            />
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500"
-              width="15"
-              height="15"
-              viewBox="0 0 16 16"
+        <div className="flex min-w-0 items-center gap-2 sm:ml-auto">
+          <div className="relative min-w-0 flex-1 sm:w-44 sm:flex-none md:w-60 lg:w-72">
+          <input
+            data-token-search
+            type="search"
+            aria-label="Search tokens"
+            autoComplete="off"
+            spellCheck={false}
+            className="h-8 w-full rounded-lg border border-white/[0.08] bg-[#080B10] pl-8 pr-9 text-sm text-ink outline-none transition-colors placeholder:text-zinc-500 focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25 [&::-webkit-search-cancel-button]:hidden"
+            placeholder="Search tokens..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                if (query) setQuery("");
+                else e.currentTarget.blur();
+              }
+            }}
+          />
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500"
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+          >
+            <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+          {query ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 py-0.5 text-[11px] text-mute hover:text-ink"
+              onClick={() => setQuery("")}
             >
-              <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-            {query ? (
-              <button
-                type="button"
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 py-0.5 text-[11px] text-mute hover:text-ink"
-                onClick={() => setQuery("")}
-              >
-                Clear
-              </button>
-            ) : (
-              <kbd
-                aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-white/10 bg-white/[0.04] px-1.5 font-mono text-[11px] leading-5 text-zinc-400 shadow-[inset_0_-1px_0_rgba(255,255,255,0.08)]"
-              >
-                /
-              </kbd>
-            )}
-          </div>
+              Clear
+            </button>
+          ) : (
+            <kbd
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-white/10 bg-white/[0.04] px-1.5 font-mono text-[11px] leading-5 text-zinc-400"
+            >
+              /
+            </kbd>
+          )}
+        </div>
+          <button
+            type="button"
+            onClick={onLaunch}
+            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-cta px-3 text-xs font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-cta-glow sm:px-3.5 sm:text-sm"
+          >
+            Launch Token
+          </button>
+        </div>
+      </div>
+      <div className="grid min-w-0 gap-3 lg:grid-cols-[1fr_280px]">
+        <section className="panel min-w-0 rounded-2xl p-2 sm:p-2.5">
           {!ready ? (
             <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
               <div className="text-sm font-medium">Reading live markets.</div>
@@ -841,15 +774,15 @@ function ExploreView({
               </p>
             </div>
           ) : (
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
               {tokens.map((token) => {
                 const meta = parseMetadata(token.metadataURI);
                 const watched = watchlist.includes(token.address.toLowerCase());
                 return (
-                  <article key={token.address} data-testid="token-card" className="group min-w-0 rounded-xl border border-white/[0.07] bg-[#0E131B] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:-translate-y-[1px] hover:border-[#00E38A]/40 hover:bg-[#101620] hover:shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+                  <article key={token.address} data-testid="token-card" className="group min-w-0 rounded-xl border border-white/[0.07] bg-[#0E131B] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:-translate-y-[1px] hover:border-[#00E38A]/40 hover:bg-[#101620] hover:shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                        <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={42} />
+                        <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={38} />
                         <div className="min-w-0 flex-1">
                           <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block min-w-0 truncate font-display text-[15px] font-semibold tracking-tight text-white hover:underline">
                             {token.name} <span className="text-mute">{token.symbol}</span>
@@ -905,7 +838,7 @@ function ExploreView({
                         LP Locked
                       </span>
                     </div>
-                    <div className="mt-3 grid grid-cols-2 overflow-hidden rounded-lg border border-white/[0.05] bg-black/20 py-1 sm:grid-cols-4 sm:divide-x sm:divide-white/[0.06] [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-white/[0.06] sm:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(2)]:border-l [&>*:nth-child(2)]:border-white/[0.06] [&>*:nth-child(4)]:border-l [&>*:nth-child(4)]:border-white/[0.06]">
+                    <div className="mt-2.5 grid grid-cols-2 overflow-hidden rounded-lg border border-white/[0.05] bg-black/20 py-0.5 sm:grid-cols-4 sm:divide-x sm:divide-white/[0.06] [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-white/[0.06] sm:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(2)]:border-l [&>*:nth-child(2)]:border-white/[0.06] [&>*:nth-child(4)]:border-l [&>*:nth-child(4)]:border-white/[0.06]">
                       <Stat
                         variant="metric"
                         label="Price"
@@ -982,6 +915,11 @@ function ExploreView({
           )}
         </aside>
       </div>
+      <p className="tabular px-1 text-[11px] text-zinc-500" data-testid="explore-stats-strip" aria-label="Protocol stats">
+        {ready
+          ? `${stats.tokensLaunched} Tokens · ${formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0))} 24h Vol · ${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB Fees`
+          : "Loading live stats…"}
+      </p>
     </div>
   );
 }
