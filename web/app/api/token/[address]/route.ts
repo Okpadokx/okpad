@@ -16,8 +16,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ add
   }
   try {
     const snapshot = await getTokenSnapshot(chain, address);
-    return Response.json(snapshot, { headers: { "Cache-Control": SNAPSHOT_CACHE_CONTROL } });
+    return Response.json(snapshot, {
+      headers: {
+        "Cache-Control": SNAPSHOT_CACHE_CONTROL,
+        Vary: "Accept-Encoding",
+      },
+    });
   } catch {
-    return Response.json({ error: "Token snapshot unavailable" }, { status: 502 });
+    return Response.json({ error: "Token snapshot unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

@@ -9,7 +9,7 @@ import {
 } from "viem";
 import { CHAINS, rpcUrlsFor, type ChainKey, type XLayerChain } from "./chains";
 import { MULTICALL3, contractsReady, FEE_ROUTER_ADDRESS, LAUNCHPAD_ADDRESS, POOL_FEE } from "./config";
-import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi, quoterPathAbi } from "./abi";
+import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi } from "./abi";
 import { quoteByAddress } from "./quotes";
 
 export type Telemetry = {
@@ -135,6 +135,7 @@ function rpcEndpoint(chain: XLayerChain): string {
 }
 
 const RPC_TIMEOUT_MS = 4_500;
+const clientCache = new Map<string, PublicClient>();
 
 function clientTransports(chain: XLayerChain) {
   const urls = typeof window !== "undefined" ? [rpcEndpoint(chain), ...rpcUrlsFor(chain)] : rpcUrlsFor(chain);
@@ -142,18 +143,28 @@ function clientTransports(chain: XLayerChain) {
 }
 
 function clientFor(chain: XLayerChain): PublicClient {
-  return createPublicClient({
+  const scope = typeof window !== "undefined" ? `browser:${window.location.origin}:${chain.key}` : `server:${chain.key}`;
+  const cached = clientCache.get(scope);
+  if (cached) return cached;
+  const created = createPublicClient({
     transport: fallback(clientTransports(chain), { rank: false }),
   });
+  clientCache.set(scope, created);
+  return created;
 }
 
 const LOG_RANGE = 100n;
+const LOG_CACHE_TTL_MS = 3_000;
+const LOG_CONCURRENCY = 4;
 
-type CachedLogs = { from: bigint; to: bigint; logs: unknown[] };
+type CachedLogs = { from: bigint; to: bigint; logs: unknown[]; fetchedAt: number };
 
 const logCache = new Map<string, CachedLogs>();
 const logInflight = new Map<string, Promise<unknown[]>>();
-let logQueue: Promise<void> = Promise.resolve();
+
+const blockTimestampCache = new Map<string, number>();
+const blockTimestampInflight = new Map<string, Promise<number>>();
+const MAX_BLOCK_TIMESTAMP_CACHE = 2_000;
 
 function logCacheKey(args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>): string {
   const event = "event" in args ? args.event : undefined;
@@ -166,40 +177,72 @@ function logCacheKey(args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>):
   });
 }
 
-function queuedGetLogs(
-  client: PublicClient,
-  args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>,
-): Promise<unknown[]> {
-  const run = logQueue.then(() => client.getLogs(args as never) as Promise<unknown[]>);
-  logQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await fn(items[idx]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+async function getBlockTimestampCached(client: PublicClient, chainKey: ChainKey, blockNumber: bigint): Promise<number> {
+  const key = `${chainKey}:${blockNumber.toString()}`;
+  const cached = blockTimestampCache.get(key);
+  if (cached !== undefined) return cached;
+  const pending = blockTimestampInflight.get(key);
+  if (pending) return pending;
+
+  const task = client
+    .getBlock({ blockNumber })
+    .then((block) => {
+      const ts = Number(block.timestamp);
+      if (blockTimestampCache.size >= MAX_BLOCK_TIMESTAMP_CACHE) {
+        const oldest = blockTimestampCache.keys().next().value;
+        if (oldest !== undefined) blockTimestampCache.delete(oldest);
+      }
+      blockTimestampCache.set(key, ts);
+      return ts;
+    })
+    .catch(() => 0)
+    .finally(() => {
+      blockTimestampInflight.delete(key);
+    });
+
+  blockTimestampInflight.set(key, task);
+  return task;
 }
 
 async function getLogsChunked<T>(
   client: PublicClient,
   args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>,
 ): Promise<T[]> {
+  const key = logCacheKey(args);
+  const now = Date.now();
+  const cachedEarly = logCache.get(key);
+  if (cachedEarly && now - cachedEarly.fetchedAt < LOG_CACHE_TTL_MS && typeof args.toBlock !== "bigint") {
+    return cachedEarly.logs as T[];
+  }
+
   const latest = typeof args.toBlock === "bigint" ? args.toBlock : await client.getBlockNumber();
   const requested = typeof args.fromBlock === "bigint" ? args.fromBlock : recentFromBlock(latest);
   const floor = recentFromBlock(latest);
   const start = requested > floor ? requested : floor;
   if (start > latest) return [];
-  const key = logCacheKey(args);
+
+  if (cachedEarly && cachedEarly.to >= latest && cachedEarly.from <= start && now - cachedEarly.fetchedAt < LOG_CACHE_TTL_MS) {
+    return cachedEarly.logs as T[];
+  }
+
   const pending = logInflight.get(key);
   if (pending) return (await pending) as T[];
 
-  let settle: (logs: unknown[]) => void = () => undefined;
-  let fail: (error: unknown) => void = () => undefined;
-  const task = new Promise<unknown[]>((resolve, reject) => {
-    settle = resolve;
-    fail = reject;
-  });
-  logInflight.set(key, task);
-
-  void (async () => {
+  const task = (async () => {
     const cached = logCache.get(key);
     let logs: unknown[] = [];
     let from = start;
@@ -207,45 +250,68 @@ async function getLogsChunked<T>(
       logs = cached.logs.slice();
       from = cached.to + 1n;
     }
+
+    const ranges: Array<{ fromBlock: bigint; toBlock: bigint }> = [];
     for (let cursor = from; cursor <= latest; cursor += LOG_RANGE + 1n) {
       const toBlock = cursor + LOG_RANGE > latest ? latest : cursor + LOG_RANGE;
-      const part = await queuedGetLogs(client, { ...args, fromBlock: cursor, toBlock } as typeof args);
-      logs.push(...part);
+      ranges.push({ fromBlock: cursor, toBlock });
     }
-    const floor = recentFromBlock(latest);
+
+    if (ranges.length > 0) {
+      const parts = await mapWithConcurrency(ranges, LOG_CONCURRENCY, (range) =>
+        client.getLogs({ ...args, fromBlock: range.fromBlock, toBlock: range.toBlock } as never) as Promise<unknown[]>,
+      );
+      for (const part of parts) logs.push(...part);
+    }
+
+    const latestFloor = recentFromBlock(latest);
     logs = logs.filter((log) => {
       const blockNumber = (log as { blockNumber?: bigint }).blockNumber;
-      return typeof blockNumber !== "bigint" || blockNumber >= floor;
+      return typeof blockNumber !== "bigint" || blockNumber >= latestFloor;
     });
-    logCache.set(key, { from: floor, to: latest, logs });
+    logCache.set(key, { from: latestFloor, to: latest, logs, fetchedAt: Date.now() });
     return logs;
-  })()
-    .then(settle, fail)
-    .finally(() => {
-      logInflight.delete(key);
-    });
+  })().finally(() => {
+    logInflight.delete(key);
+  });
 
+  logInflight.set(key, task);
   return (await task) as T[];
 }
 
+const TELEMETRY_FRESH_MS = 5_000;
+const telemetryCache = new Map<ChainKey, { value: Telemetry; expires: number }>();
+const telemetryInflight = new Map<ChainKey, Promise<Telemetry>>();
+
 export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
-  const chain = CHAINS[chainKey];
-  const urls = typeof window !== "undefined" ? [rpcEndpoint(chain), ...rpcUrlsFor(chain)] : rpcUrlsFor(chain);
-  let lastError = "RPC unavailable";
-  for (const url of [...new Set(urls)]) {
+  const now = Date.now();
+  const cached = telemetryCache.get(chainKey);
+  if (cached && cached.expires > now) return cached.value;
+
+  const pending = telemetryInflight.get(chainKey);
+  if (pending) return pending;
+
+  const task = (async (): Promise<Telemetry> => {
+    const chain = CHAINS[chainKey];
+    const client = clientFor(chain);
     try {
-      const client = createPublicClient({ transport: http(url, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }) });
-      const [chainIdHex, blockNumber, gasPrice] = await Promise.all([
-        client.request({ method: "eth_chainId" }),
+      const [blockNumber, gasPrice] = await Promise.all([
         client.getBlockNumber(),
         client.getGasPrice(),
       ]);
-      return { chainId: Number(chainIdHex), blockNumber, gasPrice, rpcOk: true };
+      const value: Telemetry = { chainId: chain.id, blockNumber, gasPrice, rpcOk: true };
+      telemetryCache.set(chainKey, { value, expires: Date.now() + TELEMETRY_FRESH_MS });
+      return value;
     } catch (err) {
-      lastError = err instanceof Error ? err.message : "RPC unavailable";
+      const lastError = err instanceof Error ? err.message : "RPC unavailable";
+      return { chainId: null, blockNumber: null, gasPrice: null, rpcOk: false, error: lastError };
     }
-  }
-  return { chainId: null, blockNumber: null, gasPrice: null, rpcOk: false, error: lastError };
+  })().finally(() => {
+    telemetryInflight.delete(chainKey);
+  });
+
+  telemetryInflight.set(chainKey, task);
+  return task;
 }
 
 async function multicall(client: PublicClient, calls: { target: Address; callData: `0x${string}` }[]) {
@@ -258,16 +324,14 @@ async function multicall(client: PublicClient, calls: { target: Address; callDat
       args: [calls.map((c) => ({ target: c.target, allowFailure: true, callData: c.callData }))],
     });
   } catch {
-    const fallback = [];
-    for (const call of calls) {
+    return mapWithConcurrency(calls, 8, async (call) => {
       try {
         const data = await client.call({ to: call.target, data: call.callData });
-        fallback.push({ success: true, returnData: data.data || "0x" });
+        return { success: true, returnData: (data.data || "0x") as `0x${string}` };
       } catch {
-        fallback.push({ success: false, returnData: "0x" as `0x${string}` });
+        return { success: false, returnData: "0x" as `0x${string}` };
       }
-    }
-    return fallback;
+    });
   }
 }
 
@@ -295,178 +359,208 @@ export function humanQuotePrice(price: bigint, quoteDecimals = 18): number {
   return Number(price) / 10 ** quoteDecimals;
 }
 
-export async function readLaunchpadState(chainKey: ChainKey): Promise<{
+type LaunchpadStateResult = {
   tokens: TokenRow[];
   feeRouter: FeeRouterState | null;
   launchFee: bigint;
   deployed: boolean;
-}> {
-  const empty = { tokens: [] as TokenRow[], feeRouter: null, launchFee: 10n ** 16n, deployed: false };
+};
+
+const launchpadStateInflight = new Map<ChainKey, Promise<LaunchpadStateResult>>();
+
+export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadStateResult> {
+  const empty: LaunchpadStateResult = { tokens: [], feeRouter: null, launchFee: 10n ** 16n, deployed: false };
   if (!contractsReady(chainKey)) return empty;
 
-  const client = clientFor(CHAINS[chainKey]);
-  const launchpad = LAUNCHPAD_ADDRESS as Address;
-  const feeRouter = FEE_ROUTER_ADDRESS as Address;
+  const pending = launchpadStateInflight.get(chainKey);
+  if (pending) return pending;
 
-  const header = await multicall(client, [
-    { target: launchpad, callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenCount" }) },
-    { target: launchpad, callData: encodeFunctionData({ abi: launchpadAbi, functionName: "launchFeeOKB" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "mainToken" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "mainTokenLocked" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "platformTreasury" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "pendingBuybackOKB" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalFeesCollected" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalCreatorFeesAccrued" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalTreasuryFeesAccrued" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalOkbSpentOnBuybacks" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalMainTokenBurned" }) },
-    { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "treasuryFees" }) },
-  ]);
+  const task = (async (): Promise<LaunchpadStateResult> => {
+    const client = clientFor(CHAINS[chainKey]);
+    const launchpad = LAUNCHPAD_ADDRESS as Address;
+    const feeRouter = FEE_ROUTER_ADDRESS as Address;
 
-  const read = <T,>(index: number, abi: typeof launchpadAbi | typeof feeRouterAbi, name: string): T | null => {
-    const row = header[index];
-    if (!row?.success || !row.returnData || row.returnData === "0x") return null;
-    try {
-      return decodeFunctionResult({ abi, functionName: name as never, data: row.returnData }) as T;
-    } catch {
-      return null;
+    const header = await multicall(client, [
+      { target: launchpad, callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenCount" }) },
+      { target: launchpad, callData: encodeFunctionData({ abi: launchpadAbi, functionName: "launchFeeOKB" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "mainToken" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "mainTokenLocked" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "platformTreasury" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "pendingBuybackOKB" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalFeesCollected" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalCreatorFeesAccrued" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalTreasuryFeesAccrued" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalOkbSpentOnBuybacks" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalMainTokenBurned" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "treasuryFees" }) },
+    ]);
+
+    const read = <T,>(index: number, abi: typeof launchpadAbi | typeof feeRouterAbi, name: string): T | null => {
+      const row = header[index];
+      if (!row?.success || !row.returnData || row.returnData === "0x") return null;
+      try {
+        return decodeFunctionResult({ abi, functionName: name as never, data: row.returnData }) as T;
+      } catch {
+        return null;
+      }
+    };
+
+    const count = read<bigint>(0, launchpadAbi, "tokenCount") ?? 0n;
+    const launchFee = read<bigint>(1, launchpadAbi, "launchFeeOKB") ?? empty.launchFee;
+    const mainToken = (read<Address>(2, feeRouterAbi, "mainToken") ?? "0x0000000000000000000000000000000000000000") as Address;
+    const hasMainToken = mainToken !== "0x0000000000000000000000000000000000000000";
+
+    const cached = discoveryCache.get(chainKey);
+    let infos: Array<{ address: Address; info: TokenInfo }> = [];
+    if (cached && cached.count === count && cached.infos.length === Number(count)) {
+      infos = cached.infos;
+    } else {
+      const tokenCalls = [];
+      for (let i = 0n; i < count; i++) {
+        tokenCalls.push({
+          target: launchpad,
+          callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenAt", args: [i] }),
+        });
+      }
+      const tokenAddrsRaw = await multicall(client, tokenCalls);
+      const addresses: Address[] = [];
+      tokenAddrsRaw.forEach((row) => {
+        if (!row.success) return;
+        try {
+          addresses.push(decodeFunctionResult({ abi: launchpadAbi, functionName: "tokenAt", data: row.returnData }) as Address);
+        } catch {
+          /* skip */
+        }
+      });
+
+      const infoRows = await multicall(
+        client,
+        addresses.map((address) => ({
+          target: launchpad,
+          callData: encodeFunctionData({ abi: launchpadAbi, functionName: "getTokenInfo", args: [address] }),
+        })),
+      );
+
+      infoRows.forEach((row, index) => {
+        if (!row.success || !row.returnData || row.returnData === "0x") return;
+        try {
+          const info = decodeFunctionResult({ abi: launchpadAbi, functionName: "getTokenInfo", data: row.returnData }) as TokenInfo;
+          infos.push({ address: addresses[index], info });
+        } catch {
+          /* skip broken rows */
+        }
+      });
+      if (infos.length === Number(count)) discoveryCache.set(chainKey, { count, infos });
     }
-  };
 
-  const count = read<bigint>(0, launchpadAbi, "tokenCount") ?? 0n;
-  const launchFee = read<bigint>(1, launchpadAbi, "launchFeeOKB") ?? empty.launchFee;
-  const mainToken = (read<Address>(2, feeRouterAbi, "mainToken") ?? "0x0000000000000000000000000000000000000000") as Address;
-  let mainTokenSupply = 0n;
-  if (mainToken !== "0x0000000000000000000000000000000000000000") {
-    try {
-      mainTokenSupply = await client.readContract({ address: mainToken, abi: erc20Abi, functionName: "totalSupply" });
-    } catch {
-      mainTokenSupply = 0n;
-    }
-  }
-
-  const feeState: FeeRouterState = {
-    mainToken,
-    mainTokenLocked: Boolean(read<boolean>(3, feeRouterAbi, "mainTokenLocked")),
-    platformTreasury: (read<Address>(4, feeRouterAbi, "platformTreasury") ?? "0x0000000000000000000000000000000000000000") as Address,
-    pendingBuybackOKB: read<bigint>(5, feeRouterAbi, "pendingBuybackOKB") ?? 0n,
-    totalFeesCollected: read<bigint>(6, feeRouterAbi, "totalFeesCollected") ?? 0n,
-    totalCreatorFeesAccrued: read<bigint>(7, feeRouterAbi, "totalCreatorFeesAccrued") ?? 0n,
-    totalTreasuryFeesAccrued: read<bigint>(8, feeRouterAbi, "totalTreasuryFeesAccrued") ?? 0n,
-    totalOkbSpentOnBuybacks: read<bigint>(9, feeRouterAbi, "totalOkbSpentOnBuybacks") ?? 0n,
-    totalMainTokenBurned: read<bigint>(10, feeRouterAbi, "totalMainTokenBurned") ?? 0n,
-    treasuryFees: read<bigint>(11, feeRouterAbi, "treasuryFees") ?? 0n,
-    mainTokenSupply,
-  };
-
-  const cached = discoveryCache.get(chainKey);
-  let infos: Array<{ address: Address; info: TokenInfo }> = [];
-  if (cached && cached.count === count && cached.infos.length === Number(count)) {
-    infos = cached.infos;
-  } else {
-    const tokenCalls = [];
-    for (let i = 0n; i < count; i++) {
-      tokenCalls.push({
-        target: launchpad,
-        callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenAt", args: [i] }),
+    const marketCalls = infos.flatMap(({ address, info }) => [
+      { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
+      { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "decimals" }) },
+      { target: info.pool, callData: encodeFunctionData({ abi: poolAbi, functionName: "slot0" }) },
+      { target: info.pool, callData: encodeFunctionData({ abi: poolLiquidityAbi, functionName: "liquidity" }) },
+    ]);
+    // Batch mainToken.totalSupply into the same multicall instead of a separate sequential RPC round-trip
+    if (hasMainToken) {
+      marketCalls.push({
+        target: mainToken,
+        callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }),
       });
     }
-    const tokenAddrsRaw = await multicall(client, tokenCalls);
-    const addresses: Address[] = [];
-    tokenAddrsRaw.forEach((row) => {
-      if (!row.success) return;
-      try {
-        addresses.push(decodeFunctionResult({ abi: launchpadAbi, functionName: "tokenAt", data: row.returnData }) as Address);
-      } catch {
-        /* skip */
+    const marketRows = await multicall(client, marketCalls);
+
+    let mainTokenSupply = 0n;
+    if (hasMainToken) {
+      const supplyRow = marketRows[infos.length * 4];
+      if (supplyRow?.success && supplyRow.returnData && supplyRow.returnData !== "0x") {
+        try {
+          mainTokenSupply = decodeFunctionResult({
+            abi: erc20Abi,
+            functionName: "totalSupply",
+            data: supplyRow.returnData,
+          }) as bigint;
+        } catch {
+          mainTokenSupply = 0n;
+        }
       }
-    });
+    }
 
-    const infoRows = await multicall(
-      client,
-      addresses.map((address) => ({
-        target: launchpad,
-        callData: encodeFunctionData({ abi: launchpadAbi, functionName: "getTokenInfo", args: [address] }),
-      })),
-    );
+    const feeState: FeeRouterState = {
+      mainToken,
+      mainTokenLocked: Boolean(read<boolean>(3, feeRouterAbi, "mainTokenLocked")),
+      platformTreasury: (read<Address>(4, feeRouterAbi, "platformTreasury") ?? "0x0000000000000000000000000000000000000000") as Address,
+      pendingBuybackOKB: read<bigint>(5, feeRouterAbi, "pendingBuybackOKB") ?? 0n,
+      totalFeesCollected: read<bigint>(6, feeRouterAbi, "totalFeesCollected") ?? 0n,
+      totalCreatorFeesAccrued: read<bigint>(7, feeRouterAbi, "totalCreatorFeesAccrued") ?? 0n,
+      totalTreasuryFeesAccrued: read<bigint>(8, feeRouterAbi, "totalTreasuryFeesAccrued") ?? 0n,
+      totalOkbSpentOnBuybacks: read<bigint>(9, feeRouterAbi, "totalOkbSpentOnBuybacks") ?? 0n,
+      totalMainTokenBurned: read<bigint>(10, feeRouterAbi, "totalMainTokenBurned") ?? 0n,
+      treasuryFees: read<bigint>(11, feeRouterAbi, "treasuryFees") ?? 0n,
+      mainTokenSupply,
+    };
 
-    infoRows.forEach((row, index) => {
-      if (!row.success || !row.returnData || row.returnData === "0x") return;
+    const tokens: TokenRow[] = [];
+    infos.forEach(({ address, info }, index) => {
+      const supplyRow = marketRows[index * 4];
+      const decimalsRow = marketRows[index * 4 + 1];
+      const slotRow = marketRows[index * 4 + 2];
+      const liquidityRow = marketRows[index * 4 + 3];
+      if (!supplyRow?.success || !slotRow?.success) return;
       try {
-        const info = decodeFunctionResult({ abi: launchpadAbi, functionName: "getTokenInfo", data: row.returnData }) as TokenInfo;
-        infos.push({ address: addresses[index], info });
+        const totalSupply = decodeFunctionResult({ abi: erc20Abi, functionName: "totalSupply", data: supplyRow.returnData }) as bigint;
+        const tokenDecimals =
+          decimalsRow?.success && decimalsRow.returnData && decimalsRow.returnData !== "0x"
+            ? Number(decodeFunctionResult({ abi: erc20Abi, functionName: "decimals", data: decimalsRow.returnData }))
+            : 18;
+        const slot0 = decodeFunctionResult({ abi: poolAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
+        const liquidity =
+          liquidityRow?.success && liquidityRow.returnData && liquidityRow.returnData !== "0x"
+            ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
+            : 0n;
+        const quoteDecimals = Number(info.quoteDecimals ?? 18);
+        const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, quoteDecimals);
+        tokens.push({
+          address,
+          creator: info.creator,
+          feeRecipient: info.feeRecipient,
+          name: info.name,
+          symbol: info.symbol,
+          metadataURI: info.metadataURI,
+          createdAt: info.createdAt,
+          pool: info.pool,
+          positionId: info.positionId,
+          lpNftTokenId: info.positionId,
+          startingMcOkb: info.startingMcOkb,
+          tokenIsToken0: info.tokenIsToken0,
+          quote: (info.quote || "0xe538905cf8410324e03A5A23C1c177a474D59b2b") as Address,
+          startingMc: info.startingMc ?? info.startingMcOkb,
+          extraTaxBps: Number(info.extraTaxBps ?? 0),
+          quoteDecimals,
+          quoteSymbol: info.quote ? (quoteByAddress(info.quote)?.symbol ?? "QUOTE") : "OKB",
+          tokenDecimals,
+          totalSupply,
+          price,
+          marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
+          volumeOkb: 0n,
+          liquidity,
+          quoteUsd: 0,
+          priceUsd: 0,
+          marketCapUsd: 0,
+          volume24hUsd: 0,
+          priceChange24hPct: null,
+          txns24h: { buys: 0, sells: 0 },
+        });
       } catch {
         /* skip broken rows */
       }
     });
-    if (infos.length === Number(count)) discoveryCache.set(chainKey, { count, infos });
-  }
 
-  const marketCalls = infos.flatMap(({ address, info }) => [
-    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
-    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "decimals" }) },
-    { target: info.pool, callData: encodeFunctionData({ abi: poolAbi, functionName: "slot0" }) },
-    { target: info.pool, callData: encodeFunctionData({ abi: poolLiquidityAbi, functionName: "liquidity" }) },
-  ]);
-  const marketRows = await multicall(client, marketCalls);
-
-  const tokens: TokenRow[] = [];
-  infos.forEach(({ address, info }, index) => {
-    const supplyRow = marketRows[index * 4];
-    const decimalsRow = marketRows[index * 4 + 1];
-    const slotRow = marketRows[index * 4 + 2];
-    const liquidityRow = marketRows[index * 4 + 3];
-    if (!supplyRow?.success || !slotRow?.success) return;
-    try {
-      const totalSupply = decodeFunctionResult({ abi: erc20Abi, functionName: "totalSupply", data: supplyRow.returnData }) as bigint;
-      const tokenDecimals =
-        decimalsRow?.success && decimalsRow.returnData && decimalsRow.returnData !== "0x"
-          ? Number(decodeFunctionResult({ abi: erc20Abi, functionName: "decimals", data: decimalsRow.returnData }))
-          : 18;
-      const slot0 = decodeFunctionResult({ abi: poolAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
-      const liquidity =
-        liquidityRow?.success && liquidityRow.returnData && liquidityRow.returnData !== "0x"
-          ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
-          : 0n;
-      const quoteDecimals = Number(info.quoteDecimals ?? 18);
-      const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, quoteDecimals);
-      tokens.push({
-        address,
-        creator: info.creator,
-        feeRecipient: info.feeRecipient,
-        name: info.name,
-        symbol: info.symbol,
-        metadataURI: info.metadataURI,
-        createdAt: info.createdAt,
-        pool: info.pool,
-        positionId: info.positionId,
-        lpNftTokenId: info.positionId,
-        startingMcOkb: info.startingMcOkb,
-        tokenIsToken0: info.tokenIsToken0,
-        quote: (info.quote || "0xe538905cf8410324e03A5A23C1c177a474D59b2b") as Address,
-        startingMc: info.startingMc ?? info.startingMcOkb,
-        extraTaxBps: Number(info.extraTaxBps ?? 0),
-        quoteDecimals,
-        quoteSymbol: info.quote ? (quoteByAddress(info.quote)?.symbol ?? "QUOTE") : "OKB",
-        tokenDecimals,
-        totalSupply,
-        price,
-        marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
-        volumeOkb: 0n,
-        liquidity,
-        quoteUsd: 0,
-        priceUsd: 0,
-        marketCapUsd: 0,
-        volume24hUsd: 0,
-        priceChange24hPct: null,
-        txns24h: { buys: 0, sells: 0 },
-      });
-    } catch {
-      /* skip broken rows */
-    }
+    return { tokens, feeRouter: feeState, launchFee, deployed: true };
+  })().finally(() => {
+    launchpadStateInflight.delete(chainKey);
   });
 
-  return { tokens, feeRouter: feeState, launchFee, deployed: true };
+  launchpadStateInflight.set(chainKey, task);
+  return task;
 }
 
 export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
@@ -474,23 +568,24 @@ export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Pro
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = recentFromBlock(latest);
-  const items: TradeTapeItem[] = [];
-  for (const token of tokens) {
+  const swapEvent = poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never;
+
+  const perToken = await mapWithConcurrency(tokens, 6, async (token) => {
     const logs = await getLogsChunked<{
       args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
       transactionHash: `0x${string}`;
       blockNumber: bigint;
     }>(client, {
       address: token.pool,
-      event: poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never,
+      event: swapEvent,
       fromBlock,
       toBlock: latest,
-    });
-    for (const raw of logs) {
+    }).catch(() => []);
+    return logs.map((raw): TradeTapeItem => {
       const wokbDelta = token.tokenIsToken0 ? raw.args.amount1 : raw.args.amount0;
       const tokenDelta = token.tokenIsToken0 ? raw.args.amount0 : raw.args.amount1;
       const buy = wokbDelta > 0n;
-      items.push({
+      return {
         kind: buy ? "buy" : "sell",
         token: token.address,
         trader: raw.args.recipient,
@@ -499,10 +594,14 @@ export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Pro
         txHash: raw.transactionHash,
         blockNumber: raw.blockNumber,
         sqrtPriceX96: raw.args.sqrtPriceX96,
-      });
-    }
-  }
-  return items.sort((a, b) => Number(b.blockNumber - a.blockNumber)).slice(0, 20);
+      };
+    });
+  });
+
+  return perToken
+    .flat()
+    .sort((a, b) => Number(b.blockNumber - a.blockNumber))
+    .slice(0, 20);
 }
 
 export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
@@ -510,29 +609,37 @@ export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): P
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = recentFromBlock(latest);
-  const items: TradeTapeItem[] = [];
-  const stamps = new Map<string, number>();
-  for (const token of tokens) {
-    const logs = await getLogsChunked<{
-      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
-      transactionHash: `0x${string}`;
-      blockNumber: bigint;
-    }>(client, {
+  const swapEvent = poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never;
+
+  type SwapLog = {
+    args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
+    transactionHash: `0x${string}`;
+    blockNumber: bigint;
+  };
+
+  const perTokenLogs = await mapWithConcurrency(tokens, 6, async (token) => {
+    const logs = await getLogsChunked<SwapLog>(client, {
       address: token.pool,
-      event: poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never,
+      event: swapEvent,
       fromBlock,
       toBlock: latest,
-    });
+    }).catch(() => []);
+    return { token, logs };
+  });
+
+  const uniqueBlocks = new Set<bigint>();
+  for (const { logs } of perTokenLogs) {
+    for (const raw of logs) uniqueBlocks.add(raw.blockNumber);
+  }
+
+  const blockNums = [...uniqueBlocks];
+  const timestamps = await mapWithConcurrency(blockNums, 8, (bn) => getBlockTimestampCached(client, chainKey, bn));
+  const stamps = new Map<string, number>();
+  blockNums.forEach((bn, idx) => stamps.set(bn.toString(), timestamps[idx] || 0));
+
+  const items: TradeTapeItem[] = [];
+  for (const { token, logs } of perTokenLogs) {
     for (const raw of logs) {
-      const key = raw.blockNumber.toString();
-      if (!stamps.has(key)) {
-        try {
-          const block = await client.getBlock({ blockNumber: raw.blockNumber });
-          stamps.set(key, Number(block.timestamp));
-        } catch {
-          stamps.set(key, 0);
-        }
-      }
       const wokbDelta = token.tokenIsToken0 ? raw.args.amount1 : raw.args.amount0;
       const tokenDelta = token.tokenIsToken0 ? raw.args.amount0 : raw.args.amount1;
       items.push({
@@ -543,7 +650,7 @@ export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): P
         tokens: tokenDelta < 0n ? -tokenDelta : tokenDelta,
         txHash: raw.transactionHash,
         blockNumber: raw.blockNumber,
-        timestamp: stamps.get(key) || 0,
+        timestamp: stamps.get(raw.blockNumber.toString()) || 0,
         sqrtPriceX96: raw.args.sqrtPriceX96,
       });
     }
