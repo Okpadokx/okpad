@@ -29,10 +29,6 @@ html {
 body {
   min-height: 100vh;
   background-color: var(--canvas);
-  background-image:
-    radial-gradient(ellipse 70% 42% at 50% -8%, rgba(184, 255, 44, 0.14), transparent 58%),
-    radial-gradient(ellipse 40% 28% at 88% 0%, rgba(0, 229, 153, 0.08), transparent 55%);
-  background-attachment: fixed;
 }
 
 .tabular {
@@ -45,9 +41,8 @@ body {
 }
 
 .panel {
-  border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(16, 20, 28, 0.96), rgba(11, 13, 18, 0.96));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--hairline);
+  background: var(--surface);
 }
 
 .hairline {

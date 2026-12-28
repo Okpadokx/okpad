@@ -26,13 +26,13 @@ import {
 } from "@/lib/config";
 import { predictLaunchDividendPool } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, shortAddr } from "@/lib/format";
-import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteKind } from "@/lib/quotes";
+import { formatGas, formatOkb, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, shortAddr } from "@/lib/format";
+import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
 import { executeTrade, quoteTrade } from "@/lib/trade";
 import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
-import { feeFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
+import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi, swapRouterAbi, wokbAbi } from "@/lib/abi";
 import {
   getPublicClient,
@@ -71,6 +71,25 @@ const MOBILE_TABS: { id: Tab; label: string }[] = [
   { id: "earn", label: "Earn" },
 ];
 
+function mergeUsdPrices(base: Record<string, number>, extra: Record<string, number>): Record<string, number> {
+  const next = { ...base };
+  for (const [id, usd] of Object.entries(extra)) {
+    if (Number.isFinite(usd) && usd > 0) next[id] = usd;
+  }
+  return next;
+}
+
+function pricesFromTokens(tokens: TokenRow[]): Record<string, number> {
+  const prices: Record<string, number> = {};
+  for (const token of tokens) {
+    if (!(token.quoteUsd > 0)) continue;
+    const asset = quoteByAddress(token.quote);
+    if (asset) prices[asset.id] = token.quoteUsd;
+    else if (token.quoteSymbol === "OKB") prices.OKB = token.quoteUsd;
+  }
+  return prices;
+}
+
 function bootLaunchSnapshot(snapshot?: LaunchSnapshot | null) {
   if (!snapshot) return null;
   const tokens = snapshot.tokens.map(tokenFromJson);
@@ -82,6 +101,7 @@ function bootLaunchSnapshot(snapshot?: LaunchSnapshot | null) {
     chainId: snapshot.chainId,
     blockNumber: snapshot.blockNumber ? BigInt(snapshot.blockNumber) : null,
     stats: protocolStatsFrom(tokens, feeRouter, []),
+    quoteUsdPrices: mergeUsdPrices(quoteUsdPricesFromJson(snapshot.quoteUsdPrices), pricesFromTokens(tokens)),
   };
 }
 
@@ -114,6 +134,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
   const [status, setStatus] = useState("");
   const [creatorClaim, setCreatorClaim] = useState(0n);
+  const [quoteUsdPrices, setQuoteUsdPrices] = useState<Record<string, number>>(boot?.quoteUsdPrices ?? {});
 
   const chain = CHAINS[chainKey];
 
@@ -124,9 +145,11 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
     try {
       let state: { tokens: TokenRow[]; feeRouter: FeeRouterState | null; deployed: boolean };
       let tel: Telemetry;
+      let nextQuoteUsdPrices: Record<string, number> = {};
       try {
         const snapshot = await fetchLaunchSnapshot(chainKey);
         state = snapshot;
+        nextQuoteUsdPrices = mergeUsdPrices(snapshot.quoteUsdPrices, pricesFromTokens(snapshot.tokens));
         tel = {
           chainId: snapshot.chainId,
           blockNumber: snapshot.blockNumber,
@@ -136,12 +159,15 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
       } catch {
         const [fallbackTel, fallbackState] = await Promise.all([readTelemetry(chainKey), readLaunchpadState(chainKey)]);
         tel = fallbackTel;
-        state = { ...fallbackState, tokens: await attachUsdPrices(chainKey, fallbackState.tokens) };
+        const priced = await attachUsdPrices(chainKey, fallbackState.tokens);
+        state = { ...fallbackState, tokens: priced };
+        nextQuoteUsdPrices = pricesFromTokens(priced);
       }
       setTelemetry(tel);
       setTokens(state.tokens);
       setFeeRouter(state.feeRouter);
       setDeployed(state.deployed);
+      setQuoteUsdPrices((prev) => mergeUsdPrices(prev, nextQuoteUsdPrices));
       setReady(true);
       setStats(protocolStatsFrom(state.tokens, state.feeRouter, []));
       if (!selected && state.tokens[0]) setSelected(state.tokens[0].address);
@@ -229,7 +255,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             <BrandMark size={28} />
             <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
             <div className="hidden items-center gap-1.5 rounded-full border border-line bg-card px-2 py-1 text-xs text-mute sm:flex">
-              <span className={`h-1.5 w-1.5 rounded-full ${telemetry.rpcOk ? "bg-emerald" : "bg-mute"}`} />
               <span className="tabular text-ink">{telemetry.chainId ?? chain.id}</span>
               <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
             </div>
@@ -269,19 +294,18 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
         </nav>
       </header>
 
-      <main className="mx-auto min-w-0 max-w-6xl px-3 py-4 pb-32 sm:px-4 md:pb-6">
-        <div className="mb-3 flex items-center gap-2 text-xs text-mute sm:hidden">
-          <span className={`h-1.5 w-1.5 rounded-full ${telemetry.rpcOk ? "bg-emerald" : "bg-mute"}`} />
+      <main className="mx-auto min-w-0 max-w-6xl px-3 py-3 pb-32 sm:px-4 md:pb-6">
+        <div className="mb-2 flex items-center gap-2 text-xs text-mute sm:hidden">
           <span className="tabular text-ink">Chain {telemetry.chainId ?? chain.id}</span>
           <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
           <span className="tabular">{formatGas(telemetry.gasPrice)}</span>
         </div>
         {!ready ? (
-          <p className="mb-3 text-xs text-mute">Reading live markets.</p>
+          <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
-          <p className="mb-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
+          <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
         ) : chainKey === "mainnet" ? (
-          <p className="mb-3 text-xs text-emerald">LIVE X Layer Mainnet 196</p>
+          <p className="mb-2 text-xs text-mute">LIVE X Layer Mainnet 196</p>
         ) : null}
         <div className="mb-3 flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
           <button
@@ -347,6 +371,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             provider={provider}
             chainKey={chainKey}
             deployed={ready ? deployed : true}
+            snapshotUsdPrices={quoteUsdPrices}
             setStatus={setStatus}
             onLaunched={refresh}
           />
@@ -440,32 +465,12 @@ function TabIcon({ id, active }: { id: Tab; active: boolean }) {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
+    <div className="rounded-lg border border-line bg-raised px-2.5 py-2">
       <div className="text-[11px] text-mute">{label}</div>
-      <div className="tabular mt-1 text-sm font-medium text-ink">{value}</div>
+      <div className="tabular mt-0.5 text-sm font-medium text-ink">{value}</div>
       {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
     </div>
   );
-}
-
-function formatPoolLiquidity(value: bigint): string {
-  if (value <= 0n) return "0";
-  const steps: [bigint, string][] = [
-    [10n ** 18n, "E"],
-    [10n ** 15n, "P"],
-    [10n ** 12n, "T"],
-    [10n ** 9n, "B"],
-    [10n ** 6n, "M"],
-    [10n ** 3n, "K"],
-  ];
-  for (const [div, suffix] of steps) {
-    if (value >= div) {
-      const whole = value / div;
-      const frac = ((value % div) * 100n) / div;
-      return `${whole.toString()}.${frac.toString().padStart(2, "0")}${suffix}`;
-    }
-  }
-  return value.toString();
 }
 
 const FILTERS: { id: Filter; label: string }[] = [
@@ -522,27 +527,26 @@ function ExploreView({
   onTrade: (addr: Address) => void;
 }) {
   return (
-    <div className="grid min-w-0 gap-4">
-      <section className="panel min-w-0 overflow-hidden rounded-2xl p-4 sm:p-6">
+    <div className="grid min-w-0 gap-3">
+      <section className="panel min-w-0 overflow-hidden rounded-xl p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 py-1 ${rpcOk ? "text-emerald" : "text-mute"}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${rpcOk ? "bg-emerald" : "bg-mute"}`} />
+          <span className={`inline-flex items-center border border-line bg-raised px-2 py-0.5 ${rpcOk ? "text-ink" : "text-mute"}`}>
             X Layer Mainnet · {chainId}
           </span>
           <span className="tabular text-mute">{blockNumber ? `Block #${blockNumber.toString()}` : "Block n/a"}</span>
         </div>
-        <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 max-w-2xl">
-            <div className="mb-3 flex items-center gap-3">
-              <BrandMark size={44} />
-              <p className="font-display text-xs uppercase tracking-[0.22em] text-lime">OKPad</p>
+            <div className="mb-2 flex items-center gap-2">
+              <BrandMark size={28} />
+              <p className="font-display text-[11px] uppercase tracking-[0.16em] text-mute">OKPad</p>
             </div>
-            <h1 className="break-words font-display text-[1.65rem] font-semibold leading-tight tracking-tight text-ink sm:text-4xl">Direct Uniswap V3 launches on X Layer. No bonding curve. Permanent LP lock.</h1>
+            <h1 className="break-words font-display text-lg font-semibold leading-snug tracking-tight text-ink sm:text-2xl">Direct Uniswap V3 launches on X Layer. No bonding curve. Permanent LP lock.</h1>
           </div>
           <button
             type="button"
             onClick={onLaunch}
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-lime px-5 text-sm font-semibold text-paper shadow-glow"
+            className="inline-flex h-9 items-center justify-center rounded-lg bg-lime px-4 text-sm font-semibold text-paper"
           >
             Launch Token
           </button>
@@ -616,21 +620,21 @@ function ExploreView({
                 const meta = parseMetadata(token.metadataURI);
                 const watched = watchlist.includes(token.address.toLowerCase());
                 return (
-                  <article key={token.address} className="min-w-0 rounded-2xl border border-line bg-raised p-3 transition hover:border-lime/40 hover:shadow-glow">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <TokenAvatar symbol={token.symbol} address={token.address} />
-                        <div className="min-w-0">
-                          <Link href={`/token/${token.address}`} className="truncate font-display font-medium hover:underline">
+                  <article key={token.address} data-testid="token-card" className="min-w-0 rounded-lg border border-line bg-raised p-3 hover:border-hairline">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <TokenAvatar symbol={token.symbol} address={token.address} size={36} />
+                        <div className="min-w-0 flex-1">
+                          <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block min-w-0 truncate font-display font-medium hover:underline">
                             {token.name} <span className="text-mute">{token.symbol}</span>
                           </Link>
                           <div className="mt-1 text-xs">
                             Creator <AddressLink address={token.creator} />
                           </div>
-                          {meta.description ? <p className="mt-1 text-sm text-mute">{meta.description}</p> : null}
+                          {meta.description ? <p className="mt-1 line-clamp-2 text-sm text-mute">{meta.description}</p> : null}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="ml-auto flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
                           aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
@@ -640,22 +644,26 @@ function ExploreView({
                         >
                           ★
                         </button>
-                        <button className="rounded-lg bg-lime px-3 py-1.5 text-sm font-semibold text-paper" onClick={() => onTrade(token.address)}>
+                        <button
+                          data-testid="token-trade"
+                          className="shrink-0 rounded-lg bg-lime px-3 py-1.5 text-sm font-semibold text-paper"
+                          onClick={() => onTrade(token.address)}
+                        >
                           Trade
                         </button>
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-ink">{token.quoteSymbol}</span>
-                      <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-mute">
-                        {token.extraTaxBps === 0 ? "0% Tax" : `${token.extraTaxBps / 100}% Immutable`}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald/30 px-2 py-0.5 text-[11px] text-emerald">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-mute">
+                      <span className="text-ink">{token.quoteSymbol}</span>
+                      <span>·</span>
+                      <span>{token.extraTaxBps === 0 ? "0% Tax" : `${token.extraTaxBps / 100}% Immutable`}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
                         <ShieldIcon />
                         LP Locked
                       </span>
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                       <Stat
                         label="Price"
                         value={formatUsdPrice(token.priceUsd)}
@@ -666,7 +674,9 @@ function ExploreView({
                         value={formatUsdCompact(token.marketCapUsd)}
                         hint={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`}
                       />
-                      <Stat label="Liquidity" value={formatPoolLiquidity(token.liquidity)} />
+                      <div data-testid="token-liquidity">
+                        <Stat label="Liquidity" value={formatPoolLiquidity(token.liquidity)} />
+                      </div>
                     </div>
                   </article>
                 );
@@ -711,6 +721,7 @@ function LaunchView({
   provider,
   chainKey,
   deployed,
+  snapshotUsdPrices,
   setStatus,
   onLaunched,
 }: {
@@ -719,6 +730,7 @@ function LaunchView({
   provider: EthereumProvider | null;
   chainKey: ChainKey;
   deployed: boolean;
+  snapshotUsdPrices: Record<string, number>;
   setStatus: (v: string) => void;
   onLaunched: () => void;
 }) {
@@ -737,16 +749,31 @@ function LaunchView({
   const [preset, setPreset] = useState<number>(DEFAULT_MC_PRESET);
   const [quoteId, setQuoteId] = useState("OKB");
   const [taxBps, setTaxBps] = useState(0);
-  const [usdPrices, setUsdPrices] = useState<Record<string, number>>(fallbackUsdPrices);
+  const [usdPrices, setUsdPrices] = useState<Record<string, number>>(() => mergeUsdPrices(fallbackUsdPrices(), snapshotUsdPrices));
   const quoteAsset = QUOTE_ASSETS.find((item) => item.id === quoteId) ?? QUOTE_ASSETS[0];
 
   useEffect(() => {
+    setUsdPrices((prev) => mergeUsdPrices(prev, snapshotUsdPrices));
+  }, [snapshotUsdPrices]);
+
+  useEffect(() => {
     let cancelled = false;
-    readQuoteUsdPrices(chainKey)
-      .then((prices) => {
-        if (!cancelled) setUsdPrices(prices);
-      })
-      .catch(() => {});
+    (async () => {
+      try {
+        const snapshot = await fetchLaunchSnapshot(chainKey);
+        if (!cancelled) {
+          setUsdPrices((prev) => mergeUsdPrices(prev, mergeUsdPrices(snapshot.quoteUsdPrices, pricesFromTokens(snapshot.tokens))));
+        }
+      } catch {
+        /* keep snapshot seed */
+      }
+      try {
+        const prices = await readQuoteUsdPrices(chainKey);
+        if (!cancelled) setUsdPrices((prev) => mergeUsdPrices(prev, prices));
+      } catch {
+        /* missing quotes stay unlabeled in USD */
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -1007,8 +1034,9 @@ function LaunchView({
                   <button
                     key={item.id}
                     type="button"
+                    data-testid="launch-preset"
                     onClick={() => setPreset(item.id)}
-                    className={`rounded-xl border px-3 py-2.5 text-left ${preset === item.id ? "border-lime bg-raised shadow-glow" : "border-line bg-raised text-mute"}`}
+                    className={`rounded-lg border px-3 py-2.5 text-left ${preset === item.id ? "border-lime bg-raised" : "border-line bg-raised text-mute"}`}
                   >
                     <div className="tabular text-sm text-ink">{label}</div>
                   </button>

@@ -44,6 +44,7 @@ export type LaunchSnapshot = {
   chainId: number | null;
   feeRouter: SnapshotFeeRouter | null;
   tokens: SnapshotToken[];
+  quoteUsdPrices: Record<string, string>;
 };
 
 export type TokenSnapshot = {
@@ -111,6 +112,24 @@ function plainUsd(value?: number): string {
   return value.toFixed(18).replace(/0+$/u, "").replace(/\.$/u, "");
 }
 
+export function quoteUsdPricesFromJson(prices?: Record<string, string> | null): Record<string, number> {
+  const next: Record<string, number> = {};
+  if (!prices) return next;
+  for (const [id, value] of Object.entries(prices)) {
+    const usd = Number(value);
+    if (Number.isFinite(usd) && usd > 0) next[id] = usd;
+  }
+  return next;
+}
+
+export function quoteUsdPricesToJson(prices: Record<string, number>): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const [id, value] of Object.entries(prices)) {
+    if (Number.isFinite(value) && value > 0) next[id] = plainUsd(value);
+  }
+  return next;
+}
+
 export function tokenFromJson(token: SnapshotToken): TokenRow {
   return {
     ...token,
@@ -144,6 +163,7 @@ export function snapshotToJson(input: {
   chainId: number | null;
   feeRouter: FeeRouterState | null;
   tokens: TokenRow[];
+  quoteUsdPrices?: Record<string, number>;
 }): LaunchSnapshot {
   return {
     chainKey: input.chainKey,
@@ -153,5 +173,6 @@ export function snapshotToJson(input: {
     chainId: input.chainId,
     feeRouter: feeToJson(input.feeRouter),
     tokens: input.tokens.map(tokenToJson),
+    quoteUsdPrices: quoteUsdPricesToJson(input.quoteUsdPrices ?? {}),
   };
 }
