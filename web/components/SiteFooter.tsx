@@ -1,5 +1,6 @@
 import { BrandMark } from "@/components/BrandMark";
 import { GithubFooterLink } from "@/components/GithubStarButton";
+import { KairoVersionMark } from "@/components/TraderEasterEgg";
 import { APP_DOMAIN, APP_NAME, APP_SITE_URL, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
 
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
@@ -18,7 +19,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
       <a className="text-cobalt" href={APP_X_URL} target="_blank" rel="noopener noreferrer">
         {APP_X_HANDLE}
       </a>{" "}
-      · <GithubFooterLink />
+      · <GithubFooterLink /> · <KairoVersionMark />
     </footer>
   );
 }
