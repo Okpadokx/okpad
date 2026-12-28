@@ -8,7 +8,6 @@ import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
 import { GithubStarButton } from "@/components/GithubStarButton";
-import { NetworkTelemetry } from "@/components/NetworkTelemetry";
 
 export function SiteHeader({ title }: { title?: string }) {
   const wallet = useWalletSession();
@@ -47,8 +46,11 @@ export function SiteHeader({ title }: { title?: string }) {
           <WalletControls />
         </div>
       </div>
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:px-4">
-        <NetworkTelemetry />
+      <div
+        className={`mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:px-4 ${
+          wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? "" : "md:hidden"
+        }`}
+      >
         {wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? (
           <span className="flex flex-wrap items-center gap-2 text-sell" role="status">
             Switch back to X Layer 196.

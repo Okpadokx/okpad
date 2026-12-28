@@ -11,7 +11,6 @@ import { TokenAvatar } from "@/components/TokenAvatar";
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import { CommandJump } from "@/components/CommandJump";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
-import { NetworkTelemetry } from "@/components/NetworkTelemetry";
 import {
   CLEAR_TOKEN_SEARCH_EVENT,
   FOCUS_TOKEN_SEARCH_EVENT,
@@ -386,20 +385,13 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             </button>
           ))}
         </nav>
-        <div className="border-t border-line/60">
-          <div className="mx-auto max-w-6xl px-3 py-1.5 sm:px-4">
-            <NetworkTelemetry />
-          </div>
-        </div>
       </header>
 
-      <main className="mx-auto min-w-0 max-w-6xl px-3 py-3 pb-32 sm:px-4 md:pb-6">
+      <main className="mx-auto min-w-0 max-w-6xl px-3 pb-32 pt-2 sm:px-4 md:pb-6">
         {!ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
-        ) : chainKey === "mainnet" ? (
-          <p className="mb-2 text-xs text-mute">LIVE X Layer Mainnet 196</p>
         ) : null}
         <div className="mb-3 flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
           <button
@@ -1079,9 +1071,9 @@ function LaunchView({
   return (
     <div className="grid gap-4 pb-8 lg:grid-cols-2">
       <section className="panel rounded-2xl p-4">
-        <h2 className="mb-1 font-display text-base font-semibold">Launch a token</h2>
-        <p className="mb-3 text-sm text-mute">
-          Fixed supply of 1,000,000,000. The full supply is locked as single-sided Uniswap V3 liquidity from block 1. Launch fee is {LAUNCH_FEE_OKB} OKB.
+        <h2 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Launch a token</h2>
+        <p className="tabular mb-4 mt-1.5 text-sm text-mute">
+          1B fixed supply · 100% LP permanently locked · {LAUNCH_FEE_OKB} OKB fee
         </p>
         <div className="grid gap-3">
           <Field label="Name" value={name} onChange={setName} />
@@ -1094,37 +1086,25 @@ function LaunchView({
           <Field label="X profile URL" value={twitter} onChange={setTwitter} />
           <Field label="Telegram" value={telegram} onChange={setTelegram} />
           <Field label="Website" value={website} onChange={setWebsite} />
-          <div className="scroll-mb-32 rounded-xl border border-line bg-raised p-3">
+          <div className="scroll-mb-32 space-y-3 rounded-xl border border-line bg-raised p-4 sm:p-5">
             <button
               type="button"
               role="switch"
               aria-checked={holderDividends}
               aria-label="Send 100% of Creator Fees to Token Holders"
               onClick={() => setHolderDividends((value) => !value)}
-              className="flex w-full items-center justify-between gap-3 text-left"
+              className="flex w-full items-center justify-between gap-4 text-left"
             >
-              <span className="text-sm text-ink">Send 100% of Creator Fees to Token Holders</span>
+              <span className="text-sm font-medium text-ink">Send 100% of Creator Fees to Token Holders</span>
               <span className={`relative h-6 w-11 shrink-0 rounded-full ${holderDividends ? "bg-lime" : "bg-line"}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-paper transition ${holderDividends ? "left-5" : "left-0.5"}`} />
               </span>
             </button>
-            <p className="mt-1 text-xs text-mute">All or nothing. When on, 100% of the 70% creator share routes to the token’s HolderDividendPool.</p>
+            {holderDividends ? (
+              <p className="text-sm leading-relaxed text-mute">100% of creator fees go to staked holders automatically.</p>
+            ) : null}
           </div>
-          {holderDividends ? (
-            <div className="scroll-mb-32 rounded-xl border border-line bg-raised p-3">
-              <div className="text-sm text-mute">HolderDividendPool fee recipient</div>
-              {predictedPool ? (
-                <div className="tabular mt-1 break-all text-sm text-ink">{predictedPool}</div>
-              ) : (
-                <p className="mt-1 text-sm text-ink">Deterministic HolderDividendPool</p>
-              )}
-              <p className="mt-1 text-xs text-mute">
-                {holderDividendFactoryReady()
-                  ? "Resolved from HolderDividendFactory.predictPool after the launch token address is predicted."
-                  : "Connect a wallet and enter a name and ticker to preview the deterministic HolderDividendPool."}
-              </p>
-            </div>
-          ) : (
+          {holderDividends ? null : (
             <div className="scroll-mb-32">
               <label className="text-sm text-mute">
                 Creator fee recipient (optional)
@@ -1264,7 +1244,7 @@ function LaunchView({
           </div>
           <div className="mt-2 text-sm text-ink">{`Tax: ${taxBps / 100}% · immutable`}</div>
           <div className="mt-2 text-xs text-mute">
-            Fee recipient: {holderDividends ? predictedPool || "Deterministic HolderDividendPool" : feeRecipient || account || "connected wallet"}
+            Fee recipient: {holderDividends ? "Staked holders" : feeRecipient || account || "connected wallet"}
           </div>
           <div className="mt-1 inline-flex items-center gap-1 text-xs text-emerald">
             <ShieldIcon />
