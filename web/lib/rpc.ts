@@ -2,12 +2,13 @@ import {
   createPublicClient,
   decodeFunctionResult,
   encodeFunctionData,
+  fallback,
   http,
   type Address,
   type PublicClient,
 } from "viem";
 import { CHAINS, rpcUrlsFor, type ChainKey, type XLayerChain } from "./chains";
-import { MULTICALL3, contractsReady, FEE_ROUTER_ADDRESS, LAUNCHPAD_ADDRESS, DEPLOY_BLOCK, POOL_FEE } from "./config";
+import { MULTICALL3, contractsReady, FEE_ROUTER_ADDRESS, LAUNCHPAD_ADDRESS, POOL_FEE } from "./config";
 import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi, quoterPathAbi } from "./abi";
 import { quoteByAddress } from "./quotes";
 
@@ -29,6 +30,7 @@ export type TokenRow = {
   createdAt: bigint;
   pool: Address;
   positionId: bigint;
+  lpNftTokenId: bigint;
   startingMcOkb: bigint;
   tokenIsToken0: boolean;
   quote: Address;
@@ -40,7 +42,18 @@ export type TokenRow = {
   price: bigint;
   marketCap: bigint;
   volumeOkb: bigint;
+  liquidity: bigint;
 };
+
+const poolLiquidityAbi = [
+  { type: "function", name: "liquidity", stateMutability: "view", inputs: [], outputs: [{ type: "uint128" }] },
+] as const;
+
+const RECENT_BLOCK_WINDOW = 400n;
+
+export function recentFromBlock(latest: bigint): bigint {
+  return latest > RECENT_BLOCK_WINDOW ? latest - RECENT_BLOCK_WINDOW : 0n;
+}
 
 export type FeeRouterState = {
   mainToken: Address;
@@ -95,9 +108,16 @@ function rpcEndpoint(chain: XLayerChain): string {
   return rpcUrlsFor(chain)[0];
 }
 
+const RPC_TIMEOUT_MS = 4_500;
+
+function clientTransports(chain: XLayerChain) {
+  const urls = typeof window !== "undefined" ? [rpcEndpoint(chain), ...rpcUrlsFor(chain)] : rpcUrlsFor(chain);
+  return [...new Set(urls)].map((url) => http(url, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }));
+}
+
 function clientFor(chain: XLayerChain): PublicClient {
   return createPublicClient({
-    transport: http(rpcEndpoint(chain), { timeout: 20_000 }),
+    transport: fallback(clientTransports(chain), { rank: false }),
   });
 }
 
@@ -137,7 +157,9 @@ async function getLogsChunked<T>(
   args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>,
 ): Promise<T[]> {
   const latest = typeof args.toBlock === "bigint" ? args.toBlock : await client.getBlockNumber();
-  const start = typeof args.fromBlock === "bigint" ? args.fromBlock : 0n;
+  const requested = typeof args.fromBlock === "bigint" ? args.fromBlock : recentFromBlock(latest);
+  const floor = recentFromBlock(latest);
+  const start = requested > floor ? requested : floor;
   if (start > latest) return [];
   const key = logCacheKey(args);
   const pending = logInflight.get(key);
@@ -155,7 +177,7 @@ async function getLogsChunked<T>(
     const cached = logCache.get(key);
     let logs: unknown[] = [];
     let from = start;
-    if (cached && cached.from === start && cached.to <= latest) {
+    if (cached && cached.to <= latest && cached.to >= start) {
       logs = cached.logs.slice();
       from = cached.to + 1n;
     }
@@ -164,7 +186,12 @@ async function getLogsChunked<T>(
       const part = await queuedGetLogs(client, { ...args, fromBlock: cursor, toBlock } as typeof args);
       logs.push(...part);
     }
-    logCache.set(key, { from: start, to: latest, logs });
+    const floor = recentFromBlock(latest);
+    logs = logs.filter((log) => {
+      const blockNumber = (log as { blockNumber?: bigint }).blockNumber;
+      return typeof blockNumber !== "bigint" || blockNumber >= floor;
+    });
+    logCache.set(key, { from: floor, to: latest, logs });
     return logs;
   })()
     .then(settle, fail)
@@ -177,11 +204,11 @@ async function getLogsChunked<T>(
 
 export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
   const chain = CHAINS[chainKey];
-  const urls = typeof window !== "undefined" ? [rpcEndpoint(chain)] : rpcUrlsFor(chain);
+  const urls = typeof window !== "undefined" ? [rpcEndpoint(chain), ...rpcUrlsFor(chain)] : rpcUrlsFor(chain);
   let lastError = "RPC unavailable";
-  for (const url of urls) {
+  for (const url of [...new Set(urls)]) {
     try {
-      const client = createPublicClient({ transport: http(url, { timeout: 20_000 }) });
+      const client = createPublicClient({ transport: http(url, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }) });
       const [chainIdHex, blockNumber, gasPrice] = await Promise.all([
         client.request({ method: "eth_chainId" }),
         client.getBlockNumber(),
@@ -309,19 +336,62 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
     }
   });
 
-  const tokens: TokenRow[] = [];
-  for (const address of addresses) {
+  const infoRows = await multicall(
+    client,
+    addresses.map((address) => ({
+      target: launchpad,
+      callData: encodeFunctionData({ abi: launchpadAbi, functionName: "getTokenInfo", args: [address] }),
+    })),
+  );
+
+  type TokenInfo = {
+    creator: Address;
+    feeRecipient: Address;
+    name: string;
+    symbol: string;
+    metadataURI: string;
+    createdAt: bigint;
+    pool: Address;
+    positionId: bigint;
+    startingMcOkb: bigint;
+    tokenIsToken0: boolean;
+    quote: Address;
+    startingMc: bigint;
+    extraTaxBps: number;
+    quoteDecimals: number;
+  };
+
+  const infos: Array<{ address: Address; info: TokenInfo }> = [];
+  infoRows.forEach((row, index) => {
+    if (!row.success || !row.returnData || row.returnData === "0x") return;
     try {
-      const info = await client.readContract({
-        address: launchpad,
-        abi: launchpadAbi,
-        functionName: "getTokenInfo",
-        args: [address],
-      });
-      const [totalSupply, slot0] = await Promise.all([
-        client.readContract({ address, abi: erc20Abi, functionName: "totalSupply" }),
-        client.readContract({ address: info.pool, abi: poolAbi, functionName: "slot0" }),
-      ]);
+      const info = decodeFunctionResult({ abi: launchpadAbi, functionName: "getTokenInfo", data: row.returnData }) as TokenInfo;
+      infos.push({ address: addresses[index], info });
+    } catch {
+      /* skip broken rows */
+    }
+  });
+
+  const marketCalls = infos.flatMap(({ address, info }) => [
+    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
+    { target: info.pool, callData: encodeFunctionData({ abi: poolAbi, functionName: "slot0" }) },
+    { target: info.pool, callData: encodeFunctionData({ abi: poolLiquidityAbi, functionName: "liquidity" }) },
+  ]);
+  const marketRows = await multicall(client, marketCalls);
+
+  const tokens: TokenRow[] = [];
+  infos.forEach(({ address, info }, index) => {
+    const supplyRow = marketRows[index * 3];
+    const slotRow = marketRows[index * 3 + 1];
+    const liquidityRow = marketRows[index * 3 + 2];
+    if (!supplyRow?.success || !slotRow?.success) return;
+    try {
+      const totalSupply = decodeFunctionResult({ abi: erc20Abi, functionName: "totalSupply", data: supplyRow.returnData }) as bigint;
+      const slot0 = decodeFunctionResult({ abi: poolAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
+      const liquidity =
+        liquidityRow?.success && liquidityRow.returnData && liquidityRow.returnData !== "0x"
+          ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
+          : 0n;
       const price = priceFromSqrt(slot0[0], info.tokenIsToken0);
       tokens.push({
         address,
@@ -333,6 +403,7 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
         createdAt: info.createdAt,
         pool: info.pool,
         positionId: info.positionId,
+        lpNftTokenId: info.positionId,
         startingMcOkb: info.startingMcOkb,
         tokenIsToken0: info.tokenIsToken0,
         quote: (info.quote || "0xe538905cf8410324e03A5A23C1c177a474D59b2b") as Address,
@@ -344,11 +415,12 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
         price,
         marketCap: (price * totalSupply) / 10n ** 18n,
         volumeOkb: 0n,
+        liquidity,
       });
     } catch {
       /* skip broken rows */
     }
-  }
+  });
 
   return { tokens, feeRouter: feeState, launchFee, deployed: true };
 }
@@ -357,7 +429,7 @@ export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Pro
   if (!contractsReady(chainKey) || tokens.length === 0) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
-  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const fromBlock = recentFromBlock(latest);
   const items: TradeTapeItem[] = [];
   for (const token of tokens) {
     const logs = await getLogsChunked<{
@@ -393,7 +465,7 @@ export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): P
   if (!contractsReady(chainKey) || tokens.length === 0) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
-  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const fromBlock = recentFromBlock(latest);
   const items: TradeTapeItem[] = [];
   const stamps = new Map<string, number>();
   for (const token of tokens) {
@@ -466,7 +538,7 @@ export async function readBurnTape(chainKey: ChainKey): Promise<BurnTapeItem[]> 
   if (!contractsReady(chainKey)) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
-  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const fromBlock = recentFromBlock(latest);
   const logs = await getLogsChunked<{ args: { okbSpent: bigint; tokensBurned: bigint }; transactionHash: `0x${string}`; blockNumber: bigint }>(client, {
     address: FEE_ROUTER_ADDRESS as Address,
     event: feeRouterAbi.find((x) => x.type === "event" && x.name === "BuybackAndBurn") as never,
@@ -487,7 +559,7 @@ export async function readBurnTape(chainKey: ChainKey): Promise<BurnTapeItem[]> 
 export async function readHolders(chainKey: ChainKey, token: Address): Promise<{ address: Address; balance: bigint }[]> {
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
-  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const fromBlock = recentFromBlock(latest);
   const logs = await getLogsChunked<{ args: { from: Address; to: Address } }>(client, {
     address: token,
     event: erc20Abi.find((x) => x.type === "event" && x.name === "Transfer") as never,
@@ -499,15 +571,24 @@ export async function readHolders(chainKey: ChainKey, token: Address): Promise<{
     if (log.args.from !== "0x0000000000000000000000000000000000000000") set.add(log.args.from);
     if (log.args.to !== "0x0000000000000000000000000000000000000000") set.add(log.args.to);
   }
+  const addresses = [...set];
+  const rows = await multicall(
+    client,
+    addresses.map((address) => ({
+      target: token,
+      callData: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [address] }),
+    })),
+  );
   const holders: { address: Address; balance: bigint }[] = [];
-  for (const address of set) {
+  rows.forEach((row, index) => {
+    if (!row.success || !row.returnData || row.returnData === "0x") return;
     try {
-      const balance = await client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [address] });
-      if (balance > 0n) holders.push({ address, balance });
+      const balance = decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: row.returnData }) as bigint;
+      if (balance > 0n) holders.push({ address: addresses[index], balance });
     } catch {
       /* skip */
     }
-  }
+  });
   return holders.sort((a, b) => (a.balance === b.balance ? 0 : a.balance > b.balance ? -1 : 1)).slice(0, 25);
 }
 
@@ -544,7 +625,7 @@ export async function readCreatorFeeShares(
   if (!contractsReady(chainKey)) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
-  const fromBlock = DEPLOY_BLOCK ?? (latest > 20_000n ? latest - 20_000n : 0n);
+  const fromBlock = recentFromBlock(latest);
   const logs = await getLogsChunked<{ args: { token: Address; creatorShare: bigint } }>(client, {
     address: FEE_ROUTER_ADDRESS as Address,
     event: feeRoutedEvent,

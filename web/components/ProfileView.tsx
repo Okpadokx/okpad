@@ -28,6 +28,7 @@ import {
   type TokenRow,
   type TradeTapeItem,
 } from "@/lib/rpc";
+import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { assertSelectedChain, personalSign, walletErrorMessage } from "@/lib/wallet";
 import { explorerAddressUrl, viemChainFor } from "@/lib/chains";
 
@@ -47,6 +48,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [balance, setBalance] = useState(0n);
   const [deployed, setDeployed] = useState(false);
+  const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<LocalProfile>(emptyProfile());
   const [owned, setOwned] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -70,9 +72,13 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const [state, okb] = await Promise.all([readLaunchpadState(wallet.chainKey), readOkbBalance(wallet.chainKey, address)]);
+        const [state, okb] = await Promise.all([
+          fetchLaunchSnapshot(wallet.chainKey).catch(() => readLaunchpadState(wallet.chainKey)),
+          readOkbBalance(wallet.chainKey, address),
+        ]);
         if (cancelled) return;
         setDeployed(state.deployed);
+        setReady(true);
         setTokens(state.tokens);
         setBalance(okb);
         const held = [];
@@ -95,7 +101,10 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         setClaimable(fees);
         setTape(trades.filter((item) => item.trader.toLowerCase() === address.toLowerCase()));
       } catch {
-        if (!cancelled) setStatus("Could not read this profile from the current network.");
+        if (!cancelled) {
+          setReady(true);
+          setStatus("Could not read this profile from the current network.");
+        }
       }
     })();
     return () => {
@@ -292,7 +301,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
             <section className="mt-3 rounded border border-line bg-card p-3">
               {tab === "created" ? (
                 created.length === 0 ? (
-                  <Empty text={deployed ? "This address has not launched a token on the current deployment." : "Awaiting deployment. Token count is 0."} />
+                  <Empty text={!ready ? "Reading live markets." : deployed ? "This address has not launched a token on the current deployment." : "Awaiting deployment. Token count is 0."} />
                 ) : (
                   <ul className="grid gap-2">
                     {created.map((token) => (
@@ -314,7 +323,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
               ) : null}
               {tab === "holdings" ? (
                 holdings.length === 0 ? (
-                  <Empty text={deployed ? "This address holds no OKPad token balances in the current read." : "Awaiting deployment. Token count is 0."} />
+                  <Empty text={!ready ? "Reading live markets." : deployed ? "This address holds no OKPad token balances in the current read." : "Awaiting deployment. Token count is 0."} />
                 ) : (
                   <ul className="grid gap-2">
                     {holdings.map((row) => (
@@ -339,7 +348,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                   ) : null}
                   <ul className="mt-3 grid gap-2">
                     {feeTokens.length === 0 ? (
-                      <Empty text={deployed ? "This address is not a fee recipient on the current deployment." : "Awaiting deployment. Token count is 0."} />
+                      <Empty text={!ready ? "Reading live markets." : deployed ? "This address is not a fee recipient on the current deployment." : "Awaiting deployment. Token count is 0."} />
                     ) : (
                       feeTokens.map((token) => {
                         const share = feeShares.find((row) => row.token.toLowerCase() === token.address.toLowerCase())?.creatorShare ?? 0n;
@@ -369,12 +378,12 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                     </div>
                   ))}
                   {created.length === 0 && tape.length === 0 ? (
-                    <Empty text={deployed ? "No launches, buys, or sells for this address in the current read window." : "Awaiting deployment. Token count is 0."} />
+                    <Empty text={!ready ? "Reading live markets." : deployed ? "No launches, buys, or sells for this address in the current read window." : "Awaiting deployment. Token count is 0."} />
                   ) : null}
                 </div>
               ) : null}
             </section>
-            {!deployed ? <p className="mt-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p> : null}
+            {ready && !deployed ? <p className="mt-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p> : null}
           </>
         )}
       </main>

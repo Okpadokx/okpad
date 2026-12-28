@@ -69,8 +69,12 @@ export function viemChainFor(chainKey: ChainKey) {
 }
 
 export function rpcUrlsFor(chain: XLayerChain): string[] {
-  const override =
-    chain.key === "mainnet" ? process.env.NEXT_PUBLIC_MAINNET_RPC_URL : process.env.NEXT_PUBLIC_TESTNET_RPC_URL;
-  if (override) return [override];
-  return [chain.rpcUrl, chain.fallbackRpcUrl].filter(Boolean) as string[];
+  const preferred =
+    chain.key === "mainnet"
+      ? [process.env.NEXT_PUBLIC_XLAYER_RPC_URL, process.env.NEXT_PUBLIC_MAINNET_RPC_URL]
+      : [process.env.NEXT_PUBLIC_TESTNET_RPC_URL];
+  const urls = [...preferred, chain.rpcUrl, chain.fallbackRpcUrl]
+    .map((url) => (url || "").trim())
+    .filter(Boolean);
+  return [...new Set(urls)];
 }

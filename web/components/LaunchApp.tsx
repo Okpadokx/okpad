@@ -26,6 +26,7 @@ import { fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/pr
 import { executeTrade, quoteTrade } from "@/lib/trade";
 import { APP_DOMAIN, APP_GITHUB_URL, APP_SITE_URL, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
 import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
+import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi, swapRouterAbi, wokbAbi } from "@/lib/abi";
 import {
   getPublicClient,
@@ -75,6 +76,7 @@ export default function LaunchApp() {
   const [tokens, setTokens] = useState<TokenRow[]>([]);
   const [feeRouter, setFeeRouter] = useState<FeeRouterState | null>(null);
   const [deployed, setDeployed] = useState(false);
+  const [ready, setReady] = useState(false);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [burns, setBurns] = useState<BurnTapeItem[]>([]);
   const [stats, setStats] = useState<ProtocolStats>({ tokensLaunched: 0, volume24h: 0n, totalTrades: 0, pendingBuybackOKB: 0n });
@@ -94,24 +96,44 @@ export default function LaunchApp() {
     if (refreshLock.current) return;
     refreshLock.current = true;
     try {
-      const [tel, state, burnLogs] = await Promise.all([
-        readTelemetry(chainKey),
-        readLaunchpadState(chainKey),
-        readBurnTape(chainKey).catch(() => []),
-      ]);
-      const trades = await readTradeTape(chainKey, state.tokens).catch(() => []);
-      const history = await readSwapHistory(chainKey, state.tokens).catch(() => []);
-      const nextStats = protocolStatsFrom(state.tokens, state.feeRouter, history);
+      let state: { tokens: TokenRow[]; feeRouter: FeeRouterState | null; deployed: boolean };
+      let tel: Telemetry;
+      try {
+        const snapshot = await fetchLaunchSnapshot(chainKey);
+        state = snapshot;
+        tel = {
+          chainId: snapshot.chainId,
+          blockNumber: snapshot.blockNumber,
+          gasPrice: null,
+          rpcOk: snapshot.chainId !== null,
+        };
+      } catch {
+        const [fallbackTel, fallbackState] = await Promise.all([readTelemetry(chainKey), readLaunchpadState(chainKey)]);
+        tel = fallbackTel;
+        state = fallbackState;
+      }
       setTelemetry(tel);
       setTokens(state.tokens);
       setFeeRouter(state.feeRouter);
       setDeployed(state.deployed);
-      setTape(trades);
-      setSwaps(history);
-      setStats(nextStats);
-      setBurns(burnLogs);
+      setReady(true);
+      setStats(protocolStatsFrom(state.tokens, state.feeRouter, []));
       if (!selected && state.tokens[0]) setSelected(state.tokens[0].address);
+
+      void Promise.all([
+        readBurnTape(chainKey).catch(() => []),
+        readTradeTape(chainKey, state.tokens).catch(() => []),
+        readSwapHistory(chainKey, state.tokens).catch(() => []),
+        tel.gasPrice === null ? readTelemetry(chainKey).catch(() => tel) : Promise.resolve(tel),
+      ]).then(([burnLogs, trades, history, nextTel]) => {
+        setBurns(burnLogs);
+        setTape(trades);
+        setSwaps(history);
+        setStats(protocolStatsFrom(state.tokens, state.feeRouter, history));
+        setTelemetry(nextTel);
+      });
     } finally {
+      setReady(true);
       refreshLock.current = false;
     }
   }, [chainKey, selected]);
@@ -226,7 +248,9 @@ export default function LaunchApp() {
           <span className="tabular">{telemetry.blockNumber ? `#${telemetry.blockNumber.toString()}` : "block n/a"}</span>
           <span className="tabular">{formatGas(telemetry.gasPrice)}</span>
         </div>
-        {!deployed ? (
+        {!ready ? (
+          <p className="mb-3 text-xs text-mute">Reading live markets.</p>
+        ) : !deployed ? (
           <p className="mb-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
         ) : chainKey === "mainnet" ? (
           <p className="mb-3 text-xs text-emerald">LIVE X Layer Mainnet 196</p>
@@ -275,6 +299,7 @@ export default function LaunchApp() {
             onToggleWatch={(addr) => setWatchlist(toggleWatchlist(addr))}
             explorer={chain.explorer}
             deployed={deployed}
+            ready={ready}
             onTrade={(addr) => {
               setSelected(addr);
               setTab("trade");
@@ -287,7 +312,7 @@ export default function LaunchApp() {
             walletClient={walletClient}
             provider={provider}
             chainKey={chainKey}
-            deployed={deployed}
+            deployed={ready ? deployed : true}
             setStatus={setStatus}
             onLaunched={refresh}
           />
@@ -302,7 +327,7 @@ export default function LaunchApp() {
             provider={provider}
             chainKey={chainKey}
             tape={tape}
-            deployed={deployed}
+            deployed={ready ? deployed : true}
             setStatus={setStatus}
             onDone={refresh}
           />
@@ -315,7 +340,7 @@ export default function LaunchApp() {
             chainKey={chainKey}
             creatorClaim={creatorClaim}
             tokens={tokens}
-            deployed={deployed}
+            deployed={ready ? deployed : true}
             setStatus={setStatus}
             onDone={refresh}
           />
@@ -329,7 +354,7 @@ export default function LaunchApp() {
             chainKey={chainKey}
             account={account}
             explorer={chain.explorer}
-            deployed={deployed}
+            deployed={ready ? deployed : true}
             setStatus={setStatus}
             onDone={refresh}
           />
@@ -445,6 +470,7 @@ function ExploreView({
   onToggleWatch,
   explorer,
   deployed,
+  ready,
   onTrade,
 }: {
   tokens: TokenRow[];
@@ -460,15 +486,16 @@ function ExploreView({
   onToggleWatch: (addr: string) => void;
   explorer: string;
   deployed: boolean;
+  ready: boolean;
   onTrade: (addr: Address) => void;
 }) {
   return (
     <div className="grid gap-4">
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Protocol stats">
-        <Stat label="Tokens Launched" value={String(stats.tokensLaunched)} />
-        <Stat label="24h Volume" value={`${formatOkb(stats.volume24h)} OKB`} />
-        <Stat label="Total Trades" value={String(stats.totalTrades)} />
-        <Stat label="Pending Buyback OKB" value={`${formatOkb(stats.pendingBuybackOKB)} OKB`} />
+        <Stat label="Tokens Launched" value={ready ? String(stats.tokensLaunched) : "…"} />
+        <Stat label="24h Volume" value={ready ? `${formatOkb(stats.volume24h)} OKB` : "…"} />
+        <Stat label="Total Trades" value={ready ? String(stats.totalTrades) : "…"} />
+        <Stat label="Pending Buyback OKB" value={ready ? `${formatOkb(stats.pendingBuybackOKB)} OKB` : "…"} />
       </section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Explore sorts">
@@ -510,7 +537,12 @@ function ExploreView({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {tokens.length === 0 ? (
+          {!ready ? (
+            <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
+              <div className="text-sm font-medium">Reading live markets.</div>
+              <p className="mt-1 text-sm text-mute">Loading tokens and counters from X Layer.</p>
+            </div>
+          ) : tokens.length === 0 ? (
             <div className="rounded border border-dashed border-line bg-raised px-3 py-8 text-center">
               <div className="text-sm font-medium">{filter === "watch" ? "No watched tokens" : "No live markets"}</div>
               <p className="mt-1 text-sm text-mute">
@@ -573,7 +605,7 @@ function ExploreView({
             </div>
           )}
         </section>
-        <aside className="rounded border border-line bg-card p-3">
+        <aside className="rounded border border-line bg-card p-3" aria-label="Live trade tape">
           <h2 className="mb-2 text-sm font-semibold">Live trade tape</h2>
           {tape.length === 0 ? (
             <div className="rounded border border-line bg-raised px-3 py-6">
@@ -583,14 +615,17 @@ function ExploreView({
           ) : (
             <ul className="space-y-2 text-sm">
               {tape.map((item) => (
-                <li key={`${item.txHash}-${item.kind}`} className="border-b border-line pb-2">
+                <li key={`${item.txHash}-${item.kind}`} className="border-b border-line pb-2" data-testid="trade-tape-row">
                   <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
                     {item.kind === "buy" ? "Buy" : "Sell"} {formatOkb(item.okb)} OKB
                   </div>
-                  <AddressLink address={item.trader} />
-                  <a className="ml-2 tabular text-xs text-cobalt" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noreferrer">
-                    {shortAddr(item.txHash)}
-                  </a>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <AddressLink address={item.trader} />
+                    <span className="text-mute">·</span>
+                    <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noreferrer">
+                      {shortAddr(item.txHash)}
+                    </a>
+                  </div>
                 </li>
               ))}
             </ul>

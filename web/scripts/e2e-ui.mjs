@@ -219,12 +219,51 @@ async function runViewport(browser, viewport, label) {
   const page = await context.newPage();
   page.setDefaultNavigationTimeout(90000);
   attachGuards(page, bag);
+  await page.addInitScript(() => {
+    window.__okpadAwaiting = 0;
+    const scan = () => {
+      const text = document.body ? document.body.innerText : "";
+      if (text.includes("Awaiting deployment")) window.__okpadAwaiting += 1;
+    };
+    const start = () => {
+      scan();
+      new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    };
+    if (document.documentElement) start();
+    else document.addEventListener("DOMContentLoaded", start);
+  });
 
-  await page.goto(APP, { waitUntil: "networkidle" });
+  const homeStarted = Date.now();
+  await page.goto(APP, { waitUntil: "domcontentloaded" });
   await page.getByText("OKPad").first().waitFor({ state: "visible" });
   await page.getByText("LIVE X Layer Mainnet 196").waitFor();
   await page.getByText("OKTEST").first().waitFor();
   await page.getByText("Tokens Launched").waitFor();
+  const launchedText = await page.locator("body").innerText();
+  const launchedMatch = launchedText.match(/Tokens Launched\s+(\d+)/);
+  if (!launchedMatch || Number(launchedMatch[1]) < 1) fail(`${label} Tokens Launched stayed at ${launchedMatch ? launchedMatch[1] : "missing"}`);
+  const awaitingHits = await page.evaluate(() => window.__okpadAwaiting || 0);
+  if (awaitingHits) fail(`${label} homepage flashed Awaiting deployment`);
+  if (launchedText.includes("Awaiting deployment")) fail(`${label} homepage still shows Awaiting deployment`);
+  const homeMs = Date.now() - homeStarted;
+  if (homeMs > 3000) fail(`${label} homepage data took ${homeMs}ms`);
+  console.log(`${label} homepage ${homeMs}ms`);
+  const tapeRows = page.getByTestId("trade-tape-row");
+  const tapeCount = await tapeRows.count();
+  if (tapeCount === 0) {
+    const source = fs.readFileSync(new URL("../components/LaunchApp.tsx", import.meta.url), "utf8");
+    if (!source.includes("flex flex-wrap items-center gap-1.5") || !source.includes('<span className="text-mute">·</span>')) {
+      fail(`${label} trade tape separator markup missing`);
+    }
+    console.log(`${label} trade tape idle; separator markup present`);
+  } else {
+    for (let i = 0; i < tapeCount; i += 1) {
+      const rowText = await tapeRows.nth(i).innerText();
+      if (!rowText.includes("·")) fail(`${label} trade tape row missing separator: ${rowText}`);
+      if (/0x[a-fA-F0-9]+\.\.\.[a-fA-F0-9]+0x/i.test(rowText.replace(/\s+/g, ""))) fail(`${label} trade tape mashed trader and tx: ${rowText}`);
+    }
+    console.log(`${label} trade tape rows ${tapeCount}`);
+  }
   await page.getByText("24h Volume").waitFor();
   await page.getByText("Total Trades").waitFor();
   await page.getByText("Pending Buyback OKB").waitFor();
@@ -396,6 +435,27 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("heading", { name: "Invalid address" }).waitFor();
   await assertNoOverflow(page, `${label} token invalid`);
 
+  const liveToken = "0x783140dddc0bca81ba0a293d5f0df47c379d2e3f";
+  const tokenStarted = Date.now();
+  await page.goto(`${APP}/token/${liveToken}`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: /OKPad Test/ }).waitFor();
+  await page.getByLabel("Trust and safety").waitFor();
+  await page.getByText("Market cap").waitFor();
+  await page.getByText("Price", { exact: true }).waitFor();
+  await page.getByText("LP NFT #97322").waitFor();
+  if (await page.getByText("Reading token.").count()) fail(`${label} token page stuck on Reading token.`);
+  const tokenText = await page.locator("body").innerText();
+  if (!tokenText.includes("LP Locked Forever · LP NFT #97322")) fail(`${label} token page missing locked LP NFT ID`);
+  if (tokenText.includes("Awaiting deployment")) fail(`${label} token page shows Awaiting deployment`);
+  const tokenMs = Date.now() - tokenStarted;
+  if (tokenMs > 3000) fail(`${label} token page data took ${tokenMs}ms`);
+  console.log(`${label} token ${tokenMs}ms`);
+  await assertNoOverflow(page, `${label} live token`);
+  await page.screenshot({
+    path: path.join(ARTIFACTS, label === "mobile" ? "live-oktest-lp-mobile.png" : "live-oktest-lp-desktop.png"),
+    fullPage: true,
+  });
+
   await page.goto(`${APP}/token/${SAMPLE}`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Token not found" }).waitFor();
   await assertNoOverflow(page, `${label} token missing`);
@@ -489,6 +549,39 @@ async function runViewport(browser, viewport, label) {
 
   return { label, viewport, sections: SECTIONS.length };
 }
+
+async function assertSnapshotApis() {
+  const cache = "public, s-maxage=5, stale-while-revalidate=30";
+  for (const path of ["/api/snapshot", "/api/token/0x783140dddc0bca81ba0a293d5f0df47c379d2e3f"]) {
+    const coldStarted = Date.now();
+    const cold = await fetch(`${APP}${path}`);
+    const coldMs = Date.now() - coldStarted;
+    if (cold.status !== 200) fail(`${path} status ${cold.status}`);
+    if (cold.headers.get("cache-control") !== cache) fail(`${path} cache-control ${cold.headers.get("cache-control")}`);
+    const warmStarted = Date.now();
+    const warm = await fetch(`${APP}${path}`);
+    const warmMs = Date.now() - warmStarted;
+    if (warm.status !== 200) fail(`${path} warm status ${warm.status}`);
+    const body = await warm.json();
+    if (path === "/api/snapshot") {
+      if (!body.tokens?.length) fail("snapshot missing tokens");
+      const oktest = body.tokens.find((token) => String(token.symbol).toUpperCase() === "OKTEST");
+      if (!oktest) fail("snapshot missing OKTEST");
+      if (String(oktest.lpNftTokenId || oktest.positionId) !== "97322") fail(`snapshot OKTEST LP NFT ${oktest.lpNftTokenId || oktest.positionId}`);
+    } else if (!body.token || String(body.token.symbol).toUpperCase() !== "OKTEST") {
+      fail("token api missing OKTEST");
+    } else if (String(body.token.lpNftTokenId || body.token.positionId) !== "97322") {
+      fail(`token api LP NFT ${body.token.lpNftTokenId || body.token.positionId}`);
+    }
+    const burstStarted = Date.now();
+    const burst = await Promise.all(Array.from({ length: 8 }, () => fetch(`${APP}${path}`)));
+    const burstMs = Date.now() - burstStarted;
+    if (burst.some((res) => res.status !== 200)) fail(`${path} coalesced burst failed`);
+    console.log(`${path} cold ${coldMs}ms warm ${warmMs}ms coalesced ${burstMs}ms`);
+  }
+}
+
+await assertSnapshotApis();
 
 const browser = await chromium.launch({ headless: true });
 const results = [];

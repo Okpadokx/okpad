@@ -6,6 +6,7 @@ import { isAddress } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { pillAddr } from "@/lib/format";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
+import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 
 export function CommandJump() {
   const router = useRouter();
@@ -28,7 +29,8 @@ export function CommandJump() {
 
   useEffect(() => {
     if (!open) return;
-    readLaunchpadState(wallet.chainKey)
+    fetchLaunchSnapshot(wallet.chainKey)
+      .catch(() => readLaunchpadState(wallet.chainKey))
       .then((state) => setTokens(state.tokens))
       .catch(() => setTokens([]));
   }, [open, wallet.chainKey]);

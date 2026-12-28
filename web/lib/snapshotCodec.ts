@@ -1,0 +1,130 @@
+import type { Address } from "viem";
+import type { FeeRouterState, TokenRow } from "./rpc";
+
+export type SnapshotToken = Omit<
+  TokenRow,
+  "createdAt" | "positionId" | "lpNftTokenId" | "startingMcOkb" | "startingMc" | "totalSupply" | "price" | "marketCap" | "volumeOkb" | "liquidity"
+> & {
+  createdAt: string;
+  positionId: string;
+  lpNftTokenId: string;
+  startingMcOkb: string;
+  startingMc: string;
+  totalSupply: string;
+  price: string;
+  marketCap: string;
+  volumeOkb: string;
+  liquidity: string;
+};
+
+export type SnapshotFeeRouter = {
+  [K in keyof FeeRouterState]: FeeRouterState[K] extends bigint ? string : FeeRouterState[K];
+};
+
+export type LaunchSnapshot = {
+  chainKey: "mainnet" | "testnet";
+  deployed: boolean;
+  launchFee: string;
+  blockNumber: string | null;
+  chainId: number | null;
+  feeRouter: SnapshotFeeRouter | null;
+  tokens: SnapshotToken[];
+};
+
+export type TokenSnapshot = {
+  chainKey: "mainnet" | "testnet";
+  deployed: boolean;
+  feeRouter: SnapshotFeeRouter | null;
+  token: SnapshotToken | null;
+};
+
+function feeToJson(fee: FeeRouterState | null): SnapshotFeeRouter | null {
+  if (!fee) return null;
+  return {
+    mainToken: fee.mainToken,
+    mainTokenLocked: fee.mainTokenLocked,
+    platformTreasury: fee.platformTreasury,
+    pendingBuybackOKB: fee.pendingBuybackOKB.toString(),
+    totalFeesCollected: fee.totalFeesCollected.toString(),
+    totalCreatorFeesAccrued: fee.totalCreatorFeesAccrued.toString(),
+    totalTreasuryFeesAccrued: fee.totalTreasuryFeesAccrued.toString(),
+    totalOkbSpentOnBuybacks: fee.totalOkbSpentOnBuybacks.toString(),
+    totalMainTokenBurned: fee.totalMainTokenBurned.toString(),
+    treasuryFees: fee.treasuryFees.toString(),
+    mainTokenSupply: fee.mainTokenSupply.toString(),
+  };
+}
+
+export function feeFromJson(fee: SnapshotFeeRouter | null): FeeRouterState | null {
+  if (!fee) return null;
+  return {
+    mainToken: fee.mainToken,
+    mainTokenLocked: fee.mainTokenLocked,
+    platformTreasury: fee.platformTreasury,
+    pendingBuybackOKB: BigInt(fee.pendingBuybackOKB),
+    totalFeesCollected: BigInt(fee.totalFeesCollected),
+    totalCreatorFeesAccrued: BigInt(fee.totalCreatorFeesAccrued),
+    totalTreasuryFeesAccrued: BigInt(fee.totalTreasuryFeesAccrued),
+    totalOkbSpentOnBuybacks: BigInt(fee.totalOkbSpentOnBuybacks),
+    totalMainTokenBurned: BigInt(fee.totalMainTokenBurned),
+    treasuryFees: BigInt(fee.treasuryFees),
+    mainTokenSupply: BigInt(fee.mainTokenSupply),
+  };
+}
+
+export function tokenToJson(token: TokenRow): SnapshotToken {
+  return {
+    ...token,
+    createdAt: token.createdAt.toString(),
+    positionId: token.positionId.toString(),
+    lpNftTokenId: (token.lpNftTokenId ?? token.positionId).toString(),
+    startingMcOkb: token.startingMcOkb.toString(),
+    startingMc: token.startingMc.toString(),
+    totalSupply: token.totalSupply.toString(),
+    price: token.price.toString(),
+    marketCap: token.marketCap.toString(),
+    volumeOkb: token.volumeOkb.toString(),
+    liquidity: (token.liquidity ?? 0n).toString(),
+  };
+}
+
+export function tokenFromJson(token: SnapshotToken): TokenRow {
+  return {
+    ...token,
+    address: token.address as Address,
+    creator: token.creator as Address,
+    feeRecipient: token.feeRecipient as Address,
+    pool: token.pool as Address,
+    quote: token.quote as Address,
+    createdAt: BigInt(token.createdAt),
+    positionId: BigInt(token.positionId),
+    lpNftTokenId: BigInt(token.lpNftTokenId || token.positionId),
+    startingMcOkb: BigInt(token.startingMcOkb),
+    startingMc: BigInt(token.startingMc),
+    totalSupply: BigInt(token.totalSupply),
+    price: BigInt(token.price),
+    marketCap: BigInt(token.marketCap),
+    volumeOkb: BigInt(token.volumeOkb),
+    liquidity: BigInt(token.liquidity || "0"),
+  };
+}
+
+export function snapshotToJson(input: {
+  chainKey: "mainnet" | "testnet";
+  deployed: boolean;
+  launchFee: bigint;
+  blockNumber: bigint | null;
+  chainId: number | null;
+  feeRouter: FeeRouterState | null;
+  tokens: TokenRow[];
+}): LaunchSnapshot {
+  return {
+    chainKey: input.chainKey,
+    deployed: input.deployed,
+    launchFee: input.launchFee.toString(),
+    blockNumber: input.blockNumber === null ? null : input.blockNumber.toString(),
+    chainId: input.chainId,
+    feeRouter: feeToJson(input.feeRouter),
+    tokens: input.tokens.map(tokenToJson),
+  };
+}

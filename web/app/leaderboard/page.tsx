@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { useWalletSession } from "@/components/WalletSession";
 import { formatOkb } from "@/lib/format";
 import { readCreatorFeeShares, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
+import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 
 type CreatorRow = { address: string; fees: bigint; launched: number };
 type TraderRow = { address: string; volume: bigint };
@@ -13,6 +14,7 @@ type TraderRow = { address: string; volume: bigint };
 export default function LeaderboardPage() {
   const wallet = useWalletSession();
   const [deployed, setDeployed] = useState(false);
+  const [ready, setReady] = useState(false);
   const [creators, setCreators] = useState<CreatorRow[]>([]);
   const [traders, setTraders] = useState<TraderRow[]>([]);
 
@@ -20,14 +22,23 @@ export default function LeaderboardPage() {
     let cancelled = false;
     (async () => {
       try {
-        const state = await readLaunchpadState(wallet.chainKey);
+        const state = await fetchLaunchSnapshot(wallet.chainKey).catch(() => readLaunchpadState(wallet.chainKey));
         if (cancelled) return;
         setDeployed(state.deployed);
+        setReady(true);
         if (!state.deployed) {
           setCreators([]);
           setTraders([]);
           return;
         }
+        setCreators(
+          state.tokens.map((token) => ({ address: token.creator, fees: 0n, launched: 1 })).reduce<CreatorRow[]>((rows, row) => {
+            const existing = rows.find((item) => item.address.toLowerCase() === row.address.toLowerCase());
+            if (existing) existing.launched += 1;
+            else rows.push(row);
+            return rows;
+          }, []),
+        );
         const swaps = await readSwapHistory(wallet.chainKey, state.tokens).catch(() => []);
         const traderMap = new Map<string, bigint>();
         for (const swap of swaps) {
@@ -65,6 +76,7 @@ export default function LeaderboardPage() {
         if (!cancelled) {
           setCreators([]);
           setTraders([]);
+          setReady(true);
         }
       }
     })();
@@ -81,7 +93,7 @@ export default function LeaderboardPage() {
           <h1 className="text-base font-semibold">Top Creators</h1>
           <p className="mt-1 text-sm text-mute">Ranked by 70% fees earned, then tokens launched.</p>
           {creators.length === 0 ? (
-            <p className="mt-3 text-sm text-mute">{deployed ? "No creator activity in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
+            <p className="mt-3 text-sm text-mute">{!ready ? "Reading live markets." : deployed ? "No creator activity in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
           ) : (
             <ol className="mt-3 grid gap-2">
               {creators.map((row, index) => (
@@ -102,7 +114,7 @@ export default function LeaderboardPage() {
           <h2 className="text-base font-semibold">Top Traders</h2>
           <p className="mt-1 text-sm text-mute">Ranked by on-chain OKB swap volume.</p>
           {traders.length === 0 ? (
-            <p className="mt-3 text-sm text-mute">{deployed ? "No trader volume in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
+            <p className="mt-3 text-sm text-mute">{!ready ? "Reading live markets." : deployed ? "No trader volume in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
           ) : (
             <ol className="mt-3 grid gap-2">
               {traders.map((row, index) => (

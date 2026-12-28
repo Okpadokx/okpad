@@ -1,0 +1,43 @@
+import type { ChainKey } from "./chains";
+import type { FeeRouterState, TokenRow } from "./rpc";
+import { feeFromJson, tokenFromJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
+
+export type ClientSnapshot = {
+  deployed: boolean;
+  launchFee: bigint;
+  blockNumber: bigint | null;
+  chainId: number | null;
+  feeRouter: FeeRouterState | null;
+  tokens: TokenRow[];
+};
+
+async function readJson<T>(url: string): Promise<T> {
+  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4_500) });
+  if (!response.ok) throw new Error(`Snapshot request failed (${response.status})`);
+  return (await response.json()) as T;
+}
+
+export async function fetchLaunchSnapshot(chainKey: ChainKey): Promise<ClientSnapshot> {
+  const payload = await readJson<LaunchSnapshot>(`/api/snapshot?chain=${chainKey}`);
+  return {
+    deployed: payload.deployed,
+    launchFee: BigInt(payload.launchFee),
+    blockNumber: payload.blockNumber ? BigInt(payload.blockNumber) : null,
+    chainId: payload.chainId,
+    feeRouter: feeFromJson(payload.feeRouter),
+    tokens: payload.tokens.map(tokenFromJson),
+  };
+}
+
+export async function fetchTokenSnapshot(chainKey: ChainKey, address: string): Promise<{
+  deployed: boolean;
+  feeRouter: FeeRouterState | null;
+  token: TokenRow | null;
+}> {
+  const payload = await readJson<TokenSnapshot>(`/api/token/${address}?chain=${chainKey}`);
+  return {
+    deployed: payload.deployed,
+    feeRouter: feeFromJson(payload.feeRouter),
+    token: payload.token ? tokenFromJson(payload.token) : null,
+  };
+}

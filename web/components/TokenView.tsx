@@ -27,6 +27,7 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
+import { fetchTokenSnapshot } from "@/lib/snapshotClient";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 
 export function TokenView({ rawAddress }: { rawAddress: string }) {
@@ -57,30 +58,41 @@ export function TokenView({ rawAddress }: { rawAddress: string }) {
     let cancelled = false;
     (async () => {
       try {
-        const state = await readLaunchpadState(wallet.chainKey);
+        let found: TokenRow | null = null;
+        let deployedNow = false;
+        try {
+          const snapshot = await fetchTokenSnapshot(wallet.chainKey, rawAddress);
+          found = snapshot.token;
+          deployedNow = snapshot.deployed;
+        } catch {
+          const state = await readLaunchpadState(wallet.chainKey);
+          deployedNow = state.deployed;
+          found = state.tokens.find((row) => row.address.toLowerCase() === rawAddress.toLowerCase()) || null;
+        }
         if (cancelled) return;
-        setDeployed(state.deployed);
-        const found = state.tokens.find((row) => row.address.toLowerCase() === rawAddress.toLowerCase()) || null;
+        setDeployed(deployedNow);
         setToken(found);
+        setLoaded(true);
         if (found) {
-          const [nextHolders, trades, history] = await Promise.all([
-            readHolders(wallet.chainKey, found.address).catch(() => []),
-            readTradeTape(wallet.chainKey, [found]).catch(() => []),
-            readSwapHistory(wallet.chainKey, [found]).catch(() => []),
-          ]);
-          if (!cancelled) {
+          const loadedToken = found;
+          void Promise.all([
+            readHolders(wallet.chainKey, loadedToken.address).catch(() => []),
+            readTradeTape(wallet.chainKey, [loadedToken]).catch(() => []),
+            readSwapHistory(wallet.chainKey, [loadedToken]).catch(() => []),
+          ]).then(([nextHolders, trades, history]) => {
+            if (cancelled) return;
             setHolders(nextHolders);
             setTape(trades);
             setPoints(
               history.map((swap) => ({
-                token: found.address,
+                token: loadedToken.address,
                 timestamp: swap.timestamp || 0,
                 blockNumber: swap.blockNumber,
-                price: priceFromSwap(found, swap),
+                price: priceFromSwap(loadedToken, swap),
                 okb: swap.okb,
               })),
             );
-          }
+          });
         }
       } catch {
         if (!cancelled) setStatus("Could not read this token from the current network.");
@@ -388,7 +400,11 @@ export function TokenView({ rawAddress }: { rawAddress: string }) {
                 <Stat label="Pool" value={`Uniswap V3 1% · ${token.quoteSymbol}`} />
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Trust and safety">
-                <span className="rounded border border-line px-2 py-0.5 text-[11px] text-emerald">LP Locked Forever</span>
+                <span className="rounded border border-line px-2 py-0.5 text-[11px] text-emerald">
+                  {(token.lpNftTokenId ?? token.positionId) > 0n
+                    ? `LP Locked Forever · LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`
+                    : "LP Locked Forever"}
+                </span>
                 <span className="rounded border border-line px-2 py-0.5 text-[11px] text-emerald">No Mint</span>
                 <span className="rounded border border-line px-2 py-0.5 text-[11px] text-emerald">No Pause</span>
                 <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">{token.quoteSymbol}</span>
