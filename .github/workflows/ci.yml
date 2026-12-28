@@ -18,7 +18,33 @@ jobs:
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge build
-      - run: forge test --no-match-path "*Fork*" -vv
+      - name: Run Foundry tests
+        run: |
+          set -o pipefail
+          forge test --no-match-path "*Fork*" -vv --summary 2>&1 | tee foundry-test.log
+      - name: Publish Foundry test summary
+        if: always()
+        run: |
+          {
+            echo "## Foundry Test Results"
+            echo ""
+            echo "Command: `forge test --no-match-path \"*Fork*\" -vv --summary` (live X Layer fork suites excluded; they need a live RPC)."
+            echo ""
+            echo '```'
+            if [ -f foundry-test.log ]; then
+              cat foundry-test.log
+            else
+              echo "foundry-test.log was not produced."
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Foundry test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundry-test-log
+          path: contracts/foundry-test.log
+          if-no-files-found: warn
 
   sdk:
     name: SDK (@okpad/sdk)
