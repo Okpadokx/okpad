@@ -1,0 +1,33 @@
+{
+  "name": "@okpad/mcp",
+  "version": "0.1.0",
+  "description": "OKPad Agent MCP server — JSON-RPC 2.0 over stdio tools for the OKPad launchpad on X Layer Mainnet (196)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "okpad-mcp": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "npm --prefix ../sdk run build && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@okpad/sdk": "file:../sdk",
+    "viem": "2.35.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.7",
+    "typescript": "5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

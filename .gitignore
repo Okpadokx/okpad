@@ -25,3 +25,5 @@ web/test-results/
 *.log
 sdk/dist/
 sdk/node_modules/
+mcp/dist/
+mcp/node_modules/

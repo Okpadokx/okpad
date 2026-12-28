@@ -38,6 +38,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Build and test Agent MCP server (@okpad/mcp)
+        working-directory: mcp
+        run: npm ci && npm test
 
   web:
     name: Web (Next.js)

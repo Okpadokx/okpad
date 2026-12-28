@@ -16,10 +16,11 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 | --- | --- |
 | `contracts/` | Solidity V1 contracts (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `LaunchpadToken`), Foundry unit/fuzz/invariant suites, and `.gas-snapshot` |
 | `sdk/` | `@okpad/sdk` TypeScript SDK: verified addresses, 15 quote assets, typed ABIs, exact 70/10/20 & `sqrtPriceX96` math helpers, calldata builders, and unit tests |
+| `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 7 tools for live X Layer Mainnet `196` reads and unsigned launch / Holder Dividends transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, ABI sync check, and Playwright E2E scripts |
 | `deployments/` | Machine-readable Mainnet `196` deployment manifest, 15-quote registry, and live 6-token on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`) and zero-dep live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
-| `docs/` | Protocol specs: [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md) |
+| `docs/` | Protocol specs: [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md) |
 | `indexer/` | X Layer Mainnet `196` event schema, indexer config from deploy block `79646597`, and log handlers |
 | `abis/` | Full JSON ABIs exported from compiled V1 contracts |
 
@@ -36,6 +37,7 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 ├── deployments/
 ├── docs/
 ├── indexer/
+├── mcp/
 ├── scripts/
 ├── sdk/
 ├── web/
@@ -89,13 +91,16 @@ cd contracts && forge build && forge test --no-match-path "*Fork*" -vv
 # 2. TypeScript SDK typecheck and unit tests
 cd sdk && npm ci && npm run typecheck && npm test
 
-# 3. Offline manifest / SDK / web parity check
+# 3. Agent MCP server build and tests
+cd mcp && npm install && npm test
+
+# 4. Offline manifest / SDK / web parity check
 node scripts/check-manifests.mjs
 
-# 4. Live X Layer Mainnet (196) on-chain RPC check
+# 5. Live X Layer Mainnet (196) on-chain RPC check
 node scripts/verify-live-mainnet.mjs
 
-# 5. Web ABI sync and production build
+# 6. Web ABI sync and production build
 cd web && npm ci && node scripts/check-abi.mjs && npm run build
 ```
 
