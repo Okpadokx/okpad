@@ -351,9 +351,10 @@ contract OKPadV2HookTest is Test {
             ? V4DeltaLibrary.toBalanceDelta(500 ether, -100 ether)
             : V4DeltaLibrary.toBalanceDelta(-100 ether, 500 ether);
         pm.callAfterSwap(key, trader, buySp, buyDelta, "");
-        assertEq(hook.getPoolAccounting(id).totalFeesAccrued, 2 ether);
+        // afterSwap emits telemetry without adding unbacked phantom fees to _poolAccounting
+        assertEq(hook.getPoolAccounting(id).totalFeesAccrued, 0);
 
-        // Sell swap of 100 quote notional => 1% LP fee (1) + 5% sell tax (5) = 6 (total = 8)
+        // Sell swap of 100 quote notional => telemetry emitted, _poolAccounting remains 0 until real deposit
         SwapParams memory sellSp = SwapParams({
             zeroForOne: launchIsToken0,
             amountSpecified: -500 ether,
@@ -363,7 +364,7 @@ contract OKPadV2HookTest is Test {
             ? V4DeltaLibrary.toBalanceDelta(-500 ether, 100 ether)
             : V4DeltaLibrary.toBalanceDelta(100 ether, -500 ether);
         pm.callAfterSwap(key, trader, sellSp, sellDelta, "");
-        assertEq(hook.getPoolAccounting(id).totalFeesAccrued, 8 ether);
+        assertEq(hook.getPoolAccounting(id).totalFeesAccrued, 0);
     }
 
     function test_AntiMev_SameBlockThrottle_And_MaxSwapCap() public {
@@ -381,14 +382,23 @@ contract OKPadV2HookTest is Test {
         vm.prank(creator);
         (, PoolKey memory key,) = factory.registerAndInitializePool(p);
 
-        // Oversized swap (> 10_000 ether) reverts AntiMevMaxSwapExceeded
-        SwapParams memory bigSp = SwapParams({zeroForOne: true, amountSpecified: -10_001 ether, sqrtPriceLimitX96: 0});
+        bool launchIsToken0 = Currency.unwrap(key.currency0) == address(launchToken);
+
+        // Oversized launch-token leg (> 10_000 ether) reverts AntiMevMaxSwapExceeded in afterSwap
+        SwapParams memory bigSp = SwapParams({zeroForOne: !launchIsToken0, amountSpecified: -50 ether, sqrtPriceLimitX96: 0});
+        BalanceDelta bigDelta = launchIsToken0
+            ? V4DeltaLibrary.toBalanceDelta(10_001 ether, -50 ether)
+            : V4DeltaLibrary.toBalanceDelta(-50 ether, 10_001 ether);
         vm.expectRevert(OKPadV2Hook.AntiMevMaxSwapExceeded.selector);
-        pm.callBeforeSwap(key, trader, bigSp, "");
+        pm.callAfterSwap(key, trader, bigSp, bigDelta, "");
 
         // Normal swap succeeds
-        SwapParams memory okSp = SwapParams({zeroForOne: true, amountSpecified: -5_000 ether, sqrtPriceLimitX96: 0});
+        SwapParams memory okSp = SwapParams({zeroForOne: !launchIsToken0, amountSpecified: -10 ether, sqrtPriceLimitX96: 0});
+        BalanceDelta okDelta = launchIsToken0
+            ? V4DeltaLibrary.toBalanceDelta(5_000 ether, -10 ether)
+            : V4DeltaLibrary.toBalanceDelta(-10 ether, 5_000 ether);
         pm.callBeforeSwap(key, trader, okSp, "");
+        pm.callAfterSwap(key, trader, okSp, okDelta, "");
 
         // Second swap in the SAME block by same trader reverts AntiMevSameBlockThrottle
         vm.expectRevert(OKPadV2Hook.AntiMevSameBlockThrottle.selector);
@@ -396,16 +406,21 @@ contract OKPadV2HookTest is Test {
 
         // Exempt wallet can swap multiple times in same block and above cap
         pm.callBeforeSwap(key, exemptWallet, bigSp, "");
+        pm.callAfterSwap(key, exemptWallet, bigSp, bigDelta, "");
         pm.callBeforeSwap(key, exemptWallet, bigSp, "");
+        pm.callAfterSwap(key, exemptWallet, bigSp, bigDelta, "");
 
         // Next block allows trader again
         vm.roll(block.number + 1);
         pm.callBeforeSwap(key, trader, okSp, "");
+        pm.callAfterSwap(key, trader, okSp, okDelta, "");
 
         // After anti-MEV window (20s), big swap and same-block swaps are unrestricted
         vm.warp(block.timestamp + 25);
         pm.callBeforeSwap(key, trader, bigSp, "");
+        pm.callAfterSwap(key, trader, bigSp, bigDelta, "");
         pm.callBeforeSwap(key, trader, bigSp, "");
+        pm.callAfterSwap(key, trader, bigSp, bigDelta, "");
     }
 
     function test_AutoBurn_DeepenLp_PartnerFee_And_70_10_20_Claims() public {

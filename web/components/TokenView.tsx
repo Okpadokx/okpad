@@ -1,22 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { encodeFunctionData, formatEther, isAddress, type Address } from "viem";
 import { AddressLink } from "@/components/AddressLink";
+import { CopyAddressButton } from "@/components/CopyAddressButton";
+import { copyText, useToast } from "@/components/ToastProvider";
 import { ShieldIcon } from "@/components/BrandMark";
 import { PriceChart } from "@/components/PriceChart";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { HolderDividendsBadge, HolderDividendsPanel } from "@/components/HolderDividendsPanel";
 import { TokenAvatar } from "@/components/TokenAvatar";
+import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
-import { POOL_FEE } from "@/lib/config";
+import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
 import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
-import { formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, pillAddr, shortAddr } from "@/lib/format";
+import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, pillAddr, shortAddr } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
 import { executeTrade, quoteTrade } from "@/lib/trade";
-import { parseMetadata, sanitizeUrl } from "@/lib/metadata";
+import { parseMetadata } from "@/lib/metadata";
 import { erc20Abi, swapRouterAbi, wokbAbi } from "@/lib/abi";
 import { preflightContract } from "@/lib/preflight";
 import {
@@ -36,6 +39,7 @@ import { tokenFromJson, type TokenSnapshot } from "@/lib/snapshotCodec";
 import { resolveDividendPool } from "@/lib/dividends";
 import { attachUsdPrices } from "@/lib/prices";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
+import type { Timeframe, TokenMarketPayload } from "@/lib/marketData";
 
 export function TokenView({
   rawAddress,
@@ -58,9 +62,13 @@ export function TokenView({
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState(0n);
   const [tokenBalance, setTokenBalance] = useState(0n);
-  const [copied, setCopied] = useState(false);
+  const swapAmountRef = useRef<HTMLInputElement | null>(null);
+  const { toast } = useToast();
   const [status, setStatus] = useState("");
   const [points, setPoints] = useState<SwapPoint[]>([]);
+  const [timeframe, setTimeframe] = useState<Timeframe>("1h");
+  const [market, setMarket] = useState<TokenMarketPayload | null>(null);
+  const [marketLoading, setMarketLoading] = useState(false);
   const [watched, setWatched] = useState(false);
   const [holderDividends, setHolderDividends] = useState(false);
   const chain = CHAINS[wallet.chainKey];
@@ -135,6 +143,24 @@ export function TokenView({
     if (!valid) return;
     setWatched(readWatchlist().includes(rawAddress.toLowerCase()));
   }, [rawAddress, valid]);
+
+  useEffect(() => {
+    if (!valid || !token) return;
+    let cancelled = false;
+    setMarketLoading(true);
+    fetch(`/api/token/${token.address}/market?chain=${wallet.chainKey}&timeframe=${timeframe}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: TokenMarketPayload | null) => {
+        if (!cancelled && payload) setMarket(payload);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setMarketLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [valid, token, wallet.chainKey, timeframe]);
 
   useEffect(() => {
     if (!token || !wallet.account) {
@@ -325,25 +351,62 @@ export function TokenView({
     }
   }
 
+  const displayHolders = market && market.holders.length > 0
+    ? market.holders
+    : holders.map((h) => ({
+        address: h.address,
+        balance: h.balance.toString(),
+        pct: token && token.totalSupply > 0n ? Number((h.balance * 10_000n) / token.totalSupply) / 100 : 0,
+        label: null,
+      }));
+
   const top10Pct = (() => {
+    if (market && market.holders.length > 0) return market.top10Pct.toFixed(2);
     if (!token || token.totalSupply === 0n || holders.length === 0) return "0";
     const top = holders.slice(0, 10).reduce((sum, holder) => sum + holder.balance, 0n);
     const bps = (top * 10_000n) / token.totalSupply;
     return (Number(bps) / 100).toFixed(2);
   })();
 
+  const volume24hUsd = market?.stats?.volume24hUsd ?? token?.volume24hUsd ?? 0;
+  const priceChange24hPct = market?.stats?.priceChange24hPct ?? token?.priceChange24hPct ?? null;
+  const txns24h = market?.stats?.txns24h ?? token?.txns24h ?? { buys: 0, sells: 0 };
   const meta = token ? parseMetadata(token.metadataURI) : null;
-  let image = "";
-  try {
-    image = meta?.image ? sanitizeUrl(meta.image) : "";
-  } catch {
-    image = "";
+  const shareUrl = token ? `${APP_SITE_URL}/token/${token.address}` : "";
+  const xShareUrl = token
+    ? `https://x.com/intent/tweet?text=${encodeURIComponent(`${token.name} (${token.symbol}) on OKPad · X Layer`)}&url=${encodeURIComponent(shareUrl)}`
+    : "";
+
+  async function shareToken() {
+    if (!token) return;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: token.name + " (" + token.symbol + ") on OKPad", url: shareUrl });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+    const ok = await copyText(shareUrl);
+    toast(ok ? "Link copied" : "Share failed. Copy the page URL from the address bar.");
+  }
+
+  function focusSwap(next: "buy" | "sell") {
+    setSide(next);
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("token-swap-panel")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    window.setTimeout(
+      () => {
+        swapAmountRef.current?.focus({ preventScroll: true });
+      },
+      reduceMotion ? 0 : 420,
+    );
   }
 
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Token" />
-      <main className="mx-auto max-w-6xl px-3 py-4 sm:px-4">
+      <main className="mx-auto max-w-6xl px-3 py-4 pb-28 sm:px-4 md:pb-4">
         {status || wallet.status ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm" role="status">
             {status || wallet.status}
@@ -367,12 +430,7 @@ export function TokenView({
           <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
             <section className="panel rounded-2xl p-4">
               <div className="flex items-start gap-3">
-                {image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={image} alt="" className="h-12 w-12 rounded-xl border border-line object-cover" />
-                ) : (
-                  <TokenAvatar symbol={token.symbol} address={token.address} size={48} />
-                )}
+                <TokenAvatar symbol={token.symbol} address={token.address} image={meta?.image} size={48} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <h1 className="font-display text-lg font-semibold">
@@ -389,36 +447,46 @@ export function TokenView({
                     </button>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                    <span className="tabular">{pillAddr(token.address)}</span>
-                    <button
-                      className="rounded border border-line px-2 py-0.5 text-xs"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(token.address);
-                          setCopied(true);
-                        } catch {
-                          setCopied(false);
-                        }
-                      }}
-                    >
-                      {copied ? "Copied" : "Copy"}
-                    </button>
-                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, token.address)} target="_blank" rel="noreferrer">
+                    <CopyAddressButton address={token.address} label="Copy CA" showAddress />
+                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, token.address)} target="_blank" rel="noopener noreferrer">
                       OKX Explorer
                     </a>
+                    <button
+                      type="button"
+                      className="rounded border border-line px-2 py-0.5 text-xs text-mute hover:text-ink"
+                      onClick={() => void shareToken()}
+                    >
+                      Share
+                    </button>
+                    <a
+                      className="rounded border border-line px-2 py-0.5 text-xs text-mute hover:text-ink"
+                      href={xShareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Post on X
+                    </a>
                   </div>
-                  <div className="mt-2 text-sm">
-                    Creator <AddressLink address={token.creator} />
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span>
+                      Creator <AddressLink address={token.creator} />
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-xs text-mute">
+                      Pool <span className="tabular text-ink">{pillAddr(token.pool)}</span>
+                      <CopyAddressButton address={token.pool} prefix="Pool" label="Copy" />
+                    </span>
                   </div>
                 </div>
               </div>
               {meta?.description ? <p className="mt-3 text-sm text-mute">{meta.description}</p> : null}
-              <div className="mt-3 flex flex-wrap gap-2 text-sm">
-                {meta?.twitter ? <a className="text-cobalt" href={meta.twitter}>X</a> : null}
-                {meta?.telegram ? <a className="text-cobalt" href={meta.telegram}>Telegram</a> : null}
-                {meta?.website ? <a className="text-cobalt" href={meta.website}>Website</a> : null}
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {meta?.twitter || meta?.telegram || meta?.website ? (
+                <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                  {meta?.twitter ? <a className="text-cobalt hover:underline" href={meta.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
+                  {meta?.telegram ? <a className="text-cobalt hover:underline" href={meta.telegram} target="_blank" rel="noopener noreferrer">Telegram</a> : null}
+                  {meta?.website ? <a className="text-cobalt hover:underline" href={meta.website} target="_blank" rel="noopener noreferrer">Website</a> : null}
+                </div>
+              ) : null}
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Stat
                   label="Market cap"
                   value={formatUsdCompact(token.marketCapUsd)}
@@ -429,7 +497,17 @@ export function TokenView({
                   value={formatUsdPrice(token.priceUsd)}
                   hint={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
                 />
-                <Stat label="Pool" value={`Uniswap V3 1% · ${token.quoteSymbol}`} />
+                <Stat
+                  label="24h Volume"
+                  value={formatUsdVolume(volume24hUsd)}
+                  hint={`${txns24h.buys}B / ${txns24h.sells}S`}
+                />
+                <Stat
+                  label="24h Change"
+                  value={formatPctChange(priceChange24hPct)}
+                  hint={`Uniswap V3 1% · ${token.quoteSymbol}`}
+                  tone={priceChange24hPct === null ? undefined : priceChange24hPct > 0 ? "up" : priceChange24hPct < 0 ? "down" : undefined}
+                />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-mute" aria-label="Trust and safety">
                 <span className="inline-flex items-center gap-1 text-ink">
@@ -448,13 +526,38 @@ export function TokenView({
                 <span>{`Tax: ${token.extraTaxBps / 100}%`}</span>
                 <span>·</span>
                 <span>Top 10 Holders {top10Pct}%</span>
+                <span>·</span>
+                <a
+                  className="inline-flex items-center gap-1 text-cobalt hover:underline"
+                  href={`https://repo.sourcify.dev/196/${LAUNCHPAD_ADDRESS}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ShieldIcon />
+                  Sourcify Verified Factory
+                </a>
+                <span>·</span>
+                <a
+                  className="text-cobalt hover:underline"
+                  href={`https://repo.sourcify.dev/196/${LP_LOCKER_ADDRESS}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Verified LP Locker
+                </a>
                 {holderDividends ? <HolderDividendsBadge /> : null}
               </div>
               <div className="mt-4">
-                <PriceChart points={points} />
+                <PriceChart
+                  candles={market?.ohlcv ?? []}
+                  points={points}
+                  timeframe={timeframe}
+                  onTimeframeChange={setTimeframe}
+                  loading={marketLoading}
+                />
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-emerald text-paper" : "border border-line text-mute"}`} onClick={() => setSide("buy")}>
+              <div id="token-swap-panel" className="mt-4 grid scroll-mt-28 grid-cols-2 gap-2">
+                <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`} onClick={() => setSide("buy")}>
                   Buy
                 </button>
                 <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "sell" ? "bg-sell text-paper" : "border border-line text-mute"}`} onClick={() => setSide("sell")}>
@@ -473,7 +576,15 @@ export function TokenView({
               ) : null}
               <label className="mt-3 block text-sm text-mute">
                 {side === "buy" ? (payWithOkb || quoteKind(token.quote) === "okb" ? "OKB amount" : `${token.quoteSymbol} amount`) : "Token amount"}
-                <input className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <input
+                  ref={swapAmountRef}
+                  id="token-swap-amount"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
               </label>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {side === "buy"
@@ -510,41 +621,75 @@ export function TokenView({
               <div className="mt-3 rounded-xl border border-line bg-raised p-3 text-sm tabular">
                 Quoted out: {side === "buy" ? formatTokens(quote) : `${formatQuote(quote, payWithOkb || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${payWithOkb || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}
               </div>
-              <button className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold text-paper ${side === "buy" ? "bg-emerald" : "bg-sell"}`} onClick={trade}>
+              <button className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`} onClick={trade}>
                 {side === "buy" ? "Buy on Uniswap V3" : "Sell on Uniswap V3"}
               </button>
             </section>
             <aside className="grid gap-4">
               {holderDividends ? <HolderDividendsPanel token={token} onStatus={setStatus} /> : null}
               <section className="panel rounded-2xl p-3">
-                <h2 className="mb-2 text-sm font-semibold">Holders</h2>
-                {holders.length === 0 ? (
-                  <p className="text-sm text-mute">No holder balances in the current read window.</p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Top Holders</h2>
+                  <span className="tabular text-xs text-mute">Top 10: {top10Pct}%</span>
+                </div>
+                {displayHolders.length === 0 ? (
+                  <p className="text-sm text-mute">{marketLoading ? "Scanning holders…" : "No holder balances found."}</p>
                 ) : (
-                  <ul className="space-y-1 text-sm">
-                    {holders.map((holder) => (
-                      <li key={holder.address} className="flex justify-between gap-2">
-                        <AddressLink address={holder.address} />
-                        <span className="tabular">{formatTokens(holder.balance)}</span>
+                  <ul className="space-y-1.5 text-sm">
+                    {displayHolders.slice(0, 15).map((holder) => (
+                      <li key={holder.address} className="flex items-center justify-between gap-2 border-b border-line/60 pb-1.5 last:border-0 last:pb-0">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <AddressLink address={holder.address} />
+                          {holder.label ? (
+                            <span className="rounded border border-line bg-raised px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-mute">
+                              {holder.label}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="shrink-0 text-right tabular">
+                          <div className="text-xs text-ink">{holder.pct.toFixed(2)}%</div>
+                          <div className="text-[11px] text-mute">{formatTokens(BigInt(holder.balance))}</div>
+                        </div>
                       </li>
                     ))}
                   </ul>
                 )}
               </section>
               <section className="panel rounded-2xl p-3">
-                <h2 className="mb-2 text-sm font-semibold">Live trade tape</h2>
-                {tape.length === 0 ? (
-                  <p className="text-sm text-mute">No on-chain trades in the current read window.</p>
+                <h2 className="mb-2 text-sm font-semibold">Trade tape</h2>
+                {market && market.trades.length > 0 ? (
+                  market.trades.slice(0, 15).map((item) => (
+                    <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`tabular font-medium ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
+                          {item.kind === "buy" ? "Buy" : "Sell"} {formatUsdVolume(item.volumeUsd)}
+                        </span>
+                        <span className="tabular text-xs text-mute">{formatRelativeTime(item.timestamp)}</span>
+                      </div>
+                      <div className="mt-0.5 tabular text-xs text-mute">
+                        {formatDexNumber(item.tokenAmount, 2)} {token.symbol} · {formatDexNumber(item.quoteAmount, 4)} {item.quoteSymbol}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <AddressLink address={item.trader} />
+                        <span className="text-mute">·</span>
+                        <a className="tabular text-xs text-cobalt" href={`${chain.explorer}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer">
+                          {shortAddr(item.txHash)}
+                        </a>
+                      </div>
+                    </div>
+                  ))
+                ) : tape.length === 0 ? (
+                  <p className="text-sm text-mute">{marketLoading ? "Loading trades…" : "No trades recorded yet."}</p>
                 ) : (
                   tape.slice(0, 12).map((item) => (
-                    <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm">
+                    <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
                       <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
                         {item.kind === "buy" ? "Buy" : "Sell"} {formatOkb(item.okb)} OKB
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <AddressLink address={item.trader} />
                         <span className="text-mute">·</span>
-                        <a className="tabular text-xs text-cobalt" href={`${chain.explorer}/tx/${item.txHash}`} target="_blank" rel="noreferrer">
+                        <a className="tabular text-xs text-cobalt" href={`${chain.explorer}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer">
                           {shortAddr(item.txHash)}
                         </a>
                       </div>
@@ -556,19 +701,83 @@ export function TokenView({
                 Back to Explore
               </Link>
             </aside>
+            <div className="lg:col-span-2">
+              <TokenComments tokenAddress={token.address} />
+            </div>
           </div>
         )}
       </main>
-      <SiteFooter />
+      {token ? (
+        <MobileTradeBar
+          side={side}
+          onTrade={(next) => focusSwap(next)}
+          address={token.address}
+          onShare={() => void shareToken()}
+        />
+      ) : null}
+      <SiteFooter padded />
     </div>
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function MobileTradeBar({
+  side,
+  onTrade,
+  address,
+  onShare,
+}: {
+  side: "buy" | "sell";
+  onTrade: (side: "buy" | "sell") => void;
+  address: string;
+  onShare: () => void;
+}) {
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur md:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      aria-label="Quick trade actions"
+      data-testid="mobile-trade-bar"
+    >
+      <div className="mx-auto grid max-w-6xl grid-cols-4 gap-2 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => onTrade("buy")}
+          aria-pressed={side === "buy"}
+          className="h-11 rounded-xl bg-cta hover:bg-cta-hover text-sm font-semibold text-cta-ink active:opacity-80"
+        >
+          Buy
+        </button>
+        <button
+          type="button"
+          onClick={() => onTrade("sell")}
+          aria-pressed={side === "sell"}
+          className="h-11 rounded-xl bg-sell text-sm font-semibold text-paper active:opacity-80"
+        >
+          Sell
+        </button>
+        <CopyAddressButton
+          address={address}
+          label="Copy CA"
+          className="h-11 rounded-xl border border-line text-sm text-ink active:bg-raised"
+        />
+        <button
+          type="button"
+          onClick={onShare}
+          className="h-11 rounded-xl border border-line text-sm text-ink active:bg-raised"
+        >
+          Share
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "up" | "down" }) {
+  const toneClass = tone === "up" ? "text-emerald" : tone === "down" ? "text-sell" : "";
   return (
     <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
       <div className="text-[11px] text-mute">{label}</div>
-      <div className="tabular mt-1 text-sm font-medium">{value}</div>
+      <div className={`tabular mt-1 text-sm font-medium ${toneClass}`}>{value}</div>
       {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
     </div>
   );

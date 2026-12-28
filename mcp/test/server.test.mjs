@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import http from "node:http";
 import path from "node:path";
 import { decodeFunctionData } from "viem";
 import { directLaunchFactoryAbi, holderDividendPoolAbi } from "@okpad/sdk";
@@ -56,7 +57,7 @@ function runServer(messages, expected, { framing = "newline", env = {} } = {}) {
 const call = (id, name, args = {}) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
 const structured = (res) => res.result.structuredContent;
 
-test("initialize negotiates protocol version and tools/list exposes 9 tools", async () => {
+test("initialize negotiates protocol version and tools/list exposes 11 tools", async () => {
   const res = await runServer(
     [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } } },
@@ -81,6 +82,8 @@ test("initialize negotiates protocol version and tools/list exposes 9 tools", as
     "okpad_build_dividend_tx",
     "okpad_v2_calculate_antisnipe_fee",
     "okpad_v2_validate_launch_config",
+    "okpad_get_dividend_pool",
+    "okpad_get_pool_market_stats",
   ]);
   for (const t of res[1].result.tools) assert.equal(t.inputSchema.type, "object");
   assert.deepEqual(res[2].result, {});
@@ -98,7 +101,7 @@ test("JSON-RPC errors: parse error, unknown method, unknown tool", async () => {
 
 test("Content-Length framing is accepted and echoed", async () => {
   const res = await runServer([{ jsonrpc: "2.0", id: 1, method: "tools/list" }], 1, { framing: "content-length" });
-  assert.equal(res[0].result.tools.length, 9);
+  assert.equal(res[0].result.tools.length, 11);
 });
 
 test("okpad_list_quotes lists 32 quotes and filters by category", async () => {
@@ -314,4 +317,141 @@ test("okpad_v2_validate_launch_config enforces V2 tax caps, exempt list, modules
   assert.equal(structured(res[6]).resolvedParams.holderDividendsEnabled, true);
   assert.equal(structured(res[7]).ok, false);
   assert.match(structured(res[7]).errors.join(" "), /MAX_MODULE_ALLOCATION_BPS/);
+});
+
+test("okpad_get_dividend_pool reads live X Layer 196 dividend state and validates inputs", async () => {
+  const res = await runServer(
+    [
+      call(1, "okpad_get_dividend_pool", { token: OKTEST, account: CREATOR }),
+      call(2, "okpad_get_dividend_pool", {}),
+      call(3, "okpad_get_dividend_pool", { token: "0xbad" }),
+    ],
+    3,
+  );
+  assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
+  const div = structured(res[0]);
+  assert.equal(div.chainId, 196);
+  assert.equal(div.factory, "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675");
+  assert.equal(div.poolImplementation, "0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC");
+  assert.equal(div.token, OKTEST);
+  assert.match(div.pool, /^0x[0-9a-fA-F]{40}$/);
+  assert.match(div.predictedPool, /^0x[0-9a-fA-F]{40}$/);
+  assert.equal(typeof div.deployed, "boolean");
+  assert.equal(div.account, CREATOR);
+  assert.equal(typeof div.totalStaked, "string");
+  assert.equal(typeof div.userStake, "string");
+  assert.equal(typeof div.pendingDividends, "string");
+  assert.equal(typeof div.totalDistributed, "string");
+
+  assert.equal(res[1].result.isError, true);
+  assert.equal(res[2].result.isError, true);
+});
+
+test("okpad_get_pool_market_stats returns 24h volume, % change, txns, and optional recent trades", async () => {
+  const OKTEST_POOL = "0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596";
+  const MISSING_POOL = "0x9999999999999999999999999999999999999999";
+
+  const mockServer = http.createServer((req, res) => {
+    const url = req.url || "";
+    if (url === `/pools/${OKTEST_POOL.toLowerCase()}`) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          data: {
+            id: `x-layer_${OKTEST_POOL.toLowerCase()}`,
+            type: "pool",
+            attributes: {
+              name: "OKTEST / WOKB 1%",
+              pool_name: "OKTEST / WOKB",
+              base_token_price_usd: "0.000002658",
+              base_token_price_native_currency: "0.0000000319",
+              quote_token_price_usd: "84.04",
+              fdv_usd: "2658.15",
+              market_cap_usd: null,
+              reserve_in_usd: "2728.18",
+              volume_usd: { h24: "8.36" },
+              price_change_percentage: { h1: "0", h6: "0", h24: "-2.117" },
+              transactions: {
+                h24: { buys: 1, sells: 2, buyers: 1, sellers: 1, unique_traders: 1 },
+              },
+              pool_created_at: "2026-12-27T23:56:38Z",
+            },
+            relationships: {
+              base_token: { data: { id: `x-layer_${OKTEST.toLowerCase()}`, type: "token" } },
+              quote_token: {
+                data: { id: "x-layer_0xe538905cf8410324e03a5a23c1c177a474d59b2b", type: "token" },
+              },
+            },
+          },
+        }),
+      );
+      return;
+    }
+    if (url === `/pools/${OKTEST_POOL.toLowerCase()}/trades`) {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          data: [
+            {
+              id: "t1",
+              type: "trade",
+              attributes: {
+                tx_hash: "0xdeadbeef",
+                block_number: 79650001,
+                block_timestamp: "2026-12-28T00:10:00Z",
+                kind: "buy",
+                volume_in_usd: "3.50",
+                price_from_in_usd: "84.04",
+                price_to_in_usd: "0.000002658",
+                from_token_amount: "0.0416",
+                to_token_amount: "1316779.5",
+                tx_from_address: CREATOR,
+              },
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    res.writeHead(404, { "content-type": "application/json" });
+    res.end(JSON.stringify({ errors: [{ status: "404", title: "Not Found" }] }));
+  });
+
+  await new Promise((resolve) => mockServer.listen(0, "127.0.0.1", resolve));
+  const { port } = mockServer.address();
+  const apiBase = `http://127.0.0.1:${port}`;
+
+  try {
+    const res = await runServer(
+      [
+        call(1, "okpad_get_pool_market_stats", { pool: OKTEST_POOL }),
+        call(2, "okpad_get_pool_market_stats", { pool: OKTEST_POOL, includeRecentTrades: true }),
+        call(3, "okpad_get_pool_market_stats", { pool: "0xinvalid" }),
+        call(4, "okpad_get_pool_market_stats", { pool: MISSING_POOL }),
+      ],
+      4,
+      { env: { OKPAD_MARKET_API_BASE: apiBase } },
+    );
+
+    assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
+    const stats = structured(res[0]);
+    assert.equal(stats.chainId, 196);
+    assert.equal(stats.poolAddress, OKTEST_POOL);
+    assert.equal(stats.volume24hUsd, 8.36);
+    assert.equal(stats.priceChange24hPct, -2.117);
+    assert.equal(stats.txns24h.total, 3);
+    assert.equal(stats.txns24h.buys, 1);
+    assert.equal(stats.txns24h.sells, 2);
+
+    assert.equal(res[1].result.isError, false, JSON.stringify(res[1]));
+    const withTrades = structured(res[1]);
+    assert.equal(withTrades.recentTradesCount, 1);
+    assert.equal(withTrades.recentTrades[0].txHash, "0xdeadbeef");
+    assert.equal(withTrades.recentTrades[0].kind, "buy");
+
+    assert.equal(res[2].result.isError, true);
+    assert.equal(res[3].result.isError, true);
+  } finally {
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
 });

@@ -16,10 +16,16 @@ export type SnapshotToken = Omit<
   | "quoteUsd"
   | "priceUsd"
   | "marketCapUsd"
+  | "volume24hUsd"
+  | "priceChange24hPct"
+  | "txns24h"
 > & {
   quoteUsd: string;
   priceUsd: string;
   marketCapUsd: string;
+  volume24hUsd: string;
+  priceChange24hPct: string | null;
+  txns24h: { buys: number; sells: number };
   createdAt: string;
   positionId: string;
   lpNftTokenId: string;
@@ -104,6 +110,12 @@ export function tokenToJson(token: TokenRow): SnapshotToken {
     quoteUsd: plainUsd(token.quoteUsd),
     priceUsd: plainUsd(token.priceUsd),
     marketCapUsd: plainUsd(token.marketCapUsd),
+    volume24hUsd: plainUsd(token.volume24hUsd),
+    priceChange24hPct: token.priceChange24hPct === null || token.priceChange24hPct === undefined || !Number.isFinite(token.priceChange24hPct) ? null : token.priceChange24hPct.toFixed(4),
+    txns24h: {
+      buys: Math.max(0, Math.trunc(token.txns24h?.buys ?? 0)),
+      sells: Math.max(0, Math.trunc(token.txns24h?.sells ?? 0)),
+    },
   };
 }
 
@@ -152,6 +164,12 @@ export function tokenFromJson(token: SnapshotToken): TokenRow {
     quoteUsd: Number(token.quoteUsd ?? 0),
     priceUsd: Number(token.priceUsd ?? 0),
     marketCapUsd: Number(token.marketCapUsd ?? 0),
+    volume24hUsd: Number(token.volume24hUsd ?? 0),
+    priceChange24hPct: token.priceChange24hPct === null || token.priceChange24hPct === undefined || token.priceChange24hPct === "" ? null : Number(token.priceChange24hPct),
+    txns24h: {
+      buys: Math.max(0, Math.trunc(token.txns24h?.buys ?? 0)),
+      sells: Math.max(0, Math.trunc(token.txns24h?.sells ?? 0)),
+    },
   };
 }
 

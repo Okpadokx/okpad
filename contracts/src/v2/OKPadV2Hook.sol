@@ -19,9 +19,26 @@ import {
 } from "./interfaces/IV4PoolManagerMinimal.sol";
 import {IOKPadV2Hook} from "./interfaces/IOKPadV2Hook.sol";
 
+interface IV1DividendPoolProbe {
+    function isTrackedAsset(address asset) external view returns (bool);
+    function feeRouter() external view returns (address);
+    function launchFactory() external view returns (address);
+}
+
+interface IV1FeeRouterProbe {
+    function creatorFeesQuote(address recipient, address asset) external view returns (uint256);
+}
+
+interface IV1LaunchFactoryProbe {
+    function quoteOf(address token) external view returns (address);
+    function wokb() external view returns (address);
+}
+
 /// @title OKPadV2Hook
 /// @notice Native OKPad V2 Uniswap V4 launchpad hook for X Layer Mainnet (196).
-/// @dev Enforces permanent LP lock, selectable linear anti-snipe fee decay (Off / 3s / 20s / 60s),
+/// @dev Enforces permanent LP lock, optional immutable Anti-Sniper Opening Fee Decay
+///      (up to 99% opening fee decaying linearly to 1% base fee over 5..120 seconds, or disabled
+///      for flat 1% from block 1), selectable preset decay windows (Off / 3s / 20s / 60s),
 ///      up to 32 immutable snipe-exempt wallets per pool, modular Anti-MEV / Auto-Burn / Deepen-LP
 ///      toggles, split buy/sell tax capped at 5% each, and exact 70/10/20 fee accounting with
 ///      binary Holder Dividends support.
@@ -35,8 +52,16 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
     uint16 public constant MAX_TAX_BPS = 500; // 5.00%
     uint16 public constant MAX_PARTNER_FEE_BPS = 500; // up to 5.00% of distributable fees (carved from 10% treasury)
     uint16 public constant MAX_MODULE_ALLOCATION_BPS = 5_000; // autoBurnBps + deepenLpBps <= 50%
-    uint24 public constant MAX_LAUNCH_FEE_PIPS = 500_000; // 50.00% in Uniswap V4 pips (1e-6)
+    uint24 public constant MAX_LAUNCH_FEE_PIPS = 500_000; // 50.00% in Uniswap V4 pips (1e-6) for preset modes
     uint24 public constant MAX_BASE_FEE_PIPS = 100_000; // 10.00% in Uniswap V4 pips (1e-6)
+
+    // Anti-Sniper Opening Fee Decay immutable safety bounds
+    uint16 public constant BASE_FEE_BPS = 100; // 1.00% standard base fee
+    uint24 public constant BASE_FEE_PIPS = 10_000; // 1.00% in Uniswap V4 pips (1e-6)
+    uint16 public constant MAX_OPENING_FEE_BPS = 9_900; // 99.00% hard cap (990,000 pips < V4 1,000,000 max)
+    uint64 public constant MIN_DECAY_DURATION = 5; // 5 seconds minimum decay window
+    uint64 public constant MAX_DECAY_DURATION = 120; // 120 seconds maximum decay window (prevents honeypots)
+    uint256 public constant BPS_TO_PIPS = 100; // 1 bps (1e-4) = 100 pips (1e-6)
 
     uint256 public constant BPS_DENOMINATOR = 10_000;
     uint256 public constant PIPS_DENOMINATOR = 1_000_000;
@@ -63,10 +88,12 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
     bool public factoryLocked;
 
     mapping(PoolId => PoolConfig) private _poolConfigs;
+    mapping(PoolId => AntiSniperConfig) private _antiSniperConfigs;
     mapping(PoolId => PoolFeeAccounting) private _poolAccounting;
     mapping(PoolId => mapping(address => bool)) private _exemptWallets;
     mapping(PoolId => uint256) private _exemptWalletCounts;
     mapping(PoolId => mapping(address => uint256)) private _lastSwapBlock;
+    mapping(address => bool) public trustedRouters;
 
     // Claimable ERC-20 fee balances per (poolId, asset)
     mapping(PoolId => mapping(address => uint256)) public claimableCreator;
@@ -89,6 +116,9 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
     error TooManyExemptWallets();
     error TaxExceedsCap();
     error InvalidFeeConfig();
+    error InvalidAntiSniperConfig();
+    error InvalidAntiSniperFee();
+    error InvalidAntiSniperDuration();
     error InvalidModuleConfig();
     error InvalidPartnerConfig();
     error AntiMevSameBlockThrottle();
@@ -96,6 +126,9 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
     error UnauthorizedClaim();
     error NothingToClaim();
     error ZeroAmount();
+    error UnsupportedDividendRewardAsset();
+
+    event TrustedRouterUpdated(address indexed router, bool trusted);
 
     modifier onlyPoolManager() {
         if (msg.sender != poolManager) revert OnlyPoolManager();
@@ -131,8 +164,32 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         factoryLocked = true;
     }
 
+    /// @notice Configures trusted router contracts permitted to forward end-user attribution in hookData.
+    function setTrustedRouter(address router, bool trusted) external {
+        if (msg.sender != deployer) revert OnlyDeployer();
+        if (router == address(0)) revert ZeroAddress();
+        trustedRouters[router] = trusted;
+        emit TrustedRouterUpdated(router, trusted);
+    }
+
     /// @inheritdoc IOKPadV2Hook
     function registerPool(RegisterPoolParams calldata params) external onlyFactory {
+        _registerPoolCore(params, false, AntiSniperParams({enabled: false, openingFeeBps: 0, decayDurationSeconds: 0}));
+    }
+
+    /// @inheritdoc IOKPadV2Hook
+    function registerPoolWithAntiSniper(RegisterPoolParams calldata params, AntiSniperParams calldata antiSniper)
+        external
+        onlyFactory
+    {
+        _registerPoolCore(params, true, antiSniper);
+    }
+
+    function _registerPoolCore(
+        RegisterPoolParams calldata params,
+        bool hasCustomAntiSniper,
+        AntiSniperParams memory antiSniper
+    ) internal {
         PoolConfig storage cfg = _poolConfigs[params.poolId];
         if (cfg.registered) revert PoolAlreadyRegistered();
 
@@ -145,12 +202,82 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         if (params.buyTaxBps > MAX_TAX_BPS || params.sellTaxBps > MAX_TAX_BPS) {
             revert TaxExceedsCap();
         }
-        if (params.baseFeePips > MAX_BASE_FEE_PIPS || params.launchFeePips > MAX_LAUNCH_FEE_PIPS) {
-            revert InvalidFeeConfig();
+
+        uint24 resolvedBaseFeePips;
+        uint24 resolvedLaunchFeePips;
+
+        if (hasCustomAntiSniper) {
+            // Prevent ambiguous dual-mode configuration between preset AntiSnipeMode and custom AntiSniperParams.
+            if (params.antiSnipeMode != AntiSnipeMode.Off) {
+                revert InvalidAntiSniperConfig();
+            }
+            if (params.baseFeePips != 0 && params.baseFeePips != BASE_FEE_PIPS) {
+                revert InvalidFeeConfig();
+            }
+            resolvedBaseFeePips = BASE_FEE_PIPS;
+
+            if (antiSniper.enabled) {
+                if (antiSniper.openingFeeBps < BASE_FEE_BPS || antiSniper.openingFeeBps > MAX_OPENING_FEE_BPS) {
+                    revert InvalidAntiSniperFee();
+                }
+                if (
+                    antiSniper.decayDurationSeconds < MIN_DECAY_DURATION
+                        || antiSniper.decayDurationSeconds > MAX_DECAY_DURATION
+                ) {
+                    revert InvalidAntiSniperDuration();
+                }
+
+                resolvedLaunchFeePips = uint24(uint256(antiSniper.openingFeeBps) * BPS_TO_PIPS);
+                _antiSniperConfigs[params.poolId] = AntiSniperConfig({
+                    enabled: true,
+                    openingFeeBps: antiSniper.openingFeeBps,
+                    baseFeeBps: BASE_FEE_BPS,
+                    decayDurationSeconds: antiSniper.decayDurationSeconds,
+                    launchTimestamp: 0,
+                    decayEndTimestamp: 0
+                });
+
+                emit AntiSniperConfigured(
+                    params.poolId, true, antiSniper.openingFeeBps, BASE_FEE_BPS, antiSniper.decayDurationSeconds
+                );
+            } else {
+                if (antiSniper.openingFeeBps != 0 || antiSniper.decayDurationSeconds != 0) {
+                    revert InvalidAntiSniperConfig();
+                }
+
+                resolvedLaunchFeePips = BASE_FEE_PIPS;
+                _antiSniperConfigs[params.poolId] = AntiSniperConfig({
+                    enabled: false,
+                    openingFeeBps: BASE_FEE_BPS,
+                    baseFeeBps: BASE_FEE_BPS,
+                    decayDurationSeconds: 0,
+                    launchTimestamp: 0,
+                    decayEndTimestamp: 0
+                });
+
+                emit AntiSniperConfigured(params.poolId, false, BASE_FEE_BPS, BASE_FEE_BPS, 0);
+            }
+        } else {
+            if (params.baseFeePips > MAX_BASE_FEE_PIPS || params.launchFeePips > MAX_LAUNCH_FEE_PIPS) {
+                revert InvalidFeeConfig();
+            }
+            if (params.antiSnipeMode != AntiSnipeMode.Off && params.launchFeePips < params.baseFeePips) {
+                revert InvalidFeeConfig();
+            }
+            resolvedBaseFeePips = params.baseFeePips;
+            resolvedLaunchFeePips =
+                params.antiSnipeMode == AntiSnipeMode.Off ? params.baseFeePips : params.launchFeePips;
+
+            _antiSniperConfigs[params.poolId] = AntiSniperConfig({
+                enabled: false,
+                openingFeeBps: uint16(resolvedLaunchFeePips / BPS_TO_PIPS),
+                baseFeeBps: uint16(resolvedBaseFeePips / BPS_TO_PIPS),
+                decayDurationSeconds: 0,
+                launchTimestamp: 0,
+                decayEndTimestamp: 0
+            });
         }
-        if (params.antiSnipeMode != AntiSnipeMode.Off && params.launchFeePips < params.baseFeePips) {
-            revert InvalidFeeConfig();
-        }
+
         if (params.partnerFeeBps > MAX_PARTNER_FEE_BPS) {
             revert InvalidPartnerConfig();
         }
@@ -181,8 +308,8 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         cfg.partnerFeeBps = params.partnerFeeBps;
         cfg.buyTaxBps = params.buyTaxBps;
         cfg.sellTaxBps = params.sellTaxBps;
-        cfg.baseFeePips = params.baseFeePips;
-        cfg.launchFeePips = params.antiSnipeMode == AntiSnipeMode.Off ? params.baseFeePips : params.launchFeePips;
+        cfg.baseFeePips = resolvedBaseFeePips;
+        cfg.launchFeePips = resolvedLaunchFeePips;
         cfg.antiSnipeMode = params.antiSnipeMode;
         cfg.holderDividendsEnabled = params.holderDividendsEnabled;
         cfg.registered = true;
@@ -228,10 +355,15 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         if (!cfg.registered) revert PoolNotRegistered();
         if (cfg.initialized) revert PoolAlreadyInitialized();
 
-        cfg.launchTimestamp = uint64(block.timestamp);
+        uint64 ts = uint64(block.timestamp);
+        cfg.launchTimestamp = ts;
         cfg.initialized = true;
 
-        emit PoolInitialized(poolId, cfg.launchTimestamp);
+        AntiSniperConfig storage asc = _antiSniperConfigs[poolId];
+        asc.launchTimestamp = ts;
+        asc.decayEndTimestamp = asc.enabled ? ts + asc.decayDurationSeconds : ts;
+
+        emit PoolInitialized(poolId, ts);
         return IHooks.beforeInitialize.selector;
     }
 
@@ -245,7 +377,7 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         revert PermanentLpLock();
     }
 
-    function beforeSwap(address sender, PoolKey calldata key, SwapParams calldata params, bytes calldata hookData)
+    function beforeSwap(address sender, PoolKey calldata key, SwapParams calldata, bytes calldata hookData)
         external
         override
         onlyPoolManager
@@ -259,19 +391,12 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         bool exempt = _exemptWallets[poolId][trader];
 
         if ((cfg.moduleFlags & MODULE_ANTI_MEV) != 0 && !exempt) {
-            uint64 window = antiMevWindow(cfg.antiSnipeMode);
+            AntiSniperConfig storage asc = _antiSniperConfigs[poolId];
+            uint64 window = asc.enabled ? asc.decayDurationSeconds : antiMevWindow(cfg.antiSnipeMode);
             if (block.timestamp < uint256(cfg.launchTimestamp) + uint256(window)) {
                 if (_lastSwapBlock[poolId][trader] == block.number) {
                     revert AntiMevSameBlockThrottle();
                 }
-
-                uint256 swapSize = _abs256(params.amountSpecified);
-                uint256 refCap = _antiMevReferenceCap(cfg.launchToken);
-                uint256 maxAllowed = (refCap * cfg.antiMevMaxSwapBps) / BPS_DENOMINATOR;
-                if (maxAllowed > 0 && swapSize > maxAllowed) {
-                    revert AntiMevMaxSwapExceeded();
-                }
-
                 _lastSwapBlock[poolId][trader] = block.number;
             }
         }
@@ -292,6 +417,23 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         if (!cfg.initialized) revert PoolNotInitialized();
 
         address trader = _resolveTrader(sender, hookData);
+        bool exempt = _exemptWallets[poolId][trader];
+
+        // Enforce Anti-MEV max-swap cap against the actual launch-token leg of BalanceDelta
+        // so 6-decimal quotes (e.g. USDC) and 18-decimal launch tokens are never unit-mismatched.
+        if ((cfg.moduleFlags & MODULE_ANTI_MEV) != 0 && !exempt) {
+            AntiSniperConfig storage asc = _antiSniperConfigs[poolId];
+            uint64 window = asc.enabled ? asc.decayDurationSeconds : antiMevWindow(cfg.antiSnipeMode);
+            if (block.timestamp < uint256(cfg.launchTimestamp) + uint256(window)) {
+                uint256 launchTokenAmount = _extractLaunchTokenDelta(cfg.launchToken, key, delta);
+                uint256 refCap = _antiMevReferenceCap(cfg.launchToken);
+                uint256 maxAllowed = (refCap * cfg.antiMevMaxSwapBps) / BPS_DENOMINATOR;
+                if (maxAllowed > 0 && launchTokenAmount > maxAllowed) {
+                    revert AntiMevMaxSwapExceeded();
+                }
+            }
+        }
+
         bool isBuy = _isBuySwap(cfg.launchToken, key, params.zeroForOne);
         uint16 taxBps = isBuy ? cfg.buyTaxBps : cfg.sellTaxBps;
         uint24 effectiveFeePips = quoteEffectiveFeePips(poolId, trader, block.timestamp);
@@ -301,10 +443,10 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         uint256 taxFeePart = (notional * taxBps) / BPS_DENOMINATOR;
         uint256 totalFee = lpFeePart + taxFeePart;
 
-        if (totalFee > 0) {
-            _accrueFeeAccounting(poolId, cfg, totalFee);
-        }
-
+        // NOTE: Do NOT call _accrueFeeAccounting here; afterSwap returns 0 delta and does not
+        // pull ERC-20 tokens from PoolManager. _poolAccounting is updated exclusively by
+        // depositAndAccrueFee when real tokens enter this contract, preventing phantom fees
+        // and double-counting.
         emit SwapProcessed(poolId, trader, isBuy, taxBps, effectiveFeePips, totalFee);
         return (IHooks.afterSwap.selector, 0);
     }
@@ -410,6 +552,9 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
 
         amount = claimableCreator[poolId][asset];
         if (amount == 0) revert NothingToClaim();
+        if (cfg.holderDividendsEnabled && !isDividendRecipientCompatible(cfg.feeRecipient, cfg.launchToken, asset)) {
+            revert UnsupportedDividendRewardAsset();
+        }
         claimableCreator[poolId][asset] = 0;
 
         IERC20(asset).safeTransfer(cfg.feeRecipient, amount);
@@ -472,6 +617,78 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         return _poolConfigs[poolId];
     }
 
+    /// @inheritdoc IOKPadV2Hook
+    function getAntiSniperConfig(PoolId poolId) external view override returns (AntiSniperConfig memory) {
+        if (!_poolConfigs[poolId].registered) revert PoolNotRegistered();
+        return _antiSniperConfigs[poolId];
+    }
+
+    /// @inheritdoc IOKPadV2Hook
+    function currentSwapFeeBps(PoolId poolId) external view override returns (uint16) {
+        return quoteAntiSniperFeeBps(poolId, block.timestamp);
+    }
+
+    /// @inheritdoc IOKPadV2Hook
+    function quoteAntiSniperFeeBps(PoolId poolId, uint256 timestamp) public view override returns (uint16) {
+        PoolConfig storage cfg = _poolConfigs[poolId];
+        if (!cfg.registered) revert PoolNotRegistered();
+
+        AntiSniperConfig storage asc = _antiSniperConfigs[poolId];
+        if (!cfg.initialized) {
+            return uint16(cfg.baseFeePips / BPS_TO_PIPS);
+        }
+
+        if (asc.enabled) {
+            return computeAntiSniperFeeBps(asc.openingFeeBps, asc.decayDurationSeconds, asc.launchTimestamp, timestamp);
+        }
+
+        if (cfg.antiSnipeMode != AntiSnipeMode.Off) {
+            return uint16(quoteEffectiveFeePips(poolId, address(0), timestamp) / BPS_TO_PIPS);
+        }
+
+        return uint16(cfg.baseFeePips / BPS_TO_PIPS);
+    }
+
+    /// @inheritdoc IOKPadV2Hook
+    /// @dev Monotonic linear decay from `openingFeeBps` down to `BASE_FEE_BPS` (100 bps = 1%)
+    ///      over [launchTimestamp, launchTimestamp + decayDurationSeconds]:
+    ///      - elapsed == 0: openingFeeBps
+    ///      - 0 < elapsed < decayDuration: openingFeeBps - ((openingFeeBps - BASE_FEE_BPS) * elapsed) / decayDuration
+    ///      - elapsed >= decayDuration: BASE_FEE_BPS forever
+    function computeAntiSniperFeeBps(
+        uint16 openingFeeBps,
+        uint64 decayDurationSeconds,
+        uint64 launchTimestamp,
+        uint256 currentTimestamp
+    ) public pure override returns (uint16) {
+        if (openingFeeBps <= BASE_FEE_BPS || decayDurationSeconds == 0) {
+            return BASE_FEE_BPS;
+        }
+        if (currentTimestamp <= uint256(launchTimestamp)) {
+            return openingFeeBps;
+        }
+
+        uint256 elapsed = currentTimestamp - uint256(launchTimestamp);
+        if (elapsed >= uint256(decayDurationSeconds)) {
+            return BASE_FEE_BPS;
+        }
+
+        uint256 drop = (uint256(openingFeeBps - BASE_FEE_BPS) * elapsed) / uint256(decayDurationSeconds);
+        return uint16(uint256(openingFeeBps) - drop);
+    }
+
+    /// @inheritdoc IOKPadV2Hook
+    function antiSniperTimeRemaining(PoolId poolId) external view override returns (uint64) {
+        PoolConfig storage cfg = _poolConfigs[poolId];
+        if (!cfg.registered) revert PoolNotRegistered();
+
+        AntiSniperConfig storage asc = _antiSniperConfigs[poolId];
+        if (!asc.enabled || !cfg.initialized || block.timestamp >= asc.decayEndTimestamp) {
+            return 0;
+        }
+        return uint64(asc.decayEndTimestamp - uint64(block.timestamp));
+    }
+
     function getPoolAccounting(PoolId poolId) external view override returns (PoolFeeAccounting memory) {
         return _poolAccounting[poolId];
     }
@@ -512,7 +729,18 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         PoolConfig storage cfg = _poolConfigs[poolId];
         if (!cfg.registered) revert PoolNotRegistered();
 
-        if (_exemptWallets[poolId][trader] || cfg.antiSnipeMode == AntiSnipeMode.Off || !cfg.initialized) {
+        if (_exemptWallets[poolId][trader] || !cfg.initialized) {
+            return cfg.baseFeePips;
+        }
+
+        AntiSniperConfig storage asc = _antiSniperConfigs[poolId];
+        if (asc.enabled) {
+            uint16 feeBps =
+                computeAntiSniperFeeBps(asc.openingFeeBps, asc.decayDurationSeconds, asc.launchTimestamp, timestamp);
+            return uint24(uint256(feeBps) * BPS_TO_PIPS);
+        }
+
+        if (cfg.antiSnipeMode == AntiSnipeMode.Off) {
             return cfg.baseFeePips;
         }
 
@@ -590,11 +818,65 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         );
     }
 
-    /// @dev Always attribute swaps to the PoolManager-authenticated sender.
-    ///      Never decode arbitrary trader addresses from untrusted hookData, which would allow
-    ///      callers to spoof snipe-exempt wallets or grief other traders' same-block throttles.
-    function _resolveTrader(address sender, bytes calldata) internal pure returns (address trader) {
+    /// @notice Returns false if recipient is a V1 HolderDividendPool that would revert with
+    ///         UnsupportedRewardAsset() for `asset`, preventing permanent lock of V2 ERC-20 fees.
+    function isDividendRecipientCompatible(address recipient, address launchToken, address asset)
+        public
+        view
+        returns (bool)
+    {
+        if (recipient.code.length == 0) return true;
+        try IV1DividendPoolProbe(recipient).isTrackedAsset(asset) returns (bool tracked) {
+            if (tracked) return true;
+            try IV1DividendPoolProbe(recipient).feeRouter() returns (address v1FeeRouter) {
+                if (v1FeeRouter.code.length > 0) {
+                    try IV1FeeRouterProbe(v1FeeRouter).creatorFeesQuote(recipient, asset) returns (uint256 queued) {
+                        if (queued > 0) return true;
+                    } catch {}
+                }
+            } catch {}
+            try IV1DividendPoolProbe(recipient).launchFactory() returns (address v1Factory) {
+                if (v1Factory.code.length > 0) {
+                    try IV1LaunchFactoryProbe(v1Factory).quoteOf(launchToken) returns (address v1Quote) {
+                        if (v1Quote == asset && v1Quote != address(0)) {
+                            address wokbAddr = address(0);
+                            try IV1LaunchFactoryProbe(v1Factory).wokb() returns (address w) {
+                                wokbAddr = w;
+                            } catch {}
+                            if (asset != wokbAddr) return true;
+                        }
+                    } catch {}
+                }
+            } catch {}
+            return false;
+        } catch {
+            // Not a V1 HolderDividendPool (e.g., a V2-native dividend vault)
+            return true;
+        }
+    }
+
+    /// @dev Attributes swaps to the PoolManager-authenticated sender, OR to the end-user trader
+    ///      encoded in hookData ONLY when `sender` is an explicitly whitelisted trusted router.
+    ///      Untrusted callers can never spoof hookData.
+    function _resolveTrader(address sender, bytes calldata hookData) internal view returns (address trader) {
+        if (trustedRouters[sender] && hookData.length == 32) {
+            address attributed = abi.decode(hookData, (address));
+            if (attributed != address(0)) {
+                return attributed;
+            }
+        }
         return sender;
+    }
+
+    function _extractLaunchTokenDelta(address launchToken, PoolKey calldata key, BalanceDelta delta)
+        internal
+        pure
+        returns (uint256)
+    {
+        int128 launchDelta = Currency.unwrap(key.currency0) == launchToken
+            ? V4DeltaLibrary.amount0(delta)
+            : V4DeltaLibrary.amount1(delta);
+        return _abs128(launchDelta);
     }
 
     function _isBuySwap(address launchToken, PoolKey calldata key, bool zeroForOne) internal pure returns (bool) {

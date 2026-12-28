@@ -240,7 +240,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                     >
                       {copied ? "Copied" : "Copy"}
                     </button>
-                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, address)} target="_blank" rel="noreferrer">
+                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, address)} target="_blank" rel="noopener noreferrer">
                       OKX Explorer
                     </a>
                   </div>
@@ -268,7 +268,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                     <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={profile.telegram} onChange={(e) => setProfile({ ...profile, telegram: e.target.value })} />
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    <button className="rounded-lg bg-lime px-3 py-2 text-sm font-semibold text-paper" onClick={saveProfile}>
+                    <button className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-cta-ink" onClick={saveProfile}>
                       Save profile
                     </button>
                     <button className="rounded border border-line px-3 py-2 text-sm" onClick={signOwnership}>
@@ -292,7 +292,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                   key={id}
                   role="tab"
                   aria-selected={tab === id}
-                  className={`rounded-lg px-3 py-1.5 text-sm ${tab === id ? "bg-lime text-paper" : "border border-line text-mute"}`}
+                  className={`rounded-lg px-3 py-1.5 text-sm ${tab === id ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`}
                   onClick={() => setTab(id)}
                 >
                   {label}

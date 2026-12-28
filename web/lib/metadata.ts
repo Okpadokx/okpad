@@ -28,6 +28,21 @@ export function sanitizeUrl(raw: string): string {
   return value;
 }
 
+export function resolveImageUrl(raw?: string | null): string {
+  if (!raw) return "";
+  try {
+    const clean = sanitizeUrl(raw);
+    if (!clean) return "";
+    if (clean.startsWith("ipfs://")) {
+      const path = clean.slice("ipfs://".length).replace(/^ipfs\//i, "");
+      return path ? `https://ipfs.io/ipfs/${path}` : "";
+    }
+    return clean;
+  } catch {
+    return "";
+  }
+}
+
 export function encodeMetadata(meta: TokenMeta): string {
   return JSON.stringify({
     description: sanitizeText(meta.description, 500),

@@ -57,6 +57,11 @@ interface IOKPadV2Factory {
         external
         returns (PoolId poolId, PoolKey memory key, int24 tick);
 
+    function registerAndInitializePoolWithAntiSniper(
+        LaunchV2Params calldata params,
+        IOKPadV2Hook.AntiSniperParams calldata antiSniper
+    ) external returns (PoolId poolId, PoolKey memory key, int24 tick);
+
     function updateMetadataURI(PoolId poolId, string calldata newMetadataURI) external;
 
     function getLaunchRecord(PoolId poolId) external view returns (LaunchRecord memory);

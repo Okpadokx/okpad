@@ -1,0 +1,5 @@
+# OKPad on X Layer: https://okpad.family
+User-agent: *
+Allow: /
+
+Sitemap: https://okpad.family/sitemap.xml

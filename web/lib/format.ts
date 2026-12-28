@@ -46,6 +46,31 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
+export function formatUsdVolume(value?: number | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "$0";
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1_000) return `$${(value / 1_000).toFixed(2)}K`;
+  if (abs >= 0.01) return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatUsdPrice(value);
+}
+
+export function formatPctChange(value?: number | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value)) return "—";
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${value.toFixed(2)}%`;
+}
+
+export function formatRelativeTime(timestampSec?: number | null): string {
+  if (!timestampSec || !Number.isFinite(timestampSec) || timestampSec <= 0) return "—";
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - Math.floor(timestampSec));
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+
 export function formatPoolLiquidity(value?: bigint | null): string {
   if (value === undefined || value === null || value <= 0n) return "0";
   const raw = Number(value);

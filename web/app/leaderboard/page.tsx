@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { AddressLink } from "@/components/AddressLink";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
-import { formatOkb } from "@/lib/format";
+import { formatOkb, formatPctChange, formatUsdCompact, formatUsdPrice, formatUsdVolume } from "@/lib/format";
+import { parseMetadata } from "@/lib/metadata";
 import { readCreatorFeeShares, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 
@@ -16,6 +19,7 @@ export default function LeaderboardPage() {
   const wallet = useWalletSession();
   const [deployed, setDeployed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [topTokens, setTopTokens] = useState<TokenRow[]>([]);
   const [creators, setCreators] = useState<CreatorRow[]>([]);
   const [traders, setTraders] = useState<TraderRow[]>([]);
 
@@ -28,10 +32,16 @@ export default function LeaderboardPage() {
         setDeployed(state.deployed);
         setReady(true);
         if (!state.deployed) {
+          setTopTokens([]);
           setCreators([]);
           setTraders([]);
           return;
         }
+        setTopTokens(
+          [...state.tokens].sort(
+            (a, b) => ((b.volume24hUsd || 0) - (a.volume24hUsd || 0)) || (b.marketCapUsd - a.marketCapUsd),
+          ),
+        );
         setCreators(
           state.tokens.map((token) => ({ address: token.creator, fees: 0n, launched: 1 })).reduce<CreatorRow[]>((rows, row) => {
             const existing = rows.find((item) => item.address.toLowerCase() === row.address.toLowerCase());
@@ -75,6 +85,7 @@ export default function LeaderboardPage() {
         );
       } catch {
         if (!cancelled) {
+          setTopTokens([]);
           setCreators([]);
           setTraders([]);
           setReady(true);
@@ -89,47 +100,92 @@ export default function LeaderboardPage() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Leaderboard" />
-      <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-4 lg:grid-cols-2">
+      <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-4">
         <section className="panel rounded-2xl p-3">
-          <h1 className="font-display text-base font-semibold">Top Creators</h1>
-          <p className="mt-1 text-sm text-mute">Ranked by 70% fees earned, then tokens launched.</p>
-          {creators.length === 0 ? (
-            <p className="mt-3 text-sm text-mute">{!ready ? "Reading live markets." : deployed ? "No creator activity in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
+          <h1 className="font-display text-base font-semibold">Top Markets (24h Volume)</h1>
+          {!ready ? (
+            <p className="mt-2 text-sm text-mute">Loading live markets…</p>
+          ) : !deployed || topTokens.length === 0 ? (
+            <p className="mt-2 text-sm text-mute">No live markets on this network.</p>
           ) : (
-            <ol className="mt-3 grid gap-2">
-              {creators.map((row, index) => (
-                <li key={row.address} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-raised px-3 py-2 text-sm">
-                  <span className="flex items-center gap-2">
-                    <span className="tabular text-mute">{index + 1}</span>
-                    <AddressLink address={row.address} />
-                  </span>
-                  <span className="tabular text-mute">
-                    {formatOkb(row.fees)} OKB · {row.launched} launched
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-line text-xs text-mute">
+                  <tr>
+                    <th className="py-2 pr-3 font-normal">Token</th>
+                    <th className="py-2 pr-3 font-normal">Price</th>
+                    <th className="py-2 pr-3 font-normal">24h %</th>
+                    <th className="py-2 pr-3 font-normal">24h Volume</th>
+                    <th className="py-2 pr-3 font-normal">24h Txns</th>
+                    <th className="py-2 font-normal">Market Cap</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topTokens.map((token) => {
+                    const meta = parseMetadata(token.metadataURI);
+                    const chg = token.priceChange24hPct;
+                    const chgClass = chg === null ? "text-mute" : chg > 0 ? "text-emerald" : chg < 0 ? "text-sell" : "text-mute";
+                    const txns = (token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0);
+                    return (
+                      <tr key={token.address} className="border-b border-line/60 last:border-0">
+                        <td className="py-2 pr-3">
+                          <Link href={`/token/${token.address}`} className="flex items-center gap-2 hover:underline">
+                            <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={28} />
+                            <span className="font-display font-medium">{token.name}</span>
+                            <span className="text-xs text-mute">{token.symbol}</span>
+                          </Link>
+                        </td>
+                        <td className="tabular py-2 pr-3">{formatUsdPrice(token.priceUsd)}</td>
+                        <td className={`tabular py-2 pr-3 ${chgClass}`}>{formatPctChange(chg)}</td>
+                        <td className="tabular py-2 pr-3 font-medium">{formatUsdVolume(token.volume24hUsd)}</td>
+                        <td className="tabular py-2 pr-3 text-mute">{txns}</td>
+                        <td className="tabular py-2">{formatUsdCompact(token.marketCapUsd)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
-        <section className="panel rounded-2xl p-3">
-          <h2 className="font-display text-base font-semibold">Top Traders</h2>
-          <p className="mt-1 text-sm text-mute">Ranked by on-chain OKB swap volume.</p>
-          {traders.length === 0 ? (
-            <p className="mt-3 text-sm text-mute">{!ready ? "Reading live markets." : deployed ? "No trader volume in the current read window." : "Awaiting deployment. Counters stay at 0."}</p>
-          ) : (
-            <ol className="mt-3 grid gap-2">
-              {traders.map((row, index) => (
-                <li key={row.address} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-raised px-3 py-2 text-sm">
-                  <span className="flex items-center gap-2">
-                    <span className="tabular text-mute">{index + 1}</span>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <section className="panel rounded-2xl p-3">
+            <h2 className="font-display text-base font-semibold">Top Creators</h2>
+            {!ready ? (
+              <p className="mt-2 text-sm text-mute">Loading creators…</p>
+            ) : !deployed || creators.length === 0 ? (
+              <p className="mt-2 text-sm text-mute">No creators yet on this network.</p>
+            ) : (
+              <ul className="mt-2 space-y-2 text-sm">
+                {creators.map((row) => (
+                  <li key={row.address} className="flex items-center justify-between gap-2 border-b border-line pb-2 last:border-0">
                     <AddressLink address={row.address} />
-                  </span>
-                  <span className="tabular text-mute">{formatOkb(row.volume)} OKB</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+                    <span className="tabular text-xs text-mute">
+                      {row.launched} launched · {formatOkb(row.fees)} OKB fees
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="panel rounded-2xl p-3">
+            <h2 className="font-display text-base font-semibold">Recent Active Traders</h2>
+            {!ready ? (
+              <p className="mt-2 text-sm text-mute">Loading traders…</p>
+            ) : !deployed || traders.length === 0 ? (
+              <p className="mt-2 text-sm text-mute">No recent on-chain trades in the current RPC window.</p>
+            ) : (
+              <ul className="mt-2 space-y-2 text-sm">
+                {traders.map((row) => (
+                  <li key={row.address} className="flex items-center justify-between gap-2 border-b border-line pb-2 last:border-0">
+                    <AddressLink address={row.address} />
+                    <span className="tabular text-xs text-ink">{formatOkb(row.volume)} OKB</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </main>
       <SiteFooter />
     </div>

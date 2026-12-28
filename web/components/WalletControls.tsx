@@ -39,7 +39,7 @@ export function WalletControls() {
 
   return (
     <>
-      <button className="rounded-lg bg-lime px-2.5 py-1.5 text-xs font-semibold text-paper sm:text-sm" onClick={openConnect}>
+      <button className="rounded-lg bg-cta hover:bg-cta-hover px-2.5 py-1.5 text-xs font-semibold text-cta-ink sm:text-sm" onClick={openConnect}>
         {wallet.authMode === "privy" ? "Connect" : "Connect Wallet"}
       </button>
       {modal ? <ConnectModal onClose={closeModal} /> : null}
@@ -84,7 +84,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
           className="rounded border border-line px-2 py-1.5 text-sm"
           href={explorerAddressUrl(wallet.chainKey, address)}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
         >
           OKX Explorer
         </a>
@@ -231,7 +231,7 @@ function ConnectModal({ onClose }: { onClose: () => void }) {
                   </button>
                 ) : option.id === "rabby" ? (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <a className="rounded border border-line px-2 py-1 text-xs" href={option.installUrl} target="_blank" rel="noreferrer">
+                    <a className="rounded border border-line px-2 py-1 text-xs" href={option.installUrl} target="_blank" rel="noopener noreferrer">
                       Install Rabby
                     </a>
                   </div>
@@ -240,7 +240,7 @@ function ConnectModal({ onClose }: { onClose: () => void }) {
                     <a className="rounded border border-line px-2 py-1 text-xs" href={option.deepLink(pageUrl)}>
                       Open {option.name}
                     </a>
-                    <a className="rounded border border-line px-2 py-1 text-xs" href={option.installUrl} target="_blank" rel="noreferrer">
+                    <a className="rounded border border-line px-2 py-1 text-xs" href={option.installUrl} target="_blank" rel="noopener noreferrer">
                       Install {option.name}
                     </a>
                   </div>

@@ -325,7 +325,6 @@ async function runViewport(browser, viewport, label) {
   }
   await page.getByText("Fees Collected").waitFor();
   await page.getByText("Buyback Reserve").waitFor();
-  await page.getByText("Direct Uniswap V3 launches on X Layer. No bonding curve. Permanent LP lock.").waitFor();
   await page.getByRole("button", { name: "Launch Token" }).waitFor();
   await page.getByRole("button", { name: "Last Trade" }).waitFor();
   await page.getByRole("button", { name: "Movers" }).waitFor();
