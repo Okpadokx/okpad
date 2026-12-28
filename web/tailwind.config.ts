@@ -23,7 +23,7 @@ const config: Config = {
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(184,255,44,0.28), 0 12px 40px rgba(0,0,0,0.35)",
+        glow: "none",
       },
     },
   },

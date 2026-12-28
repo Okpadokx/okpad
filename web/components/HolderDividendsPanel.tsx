@@ -15,7 +15,7 @@ import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
 export function HolderDividendsBadge() {
   return (
-    <span className="rounded-full border border-lime/40 px-2 py-0.5 text-[11px] text-lime">Holder Dividends</span>
+    <span className="text-[11px] text-mute">Holder Dividends</span>
   );
 }
 

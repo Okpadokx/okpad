@@ -60,6 +60,49 @@ async function assertNoOverflow(page, label) {
   }
 }
 
+async function assertNoStatusDots(page, label) {
+  const hits = await page.evaluate(() => {
+    const nodes = [...document.querySelectorAll("span, i, div, em")];
+    return nodes
+      .filter((el) => {
+        const cls = typeof el.className === "string" ? el.className : "";
+        if (/\bh-1\.5\b/.test(cls) && /\bw-1\.5\b/.test(cls) && /\brounded-full\b/.test(cls)) return true;
+        if (/\bh-2\b/.test(cls) && /\bw-2\b/.test(cls) && /\brounded-full\b/.test(cls)) return true;
+        const text = (el.textContent || "").trim();
+        return text === "●" || text === "•";
+      })
+      .map((el) => el.className || el.textContent);
+  });
+  if (hits.length) fail(`${label} still has status indicator dots: ${hits.join(" | ")}`);
+  const body = await page.locator("body").innerText();
+  if (body.includes("●")) fail(`${label} body still shows a status dot character`);
+}
+
+function boxesOverlap(a, b) {
+  return !(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y);
+}
+
+async function assertDiscoveryCards(page, label) {
+  const cards = page.getByTestId("token-card");
+  const count = await cards.count();
+  if (count < 1) fail(`${label} missing discovery cards`);
+  for (let i = 0; i < count; i += 1) {
+    const card = cards.nth(i);
+    const liquidity = ((await card.getByTestId("token-liquidity").innerText()) || "").replace(/\s+/g, " ");
+    if (/\dE\b/.test(liquidity) || /\d+\.\d+E/.test(liquidity)) {
+      fail(`${label} liquidity still uses E suffix: ${liquidity}`);
+    }
+    if (label === "mobile") {
+      const ticker = await card.getByTestId("token-ticker").boundingBox();
+      const trade = await card.getByTestId("token-trade").boundingBox();
+      if (!ticker || !trade) fail(`${label} discovery card missing ticker or Trade box`);
+      if (boxesOverlap(ticker, trade)) {
+        fail(`${label} Trade overlaps ticker: ticker=${JSON.stringify(ticker)} trade=${JSON.stringify(trade)}`);
+      }
+    }
+  }
+}
+
 async function assertExternalLink(page, name, href, label) {
   const link = page.getByRole("link", { name, exact: true }).filter({ visible: true }).first();
   await link.waitFor();
@@ -254,6 +297,9 @@ async function runViewport(browser, viewport, label) {
   if (/\d+e[+-]\d+/i.test(launchedText)) fail(`${label} homepage shows scientific notation`);
   if (!/Price[\s\S]{0,48}\$[0-9]/.test(launchedText)) fail(`${label} homepage missing live USD price`);
   if (!/Market cap[\s\S]{0,48}\$[0-9]/i.test(launchedText)) fail(`${label} homepage missing live USD market cap`);
+  if (/\dE\b/.test(launchedText) || /\d+\.\d+E/.test(launchedText)) fail(`${label} homepage liquidity still uses E suffix`);
+  await assertNoStatusDots(page, `${label} explore`);
+  await assertDiscoveryCards(page, label);
   await assertExternalLink(page, "Star on GitHub", "https://github.com/Okpadokx/okpad", `${label} navbar`);
   const tapeRows = page.getByTestId("trade-tape-row");
   const tapeCount = await tapeRows.count();
@@ -383,6 +429,17 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · 100 OKB/ }).waitFor();
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · 200 OKB/ }).waitFor();
   await page.getByText(/~\$[0-9.]+k MC · 32 OKB/).first().waitFor();
+  const presetLabels = await page.getByTestId("launch-preset").allInnerTexts();
+  if (presetLabels.length < 3) fail(`${label} launch presets missing`);
+  for (const preset of presetLabels) {
+    if (preset.includes("~$0 MC") || preset.includes("~$0")) fail(`${label} launch preset still shows zero MC: ${preset}`);
+    if (!/~\$[0-9.]+k MC/.test(preset) && !/~\$[0-9,]+ MC/.test(preset) && !/~\$[0-9.]+M MC/.test(preset)) {
+      fail(`${label} launch preset missing live USD MC: ${preset}`);
+    }
+  }
+  const launchPreview = await page.locator("body").innerText();
+  if (launchPreview.includes("~$0 MC")) fail(`${label} launch still shows ~$0 MC`);
+  await assertNoStatusDots(page, `${label} launch`);
   await page.getByRole("button", { name: "USDC", exact: true }).click();
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · 3,000 USDC/ }).waitFor();
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · 9,375 USDC/ }).waitFor();
@@ -490,6 +547,7 @@ async function runViewport(browser, viewport, label) {
   if (/\d+e[+-]\d+/i.test(tokenText)) fail(`${label} token page shows scientific notation`);
   if (!/Price[\s\S]{0,48}\$[0-9]/.test(tokenText)) fail(`${label} token page missing live USD price`);
   if (!/Market cap[\s\S]{0,48}\$[0-9]/i.test(tokenText)) fail(`${label} token page missing live USD market cap`);
+  await assertNoStatusDots(page, `${label} token`);
   await assertExternalLink(page, "Star on GitHub", "https://github.com/Okpadokx/okpad", `${label} token navbar`);
   await assertExternalLink(page, "GitHub", "https://github.com/Okpadokx/okpad", `${label} token footer`);
   const tokenMs = Date.now() - tokenStarted;
@@ -533,6 +591,7 @@ async function runViewport(browser, viewport, label) {
   if (!docsText.includes("70%") || !docsText.includes("10% to the platform treasury") || !docsText.includes("20% to buy back")) {
     fail(`${label} docs missing 70/10/20 split`);
   }
+  await assertNoStatusDots(page, `${label} docs`);
   await page.getByText("70% Creator", { exact: true }).waitFor();
   await page.getByText("10% Treasury", { exact: true }).waitFor();
   await page.getByText("20% Buyback", { exact: true }).waitFor();
@@ -627,6 +686,9 @@ async function assertSnapshotApis() {
       if (String(oktest.lpNftTokenId || oktest.positionId) !== "97322") fail(`snapshot OKTEST LP NFT ${oktest.lpNftTokenId || oktest.positionId}`);
       if (!(Number(oktest.priceUsd) > 0) || !(Number(oktest.marketCapUsd) > 0) || !(Number(oktest.quoteUsd) > 0)) {
         fail(`snapshot OKTEST missing live USD price ${oktest.priceUsd} mc ${oktest.marketCapUsd} quote ${oktest.quoteUsd}`);
+      }
+      if (!body.quoteUsdPrices || !(Number(body.quoteUsdPrices.OKB) > 0)) {
+        fail(`snapshot missing live quoteUsdPrices.OKB ${body.quoteUsdPrices && body.quoteUsdPrices.OKB}`);
       }
     } else if (!body.token || String(body.token.symbol).toUpperCase() !== "OKTEST") {
       fail("token api missing OKTEST");
