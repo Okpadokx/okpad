@@ -1,0 +1,54 @@
+# OKPad
+
+> OKPad is a direct-to-Uniswap V3 token launchpad on X Layer Mainnet (chain ID 196). Every token launches with a fixed supply of 1,000,000,000 directly into a single-sided 1% Uniswap V3 pool, and its LP NFT is permanently locked in LpLocker. Trading fees and optional token tax (0-5%) are split 70% creator / 10% platform treasury / 20% buyback-and-burn.
+
+Site: https://okpad.family
+Docs: https://okpad.family/docs
+Source code: https://github.com/Okpadokx/okpad
+X: https://x.com/okpadfamily
+
+## Network
+
+- Chain: X Layer Mainnet, chain ID 196
+- RPC: https://rpc.xlayer.tech
+- Explorer: https://www.okx.com/web3/explorer/xlayer
+- Native gas token: OKB (18 decimals)
+
+## Contracts (X Layer 196)
+
+- DirectLaunchFactory: 0x404d34F44eE7774d87b2de1F67553b3B94b756bc
+- FeeRouter: 0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A
+- LpLocker: 0xF843eB7764B600ed269A7268eAAf5148449ABa79
+- TaxRouter: 0x9916b85f6fcf412290fBc3Fd3262d510727da922
+- HolderDividendFactory: 0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675
+- Platform treasury: 0x3679a78B588e75877017875Da74ea62ea966239A
+
+## Verified source (Sourcify, exact match)
+
+- https://repo.sourcify.dev/196/0x404d34F44eE7774d87b2de1F67553b3B94b756bc
+- https://repo.sourcify.dev/196/0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A
+- https://repo.sourcify.dev/196/0xF843eB7764B600ed269A7268eAAf5148449ABa79
+- https://repo.sourcify.dev/196/0x9916b85f6fcf412290fBc3Fd3262d510727da922
+- https://repo.sourcify.dev/196/0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675
+
+## HTTP API
+
+- GET https://okpad.family/api/snapshot?chain=mainnet : protocol state, fee router totals, and every launched token with pool, quote, supply, and price.
+- GET https://okpad.family/api/token/{address}?chain=mainnet : one launched token.
+- API reference: https://github.com/Okpadokx/okpad/blob/main/docs/API_REFERENCE.md
+
+## Pages
+
+- https://okpad.family/ : launch feed and token creation
+- https://okpad.family/leaderboard : ranked launched tokens
+- https://okpad.family/token/{address} : token page with trading
+- https://okpad.family/profile : wallet profile
+- https://okpad.family/docs : protocol documentation
+
+## Data files
+
+- Quote asset token list (32 verified X Layer quote assets): https://github.com/Okpadokx/okpad/blob/main/tokenlists/xlayer-196.tokenlist.json
+- Deployment manifest: https://github.com/Okpadokx/okpad/blob/main/deployments/xlayer-196.json
+- Quote registry: https://github.com/Okpadokx/okpad/blob/main/deployments/xlayer-196-quotes.json
+- Ecosystem integration guide: https://github.com/Okpadokx/okpad/blob/main/docs/ECOSYSTEM_INTEGRATIONS.md
+- Sitemap: https://okpad.family/sitemap.xml
