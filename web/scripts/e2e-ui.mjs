@@ -279,7 +279,7 @@ async function runViewport(browser, viewport, label) {
   const homeStarted = Date.now();
   await page.goto(APP, { waitUntil: "domcontentloaded" });
   await page.getByText("OKPad").first().waitFor({ state: "visible" });
-  await page.getByText("LIVE X Layer Mainnet 196").waitFor();
+  await page.getByRole("button", { name: "Launch Token" }).first().waitFor();
   await page.getByText("OKTEST").first().waitFor();
   await page.getByText("Tokens Launched").waitFor();
   const launchedText = await page.locator("body").innerText();
@@ -398,7 +398,7 @@ async function runViewport(browser, viewport, label) {
   await page.getByText("Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet.").waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).click();
-  await page.getByText("Deterministic HolderDividendPool").first().waitFor();
+  await page.getByText("100% of creator fees go to staked holders automatically.").first().waitFor();
   if ((await page.getByPlaceholder("0x... X Layer wallet address").count()) > 0) {
     fail(`${label} holder dividends toggle did not replace the creator fee recipient field`);
   }
