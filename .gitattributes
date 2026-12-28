@@ -1,0 +1,2 @@
+# Keep vendored Foundry libraries out of GitHub language statistics.
+contracts/lib/** linguist-vendored

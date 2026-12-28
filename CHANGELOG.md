@@ -5,6 +5,10 @@ All notable changes to OKPad are recorded here.
 ## Unreleased
 
 ### Added
+- **Web speed and traffic readiness:** Multicall3 core reads, cached `/api/snapshot` and `/api/token/[address]` responses, and RPC failover between `https://rpc.xlayer.tech` and `https://xlayerrpc.okx.com`.
+- **Protocol interfaces and focused Foundry suites:** `ILpLocker`, `ITaxRouter`, expanded V1 interfaces, `OKPadFeeRouter`, `OKPadTaxRouter`, `OKPadLpLocker`, and `OKPadQuoteRegistry` tests, plus `CollectFees` and `InspectFactory` scripts.
+- **SDK modules and indexer:** `sdk/src/types.ts`, WOKB preset range math, SDK examples, focused SDK tests, and `indexer/` artifacts for Mainnet `196` from block `79646597`.
+- **Ops scripts and docs:** `scripts/check-rpc-health.mjs`, `scripts/export-abis.mjs`, `abis/`, `docs/FEE_MODEL.md`, `docs/QUOTE_PAIR_CRITERIA.md`, `docs/API_REFERENCE.md`, `docs/DEPLOYMENT_RUNBOOK.md`, `Makefile`, `.editorconfig`, `.nvmrc`, and `CODEOWNERS`.
 - **`@okpad/sdk` (`sdk/`):** Standalone TypeScript SDK with X Layer Mainnet `196` addresses, all 15 quote assets, typed ABIs, exact 70/10/20 & `sqrtPriceX96` math helpers, launch parameter validator, calldata encoders, and unit test suite.
 - **Stateful Protocol Invariant Fuzzing (`contracts/test/OKPadInvariant.t.sol`):** End-to-end 128-run / 8,192-call invariant suite covering launches, taxed buys/sells, LP fee collection, and claims, plus `contracts/.gas-snapshot`.
 - **Mainnet Verification Receipts & Scripts:** `deployments/xlayer-196-live-tests.json` (5 additional live mainnet launches `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3` with verified 70/10/20 wei splits), `deployments/xlayer-196-quotes.json`, `scripts/check-manifests.mjs`, and `scripts/verify-live-mainnet.mjs`.

@@ -1,0 +1,14 @@
+{
+  "name": "okpad",
+  "private": true,
+  "description": "OKPad direct-to-Uniswap V3 launchpad on X Layer Mainnet (chain 196)",
+  "scripts": {
+    "test": "make test",
+    "test:contracts": "make test-contracts",
+    "test:sdk": "make test-sdk",
+    "build:web": "make build-web",
+    "verify:manifests": "make verify-manifests",
+    "verify:mainnet": "make verify-mainnet",
+    "check:rpc": "make check-rpc"
+  }
+}

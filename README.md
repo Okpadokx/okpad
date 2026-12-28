@@ -20,6 +20,29 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 | `deployments/` | Machine-readable Mainnet `196` deployment manifest, 15-quote registry, and live 6-token on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`) and zero-dep live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs: [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md) |
+| `indexer/` | X Layer Mainnet `196` event schema, indexer config from deploy block `79646597`, and log handlers |
+| `abis/` | Full JSON ABIs exported from compiled V1 contracts |
+
+
+## Repository Tree
+
+```text
+.
+├── abis/
+├── contracts/
+│   ├── script/
+│   ├── src/
+│   └── test/
+├── deployments/
+├── docs/
+├── indexer/
+├── scripts/
+├── sdk/
+├── web/
+├── Makefile
+├── CODEOWNERS
+└── README.md
+```
 
 ---
 
