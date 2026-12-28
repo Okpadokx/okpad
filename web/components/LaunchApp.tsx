@@ -1097,10 +1097,10 @@ function LaunchView({
       let recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
       if (holderDividends) {
         if (!holderDividendFactoryReady()) {
-          throw new Error("HolderDividendFactory address is not configured yet.");
+          throw new Error("Holder dividends are not available on this network yet.");
         }
         const predicted = await predictLaunchDividendPool(chainKey, account, cleanName, cleanSymbol, salt);
-        if (!predicted?.pool) throw new Error("Could not resolve the deterministic HolderDividendPool.");
+        if (!predicted?.pool) throw new Error("Could not prepare the holder dividend pool. Please try again.");
         recipient = predicted.pool;
       }
       const metadataURI = encodeMetadata({ description, image, twitter, telegram, website });
@@ -1283,7 +1283,7 @@ function LaunchView({
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-xs">Immutable at launch · capped at 5%</p>
+            <p className="mt-1 text-xs">Locked permanently at launch · max 5%</p>
           </div>
           <div className="text-sm text-mute">
             Starting market cap
@@ -1329,7 +1329,7 @@ function LaunchView({
         <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-cta px-3 py-2.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" onClick={submit}>
           Launch token
         </button>
-        {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Awaiting deployment. Launch stays disabled until contract addresses are set.</p> : null}
+        {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
       </section>
       <aside className="panel relative self-start overflow-hidden rounded-2xl p-4 sm:p-5">
         <span aria-hidden="true" className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
@@ -1352,7 +1352,7 @@ function LaunchView({
             <Stat label="Starting MC" value={presetLabel} />
             <Stat label="Pool" value={`Uniswap V3 1% · ${quoteAsset.symbol}`} />
           </div>
-          <div className="mt-2 text-sm text-ink">{`Tax: ${taxBps / 100}% · immutable`}</div>
+          <div className="mt-2 text-sm text-ink">{`Transfer tax: ${taxBps / 100}% (locked forever)`}</div>
           <div className="mt-2 text-xs text-mute">
             Fee recipient: {holderDividends ? "Staked holders" : feeRecipient || account || "connected wallet"}
           </div>
@@ -1853,50 +1853,120 @@ function EarnView({
   }
 
   return (
-    <section className="panel rounded-2xl p-3">
-      <h2 className="font-display text-base font-semibold">Creator earnings</h2>
-      <p className="mt-1 text-sm text-mute">Collect pool fees, then claim the 70% creator share in OKB with one transaction.</p>
-      <p className="mt-2 text-xs text-mute">Main Platform Token: Unset (no official token deployed).</p>
-      <div className="mt-3 rounded border border-line bg-raised p-3">
-        <div className="text-sm text-mute">Claimable 70% creator fees</div>
-        <div className="tabular text-2xl font-semibold">{formatOkb(creatorClaim)} OKB</div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <button className="rounded border border-line px-3 py-2 text-sm" onClick={collect}>
-            Collect pool fees
-          </button>
-          <button className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-cta-ink" onClick={claim}>
+    <div className="grid gap-4 pb-8">
+      <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
+        />
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <h2 className="font-display text-xl font-semibold tracking-tight text-white">Creator earnings</h2>
+            <p className="mt-1 max-w-xl text-sm text-mute">
+              Creators earn 70% of trading fees from their tokens. Collect accrued pool fees, then claim your OKB balance in one click.
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/[0.08] bg-black/25 px-3.5 py-2.5 sm:min-w-[200px] sm:text-right">
+            <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Claimable creator fees</div>
+            <div className="tabular mt-1 text-2xl font-semibold text-[#00E38A]">{formatOkb(creatorClaim)} OKB</div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover"
+            onClick={claim}
+          >
             Claim creator fees
           </button>
+          <button
+            type="button"
+            className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-white/25"
+            onClick={collect}
+          >
+            Collect pool fees
+          </button>
         </div>
-      </div>
-      <div className="mt-3">
-        {!account ? (
-          <p className="text-sm text-mute">Connect a wallet to see tokens you launched or receive fees for.</p>
-        ) : mine.length === 0 ? (
-          <div className="rounded border border-dashed border-line bg-raised px-3 py-6">
-            <div className="text-sm font-medium">No creator tokens</div>
-            <p className="mt-1 text-sm text-mute">{deployed ? "This wallet has no launched tokens on the current deployment." : "Awaiting deployment. Token count is 0."}</p>
+
+        <div className="mt-4 grid gap-2.5 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 p-3">
+            <div className="text-xs font-semibold text-white">1. Creator fee claims</div>
+            <p className="mt-1 text-xs leading-relaxed text-mute">
+              Every trade on your token generates pool fees. Tap Collect pool fees to gather them, then Claim creator fees to send OKB to your wallet.
+            </p>
           </div>
-        ) : (
-          <ul className="space-y-2">
-            {mine.map((t) => (
-              <li key={t.address} className="flex items-center gap-2 rounded border border-line bg-raised p-2 text-sm">
-                <TokenAvatar symbol={t.symbol} address={t.address} />
-                <div>
-                  <Link href={`/token/${t.address}`} className="font-medium hover:underline">
-                    {t.name} ({t.symbol})
-                  </Link>
-                  <div className="tabular text-mute">Market cap {formatOkb(t.marketCap)} OKB</div>
-                  <div className="text-xs">
-                    Creator <AddressLink address={t.creator} />
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
+          <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 p-3">
+            <div className="text-xs font-semibold text-white">2. Holder dividends</div>
+            <p className="mt-1 text-xs leading-relaxed text-mute">
+              Tokens launched with Holder Dividends stream creator fees directly to stakers — open any dividend token to stake and claim.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-base font-semibold text-white">Your fee-earning tokens</h3>
+          {account ? (
+            <span className="tabular rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-mute">
+              {mine.length} {mine.length === 1 ? "token" : "tokens"}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mt-3">
+          {!account ? (
+            <div className="rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
+              <div className="font-display text-sm font-semibold text-white">Connect your wallet</div>
+              <p className="mt-1 text-xs text-mute">
+                Connect a wallet to see tokens you launched or receive creator fees for.
+              </p>
+            </div>
+          ) : mine.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
+              <div className="font-display text-sm font-semibold text-white">No creator tokens yet</div>
+              <p className="mt-1 text-xs text-mute">
+                Launch a token or be set as a fee recipient to start earning OKB from trading volume.
+              </p>
+            </div>
+          ) : (
+            <ul className="grid gap-2.5 sm:grid-cols-2">
+              {mine.map((t) => {
+                const meta = parseMetadata(t.metadataURI);
+                return (
+                  <li
+                    key={t.address}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#101620]/90 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <TokenAvatar symbol={t.symbol} address={t.address} image={meta.image} size={38} />
+                      <div className="min-w-0">
+                        <Link href={`/token/${t.address}`} className="block truncate font-display text-sm font-semibold text-white hover:text-[#00E38A]">
+                          {t.name} <span className="font-normal text-mute">{t.symbol}</span>
+                        </Link>
+                        <div className="tabular text-xs text-mute">
+                          MC {t.marketCapUsd > 0 ? formatUsdCompact(t.marketCapUsd) : `${formatOkb(t.marketCap)} OKB`}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-mute">
+                          Creator <AddressLink address={t.creator} />
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/token/${t.address}`}
+                      className="shrink-0 rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
+                    >
+                      Trade
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -1955,43 +2025,85 @@ function BurnView({
     feeRouter?.mainToken && feeRouter.mainToken !== "0x0000000000000000000000000000000000000000" ? shortAddr(feeRouter.mainToken) : "Unset";
 
   return (
-    <section className="panel rounded-2xl p-3">
-      <h2 className="font-display text-base font-semibold">Buyback and burn</h2>
-      <p className="mt-1 text-sm text-mute">Collected pool fees route 20% into a permissionless main-token buyback. Bought tokens are burned.</p>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Stat label="Main token locked" value={feeRouter?.mainTokenLocked ? "Yes" : "No"} />
-        <Stat label="Pending buyback" value={`${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB`} />
-        <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
-        <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
-        <Stat label="Main token" value={mainTokenLabel} />
-      </div>
-      {mainTokenLabel === "Unset" ? (
-        <p className="mt-3 text-xs text-mute">Main Platform Token: Unset (no official token deployed).</p>
-      ) : null}
-      <button className="mt-3 w-full rounded bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-medium text-cta-ink" onClick={execute}>
-        Execute Buyback & Burn
-      </button>
-      {!deployed ? <p className="mt-2 text-sm text-mute">Awaiting deployment. Counters stay at 0 until FeeRouter is live.</p> : null}
-      <h3 className="mt-4 text-sm font-semibold">Burn history</h3>
-      {burns.length === 0 ? (
-        <div className="mt-2 rounded border border-line bg-raised px-3 py-4">
-          <div className="text-sm font-medium">No burns yet</div>
-          <p className="mt-1 text-sm text-mute">No buyback transactions in the current read window.</p>
+    <div className="grid gap-4 pb-8">
+      <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
+        />
+        <h2 className="font-display text-xl font-semibold tracking-tight text-white">Buyback and burn</h2>
+        <p className="mt-1 max-w-2xl text-sm text-mute">
+          20% of protocol fees build up here to buy back and burn the platform token once it launches.
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          <Stat label="Pending buyback" value={`${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB`} />
+          <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
+          <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
+          <Stat label="Platform token" value={mainTokenLabel} />
+          <Stat label="Buyback status" value={feeRouter?.mainTokenLocked ? "Active" : "Waiting for launch"} />
         </div>
-      ) : (
-        <ul className="mt-2 space-y-2 text-sm">
-          {burns.map((b) => (
-            <li key={b.txHash} className="rounded border border-line bg-raised p-2">
-              <div className="tabular">
-                {formatOkb(b.okbSpent)} OKB bought and burned {formatTokens(b.tokensBurned)} tokens
-              </div>
-              <a className="tabular text-xs text-cobalt" href={`${explorer}/tx/${b.txHash}`} target="_blank" rel="noopener noreferrer">
-                {shortAddr(b.txHash)}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+
+        {mainTokenLabel === "Unset" ? (
+          <p className="mt-3 rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2 text-xs text-mute">
+            Main Platform Token: Unset (no official token deployed).
+          </p>
+        ) : null}
+
+        <button
+          type="button"
+          className="mt-4 w-full rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover sm:w-auto"
+          onClick={execute}
+        >
+          Execute Buyback & Burn
+        </button>
+
+        {!deployed ? (
+          <p className="mt-2.5 text-xs text-mute">Buyback counters will populate once the network is active.</p>
+        ) : null}
+      </section>
+
+      <section className="panel rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-base font-semibold text-white">Burn history</h3>
+          <span className="tabular rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-mute">
+            {burns.length} {burns.length === 1 ? "burn" : "burns"}
+          </span>
+        </div>
+
+        {burns.length === 0 ? (
+          <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
+            <div className="font-display text-sm font-semibold text-white">No burns yet</div>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-mute">
+              Once the platform token launches, anyone can trigger a buyback and every burn transaction will appear here.
+            </p>
+          </div>
+        ) : (
+          <ul className="mt-3 divide-y divide-white/[0.06]">
+            {burns.map((b) => (
+              <li key={b.txHash} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="flex items-center gap-2.5">
+                  <span className="rounded-md border border-[#00E38A]/35 bg-[#00E38A]/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#00E38A]">
+                    Burn
+                  </span>
+                  <span className="tabular text-sm text-ink">
+                    {formatOkb(b.okbSpent)} OKB bought and burned{" "}
+                    <span className="font-semibold text-white">{formatTokens(b.tokensBurned)}</span> tokens
+                  </span>
+                </div>
+                <a
+                  className="tabular text-xs text-cobalt hover:underline"
+                  href={`${explorer}/tx/${b.txHash}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {shortAddr(b.txHash)} ↗
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
