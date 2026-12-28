@@ -1,4 +1,5 @@
 import type { ChainKey } from "./chains";
+import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
 import { readLaunchpadState, readTelemetry } from "./rpc";
@@ -30,7 +31,23 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
   );
   const missing = needed.filter((asset) => !(quoteUsd[asset.id] > 0) && asset.kind === "stock");
   const live = missing.length ? { ...quoteUsd, ...(await readQuoteUsdPrices(chainKey, missing)) } : quoteUsd;
-  const tokens = await attachUsdPrices(chainKey, state.tokens, live);
+  const [pricedTokens, poolStats] = await Promise.all([
+    attachUsdPrices(chainKey, state.tokens, live),
+    fetchPoolsMarketStats(chainKey, state.tokens.map((token) => token.pool)),
+  ]);
+  const okbUsd = live.OKB > 0 ? live.OKB : 0;
+  const tokens = pricedTokens.map((token) => {
+    const market = poolStats[token.pool.toLowerCase()];
+    if (!market) return token;
+    const volumeOkb = usdVolumeToOkbWei(market.volume24hUsd, okbUsd);
+    return {
+      ...token,
+      volume24hUsd: market.volume24hUsd,
+      volumeOkb: volumeOkb > 0n ? volumeOkb : token.volumeOkb,
+      priceChange24hPct: market.priceChange24hPct,
+      txns24h: market.txns24h,
+    };
+  });
   return snapshotToJson({
     chainKey,
     deployed: state.deployed,

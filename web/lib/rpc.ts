@@ -47,6 +47,9 @@ export type TokenRow = {
   quoteUsd: number;
   priceUsd: number;
   marketCapUsd: number;
+  volume24hUsd: number;
+  priceChange24hPct: number | null;
+  txns24h: { buys: number; sells: number };
 };
 
 const poolLiquidityAbi = [
@@ -454,6 +457,9 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<{
         quoteUsd: 0,
         priceUsd: 0,
         marketCapUsd: 0,
+        volume24hUsd: 0,
+        priceChange24hPct: null,
+        txns24h: { buys: 0, sells: 0 },
       });
     } catch {
       /* skip broken rows */
@@ -555,14 +561,16 @@ export function priceFromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
 
 export function protocolStatsFrom(tokens: TokenRow[], feeRouter: FeeRouterState | null, swaps: TradeTapeItem[]): ProtocolStats {
   const cutoff = Math.floor(Date.now() / 1000) - 86_400;
-  let volume24h = 0n;
+  let swapVolume24h = 0n;
   for (const swap of swaps) {
-    if ((swap.timestamp || 0) >= cutoff) volume24h += swap.okb;
+    if ((swap.timestamp || 0) >= cutoff) swapVolume24h += swap.okb;
   }
+  const marketVolume24h = tokens.reduce((sum, token) => sum + (token.volumeOkb ?? 0n), 0n);
+  const marketTxns24h = tokens.reduce((sum, token) => sum + (token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0), 0);
   return {
     tokensLaunched: tokens.length,
-    volume24h,
-    totalTrades: swaps.length,
+    volume24h: marketVolume24h > swapVolume24h ? marketVolume24h : swapVolume24h,
+    totalTrades: Math.max(swaps.length, marketTxns24h),
     pendingBuybackOKB: feeRouter?.pendingBuybackOKB ?? 0n,
   };
 }
