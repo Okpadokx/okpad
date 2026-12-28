@@ -9,12 +9,15 @@ import type { ChainKey } from "./chains";
 import { DEPLOY_BLOCK, LP_LOCKER_ADDRESS, MULTICALL3, ZERO_ADDRESS } from "./config";
 import {
   candlesFromTrades,
+  DEFAULT_TIMEFRAME,
   computeTopHolders,
   DEAD_ADDRESS,
   mergeTrades,
   parseMultiPoolsResponse,
   parseOhlcvResponse,
   parseTradesResponse,
+  resolveOhlcv,
+  timeframeGtPath,
   type MarketTrade,
   type OhlcvCandle,
   type PoolMarketStats,
@@ -33,6 +36,12 @@ export {
   parseOhlcvResponse,
   parseTimeframe,
   parseTradesResponse,
+  resolveOhlcv,
+  isSparseOhlcv,
+  timeframeGtPath,
+  timeframeSeconds,
+  TIMEFRAMES,
+  DEFAULT_TIMEFRAME,
   usdVolumeToOkbWei,
   type HolderLabel,
   type MarketTrade,
@@ -85,19 +94,6 @@ const tradesInflight = new Map<string, Promise<MarketTrade[]>>();
 const holdersCache = new Map<string, CacheEntry<{ holders: TokenHolder[]; top10Pct: number }>>();
 const holdersInflight = new Map<string, Promise<{ holders: TokenHolder[]; top10Pct: number }>>();
 const launchBlockCache = new Map<string, bigint>();
-
-function timeframeGtPath(tf: Timeframe): string {
-  switch (tf) {
-    case "15m":
-      return "minute?aggregate=15&limit=96";
-    case "1h":
-      return "hour?aggregate=1&limit=72";
-    case "4h":
-      return "hour?aggregate=4&limit=72";
-    case "1d":
-      return "day?aggregate=1&limit=60";
-  }
-}
 
 export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): MarketTrade {
   const quoteDecimals = token.quoteDecimals || 18;
@@ -441,7 +437,7 @@ export async function readTokenHoldersFull(
 export async function getTokenMarketData(
   chainKey: ChainKey,
   token: TokenRow,
-  timeframe: Timeframe = "1h",
+  timeframe: Timeframe = DEFAULT_TIMEFRAME,
 ): Promise<TokenMarketPayload> {
   const [statsMap, onchainSwaps, gtTrades] = await Promise.all([
     fetchPoolsMarketStats(chainKey, [token.pool]),
@@ -452,7 +448,7 @@ export async function getTokenMarketData(
   const gtOhlcv = await fetchPoolOhlcv(chainKey, token.pool, timeframe);
   const onchainMarketTrades = onchainSwaps.map((swap) => onchainSwapToMarketTrade(token, swap));
   const trades = mergeTrades(gtTrades, onchainMarketTrades);
-  const ohlcv = gtOhlcv.length > 0 ? gtOhlcv : candlesFromTrades(trades, timeframe);
+  const ohlcv = resolveOhlcv(gtOhlcv, trades, timeframe);
 
   const extraCandidates = trades.map((t) => t.trader).filter((a) => a.toLowerCase() !== ZERO_ADDRESS);
   const tradeBlocks = trades.map((t) => t.blockNumber).filter((b) => b > 0);

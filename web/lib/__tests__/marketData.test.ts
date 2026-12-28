@@ -10,6 +10,11 @@ import {
   parseOhlcvResponse,
   parseTimeframe,
   parseTradesResponse,
+  resolveOhlcv,
+  timeframeGtPath,
+  timeframeSeconds,
+  TIMEFRAMES,
+  DEFAULT_TIMEFRAME,
   usdVolumeToOkbWei,
   type MarketTrade,
 } from "../marketDataParsers.ts";
@@ -188,5 +193,105 @@ test("usdVolumeToOkbWei and parseTimeframe handle valid and edge inputs", () => 
   assert.equal(usdVolumeToOkbWei(0, 84), 0n);
   assert.equal(usdVolumeToOkbWei(84, 0), 0n);
   assert.equal(parseTimeframe("15m"), "15m");
-  assert.equal(parseTimeframe("invalid"), "1h");
+  assert.equal(parseTimeframe("invalid"), "5m");
+});
+
+test("parseTimeframe accepts 1m and 5m alongside 15m, 1h, 4h, 1d and defaults to 5m", () => {
+  assert.deepEqual([...TIMEFRAMES], ["1m", "5m", "15m", "1h", "4h", "1d"]);
+  assert.equal(DEFAULT_TIMEFRAME, "5m");
+  for (const tf of TIMEFRAMES) assert.equal(parseTimeframe(tf), tf);
+  assert.equal(parseTimeframe("1M"), "1m");
+  assert.equal(parseTimeframe(" 5m "), "5m");
+  assert.equal(parseTimeframe("1D"), "1d");
+  assert.equal(parseTimeframe(null), "5m");
+  assert.equal(parseTimeframe(undefined), "5m");
+  assert.equal(parseTimeframe("2m"), "5m");
+});
+
+test("timeframeGtPath maps every timeframe to the GeckoTerminal OHLCV endpoint with limit 200", () => {
+  assert.equal(timeframeGtPath("1m"), "minute?aggregate=1&limit=200");
+  assert.equal(timeframeGtPath("5m"), "minute?aggregate=5&limit=200");
+  assert.equal(timeframeGtPath("15m"), "minute?aggregate=15&limit=200");
+  assert.equal(timeframeGtPath("1h"), "hour?aggregate=1&limit=200");
+  assert.equal(timeframeGtPath("4h"), "hour?aggregate=4&limit=200");
+  assert.equal(timeframeGtPath("1d"), "day?aggregate=1&limit=200");
+  assert.equal(timeframeSeconds("1m"), 60);
+  assert.equal(timeframeSeconds("5m"), 300);
+});
+
+function tradeAt(timestamp: number, priceUsd: number, volumeUsd: number, n: number): MarketTrade {
+  return {
+    txHash: ("0x" + n.toString(16).padStart(64, "0")) as `0x${string}`,
+    kind: "buy",
+    trader: TRADER,
+    tokenAmount: 1000,
+    quoteAmount: 0.01,
+    quoteSymbol: "OKB",
+    volumeUsd,
+    priceUsd,
+    blockNumber: 1000 + n,
+    timestamp,
+    source: "onchain",
+  };
+}
+
+test("candlesFromTrades buckets on-chain swaps into 1m and 5m candles", () => {
+  const base = 1798416000; // divisible by 300
+  const trades = [
+    tradeAt(base + 10, 0.0000020, 1, 1),
+    tradeAt(base + 50, 0.0000024, 2, 2),
+    tradeAt(base + 70, 0.0000022, 3, 3),
+    tradeAt(base + 310, 0.0000030, 4, 4),
+  ];
+  const oneMinute = candlesFromTrades(trades, "1m");
+  assert.equal(oneMinute.length, 3);
+  assert.deepEqual(oneMinute.map((c) => c.timestamp), [base, base + 60, base + 300]);
+  assert.equal(oneMinute[0].open, 0.0000020);
+  assert.equal(oneMinute[0].close, 0.0000024);
+  assert.equal(oneMinute[0].high, 0.0000024);
+  assert.equal(oneMinute[0].low, 0.0000020);
+  assert.ok(Math.abs(oneMinute[0].volumeUsd - 3) < 1e-9);
+
+  const fiveMinute = candlesFromTrades(trades, "5m");
+  assert.equal(fiveMinute.length, 2);
+  assert.deepEqual(fiveMinute.map((c) => c.timestamp), [base, base + 300]);
+  assert.equal(fiveMinute[0].open, 0.0000020);
+  assert.equal(fiveMinute[0].high, 0.0000024);
+  assert.equal(fiveMinute[0].low, 0.0000020);
+  assert.equal(fiveMinute[0].close, 0.0000022);
+  assert.ok(Math.abs(fiveMinute[0].volumeUsd - 6) < 1e-9);
+  assert.equal(fiveMinute[1].close, 0.0000030);
+});
+
+test("resolveOhlcv keeps dense GeckoTerminal candles and fills sparse ones from on-chain swaps", () => {
+  const base = 1798416000;
+  const trades = [0, 1, 2, 3, 4, 5].map((i) => tradeAt(base + i * 60 + 5, 0.0000020 + i * 0.0000001, 1, i + 1));
+
+  // Sparse: GeckoTerminal returned a single 1m candle while swaps cover six buckets.
+  const sparseGt = [{ timestamp: base + 120, open: 0.0000050, high: 0.0000055, low: 0.0000049, close: 0.0000052, volumeUsd: 9 }];
+  const filled = resolveOhlcv(sparseGt, trades, "1m");
+  assert.equal(filled.length, 6);
+  const replaced = filled.find((c) => c.timestamp === base + 120);
+  assert.ok(replaced);
+  assert.equal(replaced.close, 0.0000052);
+  assert.equal(filled[0].timestamp, base);
+
+  // Empty GeckoTerminal response falls back entirely to on-chain buckets.
+  const fallback = resolveOhlcv([], trades, "5m");
+  assert.equal(fallback.length, 2);
+  assert.deepEqual(fallback.map((c) => c.timestamp), [base, base + 300]);
+
+  // Dense GeckoTerminal candles are returned untouched.
+  const denseGt = [0, 1, 2, 3, 4, 5].map((i) => ({
+    timestamp: base + i * 60,
+    open: 0.0000030,
+    high: 0.0000031,
+    low: 0.0000029,
+    close: 0.0000030,
+    volumeUsd: 2,
+  }));
+  assert.equal(resolveOhlcv(denseGt, trades, "1m"), denseGt);
+
+  // No trades and no GeckoTerminal candles yields an empty series.
+  assert.deepEqual(resolveOhlcv([], [], "5m"), []);
 });

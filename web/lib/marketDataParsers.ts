@@ -1,6 +1,10 @@
 import { isAddress, type Address } from "viem";
 
-export type Timeframe = "15m" | "1h" | "4h" | "1d";
+export type Timeframe = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+
+export const TIMEFRAMES: readonly Timeframe[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
+
+export const DEFAULT_TIMEFRAME: Timeframe = "5m";
 
 export type PoolMarketStats = {
   pool: string;
@@ -48,12 +52,17 @@ export const DEAD_ADDRESS = "0x000000000000000000000000000000000000dEaD" as cons
 export const DEFAULT_LP_LOCKER = "0xF843eB7764B600ed269A7268eAAf5148449ABa79" as const;
 
 export function parseTimeframe(raw?: string | null): Timeframe {
-  if (raw === "15m" || raw === "1h" || raw === "4h" || raw === "1d") return raw;
-  return "1h";
+  const normalized = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if ((TIMEFRAMES as readonly string[]).includes(normalized)) return normalized as Timeframe;
+  return DEFAULT_TIMEFRAME;
 }
 
 export function timeframeSeconds(tf: Timeframe): number {
   switch (tf) {
+    case "1m":
+      return 60;
+    case "5m":
+      return 300;
     case "15m":
       return 900;
     case "1h":
@@ -225,6 +234,63 @@ export function mergeTrades(gtTrades: MarketTrade[], onchainTrades: MarketTrade[
     }
   }
   return [...byKey.values()].sort((a, b) => (b.timestamp - a.timestamp) || (b.blockNumber - a.blockNumber));
+}
+
+/**
+ * GeckoTerminal OHLCV path for a timeframe. Every timeframe requests up to 200 candles.
+ */
+export function timeframeGtPath(tf: Timeframe): string {
+  switch (tf) {
+    case "1m":
+      return "minute?aggregate=1&limit=200";
+    case "5m":
+      return "minute?aggregate=5&limit=200";
+    case "15m":
+      return "minute?aggregate=15&limit=200";
+    case "1h":
+      return "hour?aggregate=1&limit=200";
+    case "4h":
+      return "hour?aggregate=4&limit=200";
+    case "1d":
+      return "day?aggregate=1&limit=200";
+  }
+}
+
+/**
+ * A GeckoTerminal candle set counts as sparse when it is empty, has only a
+ * couple of candles, or covers fewer than half of the buckets that the
+ * on-chain swap history can fill for the same timeframe.
+ */
+export function isSparseOhlcv(gtCandles: OhlcvCandle[], onchainCandles: OhlcvCandle[]): boolean {
+  if (gtCandles.length === 0) return true;
+  if (onchainCandles.length === 0) return false;
+  if (gtCandles.length < 3 && onchainCandles.length > gtCandles.length) return true;
+  return gtCandles.length * 2 < onchainCandles.length;
+}
+
+/**
+ * Picks the candle series to serve. When GeckoTerminal is dense, its candles
+ * are returned untouched. When it is sparse, buckets built from on-chain swaps
+ * fill the gaps, and any bucket GeckoTerminal did report wins over the
+ * on-chain bucket for the same timestamp.
+ */
+export function resolveOhlcv(
+  gtCandles: OhlcvCandle[],
+  trades: MarketTrade[],
+  timeframe: Timeframe,
+): OhlcvCandle[] {
+  const onchain = candlesFromTrades(trades, timeframe);
+  if (!isSparseOhlcv(gtCandles, onchain)) return gtCandles;
+  if (onchain.length === 0) return gtCandles;
+  const step = timeframeSeconds(timeframe);
+  const byBucket = new Map<number, OhlcvCandle>();
+  for (const candle of onchain) byBucket.set(candle.timestamp, candle);
+  for (const candle of gtCandles) {
+    const bucket = Math.floor(candle.timestamp / step) * step;
+    byBucket.set(bucket, { ...candle, timestamp: bucket });
+  }
+  const merged = [...byBucket.values()].sort((a, b) => a.timestamp - b.timestamp);
+  return merged.length > 200 ? merged.slice(merged.length - 200) : merged;
 }
 
 export function candlesFromTrades(trades: MarketTrade[], timeframe: Timeframe): OhlcvCandle[] {
