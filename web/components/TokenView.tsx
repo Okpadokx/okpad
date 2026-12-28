@@ -431,18 +431,23 @@ export function TokenView({
                 />
                 <Stat label="Pool" value={`Uniswap V3 1% · ${token.quoteSymbol}`} />
               </div>
-              <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Trust and safety">
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald/30 px-2 py-0.5 text-[11px] text-emerald">
+              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-mute" aria-label="Trust and safety">
+                <span className="inline-flex items-center gap-1 text-ink">
                   <ShieldIcon />
                   {(token.lpNftTokenId ?? token.positionId) > 0n
                     ? `LP Locked Forever · LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`
                     : "LP Locked Forever"}
                 </span>
-                <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-emerald">No Mint</span>
-                <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-emerald">No Pause</span>
-                <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-mute">{token.quoteSymbol}</span>
-                <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-emerald">{`Tax: ${token.extraTaxBps / 100}%`}</span>
-                <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-mute">Top 10 Holders {top10Pct}%</span>
+                <span>·</span>
+                <span>No Mint</span>
+                <span>·</span>
+                <span>No Pause</span>
+                <span>·</span>
+                <span>{token.quoteSymbol}</span>
+                <span>·</span>
+                <span>{`Tax: ${token.extraTaxBps / 100}%`}</span>
+                <span>·</span>
+                <span>Top 10 Holders {top10Pct}%</span>
                 {holderDividends ? <HolderDividendsBadge /> : null}
               </div>
               <div className="mt-4">

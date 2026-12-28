@@ -46,6 +46,32 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
+export function formatPoolLiquidity(value?: bigint | null): string {
+  if (value === undefined || value === null || value <= 0n) return "0";
+  const raw = Number(value);
+  if (!Number.isFinite(raw) || raw <= 0) return "0";
+  const scaled = raw / 1e18;
+  const n = Number.isFinite(scaled) && scaled >= 1 ? scaled : raw;
+  const steps: [number, string][] = [
+    [1e12, "T"],
+    [1e9, "B"],
+    [1e6, "M"],
+    [1e3, "K"],
+  ];
+  for (const [div, suffix] of steps) {
+    if (n >= div) {
+      const compact = n / div;
+      const text =
+        compact >= 1000
+          ? compact.toLocaleString("en-US", { maximumFractionDigits: 2 })
+          : compact.toFixed(2).replace(/\.00$/u, "").replace(/(\.\d)0$/u, "$1");
+      return `${text}${suffix}`;
+    }
+  }
+  if (n >= 100) return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+}
+
 export function formatUsdCompact(value?: number | null): string {
   if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "$0";
   const abs = Math.abs(value);

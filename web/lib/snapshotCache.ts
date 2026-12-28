@@ -39,6 +39,7 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
     chainId: telemetry.chainId,
     feeRouter: state.feeRouter,
     tokens,
+    quoteUsdPrices: live,
   });
 }
 

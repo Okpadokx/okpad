@@ -1,6 +1,6 @@
 import type { ChainKey } from "./chains";
 import type { FeeRouterState, TokenRow } from "./rpc";
-import { feeFromJson, tokenFromJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
+import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
 
 export type ClientSnapshot = {
   deployed: boolean;
@@ -9,6 +9,7 @@ export type ClientSnapshot = {
   chainId: number | null;
   feeRouter: FeeRouterState | null;
   tokens: TokenRow[];
+  quoteUsdPrices: Record<string, number>;
 };
 
 type PrefetchWindow = Window & {
@@ -52,6 +53,7 @@ export async function fetchLaunchSnapshot(chainKey: ChainKey): Promise<ClientSna
     chainId: payload.chainId,
     feeRouter: feeFromJson(payload.feeRouter),
     tokens: payload.tokens.map(tokenFromJson),
+    quoteUsdPrices: quoteUsdPricesFromJson(payload.quoteUsdPrices),
   };
 }
 
