@@ -375,7 +375,10 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         PoolConfig storage cfg = _poolConfigs[poolId];
         if (!cfg.initialized) revert PoolNotInitialized();
 
+        uint256 balBefore = IERC20(asset).balanceOf(address(this));
         IERC20(asset).safeTransferFrom(msg.sender, address(this), amount);
+        uint256 received = IERC20(asset).balanceOf(address(this)) - balBefore;
+        if (received == 0) revert ZeroAmount();
 
         (
             uint256 creatorShare,
@@ -384,7 +387,7 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
             uint256 buybackShare,
             uint256 burnShare,
             uint256 deepenShare
-        ) = _accrueFeeAccounting(poolId, cfg, amount);
+        ) = _accrueFeeAccounting(poolId, cfg, received);
 
         claimableCreator[poolId][asset] += creatorShare;
         claimableTreasury[poolId][asset] += treasuryShare;
@@ -401,7 +404,9 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
     function claimCreatorFees(PoolId poolId, address asset) external nonReentrant returns (uint256 amount) {
         PoolConfig storage cfg = _poolConfigs[poolId];
         if (!cfg.initialized) revert PoolNotInitialized();
-        if (msg.sender != cfg.feeRecipient && msg.sender != cfg.creator) revert UnauthorizedClaim();
+        if (!cfg.holderDividendsEnabled && msg.sender != cfg.feeRecipient && msg.sender != cfg.creator) {
+            revert UnauthorizedClaim();
+        }
 
         amount = claimableCreator[poolId][asset];
         if (amount == 0) revert NothingToClaim();
@@ -585,11 +590,10 @@ contract OKPadV2Hook is IOKPadV2Hook, ReentrancyGuard {
         );
     }
 
-    function _resolveTrader(address sender, bytes calldata hookData) internal pure returns (address trader) {
-        if (hookData.length == 32) {
-            address decoded = abi.decode(hookData, (address));
-            if (decoded != address(0)) return decoded;
-        }
+    /// @dev Always attribute swaps to the PoolManager-authenticated sender.
+    ///      Never decode arbitrary trader addresses from untrusted hookData, which would allow
+    ///      callers to spoof snipe-exempt wallets or grief other traders' same-block throttles.
+    function _resolveTrader(address sender, bytes calldata) internal pure returns (address trader) {
         return sender;
     }
 
