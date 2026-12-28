@@ -66,7 +66,7 @@ export function TokenView({
   const { toast } = useToast();
   const [status, setStatus] = useState("");
   const [points, setPoints] = useState<SwapPoint[]>([]);
-  const [timeframe, setTimeframe] = useState<Timeframe>("1h");
+  const [timeframe, setTimeframe] = useState<Timeframe>("5m");
   const [market, setMarket] = useState<TokenMarketPayload | null>(null);
   const [marketLoading, setMarketLoading] = useState(false);
   const [watched, setWatched] = useState(false);
@@ -406,7 +406,7 @@ export function TokenView({
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Token" />
-      <main className="mx-auto max-w-6xl px-3 py-4 pb-28 sm:px-4 md:pb-4">
+      <main className="mx-auto max-w-6xl px-3 py-4 pb-28 sm:px-4 sm:pb-4">
         {status || wallet.status ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm" role="status">
             {status || wallet.status}
@@ -733,7 +733,7 @@ function MobileTradeBar({
 }) {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur sm:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Quick trade actions"
       data-testid="mobile-trade-bar"
