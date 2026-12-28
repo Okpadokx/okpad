@@ -23,3 +23,5 @@ web/test-results/
 # OS
 .DS_Store
 *.log
+sdk/dist/
+sdk/node_modules/

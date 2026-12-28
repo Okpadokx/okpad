@@ -1,0 +1,34 @@
+{
+  "name": "@okpad/sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for OKPad — Direct-to-Uniswap V3 Launchpad on X Layer (Chain 196)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/sdk.test.mjs"
+  },
+  "dependencies": {
+    "viem": "2.35.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.7",
+    "typescript": "5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

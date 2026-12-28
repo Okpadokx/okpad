@@ -1,0 +1,52 @@
+# @okpad/sdk
+
+TypeScript SDK for **OKPad** — the direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain 196)**.
+
+## Features
+
+- Verified X Layer Mainnet (`196`) contract addresses (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, Uniswap V3 core)
+- Registry of all 15 live-verified quote assets (OKB, USDC, and 13 Backed xStocks) with starting market-cap presets and routing hops
+- Typed `as const` ABIs matching the compiled Solidity contracts
+- Pure math & validation helpers: exact 70/10/20 fee split (`splitProtocolFee`), optional tax calculator (`<= 500 bps`), Uniswap V3 `sqrtPriceX96` ↔ price/market-cap converters, and on-chain launch parameter bounds validator
+- Calldata builders and read client helpers powered by `viem`
+
+## Quick Start
+
+```ts
+import {
+  XLAYER_MAINNET_ADDRESSES,
+  QUOTE_ASSETS,
+  splitProtocolFee,
+  encodeLaunchQuotedCall,
+  getProtocolSnapshot,
+} from "@okpad/sdk";
+
+// 1. Read live protocol state from X Layer Mainnet (196)
+const snapshot = await getProtocolSnapshot();
+console.log("Tokens launched:", snapshot.tokenCount);
+
+// 2. Preview exact 70/10/20 fee split (matches FeeRouter.previewSplit)
+const split = splitProtocolFee(1_000_000_000_000_000_000n);
+console.log(split);
+
+// 3. Build launchQuoted calldata (0.01 OKB launch fee + 0.005 OKB initial buy)
+const tx = encodeLaunchQuotedCall({
+  name: "My Token",
+  symbol: "MTK",
+  metadataURI: "ipfs://...",
+  preset: 0,
+  salt: "0x" + "01".repeat(32),
+  quote: XLAYER_MAINNET_ADDRESSES.WOKB,
+  extraTaxBps: 100,
+  initialOkbBuyWei: 5_000_000_000_000_000n,
+});
+```
+
+## Development & Tests
+
+```bash
+cd sdk
+npm ci
+npm run typecheck
+npm test
+```
