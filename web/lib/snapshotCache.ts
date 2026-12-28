@@ -1,4 +1,6 @@
 import type { ChainKey } from "./chains";
+import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
+import { QUOTE_ASSETS } from "./quotes";
 import { readLaunchpadState, readTelemetry } from "./rpc";
 import { snapshotToJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
 
@@ -15,7 +17,20 @@ const snapshotCache = new Map<ChainKey, CacheEntry<LaunchSnapshot>>();
 const snapshotInflight = new Map<ChainKey, Promise<LaunchSnapshot>>();
 
 async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
-  const [state, telemetry] = await Promise.all([readLaunchpadState(chainKey), readTelemetry(chainKey)]);
+  const [state, telemetry, quoteUsd] = await Promise.all([
+    readLaunchpadState(chainKey),
+    readTelemetry(chainKey),
+    readQuoteUsdPrices(
+      chainKey,
+      QUOTE_ASSETS.filter((asset) => asset.kind === "okb" || asset.kind === "usdc"),
+    ),
+  ]);
+  const needed = QUOTE_ASSETS.filter((asset) =>
+    state.tokens.some((token) => token.quote.toLowerCase() === asset.address.toLowerCase()),
+  );
+  const missing = needed.filter((asset) => !(quoteUsd[asset.id] > 0) && asset.kind === "stock");
+  const live = missing.length ? { ...quoteUsd, ...(await readQuoteUsdPrices(chainKey, missing)) } : quoteUsd;
+  const tokens = await attachUsdPrices(chainKey, state.tokens, live);
   return snapshotToJson({
     chainKey,
     deployed: state.deployed,
@@ -23,7 +38,7 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
     blockNumber: telemetry.blockNumber,
     chainId: telemetry.chainId,
     feeRouter: state.feeRouter,
-    tokens: state.tokens,
+    tokens,
   });
 }
 

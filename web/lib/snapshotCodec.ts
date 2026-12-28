@@ -3,8 +3,23 @@ import type { FeeRouterState, TokenRow } from "./rpc";
 
 export type SnapshotToken = Omit<
   TokenRow,
-  "createdAt" | "positionId" | "lpNftTokenId" | "startingMcOkb" | "startingMc" | "totalSupply" | "price" | "marketCap" | "volumeOkb" | "liquidity"
+  | "createdAt"
+  | "positionId"
+  | "lpNftTokenId"
+  | "startingMcOkb"
+  | "startingMc"
+  | "totalSupply"
+  | "price"
+  | "marketCap"
+  | "volumeOkb"
+  | "liquidity"
+  | "quoteUsd"
+  | "priceUsd"
+  | "marketCapUsd"
 > & {
+  quoteUsd: string;
+  priceUsd: string;
+  marketCapUsd: string;
   createdAt: string;
   positionId: string;
   lpNftTokenId: string;
@@ -85,7 +100,15 @@ export function tokenToJson(token: TokenRow): SnapshotToken {
     marketCap: token.marketCap.toString(),
     volumeOkb: token.volumeOkb.toString(),
     liquidity: (token.liquidity ?? 0n).toString(),
+    quoteUsd: plainUsd(token.quoteUsd),
+    priceUsd: plainUsd(token.priceUsd),
+    marketCapUsd: plainUsd(token.marketCapUsd),
   };
+}
+
+function plainUsd(value?: number): string {
+  if (value === undefined || value === null || !Number.isFinite(value) || value === 0) return "0";
+  return value.toFixed(18).replace(/0+$/u, "").replace(/\.$/u, "");
 }
 
 export function tokenFromJson(token: SnapshotToken): TokenRow {
@@ -106,6 +129,10 @@ export function tokenFromJson(token: SnapshotToken): TokenRow {
     marketCap: BigInt(token.marketCap),
     volumeOkb: BigInt(token.volumeOkb),
     liquidity: BigInt(token.liquidity || "0"),
+    tokenDecimals: Number(token.tokenDecimals ?? 18),
+    quoteUsd: Number(token.quoteUsd ?? 0),
+    priceUsd: Number(token.priceUsd ?? 0),
+    marketCapUsd: Number(token.marketCapUsd ?? 0),
   };
 }
 

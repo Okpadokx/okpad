@@ -1,5 +1,66 @@
 import { formatEther, formatGwei } from "viem";
 
+const SUBSCRIPTS = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"] as const;
+
+function subscript(value: number): string {
+  return String(value)
+    .split("")
+    .map((digit) => SUBSCRIPTS[Number(digit)] ?? digit)
+    .join("");
+}
+
+function trimZeros(value: string): string {
+  return value.replace(/(\.\d*?[1-9])0+$/u, "$1").replace(/\.0+$/u, "").replace(/\.$/u, "");
+}
+
+function plainDecimal(value: number, digits: number): string {
+  if (!Number.isFinite(value)) return "0";
+  return trimZeros(Math.abs(value).toFixed(digits));
+}
+
+export function formatDexNumber(value?: number | null, digits = 4): string {
+  if (value === undefined || value === null || !Number.isFinite(value) || value === 0) return "0";
+  const sign = value < 0 ? "-" : "";
+  const abs = Math.abs(value);
+  if (abs >= 1) {
+    return `${sign}${abs.toLocaleString("en-US", { maximumFractionDigits: digits })}`;
+  }
+  if (abs >= 0.0001) {
+    return `${sign}${plainDecimal(abs, Math.max(digits, 6))}`;
+  }
+  const fixed = abs.toFixed(18);
+  const fraction = fixed.split(".")[1] ?? "";
+  let zeros = 0;
+  while (zeros < fraction.length && fraction[zeros] === "0") zeros += 1;
+  const significant = fraction.slice(zeros, zeros + 3).replace(/0+$/u, "") || "0";
+  if (zeros >= 4) return `${sign}0.0${subscript(zeros)}${significant}`;
+  return `${sign}0.${"0".repeat(zeros)}${significant}`;
+}
+
+export function formatUsdPrice(value?: number | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "$0";
+  if (value >= 1) {
+    return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: value >= 100 ? 2 : 4 })}`;
+  }
+  if (value >= 0.01) return `$${plainDecimal(value, 4)}`;
+  return `$${formatDexNumber(value, 4)}`;
+}
+
+export function formatUsdCompact(value?: number | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "$0";
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(2)}B`;
+  if (abs >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1_000) return `$${(value / 1_000).toFixed(2)}K`;
+  if (abs >= 1) return `$${Math.round(value).toLocaleString("en-US")}`;
+  return formatUsdPrice(value);
+}
+
+export function quoteUnits(value?: bigint | null, decimals = 18): number {
+  if (value === undefined || value === null) return 0;
+  return Number(value) / 10 ** decimals;
+}
+
 export function shortAddr(addr?: string | null): string {
   if (!addr) return "n/a";
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
@@ -14,25 +75,21 @@ export function formatOkb(value?: bigint | null, digits = 4): string {
   if (value === undefined || value === null) return "0";
   const n = Number(formatEther(value));
   if (!Number.isFinite(n)) return formatEther(value);
-  if (n === 0) return "0";
-  if (n < 0.0001) return n.toExponential(2);
-  return n.toLocaleString("en-US", { maximumFractionDigits: digits });
+  return formatDexNumber(n, digits);
 }
 
 export function formatQuote(value?: bigint | null, decimals = 18, digits = 4): string {
   if (value === undefined || value === null) return "0";
   const n = Number(value) / 10 ** decimals;
   if (!Number.isFinite(n)) return "0";
-  if (n === 0) return "0";
-  if (n < 0.0001) return n.toExponential(2);
-  return n.toLocaleString("en-US", { maximumFractionDigits: digits });
+  return formatDexNumber(n, digits);
 }
 
 export function formatTokens(value?: bigint | null, digits = 2): string {
   if (value === undefined || value === null) return "0";
   const n = Number(formatEther(value));
   if (!Number.isFinite(n)) return formatEther(value);
-  return n.toLocaleString("en-US", { maximumFractionDigits: digits });
+  return formatDexNumber(n, digits);
 }
 
 export function formatGas(value?: bigint | null): string {

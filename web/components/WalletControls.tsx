@@ -39,7 +39,7 @@ export function WalletControls() {
 
   return (
     <>
-      <button className="rounded bg-ink px-2.5 py-1.5 text-xs font-medium text-paper sm:text-sm" onClick={openConnect}>
+      <button className="rounded-lg bg-lime px-2.5 py-1.5 text-xs font-semibold text-paper sm:text-sm" onClick={openConnect}>
         {wallet.authMode === "privy" ? "Connect" : "Connect Wallet"}
       </button>
       {modal ? <ConnectModal onClose={closeModal} /> : null}

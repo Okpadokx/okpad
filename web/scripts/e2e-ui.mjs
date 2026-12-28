@@ -53,7 +53,7 @@ async function assertAboveBottomNav(page, locator, label) {
 async function assertNoOverflow(page, label) {
   const overflow = await page.evaluate(() => {
     const doc = document.documentElement;
-    return { scroll: doc.scrollWidth, client: doc.clientWidth };
+    return { scroll: Math.max(doc.scrollWidth, document.body.scrollWidth), client: doc.clientWidth };
   });
   if (overflow.scroll > overflow.client + 1) {
     fail(`${label} horizontal overflow ${overflow.scroll} > ${overflow.client}`);
@@ -240,14 +240,21 @@ async function runViewport(browser, viewport, label) {
   await page.getByText("OKTEST").first().waitFor();
   await page.getByText("Tokens Launched").waitFor();
   const launchedText = await page.locator("body").innerText();
-  const launchedMatch = launchedText.match(/Tokens Launched\s+(\d+)/);
+  const launchedMatch = launchedText.match(/Tokens Launched\s+(\d+)/i);
   if (!launchedMatch || Number(launchedMatch[1]) < 1) fail(`${label} Tokens Launched stayed at ${launchedMatch ? launchedMatch[1] : "missing"}`);
   const awaitingHits = await page.evaluate(() => window.__okpadAwaiting || 0);
   if (awaitingHits) fail(`${label} homepage flashed Awaiting deployment`);
   if (launchedText.includes("Awaiting deployment")) fail(`${label} homepage still shows Awaiting deployment`);
   const homeMs = Date.now() - homeStarted;
-  if (homeMs > 3000) fail(`${label} homepage data took ${homeMs}ms`);
+  if (homeMs > 2000) fail(`${label} homepage data took ${homeMs}ms`);
   console.log(`${label} homepage ${homeMs}ms`);
+  if (launchedText.includes("70% Creator") || launchedText.includes("10% Treasury") || launchedText.includes("20% Buyback")) {
+    fail(`${label} homepage shows the fee-split bar`);
+  }
+  if (/\d+e[+-]\d+/i.test(launchedText)) fail(`${label} homepage shows scientific notation`);
+  if (!/Price[\s\S]{0,48}\$[0-9]/.test(launchedText)) fail(`${label} homepage missing live USD price`);
+  if (!/Market cap[\s\S]{0,48}\$[0-9]/i.test(launchedText)) fail(`${label} homepage missing live USD market cap`);
+  await assertExternalLink(page, "Star on GitHub", "https://github.com/Okpadokx/okpad", `${label} navbar`);
   const tapeRows = page.getByTestId("trade-tape-row");
   const tapeCount = await tapeRows.count();
   if (tapeCount === 0) {
@@ -264,9 +271,16 @@ async function runViewport(browser, viewport, label) {
     }
     console.log(`${label} trade tape rows ${tapeCount}`);
   }
-  await page.getByText("24h Volume").waitFor();
-  await page.getByText("Total Trades").waitFor();
-  await page.getByText("Pending Buyback OKB").waitFor();
+  await page.getByText("Quote Pairs").waitFor();
+  const quotePairsText = await page.locator("body").innerText();
+  const quotePairsMatch = quotePairsText.match(/Quote Pairs\s+(\d+)/i);
+  if (!quotePairsMatch || Number(quotePairsMatch[1]) !== 32) {
+    fail(`${label} Quote Pairs stayed at ${quotePairsMatch ? quotePairsMatch[1] : "missing"}`);
+  }
+  await page.getByText("Fees Collected").waitFor();
+  await page.getByText("Buyback Reserve").waitFor();
+  await page.getByText("Direct Uniswap V3 launches on X Layer. No bonding curve. Permanent LP lock.").waitFor();
+  await page.getByRole("button", { name: "Launch Token" }).waitFor();
   await page.getByRole("button", { name: "Last Trade" }).waitFor();
   await page.getByRole("button", { name: "Movers" }).waitFor();
   await page.getByRole("button", { name: "Newest" }).waitFor();
@@ -302,8 +316,10 @@ async function runViewport(browser, viewport, label) {
     await page.screenshot({ path: path.join(ARTIFACTS, "v1-explore-mobile.png"), fullPage: true });
     await page.screenshot({ path: path.join(ARTIFACTS, "nav-polish-mobile.png"), fullPage: true });
     await page.screenshot({ path: path.join(ARTIFACTS, "dark-explore-mobile.png"), fullPage: true });
+    await page.screenshot({ path: path.join(ARTIFACTS, "overhaul-home-mobile.png"), fullPage: true });
   } else {
     await page.screenshot({ path: path.join(ARTIFACTS, "dark-explore-desktop.png"), fullPage: true });
+    await page.screenshot({ path: path.join(ARTIFACTS, "overhaul-home-desktop.png"), fullPage: true });
   }
 
   await page.getByRole("button", { name: "Search" }).click();
@@ -335,10 +351,24 @@ async function runViewport(browser, viewport, label) {
   await page.getByText("Creator fee recipient (optional)").waitFor();
   await page.getByPlaceholder("0x... X Layer wallet address").waitFor();
   await page.getByText("Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet.").waitFor();
+  await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).waitFor();
+  await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).click();
+  await page.getByText("Deterministic HolderDividendPool").first().waitFor();
+  if ((await page.getByPlaceholder("0x... X Layer wallet address").count()) > 0) {
+    fail(`${label} holder dividends toggle did not replace the creator fee recipient field`);
+  }
+  await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).click();
+  await page.getByPlaceholder("0x... X Layer wallet address").waitFor();
   await page.getByRole("button", { name: "Tax 0%" }).waitFor();
   await page.getByRole("button", { name: "Tax 1%" }).waitFor();
   await page.getByRole("button", { name: "Tax 2%" }).waitFor();
   await page.getByRole("button", { name: "Tax 3%" }).waitFor();
+  await page.getByRole("button", { name: "Tax 4%" }).waitFor();
+  await page.getByRole("button", { name: "Tax 5%" }).waitFor();
+  await page.getByLabel("Tax", { exact: true }).waitFor();
+  await page.getByText("Blue-Chips").waitFor();
+  await page.getByText("Stables").waitFor();
+  await page.getByText("Wrapped Equities").waitFor();
   await page.getByText("Immutable at launch · capped at 5%").waitFor();
   await page.getByText("Tax: 0% · immutable").waitFor();
   await page.getByRole("button", { name: "Tax 2%" }).click();
@@ -357,13 +387,20 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · 3,000 USDC/ }).waitFor();
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · 9,375 USDC/ }).waitFor();
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · 18,750 USDC/ }).waitFor();
+  await page.getByRole("button", { name: "USDG", exact: true }).waitFor();
+  await page.getByRole("button", { name: "USDT0", exact: true }).waitFor();
+  await page.getByRole("button", { name: "xBTC", exact: true }).waitFor();
+  await page.getByRole("button", { name: "xETH", exact: true }).waitFor();
+  await page.getByRole("button", { name: "xSOL", exact: true }).waitFor();
+  await page.getByRole("button", { name: /QQQ · wQQQx/ }).waitFor();
+  await page.getByRole("button", { name: /BABA · wBABAx/ }).waitFor();
   await page.getByRole("button", { name: /NVDA · wNVDAx/ }).click();
   await page.getByRole("button", { name: /~\$[0-9.]+k MC · .* wNVDAx/ }).first().waitFor();
   const stockButtons = page.getByRole("button", { name: /~\$[0-9.]+k MC · .* wNVDAx/ });
   if ((await stockButtons.count()) < 3) fail(`${label} stock presets missing USD MC and quote amount`);
   await page.getByRole("button", { name: "OKB", exact: true }).click();
   const launchAfterQuotes = await page.locator("body").innerText();
-  if (launchAfterQuotes.includes("Fee split on collected pool fees") || launchAfterQuotes.includes("70% Creator") || launchAfterQuotes.includes("20% Buyback & Burn")) {
+  if (launchAfterQuotes.includes("Fee split on collected pool fees") || launchAfterQuotes.includes("70% Creator") || launchAfterQuotes.includes("20% Buyback & Burn") || launchAfterQuotes.includes("10% Treasury") || launchAfterQuotes.includes("20% Buyback")) {
     fail(`${label} launch still shows the fee-split card`);
   }
   await assertNoOverflow(page, `${label} launch`);
@@ -375,6 +412,9 @@ async function runViewport(browser, viewport, label) {
     await page.screenshot({ path: path.join(ARTIFACTS, "launch-ux-fixes-mobile.png"), fullPage: true });
     await page.screenshot({ path: path.join(ARTIFACTS, "v1-launch-quotes-mobile.png"), fullPage: true });
     await page.screenshot({ path: path.join(ARTIFACTS, "dark-launch-mobile.png"), fullPage: true });
+    await page.screenshot({ path: path.join(ARTIFACTS, "overhaul-launch-mobile.png"), fullPage: true });
+  } else {
+    await page.screenshot({ path: path.join(ARTIFACTS, "overhaul-launch-desktop.png"), fullPage: true });
   }
 
   await clickTab(page, "Trade");
@@ -447,12 +487,21 @@ async function runViewport(browser, viewport, label) {
   const tokenText = await page.locator("body").innerText();
   if (!tokenText.includes("LP Locked Forever · LP NFT #97322")) fail(`${label} token page missing locked LP NFT ID`);
   if (tokenText.includes("Awaiting deployment")) fail(`${label} token page shows Awaiting deployment`);
+  if (/\d+e[+-]\d+/i.test(tokenText)) fail(`${label} token page shows scientific notation`);
+  if (!/Price[\s\S]{0,48}\$[0-9]/.test(tokenText)) fail(`${label} token page missing live USD price`);
+  if (!/Market cap[\s\S]{0,48}\$[0-9]/i.test(tokenText)) fail(`${label} token page missing live USD market cap`);
+  await assertExternalLink(page, "Star on GitHub", "https://github.com/Okpadokx/okpad", `${label} token navbar`);
+  await assertExternalLink(page, "GitHub", "https://github.com/Okpadokx/okpad", `${label} token footer`);
   const tokenMs = Date.now() - tokenStarted;
-  if (tokenMs > 3000) fail(`${label} token page data took ${tokenMs}ms`);
+  if (tokenMs > 2000) fail(`${label} token page data took ${tokenMs}ms`);
   console.log(`${label} token ${tokenMs}ms`);
   await assertNoOverflow(page, `${label} live token`);
   await page.screenshot({
     path: path.join(ARTIFACTS, label === "mobile" ? "live-oktest-lp-mobile.png" : "live-oktest-lp-desktop.png"),
+    fullPage: true,
+  });
+  await page.screenshot({
+    path: path.join(ARTIFACTS, label === "mobile" ? "overhaul-token-mobile.png" : "overhaul-token-desktop.png"),
     fullPage: true,
   });
 
@@ -484,6 +533,10 @@ async function runViewport(browser, viewport, label) {
   if (!docsText.includes("70%") || !docsText.includes("10% to the platform treasury") || !docsText.includes("20% to buy back")) {
     fail(`${label} docs missing 70/10/20 split`);
   }
+  await page.getByText("70% Creator", { exact: true }).waitFor();
+  await page.getByText("10% Treasury", { exact: true }).waitFor();
+  await page.getByText("20% Buyback", { exact: true }).waitFor();
+  await assertExternalLink(page, "Star on GitHub", "https://github.com/Okpadokx/okpad", `${label} docs navbar`);
   if (/extra tax/i.test(docsText) || docsText.includes("Fee / Tax") || docsText.includes("Fee/Tax")) {
     fail(`${label} docs still has extra tax or Fee/Tax wording`);
   }
@@ -499,6 +552,8 @@ async function runViewport(browser, viewport, label) {
     "0x9916b85f6fcf412290fBc3Fd3262d510727da922",
     "0x3679a78B588e75877017875Da74ea62ea966239A",
     "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
+    "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675",
+    "0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC",
   ]) {
     if (!contracts.toLowerCase().includes(address.toLowerCase())) fail(`${label} docs missing ${address}`);
     const href = `https://www.okx.com/web3/explorer/xlayer/address/${address}`.toLowerCase();
@@ -562,16 +617,23 @@ async function assertSnapshotApis() {
     const warm = await fetch(`${APP}${path}`);
     const warmMs = Date.now() - warmStarted;
     if (warm.status !== 200) fail(`${path} warm status ${warm.status}`);
-    const body = await warm.json();
+    const raw = await warm.text();
+    if (/\d+e[+-]\d+/i.test(raw)) fail(`${path} JSON shows scientific notation`);
+    const body = JSON.parse(raw);
     if (path === "/api/snapshot") {
       if (!body.tokens?.length) fail("snapshot missing tokens");
       const oktest = body.tokens.find((token) => String(token.symbol).toUpperCase() === "OKTEST");
       if (!oktest) fail("snapshot missing OKTEST");
       if (String(oktest.lpNftTokenId || oktest.positionId) !== "97322") fail(`snapshot OKTEST LP NFT ${oktest.lpNftTokenId || oktest.positionId}`);
+      if (!(Number(oktest.priceUsd) > 0) || !(Number(oktest.marketCapUsd) > 0) || !(Number(oktest.quoteUsd) > 0)) {
+        fail(`snapshot OKTEST missing live USD price ${oktest.priceUsd} mc ${oktest.marketCapUsd} quote ${oktest.quoteUsd}`);
+      }
     } else if (!body.token || String(body.token.symbol).toUpperCase() !== "OKTEST") {
       fail("token api missing OKTEST");
     } else if (String(body.token.lpNftTokenId || body.token.positionId) !== "97322") {
       fail(`token api LP NFT ${body.token.lpNftTokenId || body.token.positionId}`);
+    } else if (!(Number(body.token.priceUsd) > 0) || !(Number(body.token.marketCapUsd) > 0)) {
+      fail(`token api missing live USD price ${body.token.priceUsd} mc ${body.token.marketCapUsd}`);
     }
     const burstStarted = Date.now();
     const burst = await Promise.all(Array.from({ length: 8 }, () => fetch(`${APP}${path}`)));

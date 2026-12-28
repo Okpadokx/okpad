@@ -1,8 +1,10 @@
-import type { Address } from "viem";
-import { CHAINS } from "./chains";
+import { encodeFunctionData, decodeFunctionResult, type Address } from "viem";
+import { CHAINS, type ChainKey } from "./chains";
+import { MULTICALL3 } from "./config";
 import { formatQuote } from "./format";
-import { getPublicClient } from "./rpc";
-import { QUOTE_ASSETS, type QuoteAsset } from "./quotes";
+import { getPublicClient, humanQuotePrice } from "./rpc";
+import { QUOTE_ASSETS, quoteByAddress, type QuoteAsset } from "./quotes";
+import type { TokenRow } from "./rpc";
 
 const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as const;
 const USDC = "0xB6CEceAB302E2E4948951eE7843FC24E92933061" as const;
@@ -14,8 +16,7 @@ const STABLES: { address: Address; decimals: number }[] = [
   { address: USDT0, decimals: 6 },
 ];
 const FEES = [500, 3000, 10000, 100] as const;
-const FALLBACK_OKB_USD = 84.5;
-const TARGET_STOCK_USD_MC = 3000;
+const ZERO = "0x0000000000000000000000000000000000000000";
 
 const factoryAbi = [
   {
@@ -51,6 +52,35 @@ const poolReadAbi = [
   },
 ] as const;
 
+const multicallAbi = [
+  {
+    type: "function",
+    name: "aggregate3",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "calls",
+        type: "tuple[]",
+        components: [
+          { name: "target", type: "address" },
+          { name: "allowFailure", type: "bool" },
+          { name: "callData", type: "bytes" },
+        ],
+      },
+    ],
+    outputs: [
+      {
+        name: "returnData",
+        type: "tuple[]",
+        components: [
+          { name: "success", type: "bool" },
+          { name: "returnData", type: "bytes" },
+        ],
+      },
+    ],
+  },
+] as const;
+
 export function formatUsdMc(usd: number): string {
   if (!Number.isFinite(usd) || usd <= 0) return "~$0 MC";
   if (usd >= 1_000_000) return `~$${(usd / 1_000_000).toFixed(1)}M MC`;
@@ -59,7 +89,16 @@ export function formatUsdMc(usd: number): string {
 }
 
 export function quoteAmountLabel(asset: QuoteAsset, amount: bigint): string {
-  const digits = asset.kind === "usdc" ? 0 : asset.kind === "okb" ? 0 : 2;
+  const digits =
+    asset.kind === "okb" || asset.id === "USDC"
+      ? 0
+      : asset.decimals <= 6
+        ? 2
+        : asset.decimals === 8
+          ? 8
+          : asset.decimals === 9
+            ? 4
+            : 2;
   return `${formatQuote(amount, asset.decimals, digits)} ${asset.symbol}`;
 }
 
@@ -70,25 +109,18 @@ export function startingMcLabel(asset: QuoteAsset, amount: bigint, usdPrice: num
 
 export function fallbackUsdPrices(): Record<string, number> {
   const prices: Record<string, number> = {};
-  for (const asset of QUOTE_ASSETS) {
-    prices[asset.id] = fallbackUsdPrice(asset);
-  }
+  for (const asset of QUOTE_ASSETS) prices[asset.id] = 0;
   return prices;
-}
-
-function fallbackUsdPrice(asset: QuoteAsset): number {
-  if (asset.kind === "usdc") return 1;
-  if (asset.kind === "okb") return FALLBACK_OKB_USD;
-  const start = asset.presets[0]?.amount ?? 0n;
-  const units = Number(start) / 10 ** asset.decimals;
-  return units > 0 ? TARGET_STOCK_USD_MC / units : 0;
 }
 
 function plausibleUsd(asset: QuoteAsset, usd: number): boolean {
   if (!Number.isFinite(usd) || usd <= 0) return false;
   if (asset.kind === "okb") return usd >= 5 && usd <= 1_000;
   if (asset.kind === "usdc") return usd >= 0.95 && usd <= 1.05;
-  return usd >= 1 && usd <= 250_000;
+  if (asset.id === "xBTC") return usd >= 1_000 && usd <= 500_000;
+  if (asset.id === "xETH") return usd >= 50 && usd <= 50_000;
+  if (asset.id === "xSOL") return usd >= 1 && usd <= 5_000;
+  return usd >= 0.01 && usd <= 20_000;
 }
 
 function spotUsd(sqrtPriceX96: bigint, token0: Address, asset: Address, assetDecimals: number, stableDecimals: number): number {
@@ -108,91 +140,283 @@ function spotUsd(sqrtPriceX96: bigint, token0: Address, asset: Address, assetDec
   return Number(numer / denom) / 1e12;
 }
 
-async function readPoolUsd(
+const MULTICALL_CHUNK = 48;
+
+async function multicall(chainKey: ChainKey, calls: { target: Address; callData: `0x${string}` }[]) {
+  if (calls.length === 0) return [];
+  const client = getPublicClient(chainKey);
+  const rows: { success: boolean; returnData: `0x${string}` }[] = [];
+  for (let offset = 0; offset < calls.length; offset += MULTICALL_CHUNK) {
+    const chunk = calls.slice(offset, offset + MULTICALL_CHUNK);
+    try {
+      const part = (await client.readContract({
+        address: MULTICALL3,
+        abi: multicallAbi,
+        functionName: "aggregate3",
+        args: [chunk.map((call) => ({ target: call.target, allowFailure: true, callData: call.callData }))],
+      })) as { success: boolean; returnData: `0x${string}` }[];
+      rows.push(...part);
+    } catch {
+      for (const call of chunk) {
+        try {
+          const data = await client.call({ to: call.target, data: call.callData });
+          rows.push({ success: true, returnData: (data.data || "0x") as `0x${string}` });
+        } catch {
+          rows.push({ success: false, returnData: "0x" as `0x${string}` });
+        }
+      }
+    }
+  }
+  return rows;
+}
+
+type PoolQuote = { usd: number; liquidity: bigint };
+
+async function readBestPoolUsd(
+  chainKey: ChainKey,
   asset: Address,
   assetDecimals: number,
-  stable: Address,
-  stableDecimals: number,
-  fee: number,
-): Promise<{ usd: number; liquidity: bigint } | null> {
-  const chain = CHAINS.mainnet;
-  if (!chain.v3Factory) return null;
-  const client = getPublicClient("mainnet");
+  stables: { address: Address; decimals: number }[],
+): Promise<PoolQuote | null> {
+  const factory = CHAINS[chainKey].v3Factory;
+  if (!factory) return null;
+  const candidates = stables.flatMap((stable) => FEES.map((fee) => ({ stable, fee })));
+  const poolRows = await multicall(
+    chainKey,
+    candidates.map((candidate) => ({
+      target: factory,
+      callData: encodeFunctionData({
+        abi: factoryAbi,
+        functionName: "getPool",
+        args: [asset, candidate.stable.address, candidate.fee],
+      }),
+    })),
+  );
+
+  const live: { pool: Address; stable: { address: Address; decimals: number } }[] = [];
+  poolRows.forEach((row, index) => {
+    if (!row.success || !row.returnData || row.returnData === "0x") return;
+    try {
+      const pool = decodeFunctionResult({ abi: factoryAbi, functionName: "getPool", data: row.returnData }) as Address;
+      if (!pool || pool.toLowerCase() === ZERO) return;
+      live.push({ pool, stable: candidates[index].stable });
+    } catch {
+      /* skip */
+    }
+  });
+  if (live.length === 0) return null;
+
+  const reads = await multicall(
+    chainKey,
+    live.flatMap((item) => [
+      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "token0" }) },
+      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "slot0" }) },
+      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "liquidity" }) },
+    ]),
+  );
+
+  let best: PoolQuote | null = null;
+  live.forEach((item, index) => {
+    const token0Row = reads[index * 3];
+    const slotRow = reads[index * 3 + 1];
+    const liqRow = reads[index * 3 + 2];
+    if (!token0Row?.success || !slotRow?.success || !liqRow?.success) return;
+    try {
+      const token0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "token0", data: token0Row.returnData }) as Address;
+      const slot0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
+      const liquidity = decodeFunctionResult({ abi: poolReadAbi, functionName: "liquidity", data: liqRow.returnData }) as bigint;
+      if (liquidity === 0n) return;
+      const usd = spotUsd(slot0[0], token0, asset, assetDecimals, item.stable.decimals);
+      if (!Number.isFinite(usd) || usd <= 0) return;
+      if (!best || liquidity > best.liquidity) best = { usd, liquidity };
+    } catch {
+      /* skip */
+    }
+  });
+  return best;
+}
+
+async function publicUsdFallback(asset: QuoteAsset): Promise<number | null> {
+  if (asset.kind !== "okb") return null;
   try {
-    const pool = (await client.readContract({
-      address: chain.v3Factory,
-      abi: factoryAbi,
-      functionName: "getPool",
-      args: [asset, stable, fee],
-    })) as Address;
-    if (!pool || pool === "0x0000000000000000000000000000000000000000") return null;
-    const [token0, slot0, liquidity] = await Promise.all([
-      client.readContract({ address: pool, abi: poolReadAbi, functionName: "token0" }),
-      client.readContract({ address: pool, abi: poolReadAbi, functionName: "slot0" }),
-      client.readContract({ address: pool, abi: poolReadAbi, functionName: "liquidity" }),
-    ]);
-    if (liquidity === 0n) return null;
-    const usd = spotUsd(slot0[0], token0, asset, assetDecimals, stableDecimals);
-    return { usd, liquidity };
+    const response = await fetch("https://www.okx.com/api/v5/market/ticker?instId=OKB-USDT", {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (response.ok) {
+      const body = (await response.json()) as { data?: { last?: string }[] };
+      const last = Number(body.data?.[0]?.last);
+      if (Number.isFinite(last) && last > 0) return last;
+    }
+  } catch {
+    /* try CoinGecko */
+  }
+  try {
+    const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=okb&vs_currencies=usd", {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (response.ok) {
+      const body = (await response.json()) as { okb?: { usd?: number } };
+      const usd = Number(body.okb?.usd);
+      if (Number.isFinite(usd) && usd > 0) return usd;
+    }
   } catch {
     return null;
   }
+  return null;
 }
 
-async function bestUsd(asset: QuoteAsset, preferred?: { stable: Address; fee: number }): Promise<number | null> {
-  const candidates: { stable: Address; decimals: number; fee: number }[] = [];
-  if (preferred) {
-    const known = STABLES.find((item) => item.address.toLowerCase() === preferred.stable.toLowerCase());
-    candidates.push({ stable: preferred.stable, decimals: known?.decimals ?? 6, fee: preferred.fee });
-  }
-  for (const stable of STABLES) {
-    for (const fee of FEES) {
-      if (preferred && stable.address.toLowerCase() === preferred.stable.toLowerCase() && fee === preferred.fee) continue;
-      candidates.push({ stable: stable.address, decimals: stable.decimals, fee });
+type PoolCandidate = {
+  asset: QuoteAsset;
+  poolAsset: Address;
+  stable: { address: Address; decimals: number };
+  fee: number;
+};
+
+async function readBestPoolUsdBatch(chainKey: ChainKey, assets: QuoteAsset[]): Promise<Map<string, PoolQuote>> {
+  const factory = CHAINS[chainKey].v3Factory;
+  const best = new Map<string, PoolQuote>();
+  if (!factory || assets.length === 0) return best;
+
+  const candidates: PoolCandidate[] = [];
+  for (const asset of assets) {
+    const poolAsset = asset.kind === "okb" ? WOKB : asset.address;
+    const stables =
+      asset.kind === "usdc"
+        ? STABLES.filter((item) => item.address.toLowerCase() !== asset.address.toLowerCase())
+        : asset.kind === "stock" && asset.hop
+          ? [...STABLES, { address: asset.hop.token, decimals: STABLES.find((item) => item.address.toLowerCase() === asset.hop?.token.toLowerCase())?.decimals ?? 6 }]
+          : STABLES;
+    for (const stable of stables) {
+      for (const fee of FEES) candidates.push({ asset, poolAsset, stable, fee });
     }
   }
 
-  if (preferred) {
-    const preferredQuote = await readPoolUsd(
-      asset.address,
-      asset.decimals,
-      preferred.stable,
-      STABLES.find((item) => item.address.toLowerCase() === preferred.stable.toLowerCase())?.decimals ?? 6,
-      preferred.fee,
-    );
-    if (preferredQuote && plausibleUsd(asset, preferredQuote.usd)) return preferredQuote.usd;
-  }
-
-  const quotes = await Promise.all(
-    candidates
-      .filter((candidate) => !(preferred && candidate.stable.toLowerCase() === preferred.stable.toLowerCase() && candidate.fee === preferred.fee))
-      .map((candidate) => readPoolUsd(asset.address, asset.decimals, candidate.stable, candidate.decimals, candidate.fee)),
+  const poolRows = await multicall(
+    chainKey,
+    candidates.map((candidate) => ({
+      target: factory,
+      callData: encodeFunctionData({
+        abi: factoryAbi,
+        functionName: "getPool",
+        args: [candidate.poolAsset, candidate.stable.address, candidate.fee],
+      }),
+    })),
   );
-  let best: { usd: number; liquidity: bigint } | null = null;
-  for (const quote of quotes) {
-    if (!quote || !plausibleUsd(asset, quote.usd)) continue;
-    if (!best || quote.liquidity > best.liquidity) best = quote;
+
+  const live: { candidate: PoolCandidate; pool: Address }[] = [];
+  poolRows.forEach((row, index) => {
+    if (!row.success || !row.returnData || row.returnData === "0x") return;
+    try {
+      const pool = decodeFunctionResult({ abi: factoryAbi, functionName: "getPool", data: row.returnData }) as Address;
+      if (!pool || pool.toLowerCase() === ZERO) return;
+      live.push({ candidate: candidates[index], pool });
+    } catch {
+      /* skip */
+    }
+  });
+  if (live.length === 0) return best;
+
+  const reads = await multicall(
+    chainKey,
+    live.flatMap((item) => [
+      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "token0" }) },
+      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "slot0" }) },
+      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "liquidity" }) },
+    ]),
+  );
+
+  const hopQuotes = new Map<string, PoolQuote>();
+  live.forEach((item, index) => {
+    const token0Row = reads[index * 3];
+    const slotRow = reads[index * 3 + 1];
+    const liqRow = reads[index * 3 + 2];
+    if (!token0Row?.success || !slotRow?.success || !liqRow?.success) return;
+    try {
+      const token0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "token0", data: token0Row.returnData }) as Address;
+      const slot0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
+      const liquidity = decodeFunctionResult({ abi: poolReadAbi, functionName: "liquidity", data: liqRow.returnData }) as bigint;
+      if (liquidity === 0n) return;
+      const usd = spotUsd(slot0[0], token0, item.candidate.poolAsset, item.candidate.asset.decimals, item.candidate.stable.decimals);
+      if (!Number.isFinite(usd) || usd <= 0) return;
+      const stableIsUsd = STABLES.some((stable) => stable.address.toLowerCase() === item.candidate.stable.address.toLowerCase());
+      const key = item.candidate.asset.id;
+      if (stableIsUsd) {
+        const current = best.get(key);
+        if (!current || liquidity > current.liquidity) best.set(key, { usd, liquidity });
+      } else {
+        const current = hopQuotes.get(key);
+        if (!current || liquidity > current.liquidity) hopQuotes.set(key, { usd, liquidity });
+      }
+    } catch {
+      /* skip */
+    }
+  });
+
+  for (const asset of assets) {
+    if (best.has(asset.id) || asset.kind !== "stock" || !asset.hop) continue;
+    const hop = hopQuotes.get(asset.id);
+    if (!hop) continue;
+    const hopStable = STABLES.find((item) => item.address.toLowerCase() === asset.hop?.token.toLowerCase());
+    const hopUsd = hopStable ? 1 : 0;
+    if (hopUsd > 0) best.set(asset.id, { usd: hop.usd * hopUsd, liquidity: hop.liquidity });
   }
-  return best?.usd ?? null;
+  return best;
 }
 
-export async function readQuoteUsdPrices(): Promise<Record<string, number>> {
+const quoteUsdCache = new Map<string, { expires: number; prices: Record<string, number> }>();
+
+export async function readQuoteUsdPrices(chainKey: ChainKey = "mainnet", assets: QuoteAsset[] = QUOTE_ASSETS): Promise<Record<string, number>> {
+  const cacheKey = `${chainKey}:${assets.map((asset) => asset.id).sort().join(",")}`;
+  const cached = quoteUsdCache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) return { ...cached.prices };
+
   const prices = fallbackUsdPrices();
+  const live = await readBestPoolUsdBatch(chainKey, assets);
   await Promise.all(
-    QUOTE_ASSETS.map(async (asset) => {
+    assets.map(async (asset) => {
+      const quote = live.get(asset.id);
+      if (quote && plausibleUsd(asset, quote.usd)) {
+        prices[asset.id] = quote.usd;
+        return;
+      }
       if (asset.kind === "usdc") {
         prices[asset.id] = 1;
         return;
       }
-      const preferred =
-        asset.kind === "okb"
-          ? { stable: USDC, fee: 500 }
-          : asset.hop
-            ? { stable: asset.hop.token, fee: asset.hop.feeOut }
-            : undefined;
-      const live = await bestUsd(asset.kind === "okb" ? { ...asset, address: WOKB } : asset, preferred);
-      if (live && plausibleUsd(asset, live)) prices[asset.id] = live;
+      const fallback = await publicUsdFallback(asset);
+      if (fallback && plausibleUsd(asset, fallback)) prices[asset.id] = fallback;
     }),
   );
+  quoteUsdCache.set(cacheKey, { expires: Date.now() + 15_000, prices: { ...prices } });
   return prices;
+}
+
+export function quoteUsdFor(token: Pick<TokenRow, "quote" | "quoteSymbol">, prices: Record<string, number>): number {
+  const asset = quoteByAddress(token.quote);
+  if (asset && prices[asset.id] > 0) return prices[asset.id];
+  if (token.quoteSymbol === "USDC" || token.quoteSymbol === "USDG" || token.quoteSymbol === "USDT0") return 1;
+  return 0;
+}
+
+export async function attachUsdPrices(
+  chainKey: ChainKey,
+  tokens: TokenRow[],
+  prices?: Record<string, number>,
+): Promise<TokenRow[]> {
+  if (tokens.length === 0) return tokens;
+  const needed = QUOTE_ASSETS.filter((asset) =>
+    tokens.some((token) => token.quote.toLowerCase() === asset.address.toLowerCase() || (asset.kind === "okb" && token.quoteSymbol === "OKB")),
+  );
+  const live = prices ?? (await readQuoteUsdPrices(chainKey, needed.length ? needed : QUOTE_ASSETS.filter((asset) => asset.kind === "okb")));
+  return tokens.map((token) => {
+    const quoteUsd = quoteUsdFor(token, live);
+    const humanPrice = humanQuotePrice(token.price, token.quoteDecimals);
+    const humanMc = humanQuotePrice(token.marketCap, token.quoteDecimals);
+    return {
+      ...token,
+      quoteUsd,
+      priceUsd: quoteUsd > 0 && Number.isFinite(humanPrice) ? humanPrice * quoteUsd : 0,
+      marketCapUsd: quoteUsd > 0 && Number.isFinite(humanMc) ? humanMc * quoteUsd : 0,
+    };
+  });
 }

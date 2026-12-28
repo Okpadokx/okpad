@@ -32,7 +32,6 @@ export const MAINNET_DEPLOYMENT = {
   feeRouter: "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
   lpLocker: "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
   taxRouter: "0x9916b85f6fcf412290fBc3Fd3262d510727da922",
-  holderDividendFactory: "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675",
   platformTreasury: "0x3679a78B588e75877017875Da74ea62ea966239A",
   mainToken: ZERO_ADDRESS,
   testToken: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
@@ -55,10 +54,10 @@ export const PLATFORM_TREASURY_ADDRESS = envAddress(
   MAINNET_DEPLOYMENT.platformTreasury,
 );
 export const MAIN_TOKEN_ADDRESS = envAddress(process.env.NEXT_PUBLIC_MAIN_TOKEN_ADDRESS, MAINNET_DEPLOYMENT.mainToken);
-export const HOLDER_DIVIDEND_FACTORY_ADDRESS = envAddress(
-  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS,
-  MAINNET_DEPLOYMENT.holderDividendFactory,
-);
+export const HOLDER_DIVIDEND_FACTORY_ADDRESS = (
+  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675"
+).trim();
+export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC";
 export const TEST_TOKEN_ADDRESS = MAINNET_DEPLOYMENT.testToken;
 export const TEST_POOL_ADDRESS = MAINNET_DEPLOYMENT.testPool;
 export const TEST_LP_NFT_ID = MAINNET_DEPLOYMENT.testLpNftId;
@@ -74,4 +73,8 @@ export function contractsReady(chainKey: ChainKey = "mainnet"): boolean {
 
 export function mainTokenUnset(address: string | null | undefined = MAIN_TOKEN_ADDRESS): boolean {
   return !address || address.toLowerCase() === ZERO_ADDRESS;
+}
+
+export function holderDividendFactoryReady(): boolean {
+  return /^0x[a-fA-F0-9]{40}$/.test(HOLDER_DIVIDEND_FACTORY_ADDRESS);
 }
