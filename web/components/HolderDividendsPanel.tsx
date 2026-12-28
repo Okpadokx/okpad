@@ -254,7 +254,7 @@ export function HolderDividendsPanel({
           <p className="text-sm text-mute">The deterministic HolderDividendPool is not deployed yet.</p>
           <button
             type="button"
-            className="mt-2 rounded-lg bg-lime px-3 py-2 text-sm font-semibold text-paper"
+            className="mt-2 rounded-lg bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-cta-ink"
             disabled={busy}
             onClick={deployPool}
           >
@@ -278,7 +278,7 @@ export function HolderDividendsPanel({
             />
           </label>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" className="rounded-lg bg-lime px-3 py-1.5 text-sm font-semibold text-paper" disabled={busy} onClick={stake}>
+            <button type="button" className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-sm font-semibold text-cta-ink" disabled={busy} onClick={stake}>
               Stake
             </button>
             <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-sm" disabled={busy} onClick={unstake}>

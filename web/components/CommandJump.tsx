@@ -7,6 +7,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { pillAddr } from "@/lib/format";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 
 export function CommandJump() {
   const router = useRouter();
@@ -23,8 +24,17 @@ export function CommandJump() {
       }
       if (event.key === "Escape") setOpen(false);
     };
+    const onOpen = (event: Event) => {
+      const detail = (event as CustomEvent<{ handled: boolean }>).detail;
+      if (detail) detail.handled = true;
+      setOpen(true);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_JUMP_SEARCH_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_JUMP_SEARCH_EVENT, onOpen);
+    };
   }, []);
 
   useEffect(() => {
@@ -78,7 +88,12 @@ export function CommandJump() {
             <path d="M9.2 9.2 12.2 12.2" stroke="currentColor" strokeWidth="1.4" />
           </svg>
         </span>
-        <span className="hidden sm:inline">Search</span>
+        <span className="hidden items-center gap-1.5 sm:inline-flex">
+          Search
+          <kbd className="rounded border border-line px-1 font-mono text-[10px] leading-4 text-mute" aria-hidden="true">
+            /
+          </kbd>
+        </span>
       </button>
       {open ? (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-16" role="dialog" aria-label="Jump search">

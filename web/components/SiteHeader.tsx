@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { APP_NAME } from "@/lib/config";
-import { CHAINS } from "@/lib/chains";
 import { useWalletSession } from "@/components/WalletSession";
 import { WalletControls } from "@/components/WalletControls";
 import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
 import { GithubStarButton } from "@/components/GithubStarButton";
+import { NetworkTelemetry } from "@/components/NetworkTelemetry";
 
 export function SiteHeader({ title }: { title?: string }) {
   const wallet = useWalletSession();
-  const chain = CHAINS[wallet.chainKey];
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
@@ -49,9 +48,7 @@ export function SiteHeader({ title }: { title?: string }) {
         </div>
       </div>
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:px-4">
-        <span className="hidden sm:inline">
-          {chain.name} · chain {chain.id}
-        </span>
+        <NetworkTelemetry />
         {wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? (
           <span className="flex flex-wrap items-center gap-2 text-sell" role="status">
             Switch back to X Layer 196.

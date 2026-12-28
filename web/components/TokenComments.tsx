@@ -162,7 +162,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
             <button
               type="submit"
               disabled={submitting || !body.trim()}
-              className="rounded-lg bg-lime px-3 py-1.5 text-xs font-semibold text-paper disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? "Signing..." : "Sign & Post"}
             </button>

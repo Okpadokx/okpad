@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { encodeFunctionData, formatEther, isAddress, type Address } from "viem";
 import { AddressLink } from "@/components/AddressLink";
+import { CopyAddressButton } from "@/components/CopyAddressButton";
+import { copyText, useToast } from "@/components/ToastProvider";
 import { ShieldIcon } from "@/components/BrandMark";
 import { PriceChart } from "@/components/PriceChart";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -60,8 +62,8 @@ export function TokenView({
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState(0n);
   const [tokenBalance, setTokenBalance] = useState(0n);
-  const [copied, setCopied] = useState(false);
-  const [shareCopied, setShareCopied] = useState(false);
+  const swapAmountRef = useRef<HTMLInputElement | null>(null);
+  const { toast } = useToast();
   const [status, setStatus] = useState("");
   const [points, setPoints] = useState<SwapPoint[]>([]);
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
@@ -375,10 +377,36 @@ export function TokenView({
     ? `https://x.com/intent/tweet?text=${encodeURIComponent(`${token.name} (${token.symbol}) on OKPad · X Layer`)}&url=${encodeURIComponent(shareUrl)}`
     : "";
 
+  async function shareToken() {
+    if (!token) return;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: token.name + " (" + token.symbol + ") on OKPad", url: shareUrl });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+    const ok = await copyText(shareUrl);
+    toast(ok ? "Link copied" : "Share failed. Copy the page URL from the address bar.");
+  }
+
+  function focusSwap(next: "buy" | "sell") {
+    setSide(next);
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("token-swap-panel")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    window.setTimeout(
+      () => {
+        swapAmountRef.current?.focus({ preventScroll: true });
+      },
+      reduceMotion ? 0 : 420,
+    );
+  }
+
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Token" />
-      <main className="mx-auto max-w-6xl px-3 py-4 sm:px-4">
+      <main className="mx-auto max-w-6xl px-3 py-4 pb-28 sm:px-4 md:pb-4">
         {status || wallet.status ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm" role="status">
             {status || wallet.status}
@@ -419,37 +447,16 @@ export function TokenView({
                     </button>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                    <span className="tabular">{pillAddr(token.address)}</span>
-                    <button
-                      className="rounded border border-line px-2 py-0.5 text-xs"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(token.address);
-                          setCopied(true);
-                        } catch {
-                          setCopied(false);
-                        }
-                      }}
-                    >
-                      {copied ? "Copied" : "Copy"}
-                    </button>
+                    <CopyAddressButton address={token.address} label="Copy CA" showAddress />
                     <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, token.address)} target="_blank" rel="noopener noreferrer">
                       OKX Explorer
                     </a>
                     <button
                       type="button"
                       className="rounded border border-line px-2 py-0.5 text-xs text-mute hover:text-ink"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(shareUrl);
-                          setShareCopied(true);
-                          setTimeout(() => setShareCopied(false), 1500);
-                        } catch {
-                          setShareCopied(false);
-                        }
-                      }}
+                      onClick={() => void shareToken()}
                     >
-                      {shareCopied ? "Link copied" : "Share"}
+                      Share
                     </button>
                     <a
                       className="rounded border border-line px-2 py-0.5 text-xs text-mute hover:text-ink"
@@ -460,8 +467,14 @@ export function TokenView({
                       Post on X
                     </a>
                   </div>
-                  <div className="mt-2 text-sm">
-                    Creator <AddressLink address={token.creator} />
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <span>
+                      Creator <AddressLink address={token.creator} />
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-xs text-mute">
+                      Pool <span className="tabular text-ink">{pillAddr(token.pool)}</span>
+                      <CopyAddressButton address={token.pool} prefix="Pool" label="Copy" />
+                    </span>
                   </div>
                 </div>
               </div>
@@ -543,8 +556,8 @@ export function TokenView({
                   loading={marketLoading}
                 />
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-emerald text-paper" : "border border-line text-mute"}`} onClick={() => setSide("buy")}>
+              <div id="token-swap-panel" className="mt-4 grid scroll-mt-28 grid-cols-2 gap-2">
+                <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`} onClick={() => setSide("buy")}>
                   Buy
                 </button>
                 <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "sell" ? "bg-sell text-paper" : "border border-line text-mute"}`} onClick={() => setSide("sell")}>
@@ -563,7 +576,15 @@ export function TokenView({
               ) : null}
               <label className="mt-3 block text-sm text-mute">
                 {side === "buy" ? (payWithOkb || quoteKind(token.quote) === "okb" ? "OKB amount" : `${token.quoteSymbol} amount`) : "Token amount"}
-                <input className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <input
+                  ref={swapAmountRef}
+                  id="token-swap-amount"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
               </label>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {side === "buy"
@@ -600,7 +621,7 @@ export function TokenView({
               <div className="mt-3 rounded-xl border border-line bg-raised p-3 text-sm tabular">
                 Quoted out: {side === "buy" ? formatTokens(quote) : `${formatQuote(quote, payWithOkb || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${payWithOkb || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}
               </div>
-              <button className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold text-paper ${side === "buy" ? "bg-emerald" : "bg-sell"}`} onClick={trade}>
+              <button className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`} onClick={trade}>
                 {side === "buy" ? "Buy on Uniswap V3" : "Sell on Uniswap V3"}
               </button>
             </section>
@@ -686,8 +707,68 @@ export function TokenView({
           </div>
         )}
       </main>
-      <SiteFooter />
+      {token ? (
+        <MobileTradeBar
+          side={side}
+          onTrade={(next) => focusSwap(next)}
+          address={token.address}
+          onShare={() => void shareToken()}
+        />
+      ) : null}
+      <SiteFooter padded />
     </div>
+  );
+}
+
+function MobileTradeBar({
+  side,
+  onTrade,
+  address,
+  onShare,
+}: {
+  side: "buy" | "sell";
+  onTrade: (side: "buy" | "sell") => void;
+  address: string;
+  onShare: () => void;
+}) {
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur md:hidden"
+      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      aria-label="Quick trade actions"
+      data-testid="mobile-trade-bar"
+    >
+      <div className="mx-auto grid max-w-6xl grid-cols-4 gap-2 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => onTrade("buy")}
+          aria-pressed={side === "buy"}
+          className="h-11 rounded-xl bg-cta hover:bg-cta-hover text-sm font-semibold text-cta-ink active:opacity-80"
+        >
+          Buy
+        </button>
+        <button
+          type="button"
+          onClick={() => onTrade("sell")}
+          aria-pressed={side === "sell"}
+          className="h-11 rounded-xl bg-sell text-sm font-semibold text-paper active:opacity-80"
+        >
+          Sell
+        </button>
+        <CopyAddressButton
+          address={address}
+          label="Copy CA"
+          className="h-11 rounded-xl border border-line text-sm text-ink active:bg-raised"
+        />
+        <button
+          type="button"
+          onClick={onShare}
+          className="h-11 rounded-xl border border-line text-sm text-ink active:bg-raised"
+        >
+          Share
+        </button>
+      </div>
+    </nav>
   );
 }
 
