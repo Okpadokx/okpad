@@ -1,54 +1,51 @@
-# Security
+# Security Policy
 
-This page describes security properties of the deployed OKPad V1 contracts on X Layer Mainnet `196`. It is not an audit report. No third-party audit is claimed.
+This document describes the security properties, verified Mainnet `196` scope, and vulnerability disclosure process for OKPad. No external third-party audit is claimed. For full reproducible Foundry fuzz, invariant, coverage, and static-analysis results, see [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) and [`docs/SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md).
 
-## Token
+## In-Scope Live Contracts — X Layer Mainnet (`196`)
 
-- `LaunchpadToken` has a fixed supply of 1,000,000,000 (`MAX_SUPPLY`).
-- No mint authority, no pause, and no transfer tax. Tokens are transferable from block 1.
-- Covered by `test_TokenFixedSupplyNoAdminSurface`.
+All 6 deployed V1 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
 
-## Liquidity lock
+| Contract | Address | Sourcify |
+| --- | --- | --- |
+| `DirectLaunchFactory` | `0x404d34F44eE7774d87b2de1F67553b3B94b756bc` | [Exact Match](https://repo.sourcify.dev/196/0x404d34F44eE7774d87b2de1F67553b3B94b756bc) |
+| `FeeRouter` | `0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A` | [Exact Match](https://repo.sourcify.dev/196/0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A) |
+| `LpLocker` | `0xF843eB7764B600ed269A7268eAAf5148449ABa79` | [Exact Match](https://repo.sourcify.dev/196/0xF843eB7764B600ed269A7268eAAf5148449ABa79) |
+| `TaxRouter` | `0x9916b85f6fcf412290fBc3Fd3262d510727da922` | [Exact Match](https://repo.sourcify.dev/196/0x9916b85f6fcf412290fBc3Fd3262d510727da922) |
+| `HolderDividendFactory` | `0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675` | [Exact Match](https://repo.sourcify.dev/196/0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675) |
+| `HolderDividendPool` (impl) | `0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC` | [Exact Match](https://repo.sourcify.dev/196/0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC) |
 
-- Each launch LP NFT is held by `LpLocker`.
-- `LpLocker` has no function to withdraw, decrease, transfer, or rescue a locked position.
-- `setFactory` can be called once by the owner and then locks (`factoryLocked`).
-- The live `OKTEST` LP NFT `97322` is owned by `LpLocker` `0xF843eB7764B600ed269A7268eAAf5148449ABa79`.
-- Covered by `test_Fork_UnauthorizedAndLpExtractionVectors`.
+Also in scope (source-only, not yet deployed to Mainnet):
+- `contracts/src/v2/OKPadV2Hook.sol` and `contracts/src/v2/OKPadV2Factory.sol`
+- `sdk/`, `mcp/`, and `web/`
 
-## Fee routing
+## Core Security Properties
 
-- Fees are split 70% creator, 10% treasury, 20% buyback and burn. The creator receives the remainder, so rounding leaves no dust unassigned.
-- Claims use `nonReentrant`. A reverting or reentrant creator cannot block other recipients or double claim; the balance stays claimable.
-- Covered by `test_ExactSeventyTenTwentySplit`, `test_ExactSplitZeroDustFuzz`, `test_ReentrantCreatorCannotDoubleClaim`, `test_RevertingCreatorKeepsClaimableBalance`, `test_FeeIsolationBetweenRecipients`, `test_Fork_MaliciousFeeRecipientCannotBrickOrReenter`, and the invariants `invariant_BalanceCoversOutstandingClaims` and `invariant_TotalFeeConservation`.
+- **Token (`LaunchpadToken`):** Fixed `1,000,000,000` supply (`MAX_SUPPLY`), no mint authority, no pause, and no transfer tax. Freely transferable from block 1.
+- **Permanent Liquidity Lock (`LpLocker`):** Every launch LP NFT is minted directly to `LpLocker`, which has no withdrawal, decrease-liquidity, rescue, or NFT transfer path. `factoryLocked == true`.
+- **Exact Fee Routing (`FeeRouter`):** Splits fees `70%` creator / `10%` treasury / `20%` buyback & burn with floor-division remainder assigned to the creator so zero wei are lost. Pull-based claims use CEI + `nonReentrant`.
+- **Immutable Wiring & Main Token Lock:** `setWiring`, `setTaxRouter`, and `setAndLockMainToken` are owner-only and one-shot. `mainToken` is currently unset (`0x0`, `mainTokenLocked == false`).
+- **Capped Immutable Launch Tax (`TaxRouter`):** Optional, set once at launch, immutable afterwards, and hard-capped at `5%` (`500` bps).
+- **Binary Holder Dividends (`HolderDividendFactory` / `HolderDividendPool`):** Creators can route 100% of their 70% creator share to token stakers via a deterministic CREATE2 clone. The implementation contract is locked against initialization in its constructor, and `lastStakeBlock` prevents same-block flash-loan unstaking.
+- **Web App (`web/`):** Sets CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and restrictive `Permissions-Policy`. The RPC proxy forwards only read-only JSON-RPC methods; transactions are signed strictly in the user's wallet.
 
-## Wiring and admin
+## Automated Verification
 
-- `FeeRouter.setWiring` and `FeeRouter.setTaxRouter` are owner-only and one-shot.
-- `FeeRouter.setAndLockMainToken` is owner-only and one-shot. The main token is currently unset.
-- The factory owner can change `launchFeeOKB` and add or remove allowed quote assets with `setQuote`. These owner powers do not move locked liquidity or user funds held in pools.
-- Covered by `test_UnauthorizedAdminCallsRevert` and `test_MainTokenLockIsOneShot`.
+Reproduced on Dec 28, 2026 with Foundry `1.10.1` / Solc `0.8.33`:
+- `forge test --fuzz-runs 2000`: **97 passed, 0 failed, 0 skipped** across 16 suites (including 17 live X Layer Mainnet `196` fork tests, 12,000 stateless fuzz inputs, and 32,768 randomized invariant calls with 0 reverts).
+- `forge coverage --ir-minimum --report summary`: 80%–100% line coverage across all core `contracts/src/` files.
 
-## Launch tax
+## Responsible Disclosure
 
-- Optional, set at launch, and immutable afterwards.
-- Hard cap of 5% (500 bps).
-- Applies only to swaps routed through `TaxRouter`.
-- Covered by `test_Fork_TaxAboveFivePercentReverts` and `test_Fork_TaxIsImmutable`.
+Do **not** open a public GitHub issue for a suspected security vulnerability.
 
-## Test coverage
+Report security issues privately via:
+- **GitHub Security Advisories:** Use the repository's **Security → Advisories → Report a vulnerability** tab on `Okpadokx/okpad`.
+- **X (Direct Message):** [@okpadfamily](https://x.com/okpadfamily)
 
-Reproduced locally on Dec 27, 2026 with Foundry 1.10.1:
+Please include:
+1. Affected contract address, file path, or endpoint
+2. Clear reproduction steps or a Foundry PoC test
+3. Potential impact and any suggested remediation
 
-- Offline unit, fuzz (1000 runs), and invariant (128 runs, 64 depth) tests: 13 passed, 0 failed.
-- X Layer mainnet fork tests: 15 passed, 0 failed.
-
-## Web app
-
-- Responses set a Content-Security-Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and a restrictive `Permissions-Policy` (`web/next.config.ts`).
-- The RPC proxy only forwards an allowlist of read-only JSON-RPC methods. Transactions are signed in the user's wallet.
-- Wallet keys stay with the user or with Privy embedded wallets. The app does not custody funds.
-
-## Reporting
-
-Report security issues through the OKPad X account, [@okpadfamily](https://x.com/okpadfamily).
+We acknowledge reports promptly and coordinate fixes and disclosure timelines with researchers.

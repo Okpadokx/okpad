@@ -1,44 +1,67 @@
 # Changelog
 
-All notable changes to OKPad are recorded here.
+All notable changes to OKPad are documented in this file.
 
 ## Unreleased
 
-### Changed
-- **Web visual redesign and Holder Dividends UI:** Rebuilt the `okpad.family` interface with a dark obsidian and electric lime/emerald theme, a geometric OKPad emblem, and upgraded token discovery cards and token terminal. Prices and market caps now render as live USD values with DEX-style subscript-zero formatting instead of scientific notation. Added a GitHub star link to the navbar and footer, a binary "Send 100% of Creator Fees to Token Holders" toggle on Launch, and a Holder Dividends panel (stake, unstake, pending dividends, claim, sync rewards) on token and profile pages wired to the live Mainnet `196` `HolderDividendFactory`. All 32 live quote pairs and the Privy Solana peer dependencies are preserved.
-
 ### Added
-- **Holder Dividends live on X Layer Mainnet `196`:** Deployed `HolderDividendFactory` at `0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675` (block `79687464`, tx `0xf1b8a6e69761c12a2b44a0376ad978cb7099c01305d534a1298bf827102282c8`), wired to the live `FeeRouter` and `DirectLaunchFactory`. Its `HolderDividendPool` implementation is `0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC`. The address is recorded in `deployments/xlayer-196.json`, `sdk/src/addresses.ts`, and `web/lib/config.ts`.
-- **HolderDividendVault add-on:** `HolderDividendFactory` and `HolderDividendPool` let a creator route 100% of their 70% creator fee share to token holders as claimable OKB or ERC-20 quote dividends, with a binary toggle and no partial split. Includes the `@okpad/sdk` dividends module and `docs/HOLDER_DIVIDENDS.md`.
+- **Protocol & Contract Map and Security Verification Report:** Upgraded `README.md` with a Mermaid architecture diagram, clickable contract map, all 6 Sourcify exact-match verification links, and reproducible verification commands; added `docs/SECURITY_AUDIT_REPORT.md` with live `forge test --fuzz-runs 2000`, `forge coverage --ir-minimum --report summary`, `forge build --sizes`, and static-analysis results.
 
 ### Changed
-- **Foundry git submodules:** `contracts/lib/forge-std` (v1.18.0) and `contracts/lib/openzeppelin-contracts` (5.7.0) are now git submodules pinned to the upstream commits matching the previously vendored sources, and CI checks out submodules recursively.
+- **Web terminal UI polish (PR #16):** Refined the `okpad.family` terminal interface, fixed launch market-cap presets, mobile Trade tab overlap, and liquidity labels.
+- **Web visual redesign and Holder Dividends UI:** Rebuilt `okpad.family` with live USD price/market-cap formatting (subscript-zero notation), a binary "Send 100% of Creator Fees to Token Holders" toggle on Launch, and a Holder Dividends staking/claim panel wired to live Mainnet `196` `HolderDividendFactory`.
+
+---
+
+## v1.3.0 — 2026-12-28
+
+**Security Hardening, V2 SDK & MCP Tools** (PRs #11, #12, #13)
+
+### Security
+- Published internal security review in `docs/SECURITY_REVIEW.md` and fixed three findings in undeployed `contracts/src/v2/OKPadV2Hook.sol`:
+  - **V2-01 (High):** `_resolveTrader` now relies strictly on `PoolManager`-authenticated `sender`, blocking `hookData` spoofing of snipe-exempt wallets or victim throttle griefing.
+  - **V2-02 (Medium):** `depositAndAccrueFee` uses balance-delta accounting (`balanceAfter - balanceBefore`) to prevent fee-on-transfer / deflationary token insolvency.
+  - **V2-03 (Medium):** `claimCreatorFees` allows permissionless settlement to the immutable `HolderDividendPool` when holder dividends are enabled.
+- Added 18 adversarial unit and fuzz tests in `contracts/test/OKPadSecurityEdgeCases.t.sol`.
 
 ### Added
-- **Live X Layer quote pairs expanded from 15 to 32:** Enabled 17 additional quote assets on `DirectLaunchFactory` (`0x404d34F44eE7774d87b2de1F67553b3B94b756bc`): `USDG`, `USDT0`, `xBTC`, `xETH`, `xSOL`, `wQQQx`, `wPOPMTx`, `wXIAOx`, `wGMEx`, `wTCENTx`, `wBRK.Bx`, `wKOx`, `wANTx`, `wMCDx`, `wMEITx`, `wTTWOx`, and `wBABAx`. `allowedQuoteCount()` is 32. The registry, web launch list, and SDK quote list include all 32 pairs and the `setQuote` transaction hashes.
+- `sdk/src/v2.ts`: OKPad V2 Uniswap V4 bindings, anti-snipe fee math, launch-config validation, and calldata builders (42 passing SDK tests).
+- Two new `@okpad/mcp` V2 tools (`okpad_v2_calculate_antisnipe_fee`, `okpad_v2_validate_launch_config`), bringing the MCP server to 9 tools (11 passing MCP tests).
 
+---
+
+## v1.2.0 — 2026-12-28
+
+**Uniswap V4 Hooks, Agent MCP & Partner SDK** (PRs #6, #7, #8)
 
 ### Added
-- **Web speed and traffic readiness:** Multicall3 core reads, cached `/api/snapshot` and `/api/token/[address]` responses, and RPC failover between `https://rpc.xlayer.tech` and `https://xlayerrpc.okx.com`.
-- **Protocol interfaces and focused Foundry suites:** `ILpLocker`, `ITaxRouter`, expanded V1 interfaces, `OKPadFeeRouter`, `OKPadTaxRouter`, `OKPadLpLocker`, and `OKPadQuoteRegistry` tests, plus `CollectFees` and `InspectFactory` scripts.
-- **SDK modules and indexer:** `sdk/src/types.ts`, WOKB preset range math, SDK examples, focused SDK tests, and `indexer/` artifacts for Mainnet `196` from block `79646597`.
-- **Ops scripts and docs:** `scripts/check-rpc-health.mjs`, `scripts/export-abis.mjs`, `abis/`, `docs/FEE_MODEL.md`, `docs/QUOTE_PAIR_CRITERIA.md`, `docs/API_REFERENCE.md`, `docs/DEPLOYMENT_RUNBOOK.md`, `Makefile`, `.editorconfig`, `.nvmrc`, and `CODEOWNERS`.
-- **`@okpad/sdk` (`sdk/`):** Standalone TypeScript SDK with X Layer Mainnet `196` addresses, all 15 quote assets, typed ABIs, exact 70/10/20 & `sqrtPriceX96` math helpers, launch parameter validator, calldata encoders, and unit test suite.
-- **Stateful Protocol Invariant Fuzzing (`contracts/test/OKPadInvariant.t.sol`):** End-to-end 128-run / 8,192-call invariant suite covering launches, taxed buys/sells, LP fee collection, and claims, plus `contracts/.gas-snapshot`.
-- **Mainnet Verification Receipts & Scripts:** `deployments/xlayer-196-live-tests.json` (5 additional live mainnet launches `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3` with verified 70/10/20 wei splits), `deployments/xlayer-196-quotes.json`, `scripts/check-manifests.mjs`, and `scripts/verify-live-mainnet.mjs`.
-- **Technical Documentation & Repo Standards:** `docs/` (`CONTRACTS.md`, `FEES_AND_BUYBACK.md`, `QUOTES.md`, `TESTING.md`, `DEPLOYMENT.md`, `V2_SPEC.md`), `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and GitHub issue/PR templates.
-- **4-Job CI Pipeline:** Expanded GitHub Actions CI to run `contracts`, `sdk`, `web`, and `verify` jobs on every push and PR.
+- **OKPad V2 Uniswap V4 Hooks (source-only, undeployed):** Added `contracts/src/v2/OKPadV2Hook.sol` and `contracts/src/v2/OKPadV2Factory.sol` targeting X Layer Mainnet `196` `PoolManager` (`0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32`) with linear anti-snipe fee decay (`Off` / `3s` / `20s` / `60s`), up to 32 snipe-exempt wallets, `antiMev` / `autoBurn` / `deepenLp` modules, split buy/sell tax (`<= 500` bps each), permanent LP lock, and a live V4 fork test.
+- **Agent MCP Server (`@okpad/mcp`):** JSON-RPC 2.0 stdio server with 7 initial tools for live Mainnet `196` reads and unsigned launch / dividend transaction building.
+- **Partner SDK (`sdk/src/partner.ts`):** `createPartnerLauncher` and `buildPartnerLaunchPlan` for third-party launchpad integrations.
 
-### Fixed
-- Added `@solana/kit`, `@solana-program/system`, and `@solana-program/token` as direct dependencies so clean installs resolve Privy's static imports during Next.js production builds.
+---
 
-## V1 Mainnet Deployment & Web Launch (Dec 27, 2026)
+## v1.1.0 — 2026-12-28
 
-- Deployed `FeeRouter`, `LpLocker`, `DirectLaunchFactory`, and `TaxRouter` to X Layer Mainnet `196`.
-- Configured 15 quote assets: OKB, USDC, and 13 Backed xStocks.
-- Verified live mainnet launches (`OKTEST` + 5 preset/tax/recipient test tokens), buys, sells, LP fee collection, and creator claims.
-- Shipped Next.js web app at `okpad.family` with Privy auth, live mainnet contracts, and same-origin `/api/rpc` proxy.
+**Holder Dividends Mainnet Deployment & Foundry Submodules** (PRs #1, #2, #3, #4, #5)
 
-## V1 Initial Release
+### Added
+- **Holder Dividends live on X Layer Mainnet `196`:** Deployed `HolderDividendFactory` (`0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675`, block `79687464`) and `HolderDividendPool` implementation (`0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC`), wired to live `FeeRouter` and `DirectLaunchFactory`, enabling binary 100%-to-holders creator fee routing.
+- Added `@okpad/sdk` dividends module and `docs/HOLDER_DIVIDENDS.md`.
 
-- Direct-to-Uniswap V3 launchpad contracts, Foundry unit & invariant tests, and Next.js web application.
+### Changed
+- Converted `contracts/lib/forge-std` (v1.18.0) and `contracts/lib/openzeppelin-contracts` (5.7.0) to pinned git submodules and updated CI to check out submodules recursively.
+- Aligned CI job names with `main` branch protection required checks.
+
+---
+
+## v1.0.0 — 2026-12-28
+
+**X Layer Mainnet (`196`) Launch**
+
+### Added
+- Deployed core V1 contracts to X Layer Mainnet `196`: `DirectLaunchFactory` (`0x404d34F44eE7774d87b2de1F67553b3B94b756bc`), `FeeRouter` (`0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A`), `LpLocker` (`0xF843eB7764B600ed269A7268eAAf5148449ABa79`), and `TaxRouter` (`0x9916b85f6fcf412290fBc3Fd3262d510727da922`).
+- Enabled **32 verified X Layer quote pairs** on `DirectLaunchFactory` (`OKB`, `USDC`, `USDG`, `USDT0`, `xBTC`, `xETH`, `xSOL`, and wrapped equities).
+- Verified 6 live Mainnet launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`) end-to-end across presets, tax tiers, custom recipients, swaps, LP fee collection, and exact `70/10/20` splits.
+- Shipped Next.js 15 web app at [okpad.family](https://okpad.family) with Multicall3 reads, RPC failover, and Privy wallet auth.
+- Shipped `@okpad/sdk`, X Layer event `indexer/` artifacts, exported `abis/`, manifest parity scripts, 4-job GitHub Actions CI, and core protocol documentation.
