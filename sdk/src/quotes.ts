@@ -57,7 +57,7 @@ function stock(
   };
 }
 
-/** All 15 live-verified X Layer Mainnet (196) quote assets configured on DirectLaunchFactory. */
+/** All 32 live-verified X Layer Mainnet (196) quote assets configured on DirectLaunchFactory. */
 export const QUOTE_ASSETS: readonly QuoteAsset[] = [
   {
     id: "OKB",
@@ -99,6 +99,91 @@ export const QUOTE_ASSETS: readonly QuoteAsset[] = [
   stock("wMSFTx", "MSFT", "0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0", 6421243921516512256n, { token: USDG, feeIn: 500, feeOut: 500 }),
   stock("wHOODx", "HOOD", "0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8", 38938971002109231104n, { token: USDG, feeIn: 500, feeOut: 3000 }),
   stock("wCRCLx", "CRCL", "0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8", 49949228686738137088n, { token: USDC, feeIn: 500, feeOut: 500 }),
+  {
+    id: "USDG",
+    symbol: "USDG",
+    name: "Global Dollar",
+    address: USDG,
+    decimals: 6,
+    kind: "usdc",
+    hop: { token: USDG, feeIn: 500, feeOut: 0 },
+    presets: [
+      { id: 0, label: "2,999.23 USDG · ~$3.0k", amount: 2999230153n },
+      { id: 1, label: "9,372.59 USDG", amount: 9372594228n },
+      { id: 2, label: "18,745.19 USDG", amount: 18745188456n },
+    ],
+  },
+  {
+    id: "USDT0",
+    symbol: "USDT0",
+    name: "USDT0",
+    address: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+    decimals: 6,
+    kind: "usdc",
+    hop: { token: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", feeIn: 500, feeOut: 0 },
+    presets: [
+      { id: 0, label: "3,002.25 USDT0 · ~$3.0k", amount: 3002248911n },
+      { id: 1, label: "9,382.03 USDT0", amount: 9382027846n },
+      { id: 2, label: "18,764.06 USDT0", amount: 18764055693n },
+    ],
+  },
+  {
+    id: "xBTC",
+    symbol: "xBTC",
+    name: "OKX Wrapped BTC",
+    address: "0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f",
+    decimals: 8,
+    kind: "stock",
+    ticker: "BTC",
+    hop: { token: USDG, feeIn: 500, feeOut: 500 },
+    presets: [
+      { id: 0, label: "0.06197703 xBTC · ~$3.0k", amount: 6197703n },
+      { id: 1, label: "0.19367821 xBTC", amount: 19367821n },
+      { id: 2, label: "0.38735643 xBTC", amount: 38735643n },
+    ],
+  },
+  {
+    id: "xETH",
+    symbol: "xETH",
+    name: "OKX Wrapped ETH",
+    address: "0xE7B000003A45145decf8a28FC755aD5eC5EA025A",
+    decimals: 18,
+    kind: "stock",
+    ticker: "ETH",
+    hop: { token: USDG, feeIn: 500, feeOut: 500 },
+    presets: [
+      { id: 0, label: "1.92 xETH · ~$3.0k", amount: 1923895085671386364n },
+      { id: 1, label: "6.01 xETH", amount: 6012172142723082387n },
+      { id: 2, label: "12.02 xETH", amount: 12024344285446164775n },
+    ],
+  },
+  {
+    id: "xSOL",
+    symbol: "xSOL",
+    name: "OKX Wrapped SOL",
+    address: "0x505000008DE8748DBd4422ff4687a4FC9bEba15b",
+    decimals: 9,
+    kind: "stock",
+    ticker: "SOL",
+    hop: { token: USDG, feeIn: 500, feeOut: 500 },
+    presets: [
+      { id: 0, label: "50.66 xSOL · ~$3.0k", amount: 50662581911n },
+      { id: 1, label: "158.32 xSOL", amount: 158320568471n },
+      { id: 2, label: "316.64 xSOL", amount: 316641136943n },
+    ],
+  },
+  stock("wQQQx", "QQQ", "0x4C1AE29c159838fC1b224636E28E086EB69101f7", 4410769502426843191n, { token: USDC, feeIn: 500, feeOut: 500 }),
+  stock("wPOPMTx", "POPMT", "0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0", 168170484798429886591n, { token: USDC, feeIn: 500, feeOut: 500 }),
+  stock("wXIAOx", "XIAO", "0x076CF393E701839FC7a5832D2c68AaFA235682AE", 977256328293058789238n, { token: USDC, feeIn: 500, feeOut: 500 }),
+  stock("wGMEx", "GME", "0x459D3ae62B86cC6125e06260DddFd3AFED24A877", 134028242885924066220n, { token: USDC, feeIn: 500, feeOut: 500 }),
+  stock("wTCENTx", "TCENT", "0x41333Df9E7639188BBfca5522dC4844398Af9f9E", 66558814371534696608n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  stock("wBRK.Bx", "BRK.B", "0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df", 5099093043103264079n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  stock("wKOx", "KO", "0xE4784B45415AAc58b289f9373314261c788C91e8", 30950236329436835934n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  stock("wANTx", "ANT", "0xabec6AeAb037b77c09a2a99264F9C81a35B02649", 19070238001858288297n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  stock("wMCDx", "MCD", "0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37", 10163454805156971474n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  stock("wMEITx", "MEIT", "0xad1b65C8556957cf23d1B5e9accdc449b415fA97", 336196280390109660427n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  stock("wTTWOx", "TTWO", "0xC30A91A854cFff001656cEA8F76005009bf62546", 14293385629664254903n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  stock("wBABAx", "BABA", "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b", 35944650205658342555n, { token: USDG, feeIn: 500, feeOut: 500 }),
 ];
 
 export const TAX_PRESETS = [

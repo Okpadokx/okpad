@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { QUOTE_ASSETS, isAllowedQuote, quoteBySymbol } from "../dist/index.js";
 
-test("QUOTE_ASSETS lists the 15 configured mainnet quotes", () => {
-  assert.equal(QUOTE_ASSETS.length, 15);
+test("QUOTE_ASSETS lists the 32 configured mainnet quotes", () => {
+  assert.equal(QUOTE_ASSETS.length, 32);
   const symbols = QUOTE_ASSETS.map((q) => q.symbol);
   assert.deepEqual(symbols, [
     "OKB",
@@ -23,6 +23,23 @@ test("QUOTE_ASSETS lists the 15 configured mainnet quotes", () => {
     "wMSFTx",
     "wHOODx",
     "wCRCLx",
+    "USDG",
+    "USDT0",
+    "xBTC",
+    "xETH",
+    "xSOL",
+    "wQQQx",
+    "wPOPMTx",
+    "wXIAOx",
+    "wGMEx",
+    "wTCENTx",
+    "wBRK.Bx",
+    "wKOx",
+    "wANTx",
+    "wMCDx",
+    "wMEITx",
+    "wTTWOx",
+    "wBABAx",
   ]);
   assert.equal(quoteBySymbol("usdc")?.decimals, 6);
   assert.equal(isAllowedQuote(QUOTE_ASSETS[0].address), true);
@@ -33,7 +50,7 @@ test("SDK quote addresses and presets match deployments/xlayer-196-quotes.json",
   const manifest = JSON.parse(
     fs.readFileSync(path.resolve(import.meta.dirname, "../../deployments/xlayer-196-quotes.json"), "utf8"),
   );
-  assert.equal(manifest.totalQuotes, 15);
+  assert.equal(manifest.totalQuotes, 32);
   for (const row of manifest.quotes) {
     const sdk = quoteBySymbol(row.symbol);
     assert.ok(sdk, row.symbol);

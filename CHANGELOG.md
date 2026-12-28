@@ -5,6 +5,10 @@ All notable changes to OKPad are recorded here.
 ## Unreleased
 
 ### Added
+- **Live X Layer quote pairs expanded from 15 to 32:** Enabled 17 additional quote assets on `DirectLaunchFactory` (`0x404d34F44eE7774d87b2de1F67553b3B94b756bc`): `USDG`, `USDT0`, `xBTC`, `xETH`, `xSOL`, `wQQQx`, `wPOPMTx`, `wXIAOx`, `wGMEx`, `wTCENTx`, `wBRK.Bx`, `wKOx`, `wANTx`, `wMCDx`, `wMEITx`, `wTTWOx`, and `wBABAx`. `allowedQuoteCount()` is 32. The registry, web launch list, and SDK quote list include all 32 pairs and the `setQuote` transaction hashes.
+
+
+### Added
 - **Web speed and traffic readiness:** Multicall3 core reads, cached `/api/snapshot` and `/api/token/[address]` responses, and RPC failover between `https://rpc.xlayer.tech` and `https://xlayerrpc.okx.com`.
 - **Protocol interfaces and focused Foundry suites:** `ILpLocker`, `ITaxRouter`, expanded V1 interfaces, `OKPadFeeRouter`, `OKPadTaxRouter`, `OKPadLpLocker`, and `OKPadQuoteRegistry` tests, plus `CollectFees` and `InspectFactory` scripts.
 - **SDK modules and indexer:** `sdk/src/types.ts`, WOKB preset range math, SDK examples, focused SDK tests, and `indexer/` artifacts for Mainnet `196` from block `79646597`.

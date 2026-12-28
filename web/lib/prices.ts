@@ -88,7 +88,7 @@ function plausibleUsd(asset: QuoteAsset, usd: number): boolean {
   if (!Number.isFinite(usd) || usd <= 0) return false;
   if (asset.kind === "okb") return usd >= 5 && usd <= 1_000;
   if (asset.kind === "usdc") return usd >= 0.95 && usd <= 1.05;
-  return usd >= 1 && usd <= 20_000;
+  return usd >= 1 && usd <= 250_000;
 }
 
 function spotUsd(sqrtPriceX96: bigint, token0: Address, asset: Address, assetDecimals: number, stableDecimals: number): number {

@@ -5,7 +5,7 @@
  *   - Chain ID === 196
  *   - Non-empty deployed bytecode on DirectLaunchFactory, FeeRouter, LpLocker, TaxRouter
  *   - Locked wiring (FeeRouter.wiringLocked, FeeRouter.taxRouterLocked, LpLocker.factory)
- *   - tokenCount() >= 6, allowedQuoteCount() === 15, launchFeeOKB() === 0.01 OKB
+ *   - tokenCount() >= 6, allowedQuoteCount() === 32, launchFeeOKB() === 0.01 OKB
  *   - LpLocker owns every launched LP NFT via NonfungiblePositionManager.ownerOf()
  *   - mainToken / mainTokenLocked status
  */
@@ -117,7 +117,7 @@ const [tokenCount, allowedQuoteCount, launchFeeOKB, mainToken, mainTokenLocked, 
   ]);
 
 assert.ok(tokenCount >= 6n, `Expected tokenCount >= 6, got ${tokenCount}`);
-assert.equal(allowedQuoteCount, 15n, `Expected 15 allowed quotes, got ${allowedQuoteCount}`);
+assert.equal(allowedQuoteCount, 32n, `Expected 32 allowed quotes, got ${allowedQuoteCount}`);
 assert.equal(launchFeeOKB, 10n ** 16n, `Expected 0.01 OKB launch fee, got ${launchFeeOKB}`);
 console.log(
   `[OK] Factory state: tokenCount=${tokenCount}, allowedQuoteCount=${allowedQuoteCount}, launchFeeOKB=${Number(launchFeeOKB) / 1e18} OKB`,

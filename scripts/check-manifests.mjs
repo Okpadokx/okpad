@@ -65,8 +65,8 @@ for (const [name, addr] of Object.entries(core)) {
 }
 eqAddr(quotesJson.factory, core.DirectLaunchFactory, "quotes.factory");
 
-assert.equal(quotesJson.totalQuotes, 15);
-assert.equal(quotesJson.quotes.length, 15);
+assert.equal(quotesJson.totalQuotes, 32);
+assert.equal(quotesJson.quotes.length, 32);
 
 const seenQuotes = new Set();
 for (const q of quotesJson.quotes) {
