@@ -56,7 +56,7 @@ function runServer(messages, expected, { framing = "newline", env = {} } = {}) {
 const call = (id, name, args = {}) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
 const structured = (res) => res.result.structuredContent;
 
-test("initialize negotiates protocol version and tools/list exposes 7 tools", async () => {
+test("initialize negotiates protocol version and tools/list exposes 9 tools", async () => {
   const res = await runServer(
     [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } } },
@@ -79,6 +79,8 @@ test("initialize negotiates protocol version and tools/list exposes 7 tools", as
     "okpad_predict_dividend_pool",
     "okpad_build_launch_tx",
     "okpad_build_dividend_tx",
+    "okpad_v2_calculate_antisnipe_fee",
+    "okpad_v2_validate_launch_config",
   ]);
   for (const t of res[1].result.tools) assert.equal(t.inputSchema.type, "object");
   assert.deepEqual(res[2].result, {});
@@ -96,7 +98,7 @@ test("JSON-RPC errors: parse error, unknown method, unknown tool", async () => {
 
 test("Content-Length framing is accepted and echoed", async () => {
   const res = await runServer([{ jsonrpc: "2.0", id: 1, method: "tools/list" }], 1, { framing: "content-length" });
-  assert.equal(res[0].result.tools.length, 7);
+  assert.equal(res[0].result.tools.length, 9);
 });
 
 test("okpad_list_quotes lists 32 quotes and filters by category", async () => {
@@ -227,4 +229,89 @@ test("RPC failover reaches the OKX endpoint when the primary is unreachable", as
   const res = await runServer([call(1, "okpad_get_protocol_state")], 1, { env: { OKPAD_RPC_URL: "https://127.0.0.1:9/unreachable" } });
   assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
   assert.equal(structured(res[0]).allowedQuoteCount, "32");
+});
+
+test("okpad_v2_calculate_antisnipe_fee matches OKPadV2Hook decay vectors for all modes", async () => {
+  const res = await runServer(
+    [
+      call(1, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Off", baseFeePips: 10000, launchFeePips: 300000, elapsedSeconds: 0 }),
+      call(2, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Fast3s", baseFeePips: 10000, launchFeePips: 100000, elapsedSeconds: 1 }),
+      call(3, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Medium20s", baseFeePips: 10000, launchFeePips: 210000, elapsedSeconds: 10 }),
+      call(4, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: 3, baseFeePips: 10000, launchFeePips: 310000, elapsedSeconds: 30 }),
+      call(5, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Slow60s", baseFeePips: 10000, launchFeePips: 310000, elapsedSeconds: 0, exempt: true }),
+      call(6, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Slow60s", baseFeePips: 10000, launchFeePips: 310000, launchTimestamp: "1000", timestamp: "1060" }),
+      call(7, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Fast3s", baseFeePips: 10000, launchFeePips: 100000, curve: true }),
+      call(8, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Turbo", baseFeePips: 10000, launchFeePips: 100000 }),
+      call(9, "okpad_v2_calculate_antisnipe_fee", { antiSnipeMode: "Fast3s", baseFeePips: 20000, launchFeePips: 10000 }),
+    ],
+    9,
+  );
+  assert.equal(structured(res[0]).effectiveFeePips, 10000);
+  assert.equal(structured(res[1]).effectiveFeePips, 70000);
+  assert.equal(structured(res[2]).effectiveFeePips, 110000);
+  const slow = structured(res[3]);
+  assert.equal(slow.effectiveFeePips, 160000);
+  assert.equal(slow.effectiveFeeBps, 1600);
+  assert.equal(slow.antiSnipeModeName, "Slow60s");
+  assert.equal(slow.durationSeconds, 60);
+  assert.equal(slow.chainId, 196);
+  assert.equal(structured(res[4]).effectiveFeePips, 10000);
+  assert.equal(structured(res[5]).effectiveFeePips, 10000);
+  assert.equal(structured(res[5]).elapsedSeconds, "60");
+  assert.deepEqual(structured(res[6]).curve.map((c) => c.effectiveFeePips), [100000, 70000, 40000, 10000, 10000]);
+  assert.equal(res[7].result.isError, true);
+  assert.equal(res[8].result.isError, true);
+});
+
+test("okpad_v2_validate_launch_config enforces V2 tax caps, exempt list, modules, and binary dividends", async () => {
+  const base = {
+    launchToken: "0x1111111111111111111111111111111111111111",
+    quoteToken: "0x2222222222222222222222222222222222222222",
+    feeRecipient: CREATOR,
+    buyTaxBps: 100,
+    sellTaxBps: 200,
+    baseFeePips: 10000,
+    launchFeePips: 300000,
+    tickSpacing: 60,
+    sqrtPriceX96: "79228162514264337593543950336",
+    antiSnipeMode: "Medium20s",
+    modules: { antiMev: true, autoBurn: true, autoBurnBps: 500, antiMevMaxSwapBps: 100 },
+    exemptWallets: [CREATOR],
+  };
+  const wallets = (n) => Array.from({ length: n }, (_, i) => "0x" + (0x1000 + i).toString(16).padStart(40, "0"));
+  const res = await runServer(
+    [
+      call(1, "okpad_v2_validate_launch_config", base),
+      call(2, "okpad_v2_validate_launch_config", { ...base, buyTaxBps: 501 }),
+      call(3, "okpad_v2_validate_launch_config", { ...base, sellTaxBps: 501 }),
+      call(4, "okpad_v2_validate_launch_config", { ...base, exemptWallets: wallets(32) }),
+      call(5, "okpad_v2_validate_launch_config", { ...base, exemptWallets: wallets(33) }),
+      call(6, "okpad_v2_validate_launch_config", { ...base, holderDividendsEnabled: true, holderDividendShareBps: 5000 }),
+      call(7, "okpad_v2_validate_launch_config", { ...base, holderDividendsEnabled: true }),
+      call(8, "okpad_v2_validate_launch_config", { ...base, modules: { autoBurn: true, deepenLp: true, autoBurnBps: 3000, deepenLpBps: 2500 } }),
+    ],
+    8,
+  );
+  for (const r of res) assert.equal(r.result.isError, false, JSON.stringify(r));
+  const ok = structured(res[0]);
+  assert.equal(ok.ok, true, JSON.stringify(ok.errors));
+  assert.equal(ok.antiSnipeMode.name, "Medium20s");
+  assert.equal(ok.moduleFlags, 3);
+  assert.equal(ok.resolvedParams.sqrtPriceX96, "79228162514264337593543950336");
+  assert.equal(ok.limits.maxExemptWallets, 32);
+
+  assert.equal(structured(res[1]).ok, false);
+  assert.match(structured(res[1]).errors.join(" "), /buyTaxBps/);
+  assert.equal(structured(res[2]).ok, false);
+  assert.match(structured(res[2]).errors.join(" "), /sellTaxBps/);
+  assert.equal(structured(res[3]).ok, true);
+  assert.equal(structured(res[3]).distinctExemptWallets, 32);
+  assert.equal(structured(res[4]).ok, false);
+  assert.match(structured(res[4]).errors.join(" "), /TooManyExemptWallets/);
+  assert.equal(structured(res[5]).ok, false);
+  assert.match(structured(res[5]).errors.join(" "), /partial split/);
+  assert.equal(structured(res[6]).ok, true);
+  assert.equal(structured(res[6]).resolvedParams.holderDividendsEnabled, true);
+  assert.equal(structured(res[7]).ok, false);
+  assert.match(structured(res[7]).errors.join(" "), /MAX_MODULE_ALLOCATION_BPS/);
 });
