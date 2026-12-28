@@ -1,0 +1,79 @@
+name: Security
+
+on:
+  pull_request:
+    branches: [develop, main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz-and-invariants:
+    name: Fuzz & Invariant Suite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Run Foundry fuzz and stateful invariant tests (1000 fuzz runs)
+        run: forge test --no-match-path "*Fork*" --fuzz-runs 1000 -vv
+
+  contract-sizes:
+    name: Contract Sizes (EIP-170)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Build and verify contract bytecode sizes (< 24,576 bytes)
+        run: forge build --sizes
+
+  static-guard:
+    name: Static Security Guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check contracts/src for forbidden primitives and unguarded secrets
+        run: |
+          set -euo pipefail
+          if grep -rnE '\btx\.origin\b' contracts/src/; then
+            echo "::error::Forbidden tx.origin usage found in contracts/src/"
+            exit 1
+          fi
+          if grep -rnE '\bselfdestruct\b' contracts/src/; then
+            echo "::error::Forbidden selfdestruct usage found in contracts/src/"
+            exit 1
+          fi
+          if grep -rnE '(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|PRIVATE_KEY[[:space:]]*=|ghp_[A-Za-z0-9]{30,}|sk_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})' contracts/src/; then
+            echo "::error::Potential unguarded secret found in contracts/src/"
+            exit 1
+          fi
+          echo "Static security guard passed: no tx.origin, selfdestruct, or unguarded secrets in contracts/src/."
+
+  npm-audit:
+    name: Dependency Audit (npm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Audit SDK dependencies (high+)
+        working-directory: sdk
+        continue-on-error: true
+        run: npm audit --audit-level=high
+      - name: Audit Web dependencies (high+)
+        working-directory: web
+        continue-on-error: true
+        run: npm audit --audit-level=high
