@@ -9,7 +9,7 @@ import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 
-export function CommandJump() {
+export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
   const router = useRouter();
   const wallet = useWalletSession();
   const [open, setOpen] = useState(false);
@@ -76,6 +76,7 @@ export function CommandJump() {
 
   return (
     <>
+      {trigger ? (
       <button
         type="button"
         aria-label="Search"
@@ -95,6 +96,7 @@ export function CommandJump() {
           </kbd>
         </span>
       </button>
+      ) : null}
       {open ? (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-16" role="dialog" aria-label="Jump search">
           <div className="w-full max-w-lg rounded border border-line bg-card p-3">
