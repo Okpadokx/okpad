@@ -334,3 +334,26 @@ test("creator holdings look a V1.5 token up on its own factory and deploy block"
   assert.ok(blocks.every((block) => block >= OLD.deployBlock && block < suites.CURRENT_SUITE.deployBlock));
   assert.deepEqual(logAddresses, [OLD.factory]);
 });
+
+test("holder dividends of a V1.5 token resolve through the V1.5 dividend factory", async () => {
+  const { resolveDividendPool } = await import("../dividends.ts");
+  const pool = "0x0000000000000000000000000000000000000d01" as const;
+  freshChain();
+  const base = globalThis.fetch;
+  const targets: string[] = [];
+  globalThis.fetch = (async (input: unknown, init?: { body?: string }) => {
+    const body = JSON.parse(init?.body ?? "{}") as { id: number; method: string; params: { to: string }[] };
+    if (body.method === "eth_call") {
+      targets.push(body.params[0].to.toLowerCase());
+      if (body.params[0].to.toLowerCase() === OLD.dividendFactory.toLowerCase()) {
+        const result = `0x${pool.slice(2).padStart(64, "0")}`;
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }), { headers: { "Content-Type": "application/json" } });
+      }
+    }
+    return base(input as never, init as never);
+  }) as typeof fetch;
+  const resolved = await resolveDividendPool("mainnet", { address: OLD_TOKEN, feeRecipient: pool, factory: OLD.factory });
+  assert.equal(resolved.enabled, true);
+  assert.equal(resolved.pool, pool);
+  assert.ok(!targets.includes(NEW.dividendFactory));
+});
