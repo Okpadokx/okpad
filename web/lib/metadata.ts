@@ -7,7 +7,8 @@ export type TokenMeta = {
 };
 
 const BLOCKED_SCHEME = /^(javascript|data|vbscript|file|blob):/i;
-const UNSAFE = /<|>|onerror\s*=|onload\s*=|script/i;
+// "script" alone is an ordinary word (prescription, manuscript); only markup and script URLs are blocked.
+const UNSAFE = /<|>|onerror\s*=|onload\s*=|(?:java|vb)script:/i;
 
 /**
  * Name and ticker sanitizing. The launch contracts accept any non-empty name up to 32 bytes

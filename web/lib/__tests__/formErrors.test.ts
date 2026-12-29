@@ -142,7 +142,7 @@ test("metadata over the contract's 2,048 bytes is caught before launch", () => {
   assert.match(validateLaunchForm(form({ description: wide, website: "https://example.com/" + "a".repeat(1100) })).description ?? "", /Shorten/);
 });
 
-test("a description blocked for containing 'script' says which letters are the problem", () => {
-  assert.match(validateLaunchForm(form({ description: "A prescription for fun" })).description ?? "", /"script"/);
+test("a description may contain words like prescription, but not markup", () => {
+  assert.equal(validateLaunchForm(form({ description: "A prescription for fun" })).description, undefined);
   assert.match(validateLaunchForm(form({ description: "<b>hi" })).description ?? "", /aren't allowed/);
 });

@@ -6,6 +6,7 @@ import {
   isXLink,
   parseMetadata,
   resolveImageUrl,
+  sanitizeText,
   tryNormalizeTelegramLink,
   tryNormalizeWebsite,
   tryNormalizeXLink,
@@ -98,4 +99,10 @@ test("stored links are only labelled X or Telegram when they really point there"
   assert.equal(isTelegramLink("https://t.me/okpad"), true);
   assert.equal(isTelegramLink("https://example.com/okpad"), false);
   assert.equal(isTelegramLink("https://t.me.evil.com/x"), false);
+});
+
+test("ordinary words with 'script' in them are allowed, markup is not", () => {
+  assert.equal(sanitizeText("Prescription for boredom, a manuscript", 100), "Prescription for boredom, a manuscript");
+  assert.throws(() => sanitizeText("<script>alert(1)</script>", 100));
+  assert.throws(() => sanitizeText("javascript:alert(1)", 100));
 });

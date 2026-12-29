@@ -9,7 +9,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https: ipfs:",
   "font-src 'self'",
-  `connect-src 'self' https://rpc.xlayer.tech https://xlayerrpc.okx.com https://testrpc.xlayer.tech https://xlayertestrpc.okx.com${devConnectSources} https://auth.privy.io https://*.rpc.privy.systems https://explorer-api.walletconnect.com https://explorer-api.walletconnect.org wss://relay.walletconnect.com wss://relay.walletconnect.org wss://www.walletlink.org`,
+  `connect-src 'self' https://rpc.xlayer.tech https://xlayerrpc.okx.com https://testrpc.xlayer.tech https://xlayertestrpc.okx.com${devConnectSources} https://www.okx.com https://api.coingecko.com https://auth.privy.io https://*.rpc.privy.systems https://explorer-api.walletconnect.com https://explorer-api.walletconnect.org wss://relay.walletconnect.com wss://relay.walletconnect.org wss://www.walletlink.org`,
   "frame-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com",
   "child-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org",
   "worker-src 'self' blob:",

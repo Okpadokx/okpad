@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { formatEther, formatUnits } from "viem";
 import type { ChainKey } from "@/lib/chains";
 import { LAUNCH_FEE_OKB } from "@/lib/config";
-import { formatDexNumber, formatUsdPrice, pillAddr } from "@/lib/format";
+import { formatDexNumber, formatUsdVolume, pillAddr } from "@/lib/format";
 import { LAUNCH_GAS_CAP } from "@/lib/gasBuffer";
 import { firstBuyShare, formatShare, launchCost, quoteFor, type LaunchStepId } from "@/lib/launchForm";
 import { pairCode } from "@/lib/pairs";
@@ -76,7 +76,7 @@ export function StepReview({
   if (!cost) return null;
   const usd = (amount: bigint, id: string, decimals = 18) => {
     const value = Number(formatUnits(amount, decimals)) * (usdPrices[id] ?? 0);
-    return value > 0 ? <span className="ml-2 text-mute">{formatUsdPrice(value)}</span> : null;
+    return value > 0 ? <span className="ml-2 text-mute">{formatUsdVolume(value)}</span> : null;
   };
   const buysWithOther = quote.kind !== "okb" && cost.buyAmount > 0n;
   const edit = (step: LaunchStepId) => () => goTo(step);

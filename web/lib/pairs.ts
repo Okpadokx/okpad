@@ -20,6 +20,8 @@ const STOCK_NAMES: Record<string, string> = {
   BABA: "Alibaba",
 };
 
+const COIN_NAMES: Record<string, string> = { OKB: "OKX coin", xBTC: "Bitcoin", xETH: "Ethereum", xSOL: "Solana", USDC: "Circle dollar", USDT0: "Tether dollar" };
+
 const FUNDS = new Set(["SPY", "QQQ"]);
 
 export type PairGroup = { id: string; label: string; items: QuoteAsset[] };
@@ -31,7 +33,7 @@ export function pairCode(asset: QuoteAsset): string {
 
 export function pairName(asset: QuoteAsset): string {
   if (asset.group === "equities") return STOCK_NAMES[asset.ticker ?? ""] ?? asset.name;
-  return asset.id === "OKB" ? "X Layer's own coin" : asset.name;
+  return COIN_NAMES[asset.id] ?? asset.name;
 }
 
 const GROUPS: { id: string; label: string; has: (asset: QuoteAsset) => boolean }[] = [

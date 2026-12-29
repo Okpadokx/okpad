@@ -68,9 +68,6 @@ function textProblem(raw: string, max: number, label: string, launchText = false
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
     if (/exceeds/i.test(message)) return label + " can be at most " + max + " characters. Shorten it.";
-    if (!launchText && /script/i.test(raw) && !/[<>]/.test(raw)) {
-      return label + " can't contain the letters \"script\", even inside another word. Reword it.";
-    }
     return label + " contains characters that aren't allowed (< > or hidden characters). Remove them.";
   }
 }

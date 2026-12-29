@@ -108,7 +108,7 @@ export function LaunchWizard({
                     (index === current ? "border-emerald font-medium text-ink" : index < current ? "border-emerald/45 text-mute hover:text-ink" : "border-white/[0.12] text-mute hover:text-ink")
                   }
                 >
-                  <span className="tabular mr-1.5">{index + 1}</span>
+                  <span className="tabular mr-1">{index + 1}</span>{" "}
                   {item.label}
                 </button>
               </li>
