@@ -1,20 +1,32 @@
 name: Dividend Keeper
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Simulate without broadcasting transactions"
         type: boolean
         default: false
+      once:
+        description: "Run a single tick and exit (recommended for first dry-run)"
+        type: boolean
+        default: false
+      duration_minutes:
+        description: "Daemon loop duration in minutes before clean handoff (default 240 = 4h)"
+        type: number
+        default: 240
+  # Watchdog only: restarts the long-running loop if a self-dispatch chain ever stops.
+  schedule:
+    - cron: "*/30 * * * *"
 
-# Least privilege: read repo contents only.
+# Minimal permissions:
+# - contents: write -> push state.json to orphan keeper-state branch only (never touches main/develop)
+# - actions: write  -> self-dispatch the next 4h daemon run before job timeout
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
-# Strictly 1 active run at a time; never cancel an in-flight transaction.
+# Strictly 1 active runner at a time; never cancel an in-flight transaction.
 concurrency:
   group: dividend-keeper-xlayer-196
   cancel-in-progress: false
@@ -23,7 +35,7 @@ jobs:
   run-keeper:
     name: Run OKPad Dividend Keeper (X Layer 196)
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 270
     steps:
       - name: Check keeper secret
         id: guard
@@ -63,46 +75,72 @@ jobs:
         working-directory: keeper
         run: npm run build
 
-      - name: Restore scan checkpoint cache
+      - name: Restore durable state from keeper-state branch
         if: steps.guard.outputs.should_run == 'true'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: keeper/keeper-data
-          key: keeper-state-xlayer-196-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            keeper-state-xlayer-196-
+        working-directory: keeper
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash ./scripts/sync-state-branch.sh pull keeper-data/state.json keeper-state
 
-      - name: Run keeper
+      - name: Run keeper loop
+        id: keeper
         if: steps.guard.outputs.should_run == 'true'
         working-directory: keeper
         env:
           OKPAD_KEEPER_PRIVATE_KEY: ${{ secrets.OKPAD_KEEPER_PRIVATE_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEEPER_DEPLOYMENT_PATH: ../deployments/xlayer-196.json
           KEEPER_STATE_PATH: keeper-data/state.json
+          KEEPER_INTERVAL_SECONDS: ${{ vars.KEEPER_INTERVAL_SECONDS || '180' }}
+          KEEPER_ON_TICK_CMD: "bash ./scripts/sync-state-branch.sh push keeper-data/state.json keeper-state"
           KEEPER_FACTORY: ${{ vars.KEEPER_FACTORY }}
           KEEPER_LP_LOCKER: ${{ vars.KEEPER_LP_LOCKER }}
           KEEPER_FEE_ROUTER: ${{ vars.KEEPER_FEE_ROUTER }}
           KEEPER_DIVIDEND_FACTORY: ${{ vars.KEEPER_DIVIDEND_FACTORY }}
+          KEEPER_TAX_ROUTER: ${{ vars.KEEPER_TAX_ROUTER }}
+          KEEPER_SWAP_ROUTER: ${{ vars.KEEPER_SWAP_ROUTER }}
           KEEPER_START_BLOCK: ${{ vars.KEEPER_START_BLOCK }}
           KEEPER_RPC_URLS: ${{ vars.KEEPER_RPC_URLS }}
           KEEPER_MAX_BALANCE_WEI: ${{ vars.KEEPER_MAX_BALANCE_WEI }}
           KEEPER_MIN_BALANCE_WEI: ${{ vars.KEEPER_MIN_BALANCE_WEI }}
+          KEEPER_LOW_BALANCE_WARN_WEI: ${{ vars.KEEPER_LOW_BALANCE_WARN_WEI }}
           KEEPER_BATCH_SIZE: ${{ vars.KEEPER_BATCH_SIZE }}
+          KEEPER_CHUNK_SIZE: ${{ vars.KEEPER_CHUNK_SIZE }}
+          KEEPER_MAX_SCAN_BLOCKS: ${{ vars.KEEPER_MAX_SCAN_BLOCKS }}
+          KEEPER_RUN_TIME_BUDGET_MS: ${{ vars.KEEPER_RUN_TIME_BUDGET_MS }}
           KEEPER_THRESHOLD_SCALE_BPS: ${{ vars.KEEPER_THRESHOLD_SCALE_BPS }}
           KEEPER_LIVE_PRICES: ${{ vars.KEEPER_LIVE_PRICES }}
           KEEPER_SWEEP_TREASURY: ${{ vars.KEEPER_SWEEP_TREASURY }}
           KEEPER_COLLECT_STANDARD_TOKENS: ${{ vars.KEEPER_COLLECT_STANDARD_TOKENS }}
           DRY_RUN: ${{ inputs.dry_run == true }}
+          ONCE: ${{ inputs.once == true }}
+          DURATION_MINUTES: ${{ inputs.duration_minutes || 240 }}
         run: |
-          if [ "$DRY_RUN" = "true" ]; then
-            node dist/cli.js run --once
+          if [ "$ONCE" = "true" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              node dist/cli.js run --once
+            else
+              node dist/cli.js run --once --execute
+            fi
           else
-            node dist/cli.js run --once --execute
+            MAX_SEC=$(( DURATION_MINUTES * 60 ))
+            if [ "$DRY_RUN" = "true" ]; then
+              node dist/cli.js run --daemon --max-duration-seconds "$MAX_SEC"
+            else
+              node dist/cli.js run --daemon --execute --max-duration-seconds "$MAX_SEC"
+            fi
           fi
 
-      - name: Save scan checkpoint cache
-        if: always() && steps.guard.outputs.should_run == 'true' && hashFiles('keeper/keeper-data/state.json') != ''
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: keeper/keeper-data
-          key: keeper-state-xlayer-196-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Flush final state to keeper-state branch
+        if: always() && steps.guard.outputs.should_run == 'true'
+        working-directory: keeper
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash ./scripts/sync-state-branch.sh push keeper-data/state.json keeper-state
+
+      - name: Self-dispatch next daemon run for seamless handoff
+        if: success() && steps.guard.outputs.should_run == 'true' && inputs.once != true && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run dividend-keeper.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"

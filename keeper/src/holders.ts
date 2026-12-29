@@ -23,6 +23,8 @@ export interface HolderScanState {
   /** Last block scanned (inclusive). */
   lastBlock: string | null;
   lastBlockHash: string | null;
+  /** Cached contract deployment block so cold starts never scan before creation. */
+  deploymentBlock?: string | null;
   /** address (lowercase) -> balance decimal string (only positive balances) */
   balances: Record<string, string>;
   /**
@@ -313,4 +315,179 @@ export function candidatesFromSeen(state: HolderScanState, excluded: Set<string>
     .filter((a) => !excluded.has(a.toLowerCase()))
     .map((a) => getAddress(a))
     .sort((x, y) => (x.toLowerCase() < y.toLowerCase() ? -1 : 1));
+}
+
+export interface MultiScanTarget<TState extends { lastBlock: string | null; lastBlockHash: string | null; deploymentBlock?: string | null }> {
+  address: Address;
+  state: TState;
+  resetState: () => TState;
+  applyLogs: (state: TState, logs: RpcLog[]) => void;
+}
+
+export interface MultiScanResult {
+  /** Map of lowercase address -> whether scan reached toBlock. */
+  complete: Map<string, boolean>;
+  /** Map of lowercase address -> whether a reorg triggered a rescan. */
+  rescanned: Map<string, boolean>;
+  /** True if stopped early due to deadlineMs or maxBlocksPerRun. */
+  stoppedEarly: boolean;
+  chunksProcessed: number;
+}
+
+/**
+ * Scan multiple contract addresses together in ONE multi-address eth_getLogs call per chunk.
+ * Supports:
+ *  - per-target reorg detection & deploymentBlock caching
+ *  - automatic chunk halving on HTTP 400 / -32602 / range-limit errors
+ *  - soft wall-clock time budget (deadlineMs) & maxBlocksPerRun cap
+ *  - incremental checkpoint callbacks during long cold starts
+ */
+export async function scanMultiAddressLogs<
+  TState extends { lastBlock: string | null; lastBlockHash: string | null; deploymentBlock?: string | null },
+>(params: {
+  rpc: RpcClient;
+  targets: MultiScanTarget<TState>[];
+  topic0: string;
+  startBlock: bigint;
+  toBlock: bigint;
+  chunkSize: bigint;
+  maxBlocksPerRun?: bigint;
+  deadlineMs?: number;
+  checkpointEveryChunks?: number;
+  onCheckpoint?: () => void;
+}): Promise<MultiScanResult> {
+  const { rpc, targets, topic0, startBlock, toBlock, maxBlocksPerRun, deadlineMs, onCheckpoint } = params;
+  const checkpointEvery = params.checkpointEveryChunks ?? 20;
+  const complete = new Map<string, boolean>();
+  const rescanned = new Map<string, boolean>();
+  if (targets.length === 0) return { complete, rescanned, stoppedEarly: false, chunksProcessed: 0 };
+
+  // 1. Validate checkpoints & resolve starting block per target.
+  const nextFrom = new Map<string, bigint>();
+  const targetByAddr = new Map<string, MultiScanTarget<TState>>();
+  for (const t of targets) {
+    const key = t.address.toLowerCase();
+    targetByAddr.set(key, t);
+    rescanned.set(key, false);
+    if (t.state.lastBlock !== null) {
+      const last = BigInt(t.state.lastBlock);
+      const hash = await rpc.getBlockHash(last);
+      if (last > toBlock || !hash || !t.state.lastBlockHash || hash.toLowerCase() !== t.state.lastBlockHash.toLowerCase()) {
+        const cachedDep = t.state.deploymentBlock ?? null;
+        t.state = t.resetState();
+        t.state.deploymentBlock = cachedDep;
+        rescanned.set(key, true);
+      }
+    }
+    let from: bigint;
+    if (t.state.lastBlock !== null) {
+      from = BigInt(t.state.lastBlock) + 1n;
+    } else if (t.state.deploymentBlock) {
+      from = BigInt(t.state.deploymentBlock);
+    } else {
+      const dep = await findDeploymentBlock(rpc, t.address, startBlock, toBlock);
+      t.state.deploymentBlock = dep.toString();
+      from = dep;
+    }
+    if (from > toBlock) {
+      complete.set(key, true);
+    } else {
+      complete.set(key, false);
+      nextFrom.set(key, from);
+    }
+  }
+
+  let chunk = params.chunkSize < 1n ? 1n : params.chunkSize;
+  let blocksScanned = 0n;
+  let chunksProcessed = 0;
+  let stoppedEarly = false;
+
+  while (nextFrom.size > 0) {
+    if (deadlineMs !== undefined && Date.now() >= deadlineMs) {
+      stoppedEarly = true;
+      break;
+    }
+    if (maxBlocksPerRun && maxBlocksPerRun > 0n && blocksScanned >= maxBlocksPerRun) {
+      stoppedEarly = true;
+      break;
+    }
+
+    // Find the earliest starting block among all remaining targets.
+    let minFrom = toBlock + 1n;
+    for (const f of nextFrom.values()) {
+      if (f < minFrom) minFrom = f;
+    }
+    if (minFrom > toBlock) break;
+
+    // Align chunk end so we don't cross a later target's start block unnecessarily (keeps per-target ranges exact).
+    let chunkEnd = minFrom + chunk - 1n;
+    if (chunkEnd > toBlock) chunkEnd = toBlock;
+    if (maxBlocksPerRun && maxBlocksPerRun > 0n) {
+      const remaining = maxBlocksPerRun - blocksScanned;
+      if (chunkEnd - minFrom + 1n > remaining) chunkEnd = minFrom + remaining - 1n;
+    }
+    for (const f of nextFrom.values()) {
+      if (f > minFrom && f - 1n < chunkEnd) chunkEnd = f - 1n;
+    }
+
+    // Active targets whose nextFrom === minFrom
+    const activeKeys: string[] = [];
+    const activeAddresses: Address[] = [];
+    for (const [k, f] of nextFrom.entries()) {
+      if (f === minFrom) {
+        activeKeys.push(k);
+        activeAddresses.push(targetByAddr.get(k)!.address);
+      }
+    }
+
+    let logs: RpcLog[];
+    try {
+      logs = await rpc.getLogs({
+        fromBlock: minFrom,
+        toBlock: chunkEnd,
+        address: activeAddresses.length === 1 ? activeAddresses[0]! : activeAddresses,
+        topics: [topic0],
+      });
+    } catch (error) {
+      if (error instanceof RpcError && isRangeLimitError(error) && chunkEnd > minFrom) {
+        chunk = (chunkEnd - minFrom + 1n) / 2n || 1n;
+        continue;
+      }
+      throw error;
+    }
+
+    const byAddr = new Map<string, RpcLog[]>();
+    for (const log of logs) {
+      const a = log.address.toLowerCase();
+      let list = byAddr.get(a);
+      if (!list) {
+        list = [];
+        byAddr.set(a, list);
+      }
+      list.push(log);
+    }
+
+    const endHash = await rpc.getBlockHash(chunkEnd);
+    for (const k of activeKeys) {
+      const t = targetByAddr.get(k)!;
+      t.applyLogs(t.state, byAddr.get(k) ?? []);
+      t.state.lastBlock = chunkEnd.toString();
+      t.state.lastBlockHash = endHash;
+      if (chunkEnd >= toBlock) {
+        complete.set(k, true);
+        nextFrom.delete(k);
+      } else {
+        nextFrom.set(k, chunkEnd + 1n);
+      }
+    }
+
+    blocksScanned += chunkEnd - minFrom + 1n;
+    chunksProcessed++;
+    if (onCheckpoint && chunksProcessed % checkpointEvery === 0) {
+      onCheckpoint();
+    }
+  }
+
+  if (onCheckpoint && chunksProcessed > 0) onCheckpoint();
+  return { complete, rescanned, stoppedEarly, chunksProcessed };
 }

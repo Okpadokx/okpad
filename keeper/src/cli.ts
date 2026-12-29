@@ -9,6 +9,7 @@
  *   okpad-keeper holders <token>       list holders rebuilt from Transfer logs (read-only)
  *   okpad-keeper estimate [holders]    gas cost estimate per payout round
  */
+import { spawnSync } from "node:child_process";
 import { getAddress, formatEther, type Address } from "viem";
 import { loadAdapter } from "./adapters.js";
 import { loadConfig } from "./config.js";
@@ -16,16 +17,26 @@ import { enumerateDividendTokens } from "./enumerate.js";
 import { excludedSet, holdersFromBalances, scanHolders, emptyScanState } from "./holders.js";
 import { payoutCostWei } from "./gas.js";
 import { RpcClient } from "./rpc.js";
-import { runOnce } from "./runner.js";
+import { reportHasFailure, runOnce } from "./runner.js";
 import { loadKeeperAccount, TxExecutor } from "./tx.js";
 
 function usage(): never {
-  console.log("usage: okpad-keeper <run [--once|--daemon] [--execute] | list | holders <token> | estimate [holders]>");
+  console.log(
+    "usage: okpad-keeper <run [--once|--daemon] [--execute] [--max-duration-seconds N] | list | holders <token> | estimate [holders]>",
+  );
   process.exit(1);
 }
 
 function json(value: unknown): string {
   return JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
+}
+
+function flagNumber(args: string[], flag: string): number | undefined {
+  const idx = args.indexOf(flag);
+  if (idx === -1 || idx + 1 >= args.length) return undefined;
+  const n = Number(args[idx + 1]);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`Invalid ${flag}: ${args[idx + 1]}`);
+  return n;
 }
 
 async function main(): Promise<void> {
@@ -56,7 +67,14 @@ async function main(): Promise<void> {
     const snapshot = head - config.confirmations;
     const tokens = await enumerateDividendTokens(rpc, config.addresses, snapshot);
     const info = tokens.find((x) => x.token.toLowerCase() === t.toLowerCase());
-    const scan = await scanHolders({ rpc, token: t, startBlock: config.startBlock, toBlock: snapshot, chunkSize: config.chunkSize, state: emptyScanState() });
+    const scan = await scanHolders({
+      rpc,
+      token: t,
+      startBlock: config.startBlock,
+      toBlock: snapshot,
+      chunkSize: config.chunkSize,
+      state: emptyScanState(),
+    });
     const excluded = excludedSet([
       info?.pool,
       info?.distributor,
@@ -64,6 +82,9 @@ async function main(): Promise<void> {
       config.addresses.feeRouter,
       config.addresses.factory,
       config.addresses.dividendFactory,
+      config.addresses.taxRouter,
+      config.positionManager,
+      config.swapRouter,
       ...config.excludedHolders,
     ]);
     const holders = holdersFromBalances(scan.state.balances, excluded);
@@ -72,20 +93,23 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "estimate") {
-    const n = Number(args[1] ?? 100);
+    const n = Number(args[1] ?? config.batchSize);
     const gasPrice = await rpc.getGasPrice();
-    const rows = [10, 50, n, 500, 1000].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b).map((holders) => {
-      const nat = payoutCostWei(holders, config.batchSize, true, gasPrice);
-      const erc = payoutCostWei(holders, config.batchSize, false, gasPrice);
-      return {
-        holders,
-        nativeGas: nat.gas.toString(),
-        nativeOKB: formatEther(nat.wei),
-        erc20Gas: erc.gas.toString(),
-        erc20OKB: formatEther(erc.wei),
-        txs: nat.txs,
-      };
-    });
+    const rows = [10, 50, n, 500, 1000]
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .sort((a, b) => a - b)
+      .map((holders) => {
+        const nat = payoutCostWei(holders, config.batchSize, true, gasPrice);
+        const erc = payoutCostWei(holders, config.batchSize, false, gasPrice);
+        return {
+          holders,
+          nativeGas: nat.gas.toString(),
+          nativeOKB: formatEther(nat.wei),
+          erc20Gas: erc.gas.toString(),
+          erc20OKB: formatEther(erc.wei),
+          txs: nat.txs,
+        };
+      });
     console.log(json({ gasPriceWei: gasPrice.toString(), batchSize: config.batchSize, rows }));
     return;
   }
@@ -106,18 +130,54 @@ async function main(): Promise<void> {
       log: (m) => console.error(m),
     });
     const daemon = args.includes("--daemon");
+    const maxDurationSec =
+      flagNumber(args, "--max-duration-seconds") ??
+      (process.env.KEEPER_MAX_DAEMON_SECONDS ? Number(process.env.KEEPER_MAX_DAEMON_SECONDS) : undefined);
+    const daemonDeadline = maxDurationSec && maxDurationSec > 0 ? Date.now() + maxDurationSec * 1000 : undefined;
+    const onTickCmd = process.env.KEEPER_ON_TICK_CMD?.trim();
+
     let stopping = false;
+    let consecutiveFailures = 0;
     process.on("SIGINT", () => (stopping = true));
     process.on("SIGTERM", () => (stopping = true));
+
     do {
+      let aborted = false;
+      let tickFailed = false;
       try {
         const report = await runOnce({ rpc, config, adapter, executor, log: (m) => console.error(m) });
         console.log(json(report));
+        aborted = Boolean(report.aborted);
+        tickFailed = reportHasFailure(report);
       } catch (error) {
         console.error(`keeper run failed: ${error instanceof Error ? error.message : String(error)}`);
-        if (!daemon) process.exitCode = 1;
+        tickFailed = true;
       }
-      if (daemon && !stopping) await new Promise((r) => setTimeout(r, config.intervalSeconds * 1000));
+
+      if (onTickCmd) {
+        const r = spawnSync("bash", ["-lc", onTickCmd], { stdio: "inherit" });
+        if (r.status !== 0) {
+          console.error(`on-tick hook exited with status ${r.status}`);
+        }
+      }
+
+      if (tickFailed) {
+        consecutiveFailures++;
+        if (!daemon || aborted || consecutiveFailures >= config.maxConsecutiveFailures) {
+          process.exitCode = 1;
+          break;
+        }
+      } else {
+        consecutiveFailures = 0;
+      }
+
+      if (daemon && !stopping) {
+        if (daemonDeadline !== undefined && Date.now() + config.intervalSeconds * 1000 >= daemonDeadline) {
+          console.error("keeper daemon reached max-duration-seconds; exiting cleanly for handoff");
+          break;
+        }
+        await new Promise((r) => setTimeout(r, config.intervalSeconds * 1000));
+      }
     } while (daemon && !stopping);
     return;
   }

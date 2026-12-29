@@ -50,6 +50,7 @@ export interface AdapterContext {
   rpc: RpcClient;
   config: KeeperConfig;
   block: bigint;
+  log?: (m: string) => void;
 }
 
 export interface PayoutPlan {
