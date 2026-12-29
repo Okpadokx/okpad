@@ -95,7 +95,46 @@ export function isHiddenExploreToken(address: string | null | undefined): boolea
   return typeof address === "string" && HIDDEN_EXPLORE_TOKENS.has(address.trim().toLowerCase());
 }
 
-/** Returns the tokens shown in the default Explore and Leaderboard feeds. */
+/** Returns the tokens shown in the default public feeds (Explore, Trade picker, Leaderboard). */
 export function visibleExploreTokens<T extends { address: string }>(tokens: readonly T[]): T[] {
   return tokens.filter((token) => !isHiddenExploreToken(token.address));
+}
+
+/** Returns the tape rows (trades) that belong to tokens shown in the public feeds. */
+export function visibleExploreTape<T extends { token: string }>(tape: readonly T[]): T[] {
+  return tape.filter((item) => !isHiddenExploreToken(item.token));
+}
+
+/**
+ * Picks the token the Trade tab shows: the selected token when it is publicly listed,
+ * otherwise the first publicly listed token. Hidden verification tokens are never
+ * selected by default. Returns null when no public token exists.
+ */
+export function defaultPublicTradeToken<T extends { address: string }>(
+  tokens: readonly T[],
+  selected: string | null | undefined,
+): T | null {
+  const visible = visibleExploreTokens(tokens);
+  if (selected) {
+    const match = visible.find((token) => token.address.toLowerCase() === selected.trim().toLowerCase());
+    if (match) return match;
+  }
+  return visible[0] ?? null;
+}
+
+/**
+ * Pending buyback OKB attributable to publicly listed tokens.
+ *
+ * The on-chain `pendingBuybackOKB` includes the buyback share of fees from the hidden
+ * pre-launch verification tokens. Every buyback spends the whole pending balance, so
+ * while no publicly listed token exists, whatever is pending came only from hidden
+ * tokens and the public figure is exactly 0. Once a public token exists, the on-chain
+ * balance is returned unchanged rather than guessing how it splits.
+ */
+export function publicPendingBuybackOkb(
+  pendingBuybackOKB: bigint | null | undefined,
+  tokens: readonly { address: string }[],
+): bigint {
+  if (visibleExploreTokens(tokens).length === 0) return 0n;
+  return pendingBuybackOKB ?? 0n;
 }

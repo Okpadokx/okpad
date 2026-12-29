@@ -88,6 +88,17 @@ Nothing was removed on-chain. Both tokens remain live on X Layer Mainnet `196`, 
 
 The public `/api/snapshot` and `/api/token/<address>/market` endpoints still return both tokens, so integrations and [`scripts/verify-production.mjs`](../scripts/verify-production.mjs) are unaffected. Pasting either full token address into jump search still opens its token page.
 
+**Remaining traces removed in v1.5.3.** After v1.5.2, a few public surfaces still showed the verification tokens or numbers derived from them. v1.5.3 removes those too:
+
+- **Explore footer:** The stats line read `0 Tokens · $0 24h Vol · 0.000286 OKB Fees`. The fee figure was the `FeeRouter` total `totalFeesCollected` (`285759817139743` wei), which came entirely from trades on `V11TEST` and `V11DIV`. The `OKB Fees` segment is removed, so the footer now reads `0 Tokens · $0 24h Vol`.
+- **Explore trade tape:** The empty tape message "No on-chain trades in the current read window" is replaced with the plain "No trades yet. New buys and sells will show up here."
+- **Trade tab:** The token picker listed `V11TEST` and `V11DIV`, and `V11TEST` was selected by default. The picker and the default selection now use only publicly listed tokens (`defaultPublicTradeToken`). With no public token launched, the Trade tab shows "No tokens" and "No token selected". The "Recent trades" list also drops trades on the verification tokens (`visibleExploreTape`).
+- **Burn tab:** "Pending buyback" showed `0.000057 OKB`, the buyback share of fees from the two verification tokens (`FeeRouted` buyback shares `0.000029801015099604` OKB and `0.000027350948328344` OKB). While no publicly listed token exists, the pending balance can only have come from hidden tokens, so the tab shows `0 OKB` (`publicPendingBuybackOkb`). Once a public token exists, the tab shows the on-chain `pendingBuybackOKB` unchanged.
+- **Earn tab:** "Your fee-earning tokens" no longer lists the verification tokens, and its count ignores them. The Claim creator fees and Collect pool fees buttons are unchanged and still cover every token the connected wallet created or receives fees for.
+- **Leaderboard:** Top Creators now excludes creator fee shares emitted for the verification tokens, so a creator who also launched a public token is not credited with verification-token fees.
+
+The connected wallet's own Profile page and claim flows are unchanged, so the creator of the verification tokens can still see and claim them there. Direct `/token/<address>` pages, `/docs`, `/api/snapshot`, and the market APIs are unchanged.
+
 ---
 
 ## 3. Deep Foundry Fuzz, Stateful Invariant & Live-Address Fork Verification
