@@ -6,6 +6,19 @@ All notable changes to OKPad are documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Exact BigInt quote-amount parsing on token launch:** Replaced floating-point `Number(...) * 10**decimals` math in `web/components/LaunchApp.tsx` with exact `parseQuoteUnits()` in `web/lib/format.ts`, preventing precision loss on 18-decimal non-OKB quotes and `BigInt(NaN)` crashes on malformed input (with regression tests in `web/lib/__tests__/format.test.ts`).
+- **USDT-safe ERC-20 approval handling:** Updated `web/lib/trade.ts` and `web/components/LaunchApp.tsx` to check existing allowance before prompting and reset non-zero insufficient allowances to `0` before approving the new amount.
+- **RPC proxy cache & rate-limit hardening:** Prevented `/api/rpc` from caching JSON-RPC error payloads (`isCacheableRpcResponse`), enforced 32-byte hex `blockHash` validation in `eth_getLogs`, and preferred Vercel/trusted proxy headers (`x-vercel-forwarded-for`, `x-real-ip`) over spoofable `x-forwarded-for` in `extractClientIp`.
+- **Referral code API protection:** Added per-IP rate limiting (30 writes/min) and single-use signature replay protection to `POST /api/referrals/codes`.
+- **Vanity miner sanitization parity & V1.2 docs/E2E cleanup:** Matched `VanitySaltMiner.tsx` name/symbol sanitization to `LaunchApp.tsx`, updated V1.2 reference token labels in `web/app/docs/page.tsx` (`OKTEST` → `V12TEST`), updated E2E tagline assertions in `web/scripts/e2e-ui.mjs` and `web/scripts/e2e-fork.mjs`, and added `HolderDividendFactory` to `indexer/config.yaml`.
+
+### Security & CI
+- **Manifest parity enforcement:** Extended `scripts/check-manifests.mjs` to verify `HolderDividendFactory`, `HolderDividendPool`, `deployBlock` (`79743789`), and `indexer/` config/handler parity on every PR.
+- **CI hardening:** Added `npm run typecheck` for `@okpad/mcp`, switched web unit test execution in CI to glob auto-discovery (`test/*.test.mjs lib/__tests__/*.test.ts`), and expanded `security.yml` static secret scanning to cover all app and tooling workspaces.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

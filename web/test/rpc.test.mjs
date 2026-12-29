@@ -27,6 +27,7 @@ const {
   canonicalCacheKey,
   extractClientIp,
   isByteLengthTooLarge,
+  isCacheableRpcResponse,
   isContentLengthTooLarge,
   reinjectRpcId,
   validateGetLogsParams,
@@ -126,4 +127,38 @@ test("Guard 5: SlidingWindowIpRateLimiter enforces 120 req/min and bounds IP map
 
   const fakeHeaders = new Headers({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" });
   assert.equal(extractClientIp(fakeHeaders), "203.0.113.9");
+});
+
+test("Guard 6: isCacheableRpcResponse rejects JSON-RPC error payloads and malformed JSON", () => {
+  assert.equal(isCacheableRpcResponse(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0xc4" })), true);
+  assert.equal(isCacheableRpcResponse(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" })), true);
+  assert.equal(
+    isCacheableRpcResponse(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32005, message: "rate limit" } })),
+    false,
+  );
+  assert.equal(isCacheableRpcResponse(JSON.stringify({ jsonrpc: "2.0", id: 1 })), false);
+  assert.equal(isCacheableRpcResponse("not json"), false);
+  assert.equal(isCacheableRpcResponse("[]"), false);
+});
+
+test("Guard 7: validateGetLogsParams enforces 32-byte hex blockHash and extractClientIp prefers Vercel/real-ip headers", () => {
+  assert.equal(validateGetLogsParams([{ blockHash: "0x1234" }]).ok, false);
+  assert.equal(validateGetLogsParams([{ blockHash: "not-hex" }]).ok, false);
+  assert.equal(
+    validateGetLogsParams([{ blockHash: "0x" + "ab".repeat(32), fromBlock: "0x1", toBlock: "0x2" }]).ok,
+    false,
+  );
+
+  const spoofedHeaders = new Headers({
+    "x-forwarded-for": "198.51.100.77",
+    "x-vercel-forwarded-for": "203.0.113.42",
+    "x-real-ip": "203.0.113.43",
+  });
+  assert.equal(extractClientIp(spoofedHeaders), "203.0.113.42");
+
+  const realIpHeaders = new Headers({
+    "x-forwarded-for": "198.51.100.77",
+    "x-real-ip": "203.0.113.43",
+  });
+  assert.equal(extractClientIp(realIpHeaders), "203.0.113.43");
 });

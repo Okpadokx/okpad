@@ -3,13 +3,34 @@ import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "vi
 import { ZERO_ADDRESS } from "@/lib/config";
 import { buildReferralCodeSignMessage, validateCustomReferralCode } from "@/lib/referralCodes";
 import { getReferralCodeStore } from "@/lib/referralCodeStore";
+import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_REQUEST_BYTES = 4096;
 const SIGNATURE_WINDOW_MS = 10 * 60 * 1000;
+const REFERRAL_WRITE_RATE_LIMIT = 30;
+const REFERRAL_WRITE_WINDOW_MS = 60_000;
+const MAX_USED_SIGNATURES = 5_000;
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+
+const writeRateLimiter = new SlidingWindowIpRateLimiter(REFERRAL_WRITE_RATE_LIMIT, REFERRAL_WRITE_WINDOW_MS, 2_000);
+const usedSignatures = new Map<string, number>();
+
+function consumeReferralSignature(key: string, nowMs = Date.now()): boolean {
+  for (const [k, expires] of usedSignatures) {
+    if (expires <= nowMs) usedSignatures.delete(k);
+  }
+  if (usedSignatures.has(key)) return false;
+  while (usedSignatures.size >= MAX_USED_SIGNATURES) {
+    const oldest = usedSignatures.keys().next().value;
+    if (!oldest) break;
+    usedSignatures.delete(oldest);
+  }
+  usedSignatures.set(key, nowMs + SIGNATURE_WINDOW_MS);
+  return true;
+}
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: HEADERS });
@@ -47,6 +68,15 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const ip = extractClientIp(request.headers);
+  const limit = writeRateLimiter.allow(ip);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait a moment." },
+      { status: 429, headers: { ...HEADERS, "Retry-After": String(limit.retryAfterSec ?? 60) } },
+    );
+  }
+
   const length = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(length) && length > MAX_REQUEST_BYTES) return json({ error: "Request too large" }, 413);
 
@@ -98,6 +128,11 @@ export async function POST(request: NextRequest) {
     if (!valid) return json({ error: "Wallet signature did not match" }, 401);
   } catch {
     return json({ error: "Wallet signature did not match" }, 401);
+  }
+
+  const replayKey = `${address.toLowerCase()}:${issuedAt}:${signature.toLowerCase()}`;
+  if (!consumeReferralSignature(replayKey)) {
+    return json({ error: "This wallet signature has already been used. Please sign again." }, 409);
   }
 
   const store = getReferralCodeStore();

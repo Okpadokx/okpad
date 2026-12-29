@@ -9,7 +9,7 @@ fs.mkdirSync(ARTIFACTS, { recursive: true });
 const SECTIONS = [
   "Introduction and architecture",
   "Quickstart",
-  "Direct Uniswap V3 launchpad",
+  "Launch and trade tokens on X Layer",
   "Quote pairs",
   "Launch tax",
   "Launch a token",

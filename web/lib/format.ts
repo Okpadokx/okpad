@@ -159,3 +159,21 @@ export function parseOkb(input: string): bigint {
   if (value > 1_000_000n * 10n ** 18n) throw new Error("Amount is too large.");
   return value;
 }
+
+export function parseQuoteUnits(input: string, decimals: number): bigint {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) {
+    throw new Error("Unsupported token decimals.");
+  }
+  const trimmed = input.trim();
+  if (!trimmed) return 0n;
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) throw new Error("Enter a valid amount.");
+  const [whole, frac = ""] = trimmed.split(".");
+  if (frac.length > decimals) {
+    throw new Error(`Amount has more than ${decimals} decimal places.`);
+  }
+  const scale = 10n ** BigInt(decimals);
+  const fracPadded = decimals === 0 ? "" : (frac + "0".repeat(decimals)).slice(0, decimals);
+  const value = BigInt(whole || "0") * scale + BigInt(fracPadded || "0");
+  if (value > 1_000_000_000n * scale) throw new Error("Amount is too large.");
+  return value;
+}

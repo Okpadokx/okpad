@@ -408,7 +408,7 @@ async function runViewport(browser, viewport, label) {
   const sections = [
     "Introduction and architecture",
     "Quickstart",
-    "Direct Uniswap V3 launchpad",
+    "Launch and trade tokens on X Layer",
     "Launch a token",
     "Trade a token",
     "Fee split and buyback-and-burn",

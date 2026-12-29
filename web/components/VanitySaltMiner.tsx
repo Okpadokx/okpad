@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { isAddress, type Address, type Hex } from "viem";
 import type { ChainKey } from "@/lib/chains";
 import { LAUNCHPAD_ADDRESS, ZERO_ADDRESS } from "@/lib/config";
+import { sanitizeText } from "@/lib/metadata";
 import { getPublicClient } from "@/lib/rpc";
 import {
   MAX_VANITY_HEX_LENGTH,
@@ -67,8 +68,15 @@ export function VanitySaltMiner({
     setError("");
     setPredictedAddress(null);
 
-    const cleanName = tokenName.trim();
-    const cleanSymbol = tokenSymbol.trim();
+    let cleanName = "";
+    let cleanSymbol = "";
+    try {
+      cleanName = sanitizeText(tokenName, 32);
+      cleanSymbol = sanitizeText(tokenSymbol, 12);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid token name or symbol.");
+      return;
+    }
     if (!creator) {
       setError("Connect your wallet first to generate a custom token address.");
       return;
