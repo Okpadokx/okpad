@@ -11,7 +11,7 @@ Integration guide for DEX aggregators, price trackers, wallets, indexers, and AI
 | Public RPC | `https://rpc.xlayer.tech` (fallback `https://xlayerrpc.okx.com`) |
 | Explorer | [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer) |
 | Native gas token | OKB (18 decimals) |
-| Factory deploy block | `79791453` |
+| Deployment start block | `79791453` (V1.4 `FeeRouter`; `DirectLaunchFactory` was created in block `79791458`) |
 
 ## OKPad contracts
 
@@ -41,14 +41,13 @@ From [`web/lib/chains.ts`](../web/lib/chains.ts):
 
 Every OKPad pool is a standard Uniswap V3 pool with fee tier `10000` (1%). The launched token and its quote asset are the pool's `token0`/`token1` in address order. The LP NFT is held by `LpLocker`, which has no withdrawal path.
 
-## Launched pools (live snapshot, Dec 28, 2026)
+## Launched pools (live snapshot, Dec 29, 2026)
 
 Read from `GET https://okpad.family/api/snapshot?chain=mainnet`. New launches appear in the same endpoint and in the factory events below.
 
 | Token | Token address | Pool | Quote |
 | --- | --- | --- | --- |
-| V12TEST | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x1ad8C9A76d01b87208b506Bd73701648AD788A1e` | WOKB |
-| V12DIV | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0x3df9EeC8FfE935a09dD73964B86CF197a075bE38` | WOKB |
+| V14STD | `0x43D04e777669482C51401BF3305a585F4839e4a0` | `0xd09DD4B15445e0feCae3b0E912352Db09a499a94` | WOKB |
 
 ### Historical V1 pools
 

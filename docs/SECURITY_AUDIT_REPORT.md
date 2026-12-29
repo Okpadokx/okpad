@@ -2,37 +2,37 @@
 
 > **Formal Audit Readiness Report:** For the structured 10-section security review report (with live V1.4 addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized review areas), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
-> **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. **** Every command below can be re-run from this repository.
+> **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. Every command below can be re-run from this repository.
 
 - **Report date:** December 28, 2026
-- **Source revision documented:** `fix/v13-contracts` (includes PR #64 through PR #77). Section 1 was re-executed on this commit. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
+- **Source revision documented:** `main` at v1.7.0 (OKPad V1.4 contracts). Section 1 was re-executed on this revision. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
-- **V1.4 deployment status:** OKPad V1.4 was deployed to X Layer Mainnet `196` on December 29, 2026 (blocks `79,791,453`–`79,791,529`), superseding V1.2, which [#92](https://github.com/Okpadokx/okpad/pull/92) deployed (`e92a7ca`), with 6/6 Sourcify v2 `exact_match` and verified runtime + CBOR bytecode parity against `contracts/src/`. Live verification receipts: [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
+- **V1.4 deployment status:** OKPad V1.4 was deployed to X Layer Mainnet `196` on December 29, 2026 (blocks `79,791,453`–`79,791,529`), superseding V1.3 (and the earlier V1.2 deployment from [#92](https://github.com/Okpadokx/okpad/pull/92), `e92a7ca`), with 6/6 Sourcify v2 `exact_match` and verified runtime + CBOR bytecode parity against `contracts/src/`. Live verification receipts: [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
 - **Prior internal review:** [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) covers the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
 
 ## 1. Test Suite Coverage Summary
 
-Executed in `contracts/` on `fix/v13-contracts`:
+Executed in `contracts/` on `main` at v1.7.0:
 
 ```bash
 forge test --summary
 forge test --no-match-path "*Fork*" --summary
 ```
 
-**Result: `forge test --summary` = 261 passed, 0 failed, 0 skipped, across 35 test suites. `forge test --no-match-path "*Fork*" --summary` (the CI command) = 229 passed, 0 failed, 0 skipped, across 26 test suites.**
+**Result: `forge test --no-match-path "*Fork*" --summary` (the CI command) = 237 passed, 0 failed, 0 skipped, across 28 test suites. Including the 32 fork tests in 9 suites, the full suite is 269 tests across 37 suites.**
 
 | Layer | Verified result |
 | --- | --- |
-| Foundry, all suites including forks | **261 passed, 0 failed, 0 skipped** in **35** suites |
-| Foundry, non-fork (CI `Contracts (Foundry)`) | **229 passed, 0 failed, 0 skipped** in **26** suites |
-| Unit / scenario / gas tests (non-fork) | **200** |
+| Foundry, all suites including forks | **269** tests in **37** suites (237 non-fork + 32 fork) |
+| Foundry, non-fork (CI `Contracts (Foundry)`) | **237 passed, 0 failed, 0 skipped** in **28** suites |
+| Unit / scenario / gas tests (non-fork) | **208** |
 | Stateless fuzz tests | **22** fuzz tests x **1,000** runs each (`foundry.toml` `[profile.default.fuzz] runs = 1000`) = **22,000** fuzz inputs, 0 failures |
 | Stateful invariant suites | **7** suites, **23** invariant properties. Six ran **128** runs x **64** depth = **8,192** calls each. `InvariantProtocolTest` ran **256** runs = **16,384** calls. Total **65,536** invariant calls. All 7 suites passed. |
-| Live X Layer fork tests | **23** tests in **6** fork suites, all passed: `XLayerMainnetForkTest` (8), `MultiQuoteTaxForkTest` (7), `V1_1LiveForkVerification` (4), `OKPadV2ForkTest` (2), `OKPadHolderDividendsForkTest` (1), `OKPadV1_1MainnetForkTest` (1) |
-| JS/TS workspaces | **235 passed, 1 skipped, 0 failed**: SDK 86, CLI 46 (+1 optional live test skipped unless `OKPAD_CLI_LIVE=1`), MCP 30, indexer 35, web 38 |
+| Live X Layer fork tests | **32** tests in **9** fork suites: `XLayerMainnetForkTest` (8), `MultiQuoteTaxForkTest` (7), `V1_3MainnetForkRehearsalTest` (5), `V1_1LiveForkVerification` (4), `V1_2LiveForkVerificationTest` (2), `V1_2AllQuotesForkMatrixTest` (2), `OKPadV2ForkTest` (2), `OKPadHolderDividendsForkTest` (1), `OKPadV1_1MainnetForkTest` (1) |
+| JS/TS workspaces | **239 passed, 1 skipped, 0 failed**: SDK 86, CLI 46 (+1 optional live test skipped unless `OKPAD_CLI_LIVE=1`), MCP 30, indexer 35, web 42 |
 | Dependency audit | `npm audit --audit-level=high`: **0** vulnerabilities in `web`, `sdk`, `cli`, `mcp`, `indexer`, `examples`. CI now fails on any High or Critical advisory (no `continue-on-error`). |
 | Slither static analysis | CI job `Slither Static Analysis` (Slither `0.11.6`) fails on any High or Critical finding that is not listed in [`contracts/slither-reviewed.json`](../contracts/slither-reviewed.json). That file lists **2** reviewed High `arbitrary-send-eth` false positives: `TaxRouter.sellForQuote` and `FeeRouter._buyMainAndBurn`. Slither was not re-run for this documentation update. |
 | Read-only Mainnet `196` verifier | CI job `Mainnet 196 On-Chain Verifier` runs `forge script script/VerifyMainnet196.s.sol` with no `--broadcast` and no private key, and requires `VerifyMainnet196 passed` plus at least **41** checks. |
@@ -41,7 +41,7 @@ forge test --no-match-path "*Fork*" --summary
 
 Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), records a `--fuzz-runs 512` run. The current default in `contracts/foundry.toml` is **1,000** runs, and the runs documented here used that default.
 
-### Suite-by-suite results (`forge test --summary`, `fix/v13-contracts`)
+### Suite-by-suite results (`forge test --summary`, `main` at v1.7.0)
 
 | Test suite | File | Passed | Failed | Kind |
 | --- | --- | ---: | ---: | --- |
@@ -80,7 +80,9 @@ Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), r
 | `V1_2AllQuotesForkMatrixTest` | `contracts/test/V1_2AllQuotesForkMatrix.t.sol` | 2 | 0 | Live V1.2 29-quote × 2-ordering + 3-preset fork matrix (88 launches, superseded V1.2 addresses) |
 | `V1_3SecurityFixesTest` | `contracts/test/V1_3SecurityFixes.t.sol` | 8 | 0 | V1.3 regression tests (executor-only buybacks, per-creator nonce, atomic dividends, TWAP fee collection, parked-fee recovery, NFT rejection) |
 | `V1_3MainnetForkRehearsalTest` | `contracts/test/V1_3MainnetForkRehearsal.t.sol` | 5 | 0 | V1.4 Mainnet 196 fork rehearsal (29 quotes × 2 orderings, atomic dividends, buybacks, fee collection, parked-fee recovery) |
-| **Total** | **35 suites** | **261** | **0** | 26 non-fork suites = 229; 9 fork suites = 32 |
+| `V1_4InternalReviewRegressionsTest` | `contracts/test/V1_4InternalReviewRegressions.t.sol` | 5 | 0 | Internal review regression scenarios adapted for CI (V1.2 → V1.3 → V1.4) |
+| `V1_4TwapEnforcementTest` | `contracts/test/V1_4TwapEnforcement.t.sol` | 3 | 0 | V1.4 TWAP floor enforcement on all `LpLocker` fee swap paths |
+| **Total** | **37 suites** | **269** | **0** | 28 non-fork suites = 237; 9 fork suites = 32 |
 
 ### CI checks
 
@@ -206,7 +208,7 @@ No approval is sent with `Multicall3` as the spender. Native OKB buys do not nee
 
 ## 5. Quote Asset Hygiene
 
-[`contracts/script/DeployMainnet.s.sol`](../contracts/script/DeployMainnet.s.sol) configures **28** ERC-20 quotes. WOKB is enabled in the `DirectLaunchFactory` constructor, for **29** quote pairs in the V1.3 deploy script. [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json) lists **29** quotes (`totalQuotes: 29`).
+[`contracts/script/DeployMainnet.s.sol`](../contracts/script/DeployMainnet.s.sol) configures **28** ERC-20 quotes. WOKB is enabled in the `DirectLaunchFactory` constructor, for **29** quote pairs in the deploy script. [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json) lists **29** quotes (`totalQuotes: 29`).
 
 The script comment records the exclusion reason as `<$600 pool depth` for:
 
@@ -233,7 +235,7 @@ The live fork test `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken
 
 ## Appendix: Earlier Verification Snapshot
 
-The sections below are the previous report text. Its Foundry totals (**97 passed**, **16 suites**, `--fuzz-runs 2000`) are an earlier snapshot and are superseded by Section 1 (**235 passed** across **30 suites** including forks, **212** non-fork across **24 suites**, 1,000 fuzz runs, on `fix/v13-contracts`).
+The sections below are the previous report text. Its Foundry totals (**97 passed**, **16 suites**, `--fuzz-runs 2000`) are an earlier snapshot and are superseded by Section 1 (**269 tests** across **37 suites** including forks, **237** non-fork across **28 suites**, 1,000 fuzz runs, on `main` at v1.7.0).
 
 
 > **Scope & Transparency Notice:** This is an internal, reproducible engineering verification report generated directly from live Foundry test, fuzz, invariant, coverage, and static-analysis runs against `Okpadokx/okpad`. All commands and outputs below can be independently reproduced from this repository.
@@ -248,7 +250,7 @@ The sections below are the previous report text. Its Foundry totals (**97 passed
 
 ## 1. Historical V1 X Layer Mainnet (`196`) Contracts (Superseded by V1.1 in PR #68)
 
-> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.3** (`DirectLaunchFactory` `0xB168b75fb978f0133A414F75a351142eF78Af874`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.4** (`DirectLaunchFactory` `0xB168b75fb978f0133A414F75a351142eF78Af874`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
 | Contract | Address | Sourcify Status | On-Chain State (Verified Dec 28, 2026) |
 | --- | --- | --- | --- |
@@ -419,4 +421,4 @@ Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 con
 
 ## Live V1.4 X Layer Mainnet (196) Verification & Web QA
 
-See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the live V1.4 deployment and E2E verification launches (`V13STD` + atomic `V13DIV` Holder Dividends), exact 70/10/20 fee-split proofs, live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.
+See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the live V1.4 deployment and E2E verification launch (`V14STD`, LP `#99915`), exact 70/10/20 fee-split proofs, live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.

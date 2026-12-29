@@ -8,12 +8,12 @@ All six addresses below returned Sourcify `exact_match` for both creation and ru
 
 | # | Contract | Address | Created in block | Creation tx |
 | --- | --- | --- | --- | --- |
-| 1 | `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | 79791453 | `0xfc8df040d92fbf76c879e35920c3b2f8a9e8f749e1d109da49f1bf5661df2969` |
-| 2 | `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | 79784519 | `0x81b7bb50cbbaa67c4481049ad7ca150f5721df549472ca7d33501f293f879a77` |
-| 3 | `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | 79784522 | `0x6fe5f41123fe736f89382bab8b1184a8225947afa5ec76bd9f5bdc85dc20a842` |
-| 4 | `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | 79784524 | `0x85d69d82811343f8c9ec066c225922d895669ee3f40af150a6ed183e9690a64e` |
-| 5 | `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | 79791529 | `0x223c5648894e940508b8092a4ce4263fb0587964b772ae1d8bee893067f248f6` |
-| 6 | `HolderDividendPool` implementation | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | 79791529 (created inside the factory constructor) | same as #5 |
+| 1 | `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | 79791453 | `0x1bc4b7a7a5a2744d338d0eb29a032baa732a6708a25276068a6881cce9c4e427` |
+| 2 | `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | 79791455 | `0x01e88bc1709d2af039cc9b45fb21c57f0f9616a1baee71928852797cdd1ee377` |
+| 3 | `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | 79791458 | `0xe094018111456e1c2afd1dec6e701e448c7f1c7ec72eaa8598cfe4958fe0ba1a` |
+| 4 | `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | 79791461 | `0xab2c5efb288504d17f4b8f2937b4d56ed4a788a3cae20e546e9ed0feb96b5313` |
+| 5 | `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | 79791463 | `0x07caaad6f0f9a8fd0c0af1366a7de2a6cd8510bb28eadb4064c69cf305bc4f1d` |
+| 6 | `HolderDividendPool` implementation | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | 79791463 (created inside the factory constructor) | same as #5 |
 
 Sourcify lookup pages: `https://repo.sourcify.dev/196/<address>`.
 
@@ -30,7 +30,7 @@ Supporting addresses:
 | QuoterV2 | `0xD1b797D92d87B688193A2B976eFc8D577D204343` |
 | Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` |
 
-Manifests: [`deployments/xlayer-196.json`](../deployments/xlayer-196.json), [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json), [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json) (historical V1). V1.3 live test receipts are in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
+Manifests: [`deployments/xlayer-196.json`](../deployments/xlayer-196.json), [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json), [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json) (historical V1). V1.4 live test receipts are in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
 
 ## 2. Prerequisites
 

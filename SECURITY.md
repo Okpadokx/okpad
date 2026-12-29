@@ -12,9 +12,9 @@ This document describes the security properties, verified Mainnet `196` scope, a
 
 Security fixes for the deployed V1.4 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
 
-## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.3)
+## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.4)
 
-All 6 deployed V1.3 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
+All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
@@ -41,10 +41,10 @@ Also in scope (source-only, not yet deployed to Mainnet):
 
 ## Automated Verification
 
-Reproduced on the V1.3 release branch `fix/v13-contracts` with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
-- `forge test --no-match-path "*Fork*" --summary`: **229 passed, 0 failed, 0 skipped** across **26** test suites (including 7 stateful invariant suites and 22 stateless fuzz tests at 1,000 runs each). `forge test --summary` including fork suites: **261 passed, 0 failed, 0 skipped** across **35** suites.
+Reproduced on `main` at v1.7.0 with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
+- `forge test --no-match-path "*Fork*" --summary`: **237 passed, 0 failed, 0 skipped** across **28** test suites (including 7 stateful invariant suites and 22 stateless fuzz tests at 1,000 runs each).
 - Live X Layer Mainnet `196` fork suites (`*Fork*.t.sol`): **32** fork tests across **9** suites.
-- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **235 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
+- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **239 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
 
 ## Responsible Disclosure
 

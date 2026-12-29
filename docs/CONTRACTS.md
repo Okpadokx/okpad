@@ -1,4 +1,4 @@
-# OKPad Smart Contract Architecture (V1.3)
+# OKPad Smart Contract Architecture (V1.4)
 
 OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainnet (Chain ID 196)**. Every launched token mints a fixed supply directly into a single-sided 1% fee-tier Uniswap V3 pool with its LP NFT permanently locked in `LpLocker`.
 
@@ -8,7 +8,7 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 | --- | --- | --- | --- |
 | `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | 24,119 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xB168b75fb978f0133A414F75a351142eF78Af874) |
 | `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | 9,369 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
-| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | 12,978 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
+| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | 13,048 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
 | `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | 5,036 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
 | `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | 1,489 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
 | `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | 7,989 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
@@ -65,5 +65,5 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 
 | Scope | Contracts | Mainnet 196 Status |
 | --- | --- | --- |
-| **Live Production (V1.3)** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl) | **Deployed & Sourcify v2 `exact_match`** (byte-for-byte parity with `contracts/src/` verified by `scripts/verify-live-mainnet.mjs`) |
+| **Live Production (V1.4)** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl) | **Deployed & Sourcify v2 `exact_match`** (byte-for-byte parity with `contracts/src/` verified by `scripts/verify-live-mainnet.mjs`) |
 | **Undeployed / Reference Only** | `contracts/src/v2/*` (`OKPadV2Hook`, `OKPadV2Factory`), `contracts/src/ReferralVault.sol` | **Not deployed on Mainnet 196** (tested in Foundry only) |

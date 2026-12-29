@@ -26,7 +26,7 @@ V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limita
 | **LP collector** (anyone) | Call `LpLocker.collectFees` to realize accrued swap fees and route them | Redirect fees: the recipient is always `factory.feeRecipientOf(token)` |
 | **Fee recipient** | Claim its creator share; if it is a `HolderDividendPool`, stakers claim instead | Claim another recipient's balance |
 | **Staker** | Stake and unstake launch tokens in a dividend pool, claim dividends | Claim dividends accrued before staking or drain another staker's principal |
-| **Owner** (deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` on 196) | `setLaunchFeeOKB`, `setQuote`, one-shot `setDividendFactory` (already locked on V1.3), one-shot `setAndLockMainToken`, `setBuybackExecutor`, transfer or renounce ownership | Withdraw LP, change fee splits, change a launched token's recipient, quote, or tax, mint, pause, or blacklist |
+| **Owner** (deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` on 196) | `setLaunchFeeOKB`, `setQuote`, one-shot `setDividendFactory` (already locked on V1.4), one-shot `setAndLockMainToken`, `setBuybackExecutor`, transfer or renounce ownership | Withdraw LP, change fee splits, change a launched token's recipient, quote, or tax, mint, pause, or blacklist |
 | **Platform treasury** (`0x3679a78B588e75877017875Da74ea62ea966239A`) | Claim treasury fees; receives each launch fee | Anything else in the protocol |
 | **Relayer / frontend / RPC proxy** | Submit transactions and serve reads for users | Custody user funds: users sign their own transactions |
 
@@ -42,7 +42,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 - **Off-chain boundary.** The web app, SDK, and RPC proxy are convenience layers. A compromised frontend can mislead a user about what they sign, but cannot move funds without a user signature. Users should check the contract addresses in [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md).
 - **Owner boundary.** The owner key controls launch configuration and the one-time main-token lock. It has no custody over LP or user balances.
 
-## 4. Non-custodial guarantees (V1.3)
+## 4. Non-custodial guarantees (V1.4)
 
 | Guarantee | Why it holds | Source |
 | --- | --- | --- |
@@ -73,10 +73,10 @@ Live confirmation: all six V1.4 contracts are Sourcify `exact_match` on X Layer 
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Sniping at launch | Dev buy can be bundled in the launch transaction with `minTokensOut` | V1.3 has no anti-sniper opening fee; early buyers can buy in the launch block |
+| Sniping at launch | Dev buy can be bundled in the launch transaction with `minTokensOut` | V1.4 has no anti-sniper opening fee; early buyers can buy in the launch block |
 | Sandwiching the dev buy | `minTokensOut` on the initial buy | Creator must set a sensible minimum |
-| Sandwiching fee collection swaps | `LpLocker` uses an adaptive `[60s, 300s]` Uniswap V3 TWAP oracle (with pool cardinality initialized to 32) and enforces a 5% max slippage bound (`9500 / 10000`) with NO zero-minimum fallback. If TWAP is unavailable, quote fees still route safely while token-side fees park in `pendingTokenFees`; unauthorized callers passing `minQuoteOut > 0` revert `TwapUnavailable()` | Authorized collectors (`creator`, `feeRecipient`, `owner`) may supply an explicit `minQuoteOut > 0` override or use chunked `swapPendingTokenFees(token, amountIn, minQuoteOut)` when a full-balance swap would exceed 5% price impact |
-| Parked / high-impact token fees | If TWAP is unavailable or the swap fails/returns 0, token-side fees are parked in `pendingTokenFees` without blocking quote-side fee routing. Authorized collectors can clear large parked balances in chunks via `swapPendingTokenFees(token, amountIn, minQuoteOut)` | `pendingTokenFees` remain parked until TWAP matures or an authorized collector clears them |
+| Sandwiching fee collection swaps | `LpLocker` uses an adaptive `[60s, 300s]` Uniswap V3 TWAP oracle (with pool cardinality initialized to 32) and enforces a 5% max slippage bound (`9500 / 10000`) with NO zero-minimum fallback. If TWAP is unavailable, quote fees still route safely while token-side fees park in `pendingTokenFees`; callers other than `owner()` passing `minQuoteOut > 0` revert `TwapUnavailable()` | When TWAP is unavailable, only `owner()` may swap token-side fees without a TWAP floor (V1.4). Authorized collectors (`creator`, `feeRecipient`, `owner`) can use chunked `swapPendingTokenFees(token, amountIn, minQuoteOut)` when a full-balance swap would exceed 5% price impact; every chunk still respects the TWAP floor whenever TWAP is available |
+| Parked / high-impact token fees | If TWAP is unavailable or the swap fails/returns 0, token-side fees are parked in `pendingTokenFees` without blocking quote-side fee routing. Authorized collectors can clear large parked balances in chunks via `swapPendingTokenFees(token, amountIn, minQuoteOut)` | `pendingTokenFees` remain parked until TWAP matures and an authorized collector clears them, or until `owner()` clears them while TWAP is unavailable |
 
 ### 5.3 Fees and buyback
 

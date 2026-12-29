@@ -4,13 +4,13 @@ This document defines the recommended Safe `{Wallet}` multisig + OpenZeppelin `T
 
 ---
 
-## 1. Current Ownership Posture (V1.3 Live Baseline)
+## 1. Current Ownership Posture (V1.4 Live Baseline)
 
 - **Network:** X Layer Mainnet (Chain ID `196`, RPC `https://rpc.xlayer.tech`)
 - **Current Deployer / Owner EOA:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A`
 - **Immutable Platform Treasury:** `0x3679a78B588e75877017875Da74ea62ea966239A` (hardcoded `immutable` in `FeeRouter`; cannot be changed by `owner`)
 
-Of the **6** deployed V1.3 core contracts, **3** inherit OpenZeppelin `Ownable` and **3** are completely ownerless and immutable:
+Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` and **3** are completely ownerless and immutable:
 
 | Contract | Address (Chain `196`) | Ownable? | Active Privileged Surface |
 | --- | --- | --- | --- |
@@ -21,11 +21,11 @@ Of the **6** deployed V1.3 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | **No** | None — 100% immutable |
 | `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | **No** | None — 100% immutable (implementation locked in constructor) |
 
-> **Note on undeployed contracts:** `ReferralVault` (`contracts/src/ReferralVault.sol`, not deployed in V1.3) already uses `Ownable2Step` with `setReferralBps` and `setAuthorizedRouter`. If deployed in a future release, deploy it directly with the Safe/Timelock as `initialOwner`.
+> **Note on undeployed contracts:** `ReferralVault` (`contracts/src/ReferralVault.sol`, not deployed in V1.4) already uses `Ownable2Step` with `setReferralBps` and `setAuthorizedRouter`. If deployed in a future release, deploy it directly with the Safe/Timelock as `initialOwner`.
 
 ---
 
-## 2. Complete Privileged Function Matrix (All 6 V1.3 Contracts)
+## 2. Complete Privileged Function Matrix (All 6 V1.4 Contracts)
 
 ### 2.1 Permanently Locked or Immutable (Cannot Be Changed by Any Key)
 
@@ -122,7 +122,7 @@ Expected outputs before transfer:
 
 ### Step 2 — Dry-Run Simulation Before Broadcasting
 
-Because V1.3 uses single-step `Ownable.transferOwnership`, **always simulate first** and double-check the checksummed `TARGET_OWNER` address on every hardware signer screen:
+Because V1.4 uses single-step `Ownable.transferOwnership`, **always simulate first** and double-check the checksummed `TARGET_OWNER` address on every hardware signer screen:
 
 ```bash
 cast call "$FACTORY"    "transferOwnership(address)" "$TARGET_OWNER" --from 0xf9CA8656f11e9F867363fD42A737C6837244bA1A --rpc-url "$RPC_URL"
@@ -162,5 +162,5 @@ Queue and execute a benign no-op proposal (e.g., `setLaunchFeeOKB(10000000000000
 - **Bad quote asset listed:** If an allowlisted ERC-20 quote develops an upstream issue (depeg, bridge halt, or token migration), queue `DirectLaunchFactory.setQuote(quote, false, decimals, preset0, preset1, preset2)` to halt **new** launches against that quote while leaving existing pools unaffected.
 - **Main token lock discipline:** Before queueing `FeeRouter.setAndLockMainToken(mainToken)`, verify on-chain that:
   1. `factory.isLaunchToken(mainToken) == true`
-  2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain in hardened source, and must be verified manually before calling on V1.3.
+  2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain in hardened source, and must be verified manually before calling on V1.4.
   3. The WOKB/mainToken Uniswap V3 pool has active liquidity so executor-only `executeBuybackAndBurn` calls succeed.

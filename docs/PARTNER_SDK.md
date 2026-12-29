@@ -29,11 +29,11 @@ All partner helpers are re-exported from `@okpad/sdk` (`sdk/src/index.ts`):
 | Holder Dividends | `feeRecipient` |
 | --- | --- |
 | Off | request `feeRecipient` → partner `feeRecipient` → `partnerTreasury` → creator wallet |
-| On | deterministic `HolderDividendPool` = `HolderDividendFactory.predictPool(DirectLaunchFactory.predictToken(creator, name, symbol, salt))` |
+| On | `HolderDividendFactory` address (`DirectLaunchFactory.dividendFactory()`); `DirectLaunchFactory` deploys and attaches the token's `HolderDividendPool` in the launch transaction. The predicted pool (`HolderDividendFactory.predictPool(DirectLaunchFactory.predictToken(...))`) is informational only |
 
 Holder Dividends are binary. When enabled, **100% of the 70% creator share** goes to holders, and a `feeRecipient` override is rejected. The 10% treasury and 20% buyback shares never change.
 
-The predicted token depends on the creator's per-creator `creatorNonce(creator)` at execution time (V1.3 replaced the global `launchNonce`). If the same creator launches again first, the predicted address changes, so partners should rebuild the plan right before signing when dividends are enabled.
+The predicted token depends on the creator's per-creator `creatorNonce(creator)` at execution time (V1.3 replaced the global `launchNonce`; unchanged in V1.4). If the same creator launches again first, the predicted address changes, so partners should rebuild the plan right before signing when dividends are enabled.
 
 ## Calldata
 
