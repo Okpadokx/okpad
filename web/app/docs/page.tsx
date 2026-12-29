@@ -574,6 +574,9 @@ export default function DocsPage() {
               subtitle="Non-custodial architecture backed by automated CI checks, static analysis, and daily live Mainnet 196 verification."
             >
               <div className="space-y-6">
+                <p className="text-sm leading-6 text-mute" data-testid="audit-status">
+                  OKPad has had no independent third-party audit yet. The checks listed here are internal.
+                </p>
                 <div className="min-w-0">
                   <h3 className="font-display text-base font-semibold text-ink">Non-Custodial Guarantees</h3>
                   <ul className="mt-2 list-disc space-y-1.5 pl-4 text-sm leading-6 text-mute">
