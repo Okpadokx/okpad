@@ -9,6 +9,7 @@ import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Recei
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IFeeRouter} from "./interfaces/IFeeRouter.sol";
 import {IDirectLaunchFactory} from "./interfaces/IDirectLaunchFactory.sol";
+import {IHolderDividendFactory} from "./interfaces/IHolderDividendFactory.sol";
 import {
     INonfungiblePositionManager,
     ISwapRouter02,
@@ -209,6 +210,8 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     function _collectFees(uint256 tokenId, uint256 minQuoteOut) internal nonReentrant returns (uint256 routedOkb) {
         address token = tokenOfPosition[tokenId];
         if (token == address(0)) revert UnknownToken();
+        address divPool = _dividendPoolOf(token);
+        if (divPool != address(0) && msg.sender != divPool) revert OnlyAuthorizedCollector();
         address quote = factory.quoteOf(token);
         if (quote == address(0)) quote = wokb;
 
@@ -276,10 +279,27 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     }
 
     function _isAuthorizedCollector(address token, address caller) internal view returns (bool) {
+        address divPool = _dividendPoolOf(token);
+        if (divPool != address(0)) {
+            return caller == divPool || caller == owner();
+        }
         if (caller == owner()) return true;
         if (caller == factory.feeRecipientOf(token)) return true;
         if (caller == factory.creatorOf(token)) return true;
         return false;
+    }
+
+    /// @dev Returns the token's HolderDividendPool when Holder Dividends are enabled, or address(0) otherwise.
+    function _dividendPoolOf(address token) internal view returns (address) {
+        if (!factoryLocked) return address(0);
+        try factory.dividendFactory() returns (address divFactory) {
+            if (divFactory == address(0)) return address(0);
+            address pool = IHolderDividendFactory(divFactory).poolOf(token);
+            if (pool != address(0) && factory.feeRecipientOf(token) == pool) {
+                return pool;
+            }
+        } catch {}
+        return address(0);
     }
 
     /// @notice Compute a Uniswap V3 TWAP minimum quote output (5% max slippage) over the actual available

@@ -154,7 +154,12 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         vm.warp(vm.getBlockTimestamp() + 120);
         vm.roll(vm.getBlockNumber() + 120);
 
-        // Permissionless fee collection routes 70% creator share to HolderDividendPool
+        // Outsider cannot collect LP fees early on a dividend-enabled token
+        vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.collectFees(posId);
+
+        // Dividend pool collects its own LP fees atomically and routes 70% creator share to HolderDividendPool
+        vm.prank(predictedPool);
         uint256 routed = locker.collectFees(posId);
         assertGt(routed, 0);
 
