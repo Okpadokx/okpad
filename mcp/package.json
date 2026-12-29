@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@okpad/sdk": "file:../sdk",
-    "viem": "2.35.1"
+    "viem": "2.58.15"
   },
   "devDependencies": {
     "@types/node": "22.10.7",
