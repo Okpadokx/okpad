@@ -57,7 +57,7 @@ function stock(
   };
 }
 
-/** All 32 live-verified X Layer Mainnet (196) quote assets configured on DirectLaunchFactory. */
+/** All 29 live-verified X Layer Mainnet (196) quote assets configured on DirectLaunchFactory. */
 export const QUOTE_ASSETS: readonly QuoteAsset[] = [
   {
     id: "OKB",
