@@ -12,6 +12,18 @@ test("parseQuoteUnits parses 6, 8, and 18 decimal amounts without floating-point
   assert.equal(parseQuoteUnits("1.5", 18), parseOkb("1.5"));
 });
 
+test("parseQuoteUnits accepts leading-dot and trailing-dot decimals", () => {
+  assert.equal(parseQuoteUnits(".5", 18), 500_000_000_000_000_000n);
+  assert.equal(parseQuoteUnits("5.", 18), 5_000_000_000_000_000_000n);
+  assert.equal(parseQuoteUnits(".5", 6), 500_000n);
+  assert.equal(parseQuoteUnits("5.", 6), 5_000_000n);
+  assert.equal(parseQuoteUnits(" .25 ", 8), 25_000_000n);
+  assert.equal(parseQuoteUnits("0.", 8), 0n);
+  assert.throws(() => parseQuoteUnits(".", 18), /valid amount/i);
+  assert.throws(() => parseQuoteUnits(".1234567", 6), /more than 6 decimal/i);
+  assert.throws(() => parseQuoteUnits("-.5", 18), /valid amount/i);
+});
+
 test("parseQuoteUnits rejects negative, non-numeric, excess decimal, and oversized inputs", () => {
   assert.throws(() => parseQuoteUnits("abc", 6), /valid amount/i);
   assert.throws(() => parseQuoteUnits("-1", 6), /valid amount/i);

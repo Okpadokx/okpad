@@ -7,7 +7,7 @@
 
 Test, Slither, and live Mainnet 196 on-chain verification results are published in the live [GitHub Actions logs](https://github.com/Okpadokx/okpad/actions) and run artifacts, so they can be reproduced independently rather than taken from this repository's own reports.
 
-Token launchpad on **X Layer Mainnet (Chain ID 196)**. Launch and trade tokens on X Layer.
+Token launchpad on X Layer Mainnet (Chain ID 196).
 
 **Core protocol contracts:** [`DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) · [`FeeRouter.sol`](./contracts/src/FeeRouter.sol) · [`LpLocker.sol`](./contracts/src/LpLocker.sol) · [`LaunchpadToken.sol`](./contracts/src/LaunchpadToken.sol) · [`HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol)
 
@@ -198,10 +198,10 @@ Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
 
 | Area | Verified result | Where to check |
 | --- | --- | --- |
-| Foundry tests | **212 non-fork passed** across **24** suites + **23 live X Layer fork tests** across **6** suites (**235** across **30** suites; **0 failed**, **0 skipped**), on `develop` at `45cb298` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
-| Fuzzing | **18** fuzz tests × **1,000** runs = **18,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
+| Foundry tests | **221 non-fork passed** across **25** suites + **27 live X Layer fork tests** across **8** suites (**248** across **33** suites; **0 failed**, **0 skipped**), on `develop` at `53d545e` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
+| Fuzzing | **22** fuzz tests × **1,000** runs = **22,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
 | Stateful invariants | **7** suites, **65,536** randomized calls, all passed | [`contracts/test/`](./contracts/test/) |
-| Live Mainnet `196` fork tests | **23** passed across 6 fork suites on `45cb298`; **2** additional V1.2 live fork tests passed | [`contracts/test/`](./contracts/test/) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) |
+| Live Mainnet `196` fork tests | **27** passed across 8 fork suites, including the V1.2 live fork verification and the 29-quote fork matrix (88 launches) | [`contracts/test/`](./contracts/test/) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) |
 | Adversarial drain audit | **16** attack tests + **1** invariant suite passed (LP lock escape, reentrancy, malicious recipients, dividend slot exhaustion, factory griefing) | [`contracts/test/AdversarialDrainAudit.t.sol`](./contracts/test/AdversarialDrainAudit.t.sol) |
 | Slither `0.11.6` | **2** reviewed High false positives; any other High or Critical finding fails CI | [`contracts/slither-reviewed.json`](./contracts/slither-reviewed.json) |
 | V1.1 fixes | `FeeRouter` WOKB `receive()`, `LpLocker` TWAP/`minQuoteOut`, buyback `ZeroMinOut()` ([#65](https://github.com/Okpadokx/okpad/pull/65)); `HolderDividendPool` slot reservation ([#66](https://github.com/Okpadokx/okpad/pull/66)) | [`docs/V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md) |
