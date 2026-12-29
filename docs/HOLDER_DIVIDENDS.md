@@ -1,52 +1,76 @@
 # OKPad Holder Dividends (`HolderDividendFactory` & `HolderDividendPool`)
 
-OKPad's **Holder Dividends** add-on lets any token creator route **100% of their 70% creator fee share** directly to token holders as claimable dividends — in native **OKB** and/or the token's **ERC-20 quote asset** — without redeploying or altering V1 core contracts.
+OKPad's **Holder Dividends** option lets any token creator route **100% of their 70% creator fee share** — including the creator share of optional extra launch tax routed through `TaxRouter` (**TODO-VERIFY** exact `TaxRouter` / extra-tax flow in final V1.5 code) — directly to token holders in native **OKB** and/or the token's **ERC-20 quote asset**, with **no staking required**.
 
 ## Product Rule (Binary All-or-Nothing)
 
-| Mode | Creator Wallet | Token Stakers (`HolderDividendPool`) | Platform Treasury | Buyback & Burn Reserve |
+| Mode | Creator Wallet | Token Holders (`HolderDividendPool`) | Platform Treasury | Buyback & Burn Reserve |
 | --- | --- | --- | --- | --- |
 | **Standard Launch** | **70%** | 0% | 10% | 20% |
 | **Holder Dividends Enabled** | 0% | **70%** (100% of creator share) | 10% | 20% |
 
-There is no partial split (no 50/50). When a creator enables Holder Dividends at launch, the launch's `feeRecipient` is set to the `HolderDividendFactory`, which deploys and attaches the token's deterministic `HolderDividendPool` in the launch transaction, so 100% of the 70% creator share flows straight to stakers.
+There is no partial split (no 50/50). When a creator enables Holder Dividends at launch, the launch's `feeRecipient` is permanently wired to the token's deterministic `HolderDividendPool`, so 100% of the 70% creator share flows straight to token holders.
 
-## Architecture
+## V1.5 Architecture (Automatic Time-Weighted Rounds)
+
+> **V1.5 draft note:** The V1.5 automatic holder dividend contracts are being finalized. Every statement marked **TODO-VERIFY** must be checked against the final compiled contracts, ABI, keeper defaults, and test results before release. For the currently deployed V1.4 staking-based pools, see "V1.4 behavior (currently deployed pools)" below.
+
+### 1. Token Deployment & Transfer Hook (`LaunchpadTokenDeployer` & `LaunchpadToken`)
+
+- **`LaunchpadTokenDeployer`** (new in V1.5) deploys `LaunchpadToken` via `CREATE2` (`deploy(name, symbol, salt)`, `predict(name, symbol, salt)`) under a one-shot `setFactory(address)` lock (`factoryLocked()`). Extracting `LaunchpadToken` creation bytecode out of `DirectLaunchFactory` keeps `DirectLaunchFactory` comfortably under the 24,576-byte EIP-170 runtime limit (**TODO-VERIFY** exact final compiled byte sizes).
+- **`LaunchpadToken`** adds a one-shot `setDividendPool(address)` setter (callable only by `DirectLaunchFactory` during `_launch()`) and an `_update(from, to, value)` transfer hook.
+  - When Holder Dividends are **disabled** (`dividendPool == address(0)`), the hook does nothing (zero dividend overhead on standard launches).
+  - When Holder Dividends are **enabled**, every transfer notifies `HolderDividendPool.onTokenTransfer(from, to, value)` on-chain so holder balances and holding duration are tracked automatically without staking.
+
+### 2. Deterministic Pool Wiring (`HolderDividendFactory`)
 
 - **`HolderDividendFactory`** deploys an immutable `HolderDividendPool` implementation and clones per-token minimal proxies (EIP-1167) via `CREATE2` using `salt = bytes32(uint256(uint160(launchToken)))`.
 - **Pre-launch deterministic addressing:**
-  1. Predict the launch token address via `DirectLaunchFactory.predictToken(creator, name, symbol, salt)`.
-  2. Predict the dividend vault address via `HolderDividendFactory.predictPool(predictedToken)`.
-  3. Call `DirectLaunchFactory.launch(..., feeRecipient = dividendFactory, ...)` or `launchQuoted(...)`. `DirectLaunchFactory` detects `feeRecipient == dividendFactory()` (once the dividend factory is locked) and deploys and attaches the token's `HolderDividendPool` in the same transaction via `ensurePool(token)`, so the stored `feeRecipientOf(token)` is the pool.
-- **V1 & V2 compatibility:** Works natively with live X Layer Mainnet (`196`) V1.4 `FeeRouter` (`0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8`) and `DirectLaunchFactory` (`0xB168b75fb978f0133A414F75a351142eF78Af874`), and reuses the exact same contract surface in V2.
+  1. Predict the launch token address via `DirectLaunchFactory.predictToken(creator, name, symbol, salt)` (delegating to `LaunchpadTokenDeployer.predict`).
+  2. Predict the dividend pool address via `HolderDividendFactory.predictPool(predictedToken)`.
+  3. Call `DirectLaunchFactory.launch(..., feeRecipient = dividendFactory, ...)` or `launchQuoted(...)`. During `_launch()`, `DirectLaunchFactory` deploys the token, creates and initializes the Uniswap V3 1% pool, locks the full-supply LP NFT in `LpLocker`, deploys the token's `HolderDividendPool` via `HolderDividendFactory.deployPoolForLaunch(token, v3Pool, quote)` (**TODO-VERIFY** exact factory method name), and locks `LaunchpadToken.setDividendPool(pool)` in the same transaction.
 
-## Security Properties
+### 3. On-Chain Time-Weighted Rounds & Payouts
 
-> **V1.5 note:** Items 2–4 describe the 24-hour linear reward streaming planned for V1.5. The streaming change in `HolderDividendPool` is still being finalized, so every statement marked **TODO-VERIFY** must be re-checked against the final code and its test results before release. On the currently deployed V1.4 pools, rewards are released in full at sync time (see "V1.4 behavior" below).
+All round math is computed **100% on-chain** inside `HolderDividendPool`, with zero operator trust over share calculation:
 
-1. **Same-block flash-loan guard:** `unstake()` reverts with `SameBlockUnstake` if `block.number <= lastStakeBlock[msg.sender]`, so a stake and unstake cannot happen in the same transaction or block. This guard alone does not stop an actor who stays staked for one block; V1.5 relies on reward streaming (item 2) for that.
-2. **24-hour linear reward streaming (V1.5, TODO-VERIFY):** Rewards synced into the pool are not paid out instantly. Each reward asset (native OKB and each tracked ERC-20 quote) streams linearly to the stakers present over `STREAM_DURATION = 24 hours`. A staker earns only the portion of the stream released while they are staked, so staking for one block earns only the fraction of the stream released during that block, rather than a full pro-rata share of the batch. This is the fix for the 1-block sniping of uncollected LP fees (NEW-M1) found on V1.4.
-   - **Folding:** When new rewards of at least 1% of the unstreamed remainder arrive during an active stream, the remainder and the new rewards start a fresh 24-hour stream together.
-   - **Small incoming amounts:** While a stream is active, incoming rewards below 1% of the unstreamed remainder wait in `undistributed` and stream after the active period ends, or once the queued amount reaches 1%. This stops small permissionless syncs from repeatedly extending the stream.
-   - **Sync before balance changes:** `stake()` and `unstake()` sync and checkpoint rewards before changing balances, so a new staker does not receive rewards that were already released to earlier stakers.
-3. **Zero-staker handling (V1.5, TODO-VERIFY):** Rewards that arrive while `totalStaked == 0` are held in `undistributed`. When staking resumes, they start a fresh 24-hour stream instead of being released at once, which addresses the 1-wei first-staker capture (NEW-L1) found on V1.4. When the last staker exits, active streams pause and their unstreamed remainder returns to `undistributed`.
-4. **Claimable vs. streaming amounts (V1.5, TODO-VERIFY):** `pendingRewards`, `pendingRewardsToken`, and `previewPendingRewards` return the amount vested so far and claimable now. Rewards still streaming, and fees not yet synced from `FeeRouter`, are not included. `streamState(asset)` and `rewardPerToken(asset)` expose the stream schedule.
-5. **O(1) Gas Accounting & Strict Solvency:** Uses `accRewardPerShare` scaled by `1e27` with 512-bit `Math.mulDiv` and `Math.Rounding.Ceil` reserve accounting so payouts never exceed rewards received. TODO-VERIFY: confirm the solvency invariant holds for the streaming accounting in the final code.
-6. **Anti-DoS Asset Bounding:** Only native OKB (`address(0)`) and verified `FeeRouter` / `DirectLaunchFactory` quote assets can be tracked (hard-capped at `MAX_REWARD_ASSETS = 8`).
-7. **Reentrancy Protection:** All state-mutating external functions use OpenZeppelin `ReentrancyGuard` with Checks-Effects-Interactions and `SafeERC20`.
+- **Backward-looking rounds:** Rewards are distributed in discrete rounds rather than continuously. When a round closes via `syncRewards()`, accrued fees are credited in full to the holders who held during that round.
+- **Time-weighted share:** Each eligible holder's weight for a round is `balance × seconds held since the previous round`. Holding more tokens or holding for more of the round earns a proportionally larger share.
+- **Forfeiture on full exit:** A holder who sells or transfers their entire balance (`balance == 0`) before a round closes forfeits their accumulated weight for that round, and that weight is redistributed to the remaining eligible holders. Partial sells keep the weight accumulated so far.
+- **No minimums; creator included:** There is no minimum token balance and no minimum holding time. The token creator counts like any other holder if they hold tokens in a non-excluded wallet.
+- **Exclusions:** Excluded from earning dividends are:
+  - the token's own Uniswap V3 pool;
+  - OKPad protocol contracts (**TODO-VERIFY** exact initial exclusion list: e.g., `DirectLaunchFactory`, `LpLocker`, `FeeRouter`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool`);
+  - burn addresses (`0x0000000000000000000000000000000000000000`, `0x000000000000000000000000000000000000dEaD`, and `0x0000000000000000000000000000000000000001`).
+  - Other contracts — such as secondary liquidity pools, token lockers, multisigs, and smart wallets — count as eligible holders. Dynamic exclusion setters (`setExcludedContract`, `excludeV3Pool`) are dropped in V1.5 (**TODO-VERIFY** whether those signatures are removed or retained as reverting no-ops in the final ABI).
+- **Zero total weight:** If total eligible weight is `0` when fees arrive, those fees carry over to subsequent rounds rather than being lost or grabbed by a single first buyer.
+- **Automatic payouts with on-chain claim fallback:**
+  - A permissionless keeper closes a round (calling `syncRewards()`, atomically with `LpLocker.collectFees` where possible) once roughly **$1.50** in fees has accrued, and pushes payouts directly to holders' wallets via `batchClaimFor` / `claimFor`.
+  - Per-holder shares under roughly **$0.15** carry over until they reach the payout threshold. Both dollar thresholds are configurable keeper settings (**TODO-VERIFY** final keeper defaults and configuration).
+  - **Claim fallback:** Because all accounting lives on-chain, any holder can call `claim()` directly at any time if the keeper is offline or if they prefer to pull rewards themselves.
+  - **90-day undeliverable expiry:** Payouts that cannot be delivered automatically (for example, to a contract wallet that rejects transfers) remain claimable on-chain for **90 days**, after which unclaimed expired payouts return to the reward pot (**TODO-VERIFY** exact on-chain constant and reclaim path in final code).
+- **View functions (**TODO-VERIFY** final ABI signatures):** `syncRewards()` closes the round. Round views (`roundInfo`, `roundWeight`, `roundCount`) expose current and historical round state, and `streamInfo()` is kept as a compatibility view returning `streamStart = round start` and `streamTotal = streamDistributed = last round amount`.
+
+## Security Properties (V1.5)
+
+1. **Anti-sniping via backward-looking time weight (fixes NEW-M1):** Because a holder's share of a round is proportional to `balance × seconds held` since the previous round closed — and a short on-chain minimum round length acts as an anti-gaming guard (**TODO-VERIFY** exact constant) — buying right before fee collection or round close yields negligible weight compared to holders who held through the round, and selling out immediately forfeits that round's weight.
+2. **Zero-weight carry-over (fixes NEW-L1):** If fees arrive while total eligible weight is `0`, they carry over rather than being released in full to a single 1-wei holder.
+3. **Zero operator custody or math trust:** The keeper only triggers permissionless on-chain functions (`collectFees`, `syncRewards`, `batchClaimFor`). It cannot alter weights, redirect funds, or freeze claims.
+4. **Strict solvency & bounded push gas:** On-chain accounting uses high-precision arithmetic so payouts never exceed rewards received (**TODO-VERIFY** exact precision constant and solvency invariant tests in final code), and keeper push calls use a bounded gas stipend (`PUSH_GAS_LIMIT`, **TODO-VERIFY** exact value) so a reverting recipient cannot block a payout batch.
+5. **Reentrancy protection:** All state-mutating external functions use OpenZeppelin `ReentrancyGuard` with Checks-Effects-Interactions and `SafeERC20`.
 
 ### V1.4 behavior (currently deployed pools)
 
-On V1.4, synced rewards were distributed immediately to whoever was staked at sync time. The internal review confirmed two consequences:
+On V1.4 (live on X Layer Mainnet `196` prior to V1.5), `HolderDividendPool` required holders to stake tokens and distributed synced rewards immediately to whoever was staked at sync time. The internal review confirmed two consequences on V1.4:
 
 - **NEW-M1 (Medium):** Fees still uncollected in the Uniswap V3 position were not synced by `stake()`. An actor could stake, trigger fee collection and `syncRewards()` in the same block, and unstake in the next block, taking a pro-rata share of fees that built up while others were staked. In the live-fork proof the sniper took `87.29%` of the dividend share.
-- **NEW-L1 (Low):** A first staker with `1 wei` could take 100% of rewards that arrived while nobody was staked.
+- **NEW-L1 (Low):** Rewards that arrived while `totalStaked == 0` were released in full at the next sync, so a first staker with `1 wei` could take `100%` of that backlog and exit one block later.
 
-Earlier versions of this page said incoming stakers "can never capture pre-existing un-synced fees". That statement covered only fees already routed into `FeeRouter` and was incorrect for uncollected LP fees; it has been removed.
+An earlier draft of this document overstated V1.4 protection by claiming incoming stakers "can never capture pre-existing un-synced fees". That only covered fees already routed into `FeeRouter`, not uncollected LP fees. V1.5 replaces the V1.4 staking pool with automatic on-chain time-weighted rounds.
 
-## Verification
+## How to Verify
 
-- **Unit tests:** `contracts/test/OKPadHolderDividends.t.sol` (CREATE2 prediction, pro-rata wei splits, zero-staker queueing, multi-asset OKB + ERC-20 claims, unstake/restake preservation, same-block unstake blocking, reward sync before staking, reentrancy, and dust handling). TODO-VERIFY: update the test count and coverage list for the V1.5 streaming changes.
-- **Stateful invariant tests:** `contracts/test/OKPadHolderDividendsInvariant.t.sol` (3 invariants verified across 128 runs / 8,192 randomized calls with 0 reverts).
-- **Live X Layer Mainnet (`196`) fork test:** `contracts/test/OKPadHolderDividendsFork.t.sol` (launches a token through the live deployed Mainnet `DirectLaunchFactory`, swaps on Uniswap V3, collects fees through live `LpLocker` & `FeeRouter`, syncs into `HolderDividendPool`, and checks that stakers receive their share of the 70% creator fees). TODO-VERIFY: update this description for the V1.5 streaming behavior and its NEW-M1 / NEW-L1 fork regressions.
-- **V1.5 streaming regression suite (TODO-VERIFY):** `contracts/test/V1_5DividendStreaming.t.sol` (NEW-M1 and NEW-L1 regressions, folding, small-amount stream extension, multi-decimal solvency fuzzing, and a streaming solvency invariant).
+```bash
+cd contracts
+forge test --match-path test/OKPadHolderDividends.t.sol -vv
+```

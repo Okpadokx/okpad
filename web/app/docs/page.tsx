@@ -294,7 +294,7 @@ export default function DocsPage() {
             >
               <div className="space-y-6">
                 <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Direct Uniswap V3 Pools</h3>
+                  <h3 className="font-display text-base font-semibold text-ink">Uniswap V3 Liquidity Pools</h3>
                   <p className="mt-1.5 text-sm leading-6 text-mute">
                     Every launch opens directly on a Uniswap V3 1% fee-tier pool. Because there is no bonding curve
                     or graduation step, liquidity is live and tradable on Uniswap V3 from the very first block.
@@ -471,19 +471,29 @@ export default function DocsPage() {
               <Callout title="Immutable Once Launched">
                 Because the fee recipient is written at token deployment, traders can verify directly on-chain whether
                 a token routes its 70% fee share to a <code className="text-ink">HolderDividendPool</code>. Rewards
-                are non-custodial: holders earn automatically just by holding the token, and each round is sent
-                to holder wallets. A holder can also claim directly as a fallback.
+                are non-custodial and all round math runs on-chain: holders earn automatically just by holding the
+                token, payouts are sent automatically to eligible wallets when rounds close, and any holder can always
+                call <code className="text-ink">claim()</code> directly on-chain as a fallback.
               </Callout>
 
-              {/* TODO-VERIFY: the V1.5 24-hour streaming change in HolderDividendPool is still being finalized; re-check this wording against the final code before release. */}
+              {/* TODO-VERIFY: V1.5 automatic holder dividend contracts (on-chain time-weighted rounds + LaunchpadTokenDeployer) are being finalized; re-check thresholds, expiry, and ABI details before release. */}
               <div className="min-w-0">
                 <h3 className="font-display text-base font-semibold text-ink">How dividends are paid out</h3>
                 <p className="mt-1.5 text-sm leading-6 text-mute">
-                  On V1.5 pools, rewards that reach the pool are paid out gradually to current stakers over 24 hours
-                  for each reward asset, instead of all at once. A holder earns only the part released while their
-                  tokens are staked, so staking briefly around a fee collection earns only a small share. Rewards
-                  that arrive while nobody is staked are held and start a 24-hour payout once staking resumes.
-                  Pools deployed by V1.4 pay synced rewards out immediately.
+                  On V1.5 pools, there is no staking required. Rewards are paid in rounds based on how much you hold
+                  and how long you hold it since the previous round, with all math computed on-chain. Selling
+                  everything before a round closes forfeits that round&apos;s share to the remaining holders; partial
+                  sells keep the weight you already earned. There is no minimum balance or minimum holding time, and
+                  the creator counts like any other holder.
+                </p>
+                <p className="mt-2.5 text-sm leading-6 text-mute">
+                  Rounds close once roughly $1.50 in fees has accrued, and payouts are sent automatically to holder
+                  wallets (individual shares under roughly $0.15 carry over until they reach the payout threshold).
+                  If a wallet cannot receive an automatic payout or you prefer to pull manually, rewards remain
+                  claimable on-chain for 90 days before returning to the pot. The token&apos;s own Uniswap V3 pool,
+                  protocol contracts, and burn addresses are excluded; other contracts such as multisigs, lockers,
+                  and smart wallets count as holders. Legacy V1.4 pools used staking with immediate distribution at
+                  sync time.
                 </p>
               </div>
             </SectionCard>
