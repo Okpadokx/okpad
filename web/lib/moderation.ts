@@ -1,0 +1,269 @@
+/**
+ * Token reports and owner-only hiding (plan item 23).
+ *
+ * Reports are stored in the same Upstash / Vercel KV REST store the comments use, when
+ * KV_REST_API_URL + KV_REST_API_TOKEN (or the UPSTASH_REDIS_* pair) are configured.
+ * Without that store, reports and hides are refused with a clear error instead of being
+ * kept in memory, because in-memory data on serverless hosting is lost between requests.
+ *
+ * Hiding or unhiding a token requires an EIP-191 signature from the OKPad owner wallet.
+ */
+import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
+
+/** Deployer / owner wallet allowed to hide and unhide tokens. */
+export const MODERATION_OWNER: Address = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A";
+export const MODERATION_DOMAIN = "okpad.family";
+export const MODERATION_REPLAY_WINDOW_MS = 5 * 60 * 1000;
+export const MAX_REPORTS_STORED = 1000;
+export const MAX_REPORT_DETAILS = 500;
+
+export const REPORT_REASONS = ["scam", "impersonation", "offensive", "spam", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export interface TokenReport {
+  id: string;
+  tokenAddress: Address;
+  reason: ReportReason;
+  details: string;
+  reporter: Address | null;
+  createdAt: number;
+}
+
+export type ModerationAction = "hide" | "unhide";
+
+export interface ModerationStore {
+  addReport(report: TokenReport): Promise<void>;
+  listReports(limit: number): Promise<TokenReport[]>;
+  listHidden(): Promise<Address[]>;
+  setHidden(token: Address, hidden: boolean): Promise<void>;
+  consumeNonce(nonce: string, ttlMs: number): Promise<boolean>;
+}
+
+export class ModerationError extends Error {
+  readonly status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "ModerationError";
+    this.status = status;
+  }
+}
+
+const REPORTS_KEY = "okpad:reports";
+const HIDDEN_KEY = "okpad:hidden-tokens";
+const NONCE_PREFIX = "okpad:moderation-nonce:";
+const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
+
+export class UpstashModerationStore implements ModerationStore {
+  private readonly restUrl: string;
+  private readonly restToken: string;
+
+  constructor(restUrl: string, restToken: string) {
+    this.restUrl = restUrl;
+    this.restToken = restToken;
+  }
+
+  private async command(args: (string | number)[]): Promise<unknown> {
+    const res = await fetch(this.restUrl, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + this.restToken, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error("Storage request failed");
+    const json = (await res.json()) as { result?: unknown; error?: string };
+    if (json.error) throw new Error("Storage error");
+    return json.result;
+  }
+
+  async addReport(report: TokenReport): Promise<void> {
+    await this.command(["LPUSH", REPORTS_KEY, JSON.stringify(report)]);
+    await this.command(["LTRIM", REPORTS_KEY, 0, MAX_REPORTS_STORED - 1]);
+  }
+
+  async listReports(limit: number): Promise<TokenReport[]> {
+    const rows = (await this.command(["LRANGE", REPORTS_KEY, 0, Math.max(1, limit) - 1])) as string[] | null;
+    const out: TokenReport[] = [];
+    for (const row of rows ?? []) {
+      try {
+        out.push(JSON.parse(row) as TokenReport);
+      } catch {
+        /* skip malformed rows */
+      }
+    }
+    return out;
+  }
+
+  async listHidden(): Promise<Address[]> {
+    const rows = (await this.command(["SMEMBERS", HIDDEN_KEY])) as string[] | null;
+    return (rows ?? []).filter((a) => isAddress(a)).map((a) => getAddress(a));
+  }
+
+  async setHidden(token: Address, hidden: boolean): Promise<void> {
+    await this.command([hidden ? "SADD" : "SREM", HIDDEN_KEY, getAddress(token)]);
+  }
+
+  async consumeNonce(nonce: string, ttlMs: number): Promise<boolean> {
+    const result = await this.command(["SET", NONCE_PREFIX + nonce, "1", "NX", "PX", ttlMs]);
+    return result === "OK";
+  }
+}
+
+/** In-memory store for tests only. Never used in production because it is not durable. */
+export class MemoryModerationStore implements ModerationStore {
+  reports: TokenReport[] = [];
+  hidden = new Set<string>();
+  nonces = new Set<string>();
+  async addReport(report: TokenReport) {
+    this.reports.unshift(report);
+    this.reports = this.reports.slice(0, MAX_REPORTS_STORED);
+  }
+  async listReports(limit: number) {
+    return this.reports.slice(0, limit);
+  }
+  async listHidden() {
+    return [...this.hidden].map((a) => getAddress(a));
+  }
+  async setHidden(token: Address, hidden: boolean) {
+    if (hidden) this.hidden.add(getAddress(token));
+    else this.hidden.delete(getAddress(token));
+  }
+  async consumeNonce(nonce: string, _ttlMs?: number) {
+    if (this.nonces.has(nonce)) return false;
+    this.nonces.add(nonce);
+    return true;
+  }
+}
+
+let overrideStore: ModerationStore | null | undefined;
+
+/** Test hook. */
+export function setModerationStoreForTests(store: ModerationStore | null | undefined) {
+  overrideStore = store;
+}
+
+/** Returns the durable store, or null when no KV storage is configured. */
+export function getModerationStore(): ModerationStore | null {
+  if (overrideStore !== undefined) return overrideStore;
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (url && token) return new UpstashModerationStore(url, token);
+  return null;
+}
+
+export function sanitizeReportDetails(raw: unknown): string {
+  if (raw === undefined || raw === null) return "";
+  if (typeof raw !== "string") throw new ModerationError("Details must be text");
+  const cleaned = raw.replace(/\r\n?/g, "\n").replace(CONTROL_RE, "").trim();
+  if (cleaned.length > MAX_REPORT_DETAILS) throw new ModerationError("Details cannot exceed " + MAX_REPORT_DETAILS + " characters");
+  return cleaned;
+}
+
+export function buildReport(input: { tokenAddress: unknown; reason: unknown; details?: unknown; reporter?: unknown }, nowMs = Date.now()): TokenReport {
+  if (typeof input.tokenAddress !== "string" || !isAddress(input.tokenAddress) || /^0x0{40}$/i.test(input.tokenAddress)) {
+    throw new ModerationError("Invalid token address");
+  }
+  if (typeof input.reason !== "string" || !(REPORT_REASONS as readonly string[]).includes(input.reason)) {
+    throw new ModerationError("Choose a report reason");
+  }
+  let reporter: Address | null = null;
+  if (typeof input.reporter === "string" && input.reporter) {
+    if (!isAddress(input.reporter)) throw new ModerationError("Invalid reporter address");
+    reporter = getAddress(input.reporter);
+  }
+  return {
+    id: nowMs.toString(36) + "-" + Math.random().toString(36).slice(2, 10),
+    tokenAddress: getAddress(input.tokenAddress),
+    reason: input.reason as ReportReason,
+    details: sanitizeReportDetails(input.details),
+    reporter,
+    createdAt: nowMs,
+  };
+}
+
+export function buildModerationMessage(p: {
+  action: ModerationAction | "list";
+  tokenAddress: string;
+  timestamp: number;
+  nonce: string;
+}): string {
+  return [
+    "OKPad Moderation",
+    "Domain: " + MODERATION_DOMAIN,
+    "Action: " + p.action,
+    "Token: " + (p.tokenAddress ? getAddress(p.tokenAddress) : "none"),
+    "Timestamp: " + p.timestamp,
+    "Nonce: " + p.nonce,
+  ].join("\n");
+}
+
+export interface SignedModerationRequest {
+  action: unknown;
+  tokenAddress?: unknown;
+  timestamp: unknown;
+  nonce: unknown;
+  signature: unknown;
+}
+
+const NONCE_RE = /^[a-zA-Z0-9_-]{8,64}$/;
+const SIG_RE = /^0x[0-9a-fA-F]{130}$/;
+
+/**
+ * Verifies an owner-signed moderation request. Throws ModerationError unless the signature
+ * recovers to MODERATION_OWNER, is fresh, and the nonce has not been used before.
+ */
+export async function verifyOwnerRequest(
+  req: SignedModerationRequest,
+  store: ModerationStore,
+  nowMs = Date.now(),
+): Promise<{ action: ModerationAction | "list"; tokenAddress: Address | null }> {
+  const action = req.action;
+  if (action !== "hide" && action !== "unhide" && action !== "list") throw new ModerationError("Unknown action");
+  let tokenAddress: Address | null = null;
+  if (action !== "list") {
+    if (typeof req.tokenAddress !== "string" || !isAddress(req.tokenAddress)) throw new ModerationError("Invalid token address");
+    tokenAddress = getAddress(req.tokenAddress);
+  }
+  if (!Number.isSafeInteger(req.timestamp) || Math.abs(nowMs - (req.timestamp as number)) > MODERATION_REPLAY_WINDOW_MS) {
+    throw new ModerationError("Signature expired. Sign again.");
+  }
+  if (typeof req.nonce !== "string" || !NONCE_RE.test(req.nonce)) throw new ModerationError("Invalid nonce");
+  if (typeof req.signature !== "string" || !SIG_RE.test(req.signature)) throw new ModerationError("Invalid signature", 401);
+
+  const message = buildModerationMessage({
+    action,
+    tokenAddress: tokenAddress ?? "",
+    timestamp: req.timestamp as number,
+    nonce: req.nonce,
+  });
+  let ok = false;
+  try {
+    ok = await verifyMessage({ address: MODERATION_OWNER, message, signature: req.signature as Hex });
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new ModerationError("Only the OKPad owner wallet can do this", 403);
+  const fresh = await store.consumeNonce(req.nonce, MODERATION_REPLAY_WINDOW_MS * 2);
+  if (!fresh) throw new ModerationError("This signature was already used", 409);
+  return { action, tokenAddress };
+}
+
+let hiddenCache: { value: Set<string>; expires: number } | null = null;
+
+/** Lower-cased addresses hidden by the owner. Empty when storage is not configured or fails. */
+export async function readOwnerHiddenTokens(): Promise<Set<string>> {
+  const store = getModerationStore();
+  if (!store) return new Set();
+  if (hiddenCache && hiddenCache.expires > Date.now()) return hiddenCache.value;
+  try {
+    const list = await store.listHidden();
+    const value = new Set(list.map((a) => a.toLowerCase()));
+    hiddenCache = { value, expires: Date.now() + 10_000 };
+    return value;
+  } catch {
+    return hiddenCache?.value ?? new Set();
+  }
+}
+
+export function clearOwnerHiddenCache() {
+  hiddenCache = null;
+}

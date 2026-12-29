@@ -17,6 +17,9 @@ import { useWalletSession } from "@/components/WalletSession";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { plainActionError } from "@/lib/formErrors";
 import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, isHiddenExploreToken } from "@/lib/config";
+import { CreatorHoldings } from "@/components/CreatorHoldings";
+import { ReportTokenButton } from "@/components/ReportTokenButton";
+import { TokenCopycatWarning } from "@/components/CopycatWarning";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount, pillAddr, shortAddr } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
@@ -424,6 +427,7 @@ export function TokenView({
                     >
                       Post on X
                     </a>
+                    <ReportTokenButton tokenAddress={token.address} />
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                     <span>
@@ -437,6 +441,16 @@ export function TokenView({
                 </div>
               </div>
               {meta?.description ? <p className="mt-3 text-sm text-mute">{meta.description}</p> : null}
+              <div className="mt-3 empty:hidden">
+                <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />
+              </div>
+              <CreatorHoldings
+                tokenAddress={token.address}
+                quoteSymbol={token.quoteSymbol}
+                quoteDecimals={token.quoteDecimals}
+                explorer={chain.explorer}
+                chainKey={wallet.chainKey}
+              />
               {meta?.twitter || meta?.telegram || meta?.website ? (
                 <div className="mt-3 flex flex-wrap gap-3 text-sm">
                   {meta?.twitter ? <a className="text-cobalt hover:underline" href={meta.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
@@ -500,7 +514,7 @@ export function TokenView({
                   rel="noopener noreferrer"
                 >
                   <ShieldIcon />
-                  Sourcify Verified Factory
+                  Launched on OKPad
                 </a>
                 <span>·</span>
                 <a
@@ -509,9 +523,11 @@ export function TokenView({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Verified LP Locker
+                  LP locked
                 </a>
                 {holderDividends ? <HolderDividendsBadge /> : null}
+                <span>·</span>
+                <span data-testid="not-a-review-note">Not a review of this token.</span>
               </div>
               <div className="mt-4">
                 <PriceChart
