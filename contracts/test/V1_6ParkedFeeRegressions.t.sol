@@ -235,4 +235,117 @@ contract V1_6ParkedFeeRegressionsTest is DividendFeeRoutingTest {
         vm.expectRevert(HolderDividendPool.OnlyLpLocker.selector);
         d.notifyParkedRelease(1 ether);
     }
+
+    /// @notice Regression: tiny repeated parked-fee swaps cannot stretch an existing streamEnd by 24h.
+    function test_V1_6_TinyChunkCannotStretchStreamEnd() public {
+        vm.warp(1e6);
+        vm.deal(address(this), 500 ether);
+        wokb.deposit{value: 200 ether}();
+        wokb.transfer(address(swapRouter), 200 ether);
+
+        (address tk, uint256 p, address dp) = _launchDividendWokb(0, bytes32("stretch-1"));
+        HolderDividendPool d = HolderDividendPool(payable(dp));
+        address v = d.v3Pool();
+        npm.seedRouter(tk, v, 700_000_000 ether);
+        vm.prank(v);
+        IERC20(tk).transfer(loyal, 1_000_000 ether);
+
+        // Park 1,000,000 tokens (100 OKB)
+        _accrue(tk, p, 1_000_000 ether, 0);
+        d.syncRewards();
+        assertEq(locker.pendingTokenFees(tk), 1_000_000 ether);
+
+        int24 tick = tk < address(wokb) ? int24(-92_103) : int24(92_103);
+        _pool(tk).setTwapWithAge(tick, 180);
+
+        // Release 100 OKB parked pot -> 70 OKB enters 24h stream
+        vm.prank(creator);
+        locker.swapPendingTokenFees(tk, 1_000_000 ether, 1);
+        d.syncRewards();
+        assertEq(d.streamedReserve(), 70 ether);
+        assertEq(d.streamEnd(), uint64(1e6 + 24 hours));
+
+        // Advance 23 hours (1 hour left; ~2.9166 OKB remaining in stream) and park a tiny 10-token batch
+        vm.warp(1e6 + 23 hours);
+        _pool(tk).setTwapWithAge(tick, 31); // <60s so syncRewards parks the tiny batch
+        _accrue(tk, p, 10 ether, 0);
+        d.syncRewards();
+        uint64 endBefore = d.streamEnd();
+        assertEq(endBefore, uint64(1e6 + 24 hours));
+        assertEq(locker.pendingTokenFees(tk), 10 ether);
+
+        // Creator tries to grief by releasing the tiny 10-token chunk (0.001 OKB -> 0.0007 OKB dividend share)
+        _pool(tk).setTwapWithAge(tick, 180);
+        vm.prank(creator);
+        locker.swapPendingTokenFees(tk, 10 ether, 1);
+        d.syncRewards();
+
+        uint64 endAfter = d.streamEnd();
+        // Weighted average stretches by ~20 seconds, NOT 23 hours!
+        assertLt(endAfter - endBefore, 60, "tiny chunk must not stretch streamEnd by more than 60s");
+
+        // After 1 hour + 60s, the entire stream is completely flushed with zero dust
+        vm.warp(uint256(endAfter));
+        d.syncRewards();
+        assertEq(d.streamedReserve(), 0, "stream fully flushed without stretching");
+    }
+
+    /// @notice Regression: pendingParkedNotification never overshoots FeeRouter credit or mis-tags unrelated fees.
+    function test_V1_6_NotifyParkedRelease_NoDriftOrMisTagging() public {
+        vm.warp(1e6);
+        vm.deal(address(this), 200 ether);
+        wokb.deposit{value: 50 ether}();
+        wokb.transfer(address(swapRouter), 50 ether);
+
+        (address tk, uint256 p, address dp) = _launchDividendWokb(0, bytes32("drift-1"));
+        HolderDividendPool d = HolderDividendPool(payable(dp));
+        address v = d.v3Pool();
+        npm.seedRouter(tk, v, 700_000_000 ether);
+        vm.prank(v);
+        IERC20(tk).transfer(loyal, 1_000_000 ether);
+
+        // Part A: Odd-wei rounding edge case in _collectFees (9 wei swapped + 1 wei quote fee = 10 wei routed -> 7 wei FeeRouter credit)
+        // Previously _creatorShare(9) returned 8 wei > 7 wei, leaving 1 wei stale in pendingParkedNotification.
+        _accrue(tk, p, 90_000, 0);
+        d.syncRewards();
+        assertEq(locker.pendingTokenFees(tk), 90_000);
+
+        int24 tick = tk < address(wokb) ? int24(-92_103) : int24(92_103);
+        _pool(tk).setTwapWithAge(tick, 180);
+        _accrue(tk, p, 0, 1); // 1 wei quote fee alongside 9 wei parked swap
+        d.syncRewards();
+        assertEq(d.pendingParkedNotification(), 0, "zero rounding drift in pendingParkedNotification");
+
+        // Part B: swapPendingTokenFees before syncRewards + unrelated direct donation + normal quote fees
+        // Advance past previous 24h dust stream
+        vm.warp(1e6 + 25 hours);
+        d.syncRewards();
+        assertEq(d.streamedReserve(), 0);
+
+        // Park 10,000 tokens (1 OKB -> 0.7 OKB dividend share)
+        _pool(tk).setTwapWithAge(tick, 31);
+        _accrue(tk, p, 10_000 ether, 0);
+        d.syncRewards();
+        assertEq(locker.pendingTokenFees(tk), 10_000 ether);
+
+        // Creator clears parked fees before syncRewards
+        _pool(tk).setTwapWithAge(tick, 180);
+        vm.prank(creator);
+        locker.swapPendingTokenFees(tk, 10_000 ether, 1);
+        assertEq(d.pendingParkedNotification(), 0.7 ether);
+
+        // Before syncRewards: unrelated 2 OKB direct transfer + 1 OKB fresh quote fee (0.7 OKB dividend share)
+        (bool sent,) = payable(dp).call{value: 2 ether}("");
+        assertTrue(sent);
+        _accrue(tk, p, 0, 1 ether);
+
+        uint256 loyalBefore = d.pendingRewards(loyal);
+        vm.warp(1e6 + 25 hours + 10);
+        d.syncRewards();
+
+        assertEq(d.pendingParkedNotification(), 0, "notification cleared completely");
+        assertEq(d.streamedReserve(), 0.7 ether, "only the exact 0.7 OKB parked share enters 24h stream");
+        uint256 unstreamedNow = d.undistributed() + (d.pendingRewards(loyal) - loyalBefore);
+        assertGe(unstreamedNow, 2.7 ether - 10, "unrelated 2 OKB donation + 0.7 OKB normal fees are not mis-tagged as parked");
+    }
 }

@@ -299,14 +299,30 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
             uint256 toStream = pendingParkedNotification;
             if (toStream > 0) {
                 if (toStream > newlyArrived) toStream = newlyArrived;
-                pendingParkedNotification -= toStream;
-                streamedReserve += toStream;
+                // All FeeRouter credits were pulled in Step 2; clear pendingParkedNotification so
+                // stale or rounded notifications can never carry over to mis-tag future unrelated fees.
+                pendingParkedNotification = 0;
+                uint256 oldReserve = streamedReserve;
                 uint64 nowTs = uint64(block.timestamp);
+                uint256 oldRemaining = (oldReserve > 0 && streamEnd > nowTs)
+                    ? uint256(streamEnd) - uint256(nowTs)
+                    : 0;
+                uint256 newReserve = oldReserve + toStream;
+                // Dollar-weighted average remaining duration stops tiny repeated parked-fee chunks
+                // from resetting streamEnd to now + 24h while keeping 24h anti-snipe protection
+                // for large new parked releases.
+                uint256 newRemaining = Math.mulDiv(oldReserve, oldRemaining, newReserve)
+                    + Math.mulDiv(toStream, PARKED_STREAM_DURATION, newReserve, Math.Rounding.Ceil);
+                if (newRemaining == 0) newRemaining = 1;
+                if (newRemaining > PARKED_STREAM_DURATION) newRemaining = PARKED_STREAM_DURATION;
+                streamedReserve = newReserve;
                 lastStreamUpdate = nowTs;
-                streamEnd = nowTs + uint64(PARKED_STREAM_DURATION);
-                emit ParkedReleaseQueued(toStream, streamedReserve, streamEnd);
+                streamEnd = nowTs + uint64(newRemaining);
+                emit ParkedReleaseQueued(toStream, newReserve, streamEnd);
             }
             undistributed += newlyArrived - toStream;
+        } else if (pendingParkedNotification > 0) {
+            pendingParkedNotification = 0;
         }
 
         // 4. Advance active round total weight to block.timestamp.
