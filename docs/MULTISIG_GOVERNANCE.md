@@ -65,7 +65,7 @@ This runbook is written for V1.4. Before it is used for V1.5, account for these 
 | `HolderDividendPool` (V1.5 clones) | none | No owner | `setExcludedContract` and `excludeV3Pool` always revert `ExclusionManagementDisabled()` |
 | `FeeRouter` | `claimTreasuryFees()` / `claimTreasuryFeesQuote(address)` | Permissionless | Anyone, including the owner, can trigger a sweep; funds always go to the immutable `platformTreasury` |
 
-The V1.5 `FeeRouter` has no `setBuybackExecutor`. Its owner can change the buyback schedule, caller reward, price guard, and quote conversion routes within fixed on-chain bounds; see the access-control matrix in [`CONTRACTS.md`](./CONTRACTS.md).
+The V1.5 `FeeRouter` has no `setBuybackExecutor`. Its owner can change the buyback schedule, caller reward, price guard, and quote conversion routes within fixed on-chain bounds. `DeployMainnet.s.sol` calls the one-shot `lockQuoteConversionRoutes()`, after which configured route pools cannot be changed; the owner can pause or resume routes and adjust their bounded deviation and clip amounts, and adding a route for an unconfigured quote needs a proposal, a 48-hour public delay, and execution; see the access-control matrix in [`CONTRACTS.md`](./CONTRACTS.md).
 
 ## 3. Recommended Governance Architecture on X Layer `196`
 
