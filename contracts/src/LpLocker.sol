@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -21,7 +22,7 @@ import {LaunchMath} from "./libraries/LaunchMath.sol";
 
 /// @title LpLocker
 /// @notice Forever-locked Uniswap V3 LP vault. Positions cannot be withdrawn, decreased, or transferred.
-contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
+contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     using SafeERC20 for IERC20;
 
     uint24 public constant POOL_FEE = 10_000;
@@ -281,7 +282,7 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     function _isAuthorizedCollector(address token, address caller) internal view returns (bool) {
         address divPool = _dividendPoolOf(token);
         if (divPool != address(0)) {
-            return caller == divPool || caller == owner();
+            return caller == divPool || caller == owner() || caller == factory.creatorOf(token);
         }
         if (caller == owner()) return true;
         if (caller == factory.feeRecipientOf(token)) return true;

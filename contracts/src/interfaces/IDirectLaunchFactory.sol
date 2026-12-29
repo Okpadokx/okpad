@@ -36,6 +36,10 @@ interface IDirectLaunchFactory {
 
     function MAX_EXTRA_TAX_BPS() external view returns (uint16);
 
+    function MAX_LAUNCH_FEE_OKB() external view returns (uint256);
+
+    function LAUNCH_OBSERVATION_CARDINALITY() external view returns (uint16);
+
     function PRESET_32() external view returns (uint8);
 
     function PRESET_100() external view returns (uint8);

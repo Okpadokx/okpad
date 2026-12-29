@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -22,7 +23,7 @@ import {
 
 /// @title DirectLaunchFactory
 /// @notice Direct-to-Uniswap V3 single-sided launches against an allowlisted quote asset.
-contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
+contract DirectLaunchFactory is Ownable2Step, ReentrancyGuard, IDirectLaunchFactory {
     using SafeERC20 for IERC20;
 
     uint256 public constant TOTAL_SUPPLY = 1_000_000_000 ether;
@@ -34,6 +35,8 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     uint8 public constant PRESET_100 = 1;
     uint8 public constant PRESET_200 = 2;
     uint16 public constant MAX_EXTRA_TAX_BPS = 500;
+    uint256 public constant MAX_LAUNCH_FEE_OKB = 1 ether;
+    uint16 public constant LAUNCH_OBSERVATION_CARDINALITY = 300;
 
     IFeeRouter public immutable feeRouter;
     LpLocker public immutable lpLocker;
@@ -104,6 +107,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     error UnknownToken();
     error InvalidPreset();
     error LaunchFeeTooLow();
+    error LaunchFeeTooHigh();
     error TransferFailed();
     error Slippage();
     error PoolMismatch();
@@ -168,6 +172,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     }
 
     function setLaunchFeeOKB(uint256 launchFeeOKB_) external onlyOwner {
+        if (launchFeeOKB_ > MAX_LAUNCH_FEE_OKB) revert LaunchFeeTooHigh();
         launchFeeOKB = launchFeeOKB_;
         emit LaunchFeeUpdated(launchFeeOKB_);
     }
@@ -328,7 +333,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         if (v3Factory.getPool(token0, token1, POOL_FEE) != pool) revert PoolMismatch();
         (uint160 livePrice,,,,,,) = IUniswapV3Pool(pool).slot0();
         if (livePrice != sqrtPriceX96) revert PoolPriceMismatch();
-        IUniswapV3Pool(pool).increaseObservationCardinalityNext(32);
+        IUniswapV3Pool(pool).increaseObservationCardinalityNext(LAUNCH_OBSERVATION_CARDINALITY);
 
         IERC20(token).forceApprove(address(positionManager), TOTAL_SUPPLY);
         (positionId,,,) = positionManager.mint(
