@@ -15,7 +15,7 @@ import { TokenAvatar } from "@/components/TokenAvatar";
 import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
-import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS } from "@/lib/config";
+import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, isHiddenExploreToken } from "@/lib/config";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, pillAddr, shortAddr } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
@@ -93,7 +93,9 @@ export function TokenView({
           const state = await readLaunchpadState(wallet.chainKey);
           deployedNow = state.deployed;
           const priced = await attachUsdPrices(wallet.chainKey, state.tokens);
-          found = priced.find((row) => row.address.toLowerCase() === rawAddress.toLowerCase()) || null;
+          found = isHiddenExploreToken(rawAddress)
+            ? null
+            : priced.find((row) => row.address.toLowerCase() === rawAddress.toLowerCase()) || null;
         }
         if (cancelled) return;
         setDeployed(deployedNow);

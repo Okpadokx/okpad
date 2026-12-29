@@ -1,5 +1,6 @@
 import type { ChainKey } from "./chains";
 import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
+import { isHiddenExploreToken } from "./config";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
 import { readLaunchpadState, readTelemetry } from "./rpc";
@@ -92,7 +93,10 @@ export async function getLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnaps
 
 export async function getTokenSnapshot(chainKey: ChainKey, address: string): Promise<TokenSnapshot> {
   const snapshot = await getLaunchSnapshot(chainKey);
-  const token = snapshot.tokens.find((row) => row.address.toLowerCase() === address.toLowerCase()) ?? null;
+  // Internal pre-launch verification tokens are never served on their own token page, API, or share card.
+  const token = isHiddenExploreToken(address)
+    ? null
+    : snapshot.tokens.find((row) => row.address.toLowerCase() === address.toLowerCase()) ?? null;
   return {
     chainKey,
     deployed: snapshot.deployed,
