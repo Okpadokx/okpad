@@ -1,0 +1,82 @@
+name: Metrics snapshot
+
+# Keeps a compact OKPad analytics history on the `metrics-data` branch.
+# /api/metrics downloads metrics/mainnet.json from that branch and tops it up with recent
+# blocks, so history survives serverless cold starts without any paid storage.
+# The job only reads X Layer and writes to the metrics-data branch.
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metrics-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    name: Update metrics snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Load previous snapshot from metrics-data
+        run: |
+          mkdir -p .metrics-snapshot
+          if git fetch --depth=1 origin metrics-data; then
+            git show FETCH_HEAD:metrics/mainnet.json > .metrics-snapshot/mainnet.json || rm -f .metrics-snapshot/mainnet.json
+          fi
+          ls -la .metrics-snapshot
+
+      - name: Scan X Layer and write compact snapshot
+        working-directory: web
+        run: >
+          node --experimental-strip-types --no-warnings --loader ./scripts/ts-ext-loader.mjs
+          scripts/metrics-snapshot.mjs
+          --in ../.metrics-snapshot/mainnet.json
+          --out ../.metrics-snapshot/mainnet.json
+          --budget 600000
+
+      - name: Publish snapshot to metrics-data branch
+        run: |
+          set -euo pipefail
+          test -s .metrics-snapshot/mainnet.json
+          git config user.name "kairo-dev"
+          git config user.email "374453359+Okpadokx@users.noreply.github.com"
+          workdir="$(mktemp -d)"
+          if git fetch --depth=1 origin metrics-data; then
+            git worktree add --detach "$workdir" FETCH_HEAD
+            cd "$workdir"
+            git checkout -B metrics-data
+          else
+            git worktree add --detach "$workdir"
+            cd "$workdir"
+            git checkout --orphan metrics-data
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          mkdir -p metrics
+          cp "$GITHUB_WORKSPACE/.metrics-snapshot/mainnet.json" metrics/mainnet.json
+          git add metrics/mainnet.json
+          if git diff --cached --quiet; then
+            echo "Snapshot unchanged."
+            exit 0
+          fi
+          git commit -m "chore(metrics): update analytics history snapshot"
+          git push origin metrics-data

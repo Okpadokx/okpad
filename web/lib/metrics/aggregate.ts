@@ -151,7 +151,7 @@ function buildCoverage(
   scannedFromBlock: bigint,
   scannedToBlock: bigint,
   completeHistory: boolean,
-  storage: "kv" | "file" | "memory",
+  storage: "kv" | "file" | "memory" | "snapshot",
 ): MetricsCoverage {
   const effectiveDeploy = deployBlock > 0n ? deployBlock : scannedFromBlock;
   const totalBlocksBig = latestBlock >= effectiveDeploy ? latestBlock - effectiveDeploy + 1n : 0n;
@@ -194,6 +194,101 @@ function buildCoverage(
     storage,
     note,
   };
+}
+
+
+/**
+ * Public buyback reserve per asset.
+ *
+ * The FeeRouter keeps one reserve per asset (pendingBuybackOKB / pendingBuybackQuote) shared by
+ * every token, including internal verification tokens that the public site hides. While the main
+ * token is not locked no buyback or quote conversion can run, so each reserve equals the sum of
+ * buyback shares routed since deployment and the hidden tokens' shares can be subtracted exactly.
+ * Once buybacks are active, spends and quote conversions mix the reserves, so each asset's reserve
+ * is scaled by the visible share of all buyback allocations (valued in USD when prices exist).
+ * If the fee history is incomplete and no visible token exists, the reserve can only come from
+ * hidden tokens, so it is reported as zero.
+ */
+function computePublicBuybackReserves(args: {
+  state: MetricsComputeInput["state"];
+  feeRouted: MetricsComputeInput["events"]["feeRouted"];
+  completeHistory: boolean;
+  includeHiddenTokens: boolean;
+  wokbLower: string;
+  priceFor: (addr: string) => number | undefined;
+  decimalsFor: (addr: string) => number;
+}): Map<string, bigint> {
+  const { state, feeRouted, completeHistory, includeHiddenTokens, wokbLower, priceFor, decimalsFor } = args;
+  const out = new Map<string, bigint>();
+  out.set(wokbLower, state.pendingBuybackOKB);
+  for (const [quoteAddr, reserve] of Object.entries(state.pendingBuybackByQuote)) {
+    const key = quoteAddr.toLowerCase();
+    if (key === wokbLower) continue;
+    out.set(key, reserve);
+  }
+  if (includeHiddenTokens) return out;
+
+  const hidden = new Set(
+    state.tokens.filter((t) => isHiddenExploreToken(t.address)).map((t) => t.address.toLowerCase()),
+  );
+  const visibleLaunches = state.tokens.filter((t) => !isHiddenExploreToken(t.address)).length;
+  if (hidden.size === 0) return out;
+
+  if (!completeHistory && visibleLaunches === 0) {
+    for (const key of out.keys()) out.set(key, 0n);
+    return out;
+  }
+
+  const locked = Boolean(state.mainTokenLocked && state.mainToken && state.mainToken.toLowerCase() !== ZERO_ADDRESS);
+  if (!locked) {
+    for (const ev of feeRouted) {
+      if (!hidden.has(ev.token.toLowerCase())) continue;
+      const key = ev.kind === "okb" ? wokbLower : ev.quote.toLowerCase();
+      const assetKey = key === wokbLower ? wokbLower : key;
+      const current = out.get(assetKey) ?? 0n;
+      out.set(assetKey, current > ev.buybackShare ? current - ev.buybackShare : 0n);
+    }
+    return out;
+  }
+
+  // Active buybacks: scale by visible / total buyback allocation, valued in USD so assets
+  // with different decimals and prices combine correctly. Falls back to raw OKB-equivalent
+  // units only when every asset involved is OKB.
+  let visible = 0;
+  let total = 0;
+  let priceMissing = false;
+  let nonOkb = false;
+  for (const ev of feeRouted) {
+    const key = ev.kind === "okb" ? wokbLower : ev.quote.toLowerCase();
+    if (key !== wokbLower) nonOkb = true;
+    const price = priceFor(key);
+    if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
+      priceMissing = true;
+      continue;
+    }
+    const usd = Number(formatUnits(ev.buybackShare, decimalsFor(key))) * price;
+    total += usd;
+    if (!hidden.has(ev.token.toLowerCase())) visible += usd;
+  }
+  if (priceMissing) {
+    if (nonOkb) return out; // cannot weigh assets; leave the on-chain reserve unchanged
+    visible = 0;
+    total = 0;
+    for (const ev of feeRouted) {
+      total += Number(ev.buybackShare);
+      if (!hidden.has(ev.token.toLowerCase())) visible += Number(ev.buybackShare);
+    }
+  }
+  if (total <= 0) {
+    if (visibleLaunches === 0) for (const key of out.keys()) out.set(key, 0n);
+    return out;
+  }
+  const ratio = Math.max(0, Math.min(1, visible / total));
+  const scale = BigInt(Math.round(ratio * 1e12));
+  for (const [key, reserve] of out) {
+    out.set(key, (reserve * scale) / 1_000_000_000_000n);
+  }
+  return out;
 }
 
 export function computeMetricsResponse(input: MetricsComputeInput): MetricsResponse {
@@ -280,6 +375,24 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     return row;
   };
 
+  const getDailyDate = (date: string): DailyAccum => {
+    let row = dailyMap.get(date);
+    if (!row) {
+      row = {
+        date,
+        volumeUsd: new UsdAccumulator(),
+        feesUsd: new UsdAccumulator(),
+        treasuryUsd: new UsdAccumulator(),
+        buybackUsd: new UsdAccumulator(),
+        creatorUsd: new UsdAccumulator(),
+        holderUsd: new UsdAccumulator(),
+        launches: 0,
+      };
+      dailyMap.set(date, row);
+    }
+    return row;
+  };
+
   // 1. Launches & launch fees (tracked separately in launchFeesUsd — NEVER added to treasuryUsd)
   const sortedFeeUpdates = [...events.launchFeeUpdates].sort((a, b) => a.timestamp - b.timestamp);
   const okbPrice = priceFor(wokbLower);
@@ -309,11 +422,20 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     return entry;
   };
 
-  // Always seed OKB + any quote with a non-zero live buyback reserve
-  ensureAsset(state.wokb, 18).buybackReserve = state.pendingBuybackOKB;
-  for (const [quoteAddr, reserve] of Object.entries(state.pendingBuybackByQuote)) {
-    const key = quoteAddr.toLowerCase();
-    if (key === wokbLower) continue;
+  // Buyback reserves are filled after fee events are attributed (hidden verification tokens
+  // contribute to the on-chain reserve but are excluded from the public view).
+  const publicReserveByAsset = computePublicBuybackReserves({
+    state,
+    feeRouted: events.feeRouted,
+    completeHistory: events.completeHistory,
+    includeHiddenTokens,
+    wokbLower,
+    priceFor,
+    decimalsFor: (addr) => metaFor(addr).decimals,
+  });
+  ensureAsset(state.wokb, 18).buybackReserve = publicReserveByAsset.get(wokbLower) ?? 0n;
+  for (const [quoteAddr, reserve] of publicReserveByAsset) {
+    if (quoteAddr === wokbLower) continue;
     if (reserve > 0n) {
       ensureAsset(quoteAddr, metaFor(quoteAddr).decimals).buybackReserve = reserve;
     }
@@ -387,6 +509,17 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   }
 
   // 3. Uniswap V3 Swap events on visible token pools (volume & trade count)
+  for (const rollup of events.swapRollups ?? []) {
+    if (isExcludedToken(rollup.token)) continue;
+    const tokenInfo = tokenMetaByAddr.get(rollup.token.toLowerCase());
+    const meta = metaFor(rollup.quote, tokenInfo?.quoteDecimals ?? 18);
+    const price = priceFor(meta.address);
+    totals.trades += rollup.trades;
+    totals.volumeUsd.add(rollup.quoteVolume, meta.decimals, price);
+    if (rollup.trades > 0) {
+      getDailyDate(rollup.date).volumeUsd.add(rollup.quoteVolume, meta.decimals, price);
+    }
+  }
   for (const swap of events.swaps) {
     if (isExcludedToken(swap.token)) continue;
     const tokenInfo = tokenMetaByAddr.get(swap.token.toLowerCase());
@@ -443,15 +576,12 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       return a.symbol.localeCompare(b.symbol);
     });
 
-  // 6. Buyback metrics (dead-address burn: totalSupply stays 1B, dead address balance excluded from circulating)
+  // 6. Buyback metrics (burn: dead-address balance excluded from circulating; burned counter is on-chain)
   const reserveAcc = new UsdAccumulator();
-  reserveAcc.add(state.pendingBuybackOKB, 18, okbPrice);
-  for (const [quoteAddr, reserve] of Object.entries(state.pendingBuybackByQuote)) {
-    if (quoteAddr.toLowerCase() === wokbLower) continue;
-    if (reserve > 0n) {
-      const meta = metaFor(quoteAddr);
-      reserveAcc.add(reserve, meta.decimals, priceFor(meta.address));
-    }
+  for (const [assetAddr, reserve] of publicReserveByAsset) {
+    if (reserve <= 0n) continue;
+    const meta = metaFor(assetAddr);
+    reserveAcc.add(reserve, meta.decimals, priceFor(meta.address));
   }
 
   const buybackActive = Boolean(
