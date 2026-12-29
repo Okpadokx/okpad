@@ -171,6 +171,10 @@ contract DirectLaunchFactory is Ownable2Step, ReentrancyGuard, IDirectLaunchFact
         emit DividendFactorySet(dividendFactory_);
     }
 
+    /// @notice Update the native OKB launch fee charged on future launches, capped at MAX_LAUNCH_FEE_OKB (1 OKB).
+    /// @dev Callable only by owner(). Reverts OwnableUnauthorizedAccount for non-owners and LaunchFeeTooHigh()
+    ///      if launchFeeOKB_ > MAX_LAUNCH_FEE_OKB.
+    /// @param launchFeeOKB_ New launch fee in wei (0..MAX_LAUNCH_FEE_OKB).
     function setLaunchFeeOKB(uint256 launchFeeOKB_) external onlyOwner {
         if (launchFeeOKB_ > MAX_LAUNCH_FEE_OKB) revert LaunchFeeTooHigh();
         launchFeeOKB = launchFeeOKB_;
