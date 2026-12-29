@@ -15,6 +15,7 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Network:** X Layer Mainnet (`196`) · RPC `https://rpc.xlayer.tech`
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
 - **Security & Coverage Report:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
+- **V1.1 Live Mainnet Verification & QA:** [`docs/V1_1_MAINNET_VERIFICATION.md`](./docs/V1_1_MAINNET_VERIFICATION.md)
 
 ---
 
