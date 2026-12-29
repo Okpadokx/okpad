@@ -1,5 +1,6 @@
 "use client";
 
+import { bufferedContractGas } from "@/lib/gasBuffer";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1836,6 +1837,7 @@ function EarnView({
           lastRevert = err instanceof Error ? err.message : lastRevert;
           continue;
         }
+        const gas = await bufferedContractGas(client, { account, address: LP_LOCKER_ADDRESS as Address, abi: lpLockerAbi, functionName: "collectFeesForToken", args: [token.address] });
         const hash = await walletClient.writeContract({
           account,
           chain: viemChainFor(chainKey),
@@ -1843,6 +1845,7 @@ function EarnView({
           abi: lpLockerAbi,
           functionName: "collectFeesForToken",
           args: [token.address],
+          gas,
         });
         await waitForSuccessfulReceipt(client, hash, "Transaction");
         collected += 1;
@@ -1909,12 +1912,14 @@ function EarnView({
           abi: feeRouterAbi,
           functionName: "claimCreatorFees",
         });
+        const gas = await bufferedContractGas(client, { account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFees" });
         const hash = await walletClient.writeContract({
           account,
           chain: viemChainFor(chainKey),
           address: FEE_ROUTER_ADDRESS as Address,
           abi: feeRouterAbi,
           functionName: "claimCreatorFees",
+          gas,
         });
         await waitForSuccessfulReceipt(client, hash, "Claim");
       }
@@ -1926,6 +1931,7 @@ function EarnView({
           functionName: "claimCreatorFeesQuote",
           args: [quote],
         });
+        const gas = await bufferedContractGas(client, { account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFeesQuote", args: [quote] });
         const quoteHash = await walletClient.writeContract({
           account,
           chain: viemChainFor(chainKey),
@@ -1933,6 +1939,7 @@ function EarnView({
           abi: feeRouterAbi,
           functionName: "claimCreatorFeesQuote",
           args: [quote],
+          gas,
         });
         await waitForSuccessfulReceipt(client, quoteHash, "Claim");
       }

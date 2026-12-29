@@ -131,7 +131,17 @@ export async function ensureSelectedChain(
   const current = await readChainId(provider);
   if (current === chain.id) return;
   onSwitching?.();
-  await switchOrAddChain(provider, chainKey);
+  try {
+    await switchOrAddChain(provider, chainKey);
+  } catch (err) {
+    const code = typeof err === "object" && err && "code" in err ? Number((err as { code?: number }).code) : undefined;
+    const message = err instanceof Error ? err.message : String(err ?? "");
+    if (code === 4001 || /user rejected|rejected the request|denied/i.test(message)) {
+      // A refused network switch is not a rejected transaction; say what the wallet must do.
+      throw new Error(`Switch the wallet to ${chain.name} chain ID ${chain.id} before signing.`);
+    }
+    throw err;
+  }
   const after = await readChainId(provider);
   if (after !== chain.id) {
     throw new Error(`Switch the wallet to ${chain.name} chain ID ${chain.id} before signing.`);

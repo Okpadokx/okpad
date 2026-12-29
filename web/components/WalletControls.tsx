@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { formatOkb, pillAddr } from "@/lib/format";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
@@ -166,7 +167,10 @@ function ConnectModal({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return (
+  // Rendered into document.body: the sticky header uses backdrop-filter, which makes it the
+  // containing block for position:fixed descendants and would shrink this overlay to the header.
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
       role="dialog"
@@ -260,7 +264,8 @@ function ConnectModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
