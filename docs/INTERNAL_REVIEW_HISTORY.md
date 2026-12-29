@@ -11,7 +11,7 @@ This page records the successive internal engineering security reviews conducted
 - **Scope:** `DirectLaunchFactory`, `LaunchMath`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendPool`, and the 29-quote X Layer allowlist.
 - **Key findings & fixes:**
   1. **Low-decimal quote overflow in `LaunchMath.sqrtPriceX96FromAmounts`:** Launches quoted in 8-decimal assets (notably `xBTC`) could overflow intermediate `FullMath` / `sqrtPriceX96` calculations for one token ordering. Fixed by using overflow-safe 512-bit scaling in `LaunchMath` and verified across all 29 allowlisted quotes in both token orderings (`token < quote` and `token > quote`).
-  2. **Ultra-thin xStock quote pools excluded:** Removed three illiquid xStock quote pairs (`wHOODx`, `wCOINx`, `wAMZNx`) with sub-$600 depth so every allowlisted quote has real on-chain liquidity.
+  2. **Ultra-thin xStock quote pools excluded:** Removed three illiquid xStock quote pairs (`wHOODx`, `wCOINx`, `wAMZNx`) with very thin stablecoin-side liquidity (`wHOODx` and `wCOINx` held only a few dollars; `wAMZNx` held about 601 USDG) so the allowlist keeps only quotes with real on-chain liquidity.
   3. **Same-block dividend flash-stake guard & fee accounting:** Hardened `HolderDividendPool` accounting (`SameBlockUnstake`) and non-double-counting of retried `pendingTokenFees` in `LpLocker`.
 - **Regression suites:** `contracts/test/V1_2SecurityHardeningPass.t.sol`, `contracts/test/AuditEconomicHardening.t.sol`, `contracts/test/OKPadV1_1SecurityFixes.t.sol`.
 

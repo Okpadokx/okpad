@@ -4,7 +4,7 @@ Technical specification of the OKPad protocol on X Layer. Every constant, formul
 
 OKPad has two generations:
 
-- **V1.3 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Six core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).
+- **V1.4 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Six core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).
 - **V2 (in the repository, not deployed):** a Uniswap V4 hook design (`contracts/src/v2/`). Nothing in V2 holds mainnet funds today.
 
 ## 1. Components

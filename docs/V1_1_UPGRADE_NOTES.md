@@ -1,6 +1,6 @@
 # OKPad V1.1 Upgrade Notes — Security Fixes & Redeploy Checklist
 
-> **Historical:** V1.1 (block `79,733,501`) has been superseded by the live V1.3 deployment (block `79,784,517`). Current addresses are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
+> **Historical:** V1.1 (block `79,733,501`) has been superseded by the live V1.4 deployment (block `79,791,453`). Current addresses are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
 
 - **Date:** December 28, 2026
 - **Branch:** `fix/v1-1-feerouter-and-slippage`
