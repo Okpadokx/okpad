@@ -7,7 +7,7 @@ import { WatchButton } from "@/components/WatchButton";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
 import { formatUsdPrice } from "@/lib/format";
-import type { TokenMeta } from "@/lib/metadata";
+import { isTelegramLink, isXLink, type TokenMeta } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
 const action =
@@ -36,8 +36,8 @@ export function TokenHero({
   onTrade: (side: "buy" | "sell") => void;
 }) {
   const links = [
-    { label: "X", href: meta?.twitter },
-    { label: "Telegram", href: meta?.telegram },
+    { label: "X", href: isXLink(meta?.twitter) ? meta?.twitter : undefined },
+    { label: "Telegram", href: isTelegramLink(meta?.telegram) ? meta?.telegram : undefined },
     { label: "Website", href: meta?.website },
   ].filter((l): l is { label: string; href: string } => Boolean(l.href));
   const actions = (

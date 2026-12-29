@@ -26,6 +26,7 @@ export type FakeSuite = {
 
 type Handler = (functionName: string, args: readonly unknown[]) => unknown;
 const REVERT = Symbol("revert");
+const IS_LAUNCH_TOKEN = { type: "function", name: "isLaunchToken", stateMutability: "view", inputs: [{ name: "token", type: "address" }], outputs: [{ type: "bool" }] } as const;
 
 function hasSelector(abi: Abi, data: Hex): boolean {
   return abi.some((item) => item.type === "function" && toFunctionSelector(item as AbiFunction) === data.slice(0, 10));
@@ -79,8 +80,9 @@ export class FakeChain {
     for (const suite of this.suites) {
       if (suite.factory.toLowerCase() === target) {
         return {
-          abi: launchpadAbi as Abi,
+          abi: [...launchpadAbi, IS_LAUNCH_TOKEN] as Abi,
           handle: (name, args) => {
+            if (name === "isLaunchToken") return suite.tokens.some((row) => row.address.toLowerCase() === String(args[0]).toLowerCase());
             if (name === "tokenCount") return BigInt(suite.tokens.length);
             if (name === "launchFeeOKB") return 10n ** 16n;
             if (name === "tokenAt") return suite.tokens[Number(args[0])].address;

@@ -631,6 +631,11 @@ function LaunchView({
       return;
     }
 
+    if (launch.imageUploading) {
+      setNote({ tone: "info", message: "Wait for the image to finish uploading, then launch." });
+      return;
+    }
+
     // 1. Check the form itself first, before any wallet step.
     const errors = validateLaunchForm(toLaunchInput(form));
     if (countLaunchErrors(errors) > 0) {

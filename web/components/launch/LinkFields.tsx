@@ -4,9 +4,9 @@ import type { LaunchFieldErrors } from "@/lib/formErrors";
 import { Field, inputClass } from "./fields";
 
 const LINKS = [
-  { field: "twitter", label: "X profile", placeholder: "https://x.com/yourtoken" },
-  { field: "telegram", label: "Telegram", placeholder: "https://t.me/yourgroup" },
-  { field: "website", label: "Website", placeholder: "https://" },
+  { field: "twitter", label: "X link", placeholder: "@yourname or x.com/yourname" },
+  { field: "telegram", label: "Telegram", placeholder: "@yourname or t.me/yourname" },
+  { field: "website", label: "Website", placeholder: "example.com" },
 ] as const;
 
 type LinkName = (typeof LINKS)[number]["field"];
@@ -30,7 +30,10 @@ export function LinkFields({
           {(props) => (
             <input
               {...props}
-              type="url"
+              type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              spellCheck={false}
               autoComplete="off"
               placeholder={placeholder}
               className={inputClass(Boolean(errors[field]))}

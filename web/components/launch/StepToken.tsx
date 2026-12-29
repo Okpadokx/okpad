@@ -1,7 +1,7 @@
 "use client";
 
 import { LaunchCopycatWarning } from "@/components/CopycatWarning";
-import { ArtworkField } from "./ArtworkField";
+import { ArtworkField } from "@/components/ArtworkField";
 import { Field, inputClass } from "./fields";
 import type { LaunchFormState } from "./useLaunchForm";
 
@@ -9,7 +9,7 @@ export function StepToken({ launch }: { launch: LaunchFormState }) {
   const { form, errors, update, check } = launch;
   return (
     <div className="grid gap-5">
-      <ArtworkField value={form.image} error={errors.image} onChange={(image) => update({ image })} onBlur={() => check("image")} />
+      <ArtworkField value={form.image} error={errors.image} onChange={(image) => update({ image })} onBusyChange={launch.setImageUploading} />
       <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_10rem] sm:gap-3">
         <Field id="launch-name" label="Name" error={errors.name}>
           {(props) => (

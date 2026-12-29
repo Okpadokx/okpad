@@ -126,7 +126,7 @@ let lastForcedRefresh = 0;
 export async function getTokenSnapshot(chainKey: ChainKey, address: string): Promise<TokenSnapshot> {
   const { snapshot, check } = await findToken(chainKey, address);
   // A real launch that is missing from the list belongs to a suite that could not be read: an error, not "not found".
-  if (!snapshot.token && !isHiddenExploreToken(address) && check !== "unknown") {
+  if (!snapshot.token && chainKey === "mainnet" && check !== "unknown") {
     throw new Error("Token list is incomplete right now.");
   }
   return snapshot;

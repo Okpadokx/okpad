@@ -40,7 +40,7 @@ import {
   readPoolSpotPrice,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
-import { parseMetadata } from "@/lib/metadata";
+import { isTelegramLink, isXLink, parseMetadata } from "@/lib/metadata";
 import { erc20Abi } from "@/lib/abi";
 import {
   getPublicClient,

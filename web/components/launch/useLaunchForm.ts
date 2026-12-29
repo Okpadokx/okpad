@@ -49,6 +49,8 @@ export function useLaunchForm() {
   const [note, setNote] = useState<ActionNote>(null);
   const [restored, setRestored] = useState(false);
   const [launched, setLaunched] = useState<LaunchedToken | null>(null);
+  /** True while an image is uploading. It can finish on a later step, so launching waits for it. */
+  const [imageUploading, setImageUploading] = useState(false);
   const loaded = useRef(false);
   /** Always the newest values, because an artwork upload can finish after more typing. */
   const latest = useRef({ form, errors });
@@ -185,6 +187,8 @@ export function useLaunchForm() {
     note,
     restored: restored && !isEmptyForm(form),
     launched,
+    imageUploading,
+    setImageUploading,
     update,
     check,
     setNote,
