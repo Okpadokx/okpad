@@ -5,13 +5,13 @@ chainId: 196
 rpc:
   - https://rpc.xlayer.tech
   - https://xlayerrpc.okx.com
-startBlock: 79784517
+startBlock: 79791453
 contracts:
-  DirectLaunchFactory: "0x7cB17386c57036759610B8F663fDA51EBECC886c"
-  FeeRouter: "0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2"
-  LpLocker: "0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA"
-  TaxRouter: "0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3"
-  HolderDividendFactory: "0x4De88b13117332bb16e4D3517d7B8477088E1fEA"
+  DirectLaunchFactory: "0xB168b75fb978f0133A414F75a351142eF78Af874"
+  FeeRouter: "0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8"
+  LpLocker: "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb"
+  TaxRouter: "0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E"
+  HolderDividendFactory: "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca"
 events:
   DirectLaunchFactory:
     - TokenLaunched(address indexed token, address indexed creator, address indexed feeRecipient, address pool, uint256 positionId, uint256 startingMcOkb, string name, string symbol, string metadataURI)

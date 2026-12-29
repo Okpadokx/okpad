@@ -2,7 +2,7 @@
 
 - **Repository:** `Okpadokx/okpad`
 - **Branch / Baseline:** V1.3 release branch `fix/v13-contracts`. Test counts below were executed on this branch after the V1.3 contract fixes.
-- **Target Network:** X Layer Mainnet (Chain ID `196`, V1.3 deployed at block `79,784,517`)
+- **Target Network:** X Layer Mainnet (Chain ID `196`, V1.3 deployed at block `79,791,453`)
 - **Compiler & Tooling:** Solc `0.8.33` (`contracts/foundry.toml`), Foundry, Slither, Node.js `20+`
 - **Date:** December 28, 2026
 
@@ -13,16 +13,16 @@
 
 ## Scope & Live Deployed Contracts (X Layer Mainnet `196`, V1.3)
 
-All 6 live V1.3 core contracts are **Sourcify exact-match** verified (both creation and runtime bytecode) and immutable (non-upgradeable):
+All 6 live V1.4 core contracts are **Sourcify exact-match** verified (both creation and runtime bytecode) and immutable (non-upgradeable):
 
-| Contract | Source File | Lines | Live V1.3 Mainnet `196` Address | Sourcify Verification |
+| Contract | Source File | Lines | Live V1.4 Mainnet `196` Address | Sourcify Verification |
 | --- | --- | ---: | --- | --- |
-| `DirectLaunchFactory` | `contracts/src/DirectLaunchFactory.sol` | 474 | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | [Exact Match](https://repo.sourcify.dev/196/0x7cB17386c57036759610B8F663fDA51EBECC886c) |
-| `FeeRouter` | `contracts/src/FeeRouter.sol` | 356 | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | [Exact Match](https://repo.sourcify.dev/196/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2) |
-| `LpLocker` | `contracts/src/LpLocker.sol` | 416 | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | [Exact Match](https://repo.sourcify.dev/196/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA) |
-| `TaxRouter` | `contracts/src/TaxRouter.sol` | 152 | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | [Exact Match](https://repo.sourcify.dev/196/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3) |
-| `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | 73 | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | [Exact Match](https://repo.sourcify.dev/196/0x4De88b13117332bb16e4D3517d7B8477088E1fEA) |
-| `HolderDividendPool` (impl) | `contracts/src/HolderDividendPool.sol` | 408 | `0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7` | [Exact Match](https://repo.sourcify.dev/196/0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7) |
+| `DirectLaunchFactory` | `contracts/src/DirectLaunchFactory.sol` | 474 | `0xB168b75fb978f0133A414F75a351142eF78Af874` | [Exact Match](https://repo.sourcify.dev/196/0xB168b75fb978f0133A414F75a351142eF78Af874) |
+| `FeeRouter` | `contracts/src/FeeRouter.sol` | 356 | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | [Exact Match](https://repo.sourcify.dev/196/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
+| `LpLocker` | `contracts/src/LpLocker.sol` | 416 | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | [Exact Match](https://repo.sourcify.dev/196/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
+| `TaxRouter` | `contracts/src/TaxRouter.sol` | 152 | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | [Exact Match](https://repo.sourcify.dev/196/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
+| `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | 73 | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | [Exact Match](https://repo.sourcify.dev/196/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
+| `HolderDividendPool` (impl) | `contracts/src/HolderDividendPool.sol` | 408 | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | [Exact Match](https://repo.sourcify.dev/196/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
 | `LaunchpadToken` (deployed per launch) | `contracts/src/LaunchpadToken.sol` | 16 | Deployed via CREATE2 per token | Verified via factory |
 | `LaunchMath` (library) | `contracts/src/libraries/LaunchMath.sol` | 123 | Compiled into `DirectLaunchFactory` / `LpLocker` | Verified via caller |
 
@@ -53,7 +53,7 @@ To avoid ambiguity for independent reviewers, every item in this report is expli
 | **OKP-03** | Confirmed Vulnerability | **Medium** | `FeeRouter.sol` | Permissionless `executeBuybackAndBurn` and `executeBuybackAndBurnQuote` accepted `minTokensOut == 0`, allowing zero-output sandwich attacks on buybacks. | **Fixed** (PR #65, `975b26e`, fixed in V1.1, live in V1.3) |
 | **OKP-04** | Confirmed Vulnerability | **Medium** | `HolderDividendPool.sol` | Attacker could fill all `MAX_REWARD_ASSETS = 8` slots with arbitrary quote tokens before the launch token's primary ERC-20 quote was tracked, griefing dividend distribution. | **Fixed** (PR #66, `010b273`, fixed in V1.1, live in V1.3) |
 | **OKP-05** | Confirmed Vulnerability | **Medium** | `v2/OKPadV2Hook.sol` (undeployed) | Pre-mainnet V2 hook defects: phantom accounting/double-counting, spoofable router attribution, 6-decimal quote anti-MEV cap scaling, and incompatible V1 `HolderDividendPool` wiring. | **Fixed in V2 source** (`OKPadV2SecurityFixes.t.sol`, undeployed) |
-| **OKP-06** | Potential Vulnerability | **Medium** | Governance / Owner EOA | Ownable V1.3 contracts (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`) are currently owned by a single deployer EOA rather than a multisig + timelock. See [`docs/MULTISIG_GOVERNANCE.md`](./MULTISIG_GOVERNANCE.md) for the exact Safe + `TimelockController` runbook. | **Open** (Operational — runbook ready in [`MULTISIG_GOVERNANCE.md`](./MULTISIG_GOVERNANCE.md)) |
+| **OKP-06** | Potential Vulnerability | **Medium** | Governance / Owner EOA | Ownable V1.4 contracts (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`) are currently owned by a single deployer EOA rather than a multisig + timelock. See [`docs/MULTISIG_GOVERNANCE.md`](./MULTISIG_GOVERNANCE.md) for the exact Safe + `TimelockController` runbook. | **Open** (Operational — runbook ready in [`MULTISIG_GOVERNANCE.md`](./MULTISIG_GOVERNANCE.md)) |
 | **OKP-07** | Potential Vulnerability | **Low** | `LpLocker.sol` & External V3 Pools | On brand-new pools with `< 60s` of Uniswap V3 oracle history, the TWAP floor is unavailable. V1.3 removed the zero-minimum swap fallback: token-side fees are parked in `pendingTokenFees` instead of being swapped without a floor, and authorized collectors can clear them in chunks with `swapPendingTokenFees`. Thin external quote pools also increase swap slippage. | **Mitigated in V1.3** (3 thin xStocks removed in V1.1 PR #65; zero-minimum fallback removed and parked-fee recovery added in V1.3) |
 | **OKP-08** | Potential Vulnerability | **Low** | `web/app/api/` | `/api/comments` and `/api/referrals/codes` fall back to ephemeral in-memory storage when Upstash/KV env vars are absent; `/api/rpc` sliding-window IP rate limiter is per-instance in serverless deployments. | **Open** (Operational — configure Upstash/KV & edge WAF) |
 | **OKP-09** | Potential Vulnerability | **Informational** | `FeeRouter.sol` | `mainToken` is currently unset (`address(0)`, `mainTokenLocked == false`). Until locked via one-shot `setAndLockMainToken`, 20% buyback allocations accrue in `pendingBuybackOKB` / `pendingBuybackQuote`. | **Open by Design** (Pending platform token launch) |
@@ -81,7 +81,7 @@ To avoid ambiguity for independent reviewers, every item in this report is expli
 
 ### OKP-01 — `FeeRouter` ERC-20 Buyback WOKB Unwrap Revert (Confirmed — High — Fixed)
 - **Technical Explanation:** When executing an ERC-20 quote buyback, `FeeRouter.executeBuybackAndBurnQuote` swaps the accrued quote balance into `WOKB` and calls `IWOKB(wokb).withdraw(wokbOut)` to obtain native OKB before invoking `_buyMainAndBurn`. In historical V1, `FeeRouter` lacked a `receive() external payable` function, causing `WOKB.withdraw` to revert unconditionally and permanently trapping the 20% buyback share of any ERC-20-quoted launch. (No user funds were lost in V1 because all 6 V1 test launches used WOKB.)
-- **Fix (PR #65, `975b26e`):** Added `error OnlyWokb();` and a WOKB-restricted `receive() external payable` handler that accepts native OKB **only** when `msg.sender == wokb` and reverts with `OnlyWokb()` for any other sender. The fix is included in the live V1.3 `FeeRouter` (`0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2`).
+- **Fix (PR #65, `975b26e`):** Added `error OnlyWokb();` and a WOKB-restricted `receive() external payable` handler that accepts native OKB **only** when `msg.sender == wokb` and reverts with `OnlyWokb()` for any other sender. The fix is included in the live V1.4 `FeeRouter` (`0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8`).
 
 ### OKP-02 — `LpLocker` Zero-Slippage Token Fee Swap (Confirmed — Medium — Fixed)
 - **Technical Explanation:** `LpLocker._swapTokenFees` previously invoked Uniswap V3 `SwapRouter02.exactInputSingle` with `amountOutMinimum: 0`. Because `collectFees` is permissionless, an MEV searcher could sandwich the token-side fee swap, depressing the pool price and extracting nearly 100% of the token-side trading fees. (Locked LP NFT principal itself could never be withdrawn.)
@@ -103,7 +103,7 @@ To avoid ambiguity for independent reviewers, every item in this report is expli
 - **Fix:** Remediated in `contracts/src/v2/OKPadV2Hook.sol` and regression-tested in `contracts/test/v2/OKPadV2SecurityFixes.t.sol` (`Fix4A`–`Fix4D`). V2 remains **undeployed**.
 
 ### OKP-06 through OKP-09 — Potential Vulnerabilities & Open Items
-- **OKP-06 (Single-EOA Owner):** Owner cannot steal locked LP NFTs, mint tokens, alter the 70/10/20 split, or re-wire locked `FeeRouter`/`LpLocker` references. However, owner can still adjust `launchFeeOKB`, add/disable quotes via `setQuote`, and execute the one-shot `FeeRouter.setAndLockMainToken`. **Recommendation:** Transfer ownership of all 3 ownable V1.3 contracts (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`) to a hardware-backed Safe multisig + OpenZeppelin `TimelockController` following [`docs/MULTISIG_GOVERNANCE.md`](./MULTISIG_GOVERNANCE.md) before high-TVL usage.
+- **OKP-06 (Single-EOA Owner):** Owner cannot steal locked LP NFTs, mint tokens, alter the 70/10/20 split, or re-wire locked `FeeRouter`/`LpLocker` references. However, owner can still adjust `launchFeeOKB`, add/disable quotes via `setQuote`, and execute the one-shot `FeeRouter.setAndLockMainToken`. **Recommendation:** Transfer ownership of all 3 ownable V1.4 contracts (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`) to a hardware-backed Safe multisig + OpenZeppelin `TimelockController` following [`docs/MULTISIG_GOVERNANCE.md`](./MULTISIG_GOVERNANCE.md) before high-TVL usage.
 - **OKP-07 (Nascent Pool TWAP & External Quote Liquidity):** In V1.1, 3 thin xStock quotes (`wHOODx`, `wCOINx`, `wAMZNx`) with `< $600` pool depth were removed, leaving 29 liquid quote pairs. In V1.3, a newly launched pool uses an adaptive TWAP window of `[60s, 300s]`. While the pool has `< 60s` of oracle history the TWAP floor is unavailable, and token-side fees are parked in `pendingTokenFees` rather than swapped without a floor; authorized collectors (`creator`, `feeRecipient`, `owner`) can later clear them in chunks with `swapPendingTokenFees(token, amountIn, minQuoteOut)`.
 - **OKP-08 (Off-Chain Web Storage & Rate Limiter):** When `KV_REST_API_URL`/`UPSTASH_REDIS_REST_URL` are unset, comments and custom referral codes fall back to ephemeral in-memory storage. `/api/rpc` strictly whitelists read-only JSON-RPC methods and enforces body/log bounds, but its sliding-window IP limiter is per-instance. **Recommendation:** Configure persistent Upstash/KV credentials and edge WAF rate limits in production.
 - **OKP-09 (`mainToken` Unset):** `FeeRouter.mainToken() == address(0)` and `mainTokenLocked() == false` intentionally until the OKPad platform token launches. Until locked, 20% buyback shares accumulate safely in `FeeRouter`.
@@ -197,7 +197,7 @@ The `32` additional tests are fork tests in `9` suites, run against the public X
 - `V1_1LiveForkVerification` (4 tests)
 - `V1_2LiveForkVerificationTest` (2 tests)
 - `V1_2AllQuotesForkMatrixTest` (2 tests — 88 launches on the superseded live V1.2 contracts across all 29 quotes × 2 orderings + 3 presets on extreme-decimal quotes)
-- `V1_3MainnetForkRehearsalTest` (5 tests — deploys the V1.3 contracts on a Mainnet 196 fork: 29 quotes × 2 orderings, atomic dividend launch, buybacks, fee collection, parked-fee recovery)
+- `V1_3MainnetForkRehearsalTest` (5 tests — deploys the V1.4 contracts on a Mainnet 196 fork: 29 quotes × 2 orderings, atomic dividend launch, buybacks, fee collection, parked-fee recovery)
 - `OKPadV2ForkTest` (2 tests)
 - `OKPadHolderDividendsForkTest` (1 test)
 - `OKPadV1_1MainnetForkTest` (1 test)
@@ -233,7 +233,7 @@ Verification of that override: `npm ci` succeeds, `npm run build` succeeds, the 
 
 ## 8. Remaining Unresolved Risks
 
-1. **Single-EOA Ownership (`OKP-06`):** All ownable V1.3 contracts are currently controlled by a single deployer EOA. Compromise of that key could allow unauthorized `setQuote`, `setLaunchFeeOKB`, or one-shot `setAndLockMainToken` calls (though it cannot unlock LP NFTs, mint tokens, or steal already-credited creator/staker balances).
+1. **Single-EOA Ownership (`OKP-06`):** All ownable V1.4 contracts are currently controlled by a single deployer EOA. Compromise of that key could allow unauthorized `setQuote`, `setLaunchFeeOKB`, or one-shot `setAndLockMainToken` calls (though it cannot unlock LP NFTs, mint tokens, or steal already-credited creator/staker balances).
 2. **External Uniswap V3 Liquidity & Nascent Pool TWAP (`OKP-07`):** `LpLocker` uses an adaptive `[60s, 300s]` TWAP window for automatic protection on `collectFees`. While a newly launched pool has `< 60s` of oracle history, token-side fees are parked in `pendingTokenFees` instead of being swapped without a floor, and authorized collectors can clear them later with `swapPendingTokenFees`. External quote-to-WOKB liquidity depth for buybacks also depends on third-party market makers on X Layer.
 3. **Off-Chain Serverless Storage & Rate Limiting (`OKP-08`):** Comments and custom referral codes require Upstash/Vercel KV env vars for durable persistence across cold starts; `/api/rpc` rate limits are enforced per serverless instance rather than globally across edge regions.
 4. **Undeployed Contracts in Repository:** `contracts/src/v2/OKPadV2Hook.sol`, `contracts/src/v2/OKPadV2Factory.sol`, and `contracts/src/ReferralVault.sol` live in the repo but are **not deployed** on X Layer Mainnet `196`. They require a dedicated review before any deployment.
@@ -242,10 +242,10 @@ Verification of that override: `npm ci` succeeds, `npm run build` succeeds, the 
 
 ## 9. Known Limitations
 
-- **Immutable V1.3 Bytecode:** Deployed V1.3 contracts have no proxy or upgrade mechanism. Any future contract-level change requires deploying a new versioned suite.
+- **Immutable V1.3 Bytecode:** Deployed V1.4 contracts have no proxy or upgrade mechanism. Any future contract-level change requires deploying a new versioned suite.
 - **Standard ERC-20 Quotes Only:** `DirectLaunchFactory`, `FeeRouter`, `TaxRouter`, and `HolderDividendPool` assume standard ERC-20 quote tokens (no fee-on-transfer, rebasing, or ERC-777 callback quote tokens). All 29 allowlisted quotes are vetted by governance via `setQuote`.
 - **Single-Sided 1% Fee Tier:** All V1.3 launches create a `10_000` (1%) Uniswap V3 pool with full `1,000,000,000` supply placed single-sided and permanently locked.
-- **`HolderDividendPool` Asset Cap & V1-Only Tracking:** Each dividend pool tracks at most `MAX_REWARD_ASSETS = 8` ERC-20 assets (with the 8th slot reserved for the primary launch quote) plus native OKB, and `_ensureTrackedQuote` recognizes ERC-20 assets via the live V1.3 `FeeRouter` / `DirectLaunchFactory` only.
+- **`HolderDividendPool` Asset Cap & V1-Only Tracking:** Each dividend pool tracks at most `MAX_REWARD_ASSETS = 8` ERC-20 assets (with the 8th slot reserved for the primary launch quote) plus native OKB, and `_ensureTrackedQuote` recognizes ERC-20 assets via the live V1.4 `FeeRouter` / `DirectLaunchFactory` only.
 - **No Testnet `1952` Deployment:** Uniswap V3 core contracts used by OKPad are deployed on X Layer Mainnet `196` only; local integration testing uses Mainnet `196` forks.
 
 ---

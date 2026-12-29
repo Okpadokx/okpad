@@ -78,7 +78,7 @@ const PLAIN: Record<string, string> = {
   InvalidAmount: "Enter a valid non-zero amount within the available balance.",
   InvalidRoute: "The swap route is invalid.",
   ZeroMinOut: "A non-zero slippage floor (minimum output) is required.",
-  TwapUnavailable: "Pool TWAP history is still warming up. Try again shortly or swap pending fees as an authorized collector.",
+  TwapUnavailable: "Pool TWAP history is still warming up (minimum 60s window). Try again shortly.",
   OnlyAuthorizedCollector: "Only the contract owner, token creator, or fee recipient can run this collector action.",
   DividendFactoryAlreadyLocked: "The holder dividend factory is already locked.",
   UnexpectedNft: "Only OKPad launch positions can be locked here.",

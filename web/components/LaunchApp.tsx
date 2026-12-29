@@ -1833,7 +1833,7 @@ function EarnView({
       }
       setStatus(
         parkedCount > 0
-          ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) are parked until the pool TWAP is available or an authorized collector swaps them."
+          ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) are parked until the 60s pool TWAP window is available (or chunked under TWAP protection)."
           : "Pool fees collected.",
       );
       onDone();

@@ -116,7 +116,7 @@ const [tokenCount, allowedQuoteCount, launchFeeOKB, mainToken, mainTokenLocked, 
     ethCall(FeeRouter, SEL.pendingBuybackOKB).then(decodeUint),
   ]);
 
-assert.ok(tokenCount >= 2n, `Expected tokenCount >= 2, got ${tokenCount}`);
+assert.ok(tokenCount >= 1n, `Expected tokenCount >= 1, got ${tokenCount}`);
 assert.equal(allowedQuoteCount, 29n, `Expected 29 allowed quotes, got ${allowedQuoteCount}`);
 assert.equal(launchFeeOKB, 10n ** 16n, `Expected 0.01 OKB launch fee, got ${launchFeeOKB}`);
 console.log(

@@ -20,12 +20,12 @@ interface IPositionManagerOwnerOf {
 contract VerifyMainnet196 is Script {
     uint256 internal constant MAINNET_CHAIN_ID = 196;
 
-    address internal constant DIRECT_LAUNCH_FACTORY = 0x7cB17386c57036759610B8F663fDA51EBECC886c;
-    address internal constant FEE_ROUTER = 0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2;
-    address internal constant LP_LOCKER = 0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA;
-    address internal constant TAX_ROUTER = 0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3;
-    address internal constant HOLDER_DIVIDEND_FACTORY = 0x4De88b13117332bb16e4D3517d7B8477088E1fEA;
-    address internal constant HOLDER_DIVIDEND_POOL_IMPL = 0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7;
+    address internal constant DIRECT_LAUNCH_FACTORY = 0xB168b75fb978f0133A414F75a351142eF78Af874;
+    address internal constant FEE_ROUTER = 0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8;
+    address internal constant LP_LOCKER = 0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb;
+    address internal constant TAX_ROUTER = 0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E;
+    address internal constant HOLDER_DIVIDEND_FACTORY = 0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca;
+    address internal constant HOLDER_DIVIDEND_POOL_IMPL = 0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E;
 
     address internal constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
     address internal constant NPM = 0x315e413A11AB0df498eF83873012430ca36638Ae;

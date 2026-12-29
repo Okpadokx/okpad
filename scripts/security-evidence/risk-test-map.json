@@ -709,6 +709,43 @@
         }
       ],
       "note": "Requires msg.sender == positionManager, factoryLocked, operator == factory, and from in {address(0), factory}."
+    },
+    {
+      "id": "V14-01",
+      "section": "V1.4 Security Hardening",
+      "item": "All LpLocker fee swap paths (including swapPendingTokenFees) enforce max(minQuoteOut, twapMin) when TWAP is available; no-TWAP swap path restricted strictly to owner()",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_V14_SwapPendingTokenFeesEnforcesTwapFloorForAllCallers"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V14_NoTwapBypassRestrictedToOwnerOnly"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V14_EnforcesMaxOfCallerMinOutAndTwapMin"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_V1_3_SwapPendingTokenFeesUnsticksHighImpactBalance"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Review_M1_CreatorCannotBypassTwapOnDividendToken"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Review_M1_ShortOracleWindowBlocksNonOwnerBypass"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Review_M1_NonWokbQuoteEnforcesTwapAndRecovers"
+        }
+      ],
+      "note": "Closes M-1 creator dump-and-buyback bypass on token-side LP fees while preserving TWAP-protected chunked recovery of large parked fee balances."
     }
   ]
 }

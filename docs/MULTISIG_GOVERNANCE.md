@@ -1,6 +1,6 @@
 # OKPad Multisig & Timelock Governance Runbook (X Layer Mainnet `196`)
 
-This document defines the recommended Safe `{Wallet}` multisig + OpenZeppelin `TimelockController` architecture for OKPad V1.3 on X Layer Mainnet (Chain ID `196`), catalogs every privileged function across all 6 deployed V1.3 contracts, and provides exact `cast` verification and ownership-transfer commands.
+This document defines the recommended Safe `{Wallet}` multisig + OpenZeppelin `TimelockController` architecture for OKPad V1.4 on X Layer Mainnet (Chain ID `196`), catalogs every privileged function across all 6 deployed V1.4 contracts, and provides exact `cast` verification and ownership-transfer commands.
 
 ---
 
@@ -14,12 +14,12 @@ Of the **6** deployed V1.3 core contracts, **3** inherit OpenZeppelin `Ownable` 
 
 | Contract | Address (Chain `196`) | Ownable? | Active Privileged Surface |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
-| `FeeRouter` | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor`, `transferOwnership`, `renounceOwnership` |
-| `LpLocker` | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
-| `TaxRouter` | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | **No** | None — 100% immutable |
-| `HolderDividendFactory` | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | **No** | None — 100% immutable |
-| `HolderDividendPool` (impl) | `0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7` | **No** | None — 100% immutable (implementation locked in constructor) |
+| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
+| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor`, `transferOwnership`, `renounceOwnership` |
+| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
+| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | **No** | None — 100% immutable |
+| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | **No** | None — 100% immutable |
+| `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | **No** | None — 100% immutable (implementation locked in constructor) |
 
 > **Note on undeployed contracts:** `ReferralVault` (`contracts/src/ReferralVault.sol`, not deployed in V1.3) already uses `Ownable2Step` with `setReferralBps` and `setAuthorizedRouter`. If deployed in a future release, deploy it directly with the Safe/Timelock as `initialOwner`.
 
@@ -38,7 +38,7 @@ Of the **6** deployed V1.3 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `FeeRouter` | 70/10/20 fee split & `platformTreasury` | **Hardcoded `immutable` / constants** | **Zero** — owner cannot alter split or claim treasury/creator fees |
 | `LaunchpadToken` | Supply (`1,000,000,000`), transfers, no mint/pause/blacklist | **Permanently immutable** | **Zero** — tokens are freely transferable ERC-20s |
 | `TaxRouter` | Extra launch tax cap (`<= 500` bps) & per-token tax | **Permanently immutable** | **Zero** — no owner functions exist |
-| `DirectLaunchFactory` | `setDividendFactory(address)` | **Locked** (`dividendFactoryLocked == true`, set to `0x4De88b13117332bb16e4D3517d7B8477088E1fEA`) | **Zero** — reverts with `DividendFactoryAlreadySet()` |
+| `DirectLaunchFactory` | `setDividendFactory(address)` | **Locked** (`dividendFactoryLocked == true`, set to `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca`) | **Zero** — reverts with `DividendFactoryAlreadySet()` |
 | `HolderDividendFactory` / `HolderDividendPool` | 100% binary creator-share routing, same-block unstake guard | **Permanently immutable** | **Zero** — no owner functions exist |
 
 ### 2.2 Active Governable Functions (Require Multisig + Timelock Protection)
@@ -87,9 +87,9 @@ Set environment variables (never commit private keys or shell history):
 
 ```bash
 export RPC_URL="https://rpc.xlayer.tech"
-export FACTORY="0x7cB17386c57036759610B8F663fDA51EBECC886c"
-export FEE_ROUTER="0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2"
-export LP_LOCKER="0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA"
+export FACTORY="0xB168b75fb978f0133A414F75a351142eF78Af874"
+export FEE_ROUTER="0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8"
+export LP_LOCKER="0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb"
 export TARGET_OWNER="<SAFE_OR_TIMELOCK_ADDRESS>"
 ```
 
@@ -101,7 +101,7 @@ Confirm current owners, permanent locks, and that `TARGET_OWNER` is a deployed c
 # 1. Verify TARGET_OWNER has deployed contract bytecode (MUST NOT be "0x")
 cast code "$TARGET_OWNER" --rpc-url "$RPC_URL" | head -c 66 && echo ""
 
-# 2. Check current owners on all 3 Ownable V1.3 contracts
+# 2. Check current owners on all 3 Ownable V1.4 contracts
 cast call "$FACTORY"    "owner()(address)" --rpc-url "$RPC_URL"
 cast call "$FEE_ROUTER" "owner()(address)" --rpc-url "$RPC_URL"
 cast call "$LP_LOCKER"  "owner()(address)" --rpc-url "$RPC_URL"
