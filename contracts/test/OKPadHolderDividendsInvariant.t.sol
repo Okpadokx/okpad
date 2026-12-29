@@ -2,205 +2,206 @@
 pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import {FeeRouter} from "../src/FeeRouter.sol";
-import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
+import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
-import {MockV3Factory, MockWOKB} from "./helpers/OKPadMocks.sol";
+import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
+import {
+    MockHookedLaunchToken,
+    MockFeeRouter,
+    MockLpLocker,
+    RevertingRecipient
+} from "./OKPadHolderDividends.t.sol";
 
-contract DividendMockLaunchFactory {
-    address public immutable wokb;
-    mapping(address => bool) public isLaunchToken;
-    mapping(address => address) public feeRecipientOf;
-    mapping(address => address) public quoteOf;
-
-    constructor(address wokb_) {
-        wokb = wokb_;
-    }
-
-    function registerToken(address token, address feeRecipient, address quote) external {
-        isLaunchToken[token] = true;
-        feeRecipientOf[token] = feeRecipient;
-        quoteOf[token] = quote;
-    }
-}
-
-
-contract InvMockERC20 is ERC20 {
-    constructor(string memory n, string memory s) ERC20(n, s) {}
-
-    function mint(address to, uint256 amount) external {
-        _mint(to, amount);
-    }
-}
-
-contract DividendHandler is Test {
-    HolderDividendPool public pool;
-    FeeRouter public feeRouter;
-    InvMockERC20 public launchToken;
-    InvMockERC20 public quoteToken;
-    address public locker;
-
-    address[4] public actors;
-    uint256 public ghostNativeClaimed;
-    uint256 public ghostQuoteClaimed;
+contract DividendInvariantHandler is Test {
+    HolderDividendPool public immutable pool;
+    MockHookedLaunchToken public immutable token;
+    MockFeeRouter public immutable feeRouter;
+    address public immutable v3Pool;
+    address[] public actors;
 
     constructor(
         HolderDividendPool pool_,
-        FeeRouter feeRouter_,
-        InvMockERC20 launchToken_,
-        InvMockERC20 quoteToken_,
-        address locker_,
-        address[4] memory actors_
+        MockHookedLaunchToken token_,
+        MockFeeRouter feeRouter_,
+        address v3Pool_,
+        address[] memory actors_
     ) {
         pool = pool_;
+        token = token_;
         feeRouter = feeRouter_;
-        launchToken = launchToken_;
-        quoteToken = quoteToken_;
-        locker = locker_;
+        v3Pool = v3Pool_;
         actors = actors_;
     }
 
-    function stake(uint256 actorSeed, uint256 rawAmount) external {
-        address actor = actors[actorSeed % actors.length];
-        uint256 bal = launchToken.balanceOf(actor);
+    function actorCount() external view returns (uint256) {
+        return actors.length;
+    }
+
+    function buy(uint256 actorSeed, uint256 amount) external {
+        address u = actors[actorSeed % actors.length];
+        uint256 avail = token.balanceOf(v3Pool);
+        if (avail == 0) return;
+        amount = bound(amount, 1, avail > 100_000_000 ether ? 100_000_000 ether : avail);
+        vm.prank(v3Pool);
+        token.transfer(u, amount);
+    }
+
+    function sellPartialOrFull(uint256 actorSeed, uint256 bps) external {
+        address u = actors[actorSeed % actors.length];
+        uint256 bal = token.balanceOf(u);
         if (bal == 0) return;
-        uint256 amount = bound(rawAmount, 1, bal);
-
-        vm.startPrank(actor);
-        launchToken.approve(address(pool), amount);
-        pool.stake(amount);
-        vm.stopPrank();
+        bps = bound(bps, 1, 10_000);
+        uint256 amt = (bal * bps) / 10_000;
+        if (amt == 0) amt = bal; // full exit
+        vm.prank(u);
+        token.transfer(v3Pool, amt);
     }
 
-    function unstake(uint256 actorSeed, uint256 rawAmount) external {
-        address actor = actors[actorSeed % actors.length];
-        uint256 staked = pool.stakedBalance(actor);
-        if (staked == 0) return;
-        if (block.number <= pool.lastStakeBlock(actor)) {
-            vm.roll(block.number + 1);
+    function transferBetweenUsers(uint256 fromSeed, uint256 toSeed, uint256 bps) external {
+        address f = actors[fromSeed % actors.length];
+        address t = actors[toSeed % actors.length];
+        uint256 bal = token.balanceOf(f);
+        if (bal == 0) return;
+        bps = bound(bps, 1, 10_000);
+        uint256 amt = (bal * bps) / 10_000;
+        if (amt == 0) amt = bal;
+        vm.prank(f);
+        token.transfer(t, amt);
+    }
+
+    function burnTokens(uint256 actorSeed, uint256 bps) external {
+        address u = actors[actorSeed % actors.length];
+        uint256 bal = token.balanceOf(u);
+        if (bal == 0) return;
+        bps = bound(bps, 1, 5_000);
+        uint256 amt = (bal * bps) / 10_000;
+        if (amt == 0) return;
+        address dead = pool.DEAD_ADDRESS();
+        vm.prank(u);
+        token.transfer(dead, amt);
+    }
+
+    function warpTime(uint256 delta) external {
+        delta = bound(delta, 1, 10 days);
+        skip(delta);
+    }
+
+    function addFeesAndSync(uint256 feeAmount) external {
+        feeAmount = bound(feeAmount, 0, 50 ether);
+        if (feeAmount > 0) {
+            vm.deal(address(this), feeAmount);
+            feeRouter.creditNative{value: feeAmount}(address(pool));
         }
-        uint256 amount = bound(rawAmount, 1, staked);
-
-        vm.prank(actor);
-        pool.unstake(amount);
-    }
-
-    function routeNativeFee(uint256 rawFee) external {
-        uint256 fee = bound(rawFee, 100, 50 ether);
-        vm.deal(locker, fee);
-        vm.prank(locker);
-        feeRouter.routeFee{value: fee}(address(launchToken), address(pool));
-    }
-
-    function routeQuoteFee(uint256 rawFee) external {
-        uint256 fee = bound(rawFee, 100, 50_000e6);
-        quoteToken.mint(locker, fee);
-        vm.startPrank(locker);
-        quoteToken.approve(address(feeRouter), fee);
-        feeRouter.routeFeeToken(address(launchToken), address(pool), address(quoteToken), fee);
-        vm.stopPrank();
-    }
-
-    function syncNative() external {
         pool.syncRewards();
     }
 
-    function syncQuote() external {
-        pool.syncRewardsToken(address(quoteToken));
+    function batchClaimAll() external {
+        pool.batchClaimFor(actors);
     }
 
-    function claimNative(uint256 actorSeed) external {
-        address actor = actors[actorSeed % actors.length];
-        vm.prank(actor);
-        try pool.claim() returns (uint256 paid) {
-            ghostNativeClaimed += paid;
-        } catch {}
+    function singleClaim(uint256 actorSeed) external {
+        address u = actors[actorSeed % actors.length];
+        if (pool.pendingRewards(u) == 0) return;
+        vm.prank(u);
+        try pool.claim() {} catch {}
     }
 
-    function claimQuote(uint256 actorSeed) external {
-        address actor = actors[actorSeed % actors.length];
-        vm.prank(actor);
-        try pool.claimToken(address(quoteToken)) returns (uint256 paid) {
-            ghostQuoteClaimed += paid;
-        } catch {}
+    function reclaimExpiredAll() external {
+        pool.batchReclaimExpired(actors);
     }
 }
 
-contract OKPadHolderDividendsInvariantTest is Test {
-    address internal owner = address(this);
-    address internal treasury = address(0xFEE1);
-    address internal locker = address(0x10C4);
-    address[4] internal actors = [address(0xA11CE), address(0xB0B), address(0xCA201), address(0xDA7E)];
+contract OKPadHolderDividendsInvariantTest is StdInvariant, Test {
+    address internal owner = makeAddr("owner");
+    address internal launchFactory = makeAddr("launchFactory");
+    address internal v3Pool = makeAddr("v3Pool");
+    address internal wokb = makeAddr("wokb");
 
+    MockFeeRouter internal feeRouter;
+    MockLpLocker internal lpLocker;
+    HolderDividendFactory internal divFactory;
+    MockHookedLaunchToken internal token;
     HolderDividendPool internal pool;
-    FeeRouter internal feeRouter;
-    InvMockERC20 internal launchToken;
-    InvMockERC20 internal quoteToken;
-    DividendHandler internal handler;
+    DividendInvariantHandler internal handler;
+    address[] internal actors;
 
     function setUp() public {
-        MockWOKB wokb = new MockWOKB();
-        MockV3Factory v3Factory = new MockV3Factory();
-        DividendMockLaunchFactory launchFactory = new DividendMockLaunchFactory(address(wokb));
-        feeRouter = new FeeRouter(owner, treasury, address(wokb), address(0x5A02), address(v3Factory));
-        feeRouter.setWiring(address(launchFactory), locker);
+        vm.warp(1_700_000_000);
+        feeRouter = new MockFeeRouter();
+        lpLocker = new MockLpLocker(feeRouter);
+        divFactory = new HolderDividendFactory(
+            owner,
+            address(feeRouter),
+            launchFactory,
+            address(lpLocker),
+            makeAddr("swapRouter"),
+            makeAddr("positionManager"),
+            makeAddr("v3Factory"),
+            wokb
+        );
 
-        HolderDividendFactory dividendFactory =
-            new HolderDividendFactory(address(feeRouter), address(launchFactory));
+        token = new MockHookedLaunchToken(v3Pool);
+        vm.prank(launchFactory);
+        pool = HolderDividendPool(payable(divFactory.deployPoolForLaunch(address(token), v3Pool, wokb)));
+        token.setDividendPool(address(pool));
 
-        launchToken = new InvMockERC20("Inv Token", "INV");
-        quoteToken = new InvMockERC20("Quote USD", "QUSD");
+        actors.push(makeAddr("actor0"));
+        actors.push(makeAddr("actor1"));
+        actors.push(makeAddr("actor2"));
+        actors.push(makeAddr("actor3"));
+        actors.push(address(new RevertingRecipient()));
 
-        address predicted = dividendFactory.predictPool(address(launchToken));
-        launchFactory.registerToken(address(launchToken), predicted, address(quoteToken));
-        pool = HolderDividendPool(payable(dividendFactory.deployPool(address(launchToken))));
-
-        for (uint256 i = 0; i < actors.length; i++) {
-            launchToken.mint(actors[i], 250_000_000 ether);
-        }
-
-        handler = new DividendHandler(pool, feeRouter, launchToken, quoteToken, locker, actors);
+        handler = new DividendInvariantHandler(pool, token, feeRouter, v3Pool, actors);
         targetContract(address(handler));
     }
 
-    function invariant_NativeSolvencyAndAccounting() public view {
-        (, uint256 undist, uint256 totalRec, uint256 totalClaimed, uint256 accBal) = pool.assetState(address(0));
+    function invariant_TotalEligibleSupply_MatchesBalances() public view {
+        uint256 sumEligible = 0;
+        for (uint256 i = 0; i < actors.length; ++i) {
+            address a = actors[i];
+            uint256 eb = pool.eligibleBalance(a);
+            assertEq(eb, token.balanceOf(a), "eligibleBalance drifted from ERC20 balanceOf");
+            sumEligible += eb;
+        }
+        assertEq(pool.totalEligibleSupply(), sumEligible, "totalEligibleSupply != sum(eligibleBalance)");
+    }
 
-        uint256 sumPending;
-        for (uint256 i = 0; i < actors.length; i++) {
+    function invariant_LiveTotalWeight_MatchesSumOfActorWeights() public view {
+        uint256 sumW = 0;
+        (, uint256 totalW) = pool.roundWeight(actors[0]);
+        for (uint256 i = 0; i < actors.length; ++i) {
+            (uint256 uw,) = pool.roundWeight(actors[i]);
+            sumW += uw;
+        }
+        assertEq(sumW, totalW, "sum(userWeight) != liveTotalWeight");
+    }
+
+    function invariant_StrictSolvency() public view {
+        uint256 sumPending = 0;
+        for (uint256 i = 0; i < actors.length; ++i) {
             sumPending += pool.pendingRewards(actors[i]);
         }
-
-        assertEq(totalClaimed, handler.ghostNativeClaimed());
-        assertEq(accBal, totalRec - totalClaimed);
-        assertLe(totalClaimed + sumPending + undist, totalRec);
-        assertGe(address(pool).balance, sumPending + undist);
-        assertGe(address(pool).balance, accBal);
+        uint256 poolBal = address(pool).balance;
+        assertLe(
+            sumPending + pool.undistributed(),
+            poolBal,
+            "STRICT SOLVENCY VIOLATED: pending + undistributed > balance"
+        );
+        assertLe(
+            pool.totalReceived() - pool.totalClaimed(),
+            poolBal,
+            "accounted balance exceeds actual pool balance"
+        );
     }
 
-    function invariant_QuoteSolvencyAndAccounting() public view {
-        (, uint256 undist, uint256 totalRec, uint256 totalClaimed, uint256 accBal) =
-            pool.assetState(address(quoteToken));
-
-        uint256 sumPending;
-        for (uint256 i = 0; i < actors.length; i++) {
-            sumPending += pool.pendingRewardsToken(actors[i], address(quoteToken));
-        }
-
-        assertEq(totalClaimed, handler.ghostQuoteClaimed());
-        assertEq(accBal, totalRec - totalClaimed);
-        assertLe(totalClaimed + sumPending + undist, totalRec);
-        assertGe(quoteToken.balanceOf(address(pool)), sumPending + undist);
-        assertGe(quoteToken.balanceOf(address(pool)), accBal);
-    }
-
-    function invariant_TotalStakedMatchesSumOfActors() public view {
-        uint256 sumStaked;
-        for (uint256 i = 0; i < actors.length; i++) {
-            sumStaked += pool.stakedBalance(actors[i]);
-        }
-        assertEq(pool.totalStaked(), sumStaked);
-        assertGe(launchToken.balanceOf(address(pool)), pool.totalStaked());
+    function invariant_ExcludedAddressesHaveZeroEligibleAndZeroPending() public view {
+        assertEq(pool.eligibleBalance(address(0)), 0);
+        assertEq(pool.eligibleBalance(address(1)), 0);
+        assertEq(pool.eligibleBalance(pool.DEAD_ADDRESS()), 0);
+        assertEq(pool.eligibleBalance(v3Pool), 0);
+        assertEq(pool.pendingRewards(address(0)), 0);
+        assertEq(pool.pendingRewards(address(1)), 0);
+        assertEq(pool.pendingRewards(pool.DEAD_ADDRESS()), 0);
+        assertEq(pool.pendingRewards(v3Pool), 0);
     }
 }
