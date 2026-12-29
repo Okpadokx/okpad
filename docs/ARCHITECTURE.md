@@ -17,8 +17,8 @@ OKPad has two generations:
 | `FeeRouter` | `contracts/src/FeeRouter.sol` | Splits collected fees 70 / 10 / 20, holds claimable balances, runs buyback-and-burn once a main token is locked | Yes |
 | `TaxRouter` | `contracts/src/TaxRouter.sol` | Optional launch-time extra tax (0–5%) on swaps routed through it | Yes |
 | `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | Deploys deterministic EIP-1167 `HolderDividendPool` clones with CREATE2 | Yes |
-| `LaunchpadTokenDeployer` *(V1.5, TODO-VERIFY)* | `contracts/src/LaunchpadTokenDeployer.sol` | Extracted CREATE2 deployer for `LaunchpadToken` (one-shot `setFactory`, `predict`, `deploy`) keeping `DirectLaunchFactory` under EIP-170 | Pre-deploy (V1.5) |
-| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token dividend pool (V1.4 live: staking vault; V1.5: automatic on-chain time-weighted rounds with wallet push payouts and `claim()` fallback — TODO-VERIFY) | Yes (V1.4 impl; V1.5 pre-deploy) |
+| `LaunchpadTokenDeployer` *(V1.5)* | `contracts/src/LaunchpadTokenDeployer.sol` | Extracted CREATE2 deployer for `LaunchpadToken` (one-shot `setFactory`, `predict`, `deploy`) keeping `DirectLaunchFactory` under EIP-170 | Pre-deploy (V1.5) |
+| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token dividend pool (V1.4 live: staking vault; V1.5: automatic on-chain time-weighted rounds with wallet push payouts and `claim()` fallback) | Yes (V1.4 impl; V1.5 pre-deploy) |
 | `LaunchMath` | `contracts/src/libraries/LaunchMath.sol` | Fixed-point tick and sqrt-price helpers for non-WOKB quote ranges | Library (linked into the factory) |
 | `OKPadV2Factory` | `contracts/src/v2/OKPadV2Factory.sol` | Registers and initializes V4 pools through `OKPadV2Hook` | No |
 | `OKPadV2Hook` | `contracts/src/v2/OKPadV2Hook.sol` | V4 hook: LP removal lock, anti-snipe fee decay, modules, fee accounting | No |
@@ -117,7 +117,7 @@ creatorShare  = fee − treasuryShare − buybackShare                    (≈70
 - `routeFeeToken` rejects `quote == wokb` and requires `factory.quoteOf(token) == quote`.
 - `previewSplit(feeAmount)` returns the same three numbers as a pure view.
 
-Creator shares accrue in `creatorFees[recipient]` (OKB) or `creatorFeesQuote[recipient][quote]`, and the recipient claims them with `claimCreatorFees` / `claimCreatorFeesQuote`. Treasury shares accrue in `treasuryFees` / `treasuryFeesQuote[quote]` and only `platformTreasury` can claim them.
+Creator shares accrue in `creatorFees[recipient]` (OKB) or `creatorFeesQuote[recipient][quote]`, and the recipient claims them with `claimCreatorFees` / `claimCreatorFeesQuote`. Treasury shares accrue in `treasuryFees` / `treasuryFeesQuote[quote]`. On V1.4 only `platformTreasury` can claim them; on V1.5 `claimTreasuryFees()` and `claimTreasuryFeesQuote(quote)` are permissionless and always send the funds to the immutable `platformTreasury`.
 
 ### 3.3 Buyback and burn (20%)
 
@@ -144,14 +144,14 @@ Collected tax is forwarded to `FeeRouter` and split 70 / 10 / 20 like LP fees. T
 
 ### 3.5 Holder dividends (100% of the creator share)
 
-> **V1.5 update (draft, TODO-VERIFY):** V1.5 replaces the V1.4 staking pool below with **automatic, no-staking holder dividends** using backward-looking time-weighted rounds computed 100% on-chain:
+> **V1.5 update:** V1.5 replaces the V1.4 staking pool below with **automatic, no-staking holder dividends** using backward-looking time-weighted rounds computed 100% on-chain:
 > - `LaunchpadTokenDeployer` deploys `LaunchpadToken` via `CREATE2` so `DirectLaunchFactory` stays well below the 24,576-byte EIP-170 limit. `LaunchpadToken` adds a one-shot `setDividendPool(address)` setter and an `_update` hook calling `HolderDividendPool.onTokenTransfer(from, to, value)` when dividends are enabled (zero overhead when disabled).
-> - Each eligible holder's round weight is `balance × seconds held since the previous round`. When `syncRewards()` closes a round, accrued fees (including the creator share of optional extra tax routed through `TaxRouter` — TODO-VERIFY) are credited in full.
+> - Each eligible holder's round weight is `balance × seconds held since the previous round`. When `syncRewards()` closes a round, accrued fees (including the creator share of optional extra tax, which `TaxRouter` forwards to `FeeRouter` for the launch's `feeRecipient`) are credited in full.
 > - Selling everything (`balance == 0`) before a round closes forfeits that round's weight to the remaining holders; partial sells keep accumulated weight. There is no minimum balance or minimum holding time, and the creator counts like any holder.
-> - Exclusions are fixed to the token's own V3 pool, OKPad protocol contracts, and burn addresses (`0x0`, `0xdead`, `0x1`); other contracts count as holders (TODO-VERIFY exact exclusion list and drop of `setExcludedContract` / `excludeV3Pool`).
-> - If total weight is `0`, fees carry over. A short on-chain minimum round length acts as an anti-gaming guard (TODO-VERIFY constant).
-> - A permissionless keeper closes rounds around ~$1.50 accrued and pushes payouts directly to wallets (carrying over per-holder shares under ~$0.15; both configurable keeper settings), while any holder can call `claim()` directly on-chain as a fallback. Undeliverable payouts stay claimable for 90 days before returning to the pot (TODO-VERIFY).
-> - Views: `roundInfo`, `roundWeight`, `roundCount`, plus `streamInfo()` compatibility view returning `streamStart = round start` and `streamTotal = streamDistributed = last round amount` (TODO-VERIFY). See [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md).
+> - Exclusions are fixed at pool initialization: burn addresses (`0x0`, `0x1`, `0xdead`), the dividend pool itself, `HolderDividendFactory`, the token's own V3 pool, `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `SwapRouter02`, the V3 position manager, and `TaxRouter`. Other contracts count as holders. `setExcludedContract` and `excludeV3Pool` stay in the ABI but always revert with `ExclusionManagementDisabled()`.
+> - If total weight is `0`, fees carry over. A round can close only after `MIN_ROUND_DURATION` = 300 seconds and only when waiting rewards reach the pool's `minRoundReward` floor (preset-0 starting market cap / 4,000, minimum 1). For dividend tokens, LP fees are collected only through the pool's `syncRewards()`.
+> - A permissionless keeper closes rounds around ~$1.50 accrued and pushes payouts directly to wallets (carrying over per-holder shares under ~$0.15; both configurable keeper settings), while any holder can call `claim()` directly on-chain as a fallback. Failed automatic pushes are isolated per holder and stay claimable for `EXPIRY_DURATION` = 90 days before anyone can return them to the pot with `reclaimExpired` / `batchReclaimExpired`. Push payouts are capped at `PUSH_GAS_LIMIT` = 100,000 gas (native OKB) and `PUSH_ERC20_GAS_LIMIT` = 150,000 gas (ERC-20).
+> - Views: `roundInfo`, `roundWeight`, `roundCount`, `currentRoundInfo`, `failedPayoutOf`, plus `streamInfo()` compatibility view returning `streamStart = current round start` and `streamTotal = streamDistributed = last completed round amount`. See [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md).
 
 #### V1.4 live behavior (staking pools)
 

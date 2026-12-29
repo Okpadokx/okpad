@@ -476,7 +476,6 @@ export default function DocsPage() {
                 call <code className="text-ink">claim()</code> directly on-chain as a fallback.
               </Callout>
 
-              {/* TODO-VERIFY: V1.5 automatic holder dividend contracts (on-chain time-weighted rounds + LaunchpadTokenDeployer) are being finalized; re-check thresholds, expiry, and ABI details before release. */}
               <div className="min-w-0">
                 <h3 className="font-display text-base font-semibold text-ink">How dividends are paid out</h3>
                 <p className="mt-1.5 text-sm leading-6 text-mute">
@@ -489,8 +488,9 @@ export default function DocsPage() {
                 <p className="mt-2.5 text-sm leading-6 text-mute">
                   Rounds close once roughly $1.50 in fees has accrued, and payouts are sent automatically to holder
                   wallets (individual shares under roughly $0.15 carry over until they reach the payout threshold).
-                  If a wallet cannot receive an automatic payout or you prefer to pull manually, rewards remain
-                  claimable on-chain for 90 days before returning to the pot. The token&apos;s own Uniswap V3 pool,
+                  You can also call <code className="text-ink">claim()</code> yourself at any time. If a wallet
+                  cannot receive an automatic payout, that payout stays claimable on-chain for 90 days before
+                  returning to the pot. The token&apos;s own Uniswap V3 pool,
                   protocol contracts, and burn addresses are excluded; other contracts such as multisigs, lockers,
                   and smart wallets count as holders. Legacy V1.4 pools used staking with immediate distribution at
                   sync time.

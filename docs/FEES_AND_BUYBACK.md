@@ -43,3 +43,34 @@ Current V1.4 fee-split proofs are recorded in [`docs/V1_4_MAINNET_VERIFICATION.m
 - The 20% buyback share accumulates in `FeeRouter.pendingBuybackOKB` (or `pendingBuybackQuote[quote]` for non-OKB quotes).
 - While `mainTokenLocked == false`, `executeBuybackAndBurn()` reverts with `MainTokenNotLocked()` and funds remain safely segregated on `FeeRouter`.
 - Once the platform main token is locked via one-shot `setAndLockMainToken(address)`, only the owner-set `buybackExecutor` can call `executeBuybackAndBurn(amountIn, minTokensOut)` to market-buy and burn the main token on Uniswap V3.
+- **V1.5 treasury sweeps:** `FeeRouter.claimTreasuryFees()` and `claimTreasuryFeesQuote(address quote)` can be called by anyone. They always send the accrued treasury share to the immutable `platformTreasury`, so the payout bot can forward treasury fees without holding any treasury authority.
+
+### V1.5 Automatic Buyback & Burn
+
+<!-- BUYBACK-PARAMS:START. Automatic buyback parameters are still under review. To change a value, edit only the rows between BUYBACK-PARAMS:START and BUYBACK-PARAMS:END and the matching rows in docs/CONTRACTS.md. Values marked TODO-BUYBACK may change after review. -->
+
+On V1.5, once the owner has locked the platform main token with the one-shot `setAndLockMainToken(address)`, anyone can trigger buybacks of that token. Buybacks are not executed inside `routeFee`.
+
+- **`pokeBuyback()`** (permissionless) buys the main token with OKB from `pendingBuybackOKB` on its 1% WOKB pool and sends the bought tokens to `BURN_ADDRESS` = `0x000000000000000000000000000000000000dEaD`. `totalSupply` stays `1,000,000,000`; the dead-address balance is excluded from circulating supply. The executor-only `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` fallback paths also send bought tokens to `0x…dEaD`.
+- **Cooldown:** at most one `pokeBuyback()` per `buybackCooldown` (default 15 minutes <!-- TODO-BUYBACK -->).
+- **Pacing:** each call spends a clip of `pendingBuybackOKB / (buybackPacingWindow / buybackCooldown)`, raised to `minBuybackOkb` if smaller and capped at `maxBuybackOkb` and at the pending balance. Defaults: pacing window 5 days <!-- TODO-BUYBACK -->, minimum 0.05 OKB <!-- TODO-BUYBACK -->, maximum 25 OKB <!-- TODO-BUYBACK -->. If pending OKB is below `minBuybackOkb`, the call reverts with `BelowBuybackThreshold()`.
+- **Price guard:** the pool's spot price must be within `buybackMaxDeviationBps` (default 3% <!-- TODO-BUYBACK -->) of the pool's TWAP over `buybackTwapWindow` (default 30 minutes <!-- TODO-BUYBACK -->). The swap uses a `sqrtPriceLimitX96` derived from that TWAP, so a partial fill stops at the band and any unspent OKB returns to `pendingBuybackOKB` for a later buyback. The output must also be at least the TWAP-based minimum. If the TWAP is unavailable or covers less than `buybackMinTwapWindow` (default 5 minutes <!-- TODO-BUYBACK -->), the call reverts with `TwapUnavailable()`. A price outside the band reverts with `PriceOutOfRange()`. In every revert case the funds stay in the reserve.
+- **Caller reward:** the caller receives the smaller of `buybackCallerReward` (default 0.0005 OKB <!-- TODO-BUYBACK -->) and `buybackCallerRewardMaxBps` (default 1% <!-- TODO-BUYBACK -->) of the OKB actually spent, paid from the clip. If the caller cannot receive OKB, the reward returns to `pendingBuybackOKB`.
+- **Quote conversion:** `convertQuoteToBuyback(address quote)` (permissionless) converts a paced clip of `pendingBuybackQuote[quote]` to OKB through an owner-configured direct `quote/WOKB` V3 pool, under the same cooldown (tracked per quote) and TWAP guard, and adds the OKB, minus the caller reward, to `pendingBuybackOKB`. It reverts with `QuoteRouteNotConfigured()` if no route is set for the quote.
+- **Oracle growth:** `growMainPoolOracle(uint16 targetCardinality)` is permissionless and expands the main pool's observation slots.
+- **Views:** `nextBuybackAmount()`, `canPokeBuyback()`, `lastBuybackTime()`, `totalBuybackCallerRewardsPaid()`, `totalQuoteOkbConverted()`, and `quoteConversionRoutes(quote)`.
+- **Adjustable parameters:** the schedule, caller reward, price guard, and quote conversion routes can be changed by the `FeeRouter` owner within fixed on-chain bounds. See the access-control matrix in [`CONTRACTS.md`](./CONTRACTS.md).
+
+| Parameter | Default | Owner-settable bounds |
+| --- | --- | --- |
+| `buybackCooldown` | 15 minutes <!-- TODO-BUYBACK --> | 1 minute to 1 day |
+| `buybackPacingWindow` | 5 days <!-- TODO-BUYBACK --> | 1 hour to 30 days, and at least the cooldown |
+| `minBuybackOkb` | 0.05 OKB <!-- TODO-BUYBACK --> | at least 0.001 OKB, and at most `maxBuybackOkb` |
+| `maxBuybackOkb` | 25 OKB <!-- TODO-BUYBACK --> | at most 500 OKB |
+| `buybackCallerReward` | 0.0005 OKB <!-- TODO-BUYBACK --> | at most 0.01 OKB |
+| `buybackCallerRewardMaxBps` | 1% <!-- TODO-BUYBACK --> | at most 2% |
+| `buybackTwapWindow` | 30 minutes <!-- TODO-BUYBACK --> | at most 2 hours, and at least `buybackMinTwapWindow` |
+| `buybackMinTwapWindow` | 5 minutes <!-- TODO-BUYBACK --> | at least 5 minutes |
+| `buybackMaxDeviationBps` | 3% <!-- TODO-BUYBACK --> | 1% to 10% |
+
+<!-- BUYBACK-PARAMS:END -->
