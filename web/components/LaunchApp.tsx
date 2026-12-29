@@ -1198,7 +1198,7 @@ function LaunchView({
               </span>
             </button>
             {holderDividends ? (
-              <p className="text-sm leading-relaxed text-mute">100% of creator fees go to staked holders automatically.</p>
+              <p className="text-sm leading-relaxed text-mute">Fee sharing: 100% of creator fees go to holders automatically, just for holding. Paid in rounds based on how much and how long each holder holds. No staking needed.</p>
             ) : null}
           </div>
           {holderDividends ? null : (
@@ -1345,7 +1345,7 @@ function LaunchView({
           </div>
           <div className="mt-2 text-sm text-ink">{`Transfer tax: ${taxBps / 100}% (locked forever)`}</div>
           <div className="mt-2 text-xs text-mute">
-            Fee recipient: {holderDividends ? "Staked holders" : feeRecipient || account || "connected wallet"}
+            Fee recipient: {holderDividends ? "Holders (paid automatically)" : feeRecipient || account || "connected wallet"}
           </div>
           <div className="mt-1 inline-flex items-center gap-1 text-xs text-emerald">
             <ShieldIcon />
@@ -1930,7 +1930,7 @@ function EarnView({
           <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 p-3">
             <div className="text-xs font-semibold text-white">2. Holder dividends</div>
             <p className="mt-1 text-xs leading-relaxed text-mute">
-              Tokens launched with Holder Dividends stream creator fees directly to stakers — open any dividend token to stake and claim.
+              Tokens launched with Holder Dividends pay creator fees to holders automatically, just for holding. Rewards are paid in rounds based on how much and how long you hold; selling everything before a round closes forfeits that round. No staking needed.
             </p>
           </div>
         </div>

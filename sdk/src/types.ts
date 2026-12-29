@@ -11,7 +11,6 @@ export type {
   DividendReadOptions,
   DividendPoolStateOptions,
   DividendPoolLookup,
-  DividendAssetSnapshot,
   DividendPoolState,
 } from "./dividends.js";
 export type {

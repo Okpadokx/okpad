@@ -1,24 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeFunctionData } from "viem";
+import { decodeFunctionData, toFunctionSelector } from "viem";
 import {
   DIVIDEND_ACC_PRECISION,
   DIVIDEND_NATIVE_ASSET,
+  DIVIDEND_STREAM_DURATION,
   XLAYER_MAINNET_ADDRESSES,
   ZERO_ADDRESS,
+  batchClaimDividends,
+  claimDividends,
   computeProRataDividend,
-  encodeClaimAllDividends,
+  encodeBatchClaimForDividends,
   encodeClaimDividends,
   encodeClaimDividendsCalldata,
-  encodeDeployDividendPool,
-  encodeStakeCalldata,
-  encodeStakeDividendTokens,
+  encodeClaimForDividends,
   encodeSyncDividendRewards,
   encodeSyncRewardsCalldata,
-  encodeUnstakeCalldata,
-  encodeUnstakeDividendTokens,
+  getBatchPendingDividends,
   getDividendPoolForToken,
   getDividendPoolState,
+  getDividendStreamInfo,
+  getPendingDividends,
   holderDividendFactoryAbi,
   holderDividendPoolAbi,
   resolveDividendFeeRecipient,
@@ -30,7 +32,7 @@ const TOKEN = "0x3333333333333333333333333333333333333333";
 const USER = "0x4444444444444444444444444444444444444444";
 const USDC = XLAYER_MAINNET_ADDRESSES.USDC;
 
-test("binary dividend toggle routes 100% of 70% creator share to the dividend factory (V1.3) or creator", () => {
+test("binary dividend toggle routes 100% of 70% creator share to the dividend factory or creator", () => {
   const on = resolveDividendFeeRecipient({
     holderDividendsEnabled: true,
     creatorFeeRecipient: CREATOR,
@@ -59,89 +61,75 @@ test("binary dividend toggle routes 100% of 70% creator share to the dividend fa
   assert.equal(off.creatorWalletFeeBps, 7000);
 });
 
-test("pro-rata dividend math matches on-chain 1e27 precision", () => {
-  assert.equal(DIVIDEND_ACC_PRECISION, 10n ** 27n);
+test("pro-rata dividend math matches on-chain 1e36 precision by holder balance", () => {
+  assert.equal(DIVIDEND_ACC_PRECISION, 10n ** 36n);
   assert.equal(DIVIDEND_NATIVE_ASSET, ZERO_ADDRESS);
+  assert.equal(DIVIDEND_STREAM_DURATION, 900n);
 
   const reward = 7_000_000_000_000_000_000n; // 7 OKB
   const total = 1_000_000n * 10n ** 18n;
-  const alice = computeProRataDividend({ rewardAmount: reward, userStake: 500_000n * 10n ** 18n, totalStaked: total });
-  const bob = computeProRataDividend({ rewardAmount: reward, userStake: 300_000n * 10n ** 18n, totalStaked: total });
-  const carol = computeProRataDividend({ rewardAmount: reward, userStake: 200_000n * 10n ** 18n, totalStaked: total });
+  const alice = computeProRataDividend({ rewardAmount: reward, holderBalance: 500_000n * 10n ** 18n, totalEligibleSupply: total });
+  const bob = computeProRataDividend({ rewardAmount: reward, holderBalance: 300_000n * 10n ** 18n, totalEligibleSupply: total });
+  const carol = computeProRataDividend({ rewardAmount: reward, holderBalance: 200_000n * 10n ** 18n, totalEligibleSupply: total });
 
   assert.equal(alice, 3_500_000_000_000_000_000n);
   assert.equal(bob, 2_100_000_000_000_000_000n);
   assert.equal(carol, 1_400_000_000_000_000_000n);
   assert.equal(alice + bob + carol, reward);
 
-  // Zero edge cases never throw
-  assert.equal(computeProRataDividend({ rewardAmount: reward, userStake: 0n, totalStaked: total }), 0n);
-  assert.equal(computeProRataDividend({ rewardAmount: reward, userStake: 1n, totalStaked: 0n }), 0n);
+  assert.equal(computeProRataDividend({ rewardAmount: reward, holderBalance: 0n, totalEligibleSupply: total }), 0n);
+  assert.equal(computeProRataDividend({ rewardAmount: reward, holderBalance: 1n, totalEligibleSupply: 0n }), 0n);
 });
 
-test("dividend calldata encoders produce valid hex selectors and ABIs expose core methods", () => {
-  assert.match(encodeDeployDividendPool(TOKEN), /^0x[0-9a-f]{72}$/i);
-  assert.match(encodeStakeDividendTokens(1000n), /^0x[0-9a-f]{72}$/i);
-  assert.match(encodeUnstakeDividendTokens(500n), /^0x[0-9a-f]{72}$/i);
-  assert.match(encodeClaimDividends(), /^0x[0-9a-f]{8}$/i);
-  assert.match(encodeClaimAllDividends(), /^0x[0-9a-f]{8}$/i);
-  assert.match(encodeSyncDividendRewards(), /^0x[0-9a-f]{8}$/i);
-
+test("automatic dividend ABIs expose the no-staking interface and no staking functions", () => {
   const factoryFns = new Set(holderDividendFactoryAbi.filter((x) => x.type === "function").map((x) => x.name));
-  assert.ok(factoryFns.has("predictPool"));
-  assert.ok(factoryFns.has("deployPool"));
-  assert.ok(factoryFns.has("ensurePool"));
+  for (const f of ["predictPool", "poolOf", "poolCount", "poolAt", "deployPoolForLaunch"]) assert.ok(factoryFns.has(f), f);
+  for (const f of ["deployPool", "ensurePool"]) assert.equal(factoryFns.has(f), false, f);
 
   const poolFns = new Set(holderDividendPoolAbi.filter((x) => x.type === "function").map((x) => x.name));
-  assert.ok(poolFns.has("stake"));
-  assert.ok(poolFns.has("unstake"));
-  assert.ok(poolFns.has("syncRewards"));
-  assert.ok(poolFns.has("claim"));
-  assert.ok(poolFns.has("claimAll"));
+  for (const f of [
+    "launchToken",
+    "rewardAsset",
+    "totalEligibleSupply",
+    "eligibleBalance",
+    "isExcluded",
+    "pendingRewards",
+    "batchPendingRewards",
+    "streamInfo",
+    "syncRewards",
+    "claim",
+    "claimFor",
+    "batchClaimFor",
+  ]) {
+    assert.ok(poolFns.has(f), f);
+  }
+  for (const f of ["stake", "unstake", "stakedBalance", "totalStaked", "lastStakeBlock", "claimAll", "claimToken", "rewardAssets"]) {
+    assert.equal(poolFns.has(f), false, f);
+  }
 });
 
-test("encodeStakeCalldata / encodeUnstakeCalldata / encodeClaimDividendsCalldata / encodeSyncRewardsCalldata roundtrip cleanly", () => {
-  const stakeHex = encodeStakeCalldata(123456n);
-  assert.deepEqual(decodeFunctionData({ abi: holderDividendPoolAbi, data: stakeHex }), {
-    functionName: "stake",
-    args: [123456n],
-  });
-  assert.throws(() => encodeStakeCalldata(0n), RangeError);
-  assert.throws(() => encodeStakeCalldata(-1n), RangeError);
-
-  const unstakeHex = encodeUnstakeCalldata(789n);
-  assert.deepEqual(decodeFunctionData({ abi: holderDividendPoolAbi, data: unstakeHex }), {
-    functionName: "unstake",
-    args: [789n],
-  });
-  assert.throws(() => encodeUnstakeCalldata(0n), RangeError);
-
-  const claimNative = encodeClaimDividendsCalldata();
-  assert.equal(claimNative, encodeClaimDividendsCalldata(ZERO_ADDRESS));
-  assert.deepEqual(decodeFunctionData({ abi: holderDividendPoolAbi, data: claimNative }), {
-    functionName: "claim",
-    args: undefined,
-  });
-
-  const claimTokenHex = encodeClaimDividendsCalldata(USDC);
-  assert.deepEqual(decodeFunctionData({ abi: holderDividendPoolAbi, data: claimTokenHex }), {
-    functionName: "claimToken",
-    args: [USDC],
-  });
+test("claim, claimFor, batchClaimFor and syncRewards encoders roundtrip cleanly", () => {
+  assert.equal(encodeClaimDividends(), toFunctionSelector("claim()"));
+  assert.equal(claimDividends(), encodeClaimDividends());
+  assert.equal(encodeClaimDividendsCalldata(), encodeClaimDividends());
+  assert.equal(encodeClaimDividendsCalldata(USDC), encodeClaimDividends());
+  assert.equal(encodeClaimDividendsCalldata(ZERO_ADDRESS), encodeClaimDividends());
   assert.throws(() => encodeClaimDividendsCalldata("not-an-address"), TypeError);
 
-  const syncNative = encodeSyncRewardsCalldata();
-  assert.equal(syncNative, encodeSyncRewardsCalldata(ZERO_ADDRESS));
-  assert.deepEqual(decodeFunctionData({ abi: holderDividendPoolAbi, data: syncNative }), {
-    functionName: "syncRewards",
-    args: undefined,
-  });
+  const claimFor = decodeFunctionData({ abi: holderDividendPoolAbi, data: encodeClaimForDividends(USER.toLowerCase()) });
+  assert.equal(claimFor.functionName, "claimFor");
+  assert.equal(claimFor.args[0], USER);
+  assert.throws(() => encodeClaimForDividends("0x1234"), TypeError);
 
-  const syncTokenHex = encodeSyncRewardsCalldata(USDC);
-  assert.deepEqual(decodeFunctionData({ abi: holderDividendPoolAbi, data: syncTokenHex }), {
-    functionName: "syncRewardsToken",
-    args: [USDC],
-  });
+  const batch = decodeFunctionData({ abi: holderDividendPoolAbi, data: encodeBatchClaimForDividends([USER, CREATOR]) });
+  assert.equal(batch.functionName, "batchClaimFor");
+  assert.deepEqual(batch.args[0], [USER, CREATOR]);
+  assert.equal(batchClaimDividends([USER]), encodeBatchClaimForDividends([USER]));
+  assert.throws(() => encodeBatchClaimForDividends([]), RangeError);
+
+  assert.equal(encodeSyncDividendRewards(), toFunctionSelector("syncRewards()"));
+  assert.equal(encodeSyncRewardsCalldata(), encodeSyncDividendRewards());
+  assert.equal(encodeSyncRewardsCalldata(USDC), encodeSyncDividendRewards());
   assert.throws(() => encodeSyncRewardsCalldata("0x1234"), TypeError);
 });
 
@@ -180,21 +168,11 @@ test("getDividendPoolForToken resolves deployed and predicted pools from HolderD
   await assert.rejects(() => getDividendPoolForToken("0xbad", { client: deployedClient }), TypeError);
 });
 
-test("getDividendPoolState reads live pool + account + multi-asset state and handles undeployed pools", async () => {
-  const undeployedClient = {
-    getCode: async () => undefined,
-  };
-  const empty = await getDividendPoolState(POOL, USER, { client: undeployedClient });
-  assert.equal(empty.deployed, false);
-  assert.equal(empty.pool, POOL);
-  assert.equal(empty.account, USER);
-  assert.equal(empty.totalStaked, 0n);
-  assert.equal(empty.userStake, 0n);
-  assert.equal(empty.pendingDividends, 0n);
-  assert.equal(empty.totalDistributed, 0n);
-  assert.deepEqual(empty.assets, []);
+const NOW = 1_800_000_000n;
+const STREAM = [ZERO_ADDRESS, 10n ** 36n, 1_000n, 250n, Number(NOW - 21_600n), Number(NOW + 64_800n), 40n, 5_000n, 1_200n, 1_000_000n * 10n ** 18n];
 
-  const mockClient = {
+function mockPoolClient() {
+  return {
     getCode: async () => "0x60806040",
     readContract: async ({ functionName, args }) => {
       switch (functionName) {
@@ -202,50 +180,77 @@ test("getDividendPoolState reads live pool + account + multi-asset state and han
           return TOKEN;
         case "feeRouter":
           return XLAYER_MAINNET_ADDRESSES.FeeRouter;
-        case "totalStaked":
+        case "rewardAsset":
+          return ZERO_ADDRESS;
+        case "totalEligibleSupply":
           return 1_000_000n * 10n ** 18n;
-        case "rewardAssets":
-          return [ZERO_ADDRESS, USDC];
-        case "stakedBalance":
+        case "streamInfo":
+          return STREAM;
+        case "eligibleBalance":
           assert.equal(args[0], USER);
           return 250_000n * 10n ** 18n;
-        case "lastStakeBlock":
-          return 79_700_000n;
-        case "assetState":
-          if (args[0] === ZERO_ADDRESS) {
-            return [10n ** 27n, 100n, 5_000n, 1_200n, 3_800n];
-          }
-          return [2n * 10n ** 27n, 0n, 800n, 300n, 500n];
-        case "previewPendingRewards":
-          if (args[1] === ZERO_ADDRESS) return 950n;
-          return 200n;
+        case "isExcluded":
+          return false;
+        case "pendingRewards":
+          assert.equal(args[0], USER);
+          return 950n;
+        case "batchPendingRewards":
+          return args[0].map((_, i) => BigInt(i + 1) * 10n);
         default:
           throw new Error("unexpected fn: " + functionName);
       }
     },
   };
+}
 
-  const state = await getDividendPoolState(POOL, USER, { client: mockClient });
+test("getDividendPoolState reads automatic pool, holder eligibility, pending and stream state", async () => {
+  const empty = await getDividendPoolState(POOL, USER, { client: { getCode: async () => undefined } });
+  assert.equal(empty.deployed, false);
+  assert.equal(empty.pool, POOL);
+  assert.equal(empty.account, USER);
+  assert.equal(empty.totalEligibleSupply, 0n);
+  assert.equal(empty.eligibleBalance, 0n);
+  assert.equal(empty.pendingDividends, 0n);
+  assert.equal(empty.stream, null);
+
+  const state = await getDividendPoolState(POOL, USER, { client: mockPoolClient(), nowSec: NOW });
   assert.equal(state.deployed, true);
   assert.equal(state.launchToken, TOKEN);
   assert.equal(state.feeRouter, XLAYER_MAINNET_ADDRESSES.FeeRouter);
-  assert.equal(state.totalStaked, 1_000_000n * 10n ** 18n);
-  assert.equal(state.userStake, 250_000n * 10n ** 18n);
-  assert.equal(state.userLastStakeBlock, 79_700_000n);
+  assert.equal(state.rewardAsset, ZERO_ADDRESS);
+  assert.equal(state.totalEligibleSupply, 1_000_000n * 10n ** 18n);
+  assert.equal(state.eligibleBalance, 250_000n * 10n ** 18n);
+  assert.equal(state.accountExcluded, false);
   assert.equal(state.pendingDividends, 950n);
   assert.equal(state.totalReceived, 5_000n);
-  assert.equal(state.undistributed, 100n);
-  assert.equal(state.totalDistributed, 4_900n);
+  assert.equal(state.undistributed, 40n);
   assert.equal(state.totalClaimed, 1_200n);
-  assert.equal(state.assets.length, 2);
-  assert.equal(state.assets[1].asset, USDC);
-  assert.equal(state.assets[1].pendingForAccount, 200n);
-  assert.equal(state.assets[1].totalDistributed, 800n);
+  assert.equal(state.totalDistributed, 250n);
+  assert.equal(state.stream.lastRoundAmount, 1_000n);
+  assert.equal(state.stream.roundStart, NOW - 21_600n);
+  assert.equal(state.stream.earliestClose, NOW + 64_800n);
+  assert.equal(state.stream.secondsUntilEarliestClose, 64_800n);
+  assert.equal(state.roundsPaid, null);
 
-  // Without account, userStake and pendingDividends are 0n
-  const anon = await getDividendPoolState(POOL, undefined, { client: mockClient });
+  const anon = await getDividendPoolState(POOL, undefined, { client: mockPoolClient(), nowSec: NOW });
   assert.equal(anon.account, null);
-  assert.equal(anon.userStake, 0n);
+  assert.equal(anon.eligibleBalance, 0n);
   assert.equal(anon.pendingDividends, 0n);
-  assert.equal(anon.totalDistributed, 4_900n);
+});
+
+test("getDividendStreamInfo, getPendingDividends and getBatchPendingDividends read the automatic pool", async () => {
+  const stream = await getDividendStreamInfo(POOL, { client: mockPoolClient(), nowSec: NOW + 70_000n });
+  assert.equal(stream.deployed, true);
+  assert.equal(stream.streamTotal, 1_000n);
+  assert.equal(stream.secondsUntilEarliestClose, 0n);
+  assert.equal(stream.lastRoundAmount, 1_000n);
+
+  const undeployed = await getDividendStreamInfo(POOL, { client: { getCode: async () => "0x" } });
+  assert.equal(undeployed.deployed, false);
+  assert.equal(undeployed.lastRoundAmount, 0n);
+
+  assert.equal(await getPendingDividends(POOL, USER, { client: mockPoolClient() }), 950n);
+  assert.equal(await getPendingDividends(POOL, USER, { client: { getCode: async () => undefined } }), 0n);
+  assert.deepEqual(await getBatchPendingDividends(POOL, [USER, CREATOR], { client: mockPoolClient() }), [10n, 20n]);
+  assert.deepEqual(await getBatchPendingDividends(POOL, [], { client: mockPoolClient() }), []);
 });

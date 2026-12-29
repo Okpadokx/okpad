@@ -145,13 +145,17 @@ test("integer and boolean inputs are validated", async () => {
   await expectInputError("okpad_build_launch_tx", { name: "A", symbol: "A", creator: CREATOR, preset: 3 });
 });
 
-test("dividend tx builder validates action, amount, and pool/token presence", async () => {
+test("dividend tx builder validates action, holder, holders, and pool/token presence", async () => {
   await expectInputError("okpad_build_dividend_tx", {}, /action/);
   await expectInputError("okpad_build_dividend_tx", { action: "burn", pool: POOL }, /action must be one of/);
-  await expectInputError("okpad_build_dividend_tx", { action: "stake", pool: POOL }, /amount is required for stake/);
-  await expectInputError("okpad_build_dividend_tx", { action: "unstake", pool: POOL }, /amount is required for unstake/);
-  await expectInputError("okpad_build_dividend_tx", { action: "claimAll" }, /provide pool or token/);
-  await expectInputError("okpad_build_dividend_tx", { action: "stake", pool: POOL, amount: "0" });
+  await expectInputError("okpad_build_dividend_tx", { action: "stake", pool: POOL }, /action must be one of/);
+  await expectInputError("okpad_build_dividend_tx", { action: "unstake", pool: POOL }, /action must be one of/);
+  await expectInputError("okpad_build_dividend_tx", { action: "claimAll", pool: POOL }, /action must be one of/);
+  await expectInputError("okpad_build_dividend_tx", { action: "claim" }, /provide pool or token/);
+  await expectInputError("okpad_build_dividend_tx", { action: "claimFor", pool: POOL }, /holder is required for claimFor/);
+  await expectInputError("okpad_build_dividend_tx", { action: "batchClaimFor", pool: POOL }, /holders must be a non-empty array/);
+  await expectInputError("okpad_build_dividend_tx", { action: "batchClaimFor", pool: POOL, holders: [] }, /holders must be a non-empty array/);
+  await expectInputError("okpad_build_dividend_tx", { action: "batchClaimFor", pool: POOL, holders: ["0x1234"] }, /20-byte address/);
 });
 
 test("V2 tools validate anti-snipe mode and unknown tools are rejected", async () => {
@@ -204,17 +208,22 @@ test("okpad_build_launch_tx (offline) returns unsigned launchQuoted calldata on 
 });
 
 test("okpad_build_dividend_tx wires each action to the matching HolderDividendPool selector", async () => {
-  const expect = { stake: "stake", unstake: "unstake", claimAll: "claimAll", syncRewards: "syncRewards" };
-  for (const [action, fn] of Object.entries(expect)) {
-    const args = { action, pool: POOL, ...(["stake", "unstake"].includes(action) ? { amount: "5" } : {}) };
-    const out = plain(await callTool("okpad_build_dividend_tx", args));
+  for (const action of ["claim", "syncRewards"]) {
+    const out = plain(await callTool("okpad_build_dividend_tx", { action, pool: POOL }));
     assert.equal(out.tx.to, POOL);
     assert.equal(out.tx.chainId, 196);
     assert.equal(out.tx.value, "0");
     const decoded = decodeFunctionData({ abi: holderDividendPoolAbi, data: out.tx.data });
-    assert.equal(decoded.functionName, fn);
-    if (decoded.args) assert.equal(decoded.args[0], 5n);
+    assert.equal(decoded.functionName, action);
   }
+  const one = plain(await callTool("okpad_build_dividend_tx", { action: "claimFor", pool: POOL, holder: CREATOR }));
+  const oneDecoded = decodeFunctionData({ abi: holderDividendPoolAbi, data: one.tx.data });
+  assert.equal(oneDecoded.functionName, "claimFor");
+  assert.equal(oneDecoded.args[0].toLowerCase(), CREATOR.toLowerCase());
+  const many = plain(await callTool("okpad_build_dividend_tx", { action: "batchClaimFor", pool: POOL, holders: [CREATOR, POOL] }));
+  const manyDecoded = decodeFunctionData({ abi: holderDividendPoolAbi, data: many.tx.data });
+  assert.equal(manyDecoded.functionName, "batchClaimFor");
+  assert.equal(manyDecoded.args[0].length, 2);
 });
 
 test("okpad_v2_calculate_antisnipe_fee wires to the SDK decay curve", async () => {

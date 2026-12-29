@@ -348,33 +348,28 @@ export const holderDividendFactoryAbi = [
     inputs: [{ name: "launchToken", type: "address" }],
     outputs: [{ type: "address" }],
   },
-  {
-    type: "function",
-    name: "deployPool",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "launchToken", type: "address" }],
-    outputs: [{ name: "pool", type: "address" }],
-  },
-  {
-    type: "function",
-    name: "ensurePool",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "launchToken", type: "address" }],
-    outputs: [{ name: "pool", type: "address" }],
-  },
 ] as const;
 
+// Automatic (no-staking) HolderDividendPool. Holders earn on eligibleBalance; payouts are
+// pushed by the permissionless keeper, and claim() is the fallback pull for a holder.
 export const holderDividendPoolAbi = [
   { type: "function", name: "launchToken", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
-  { type: "function", name: "totalStaked", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "rewardAsset", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "totalEligibleSupply", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   {
     type: "function",
-    name: "stakedBalance",
+    name: "eligibleBalance",
     stateMutability: "view",
     inputs: [{ name: "user", type: "address" }],
     outputs: [{ type: "uint256" }],
   },
-  { type: "function", name: "rewardAssets", stateMutability: "view", inputs: [], outputs: [{ type: "address[]" }] },
+  {
+    type: "function",
+    name: "isExcluded",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ type: "bool" }],
+  },
   {
     type: "function",
     name: "pendingRewards",
@@ -384,36 +379,26 @@ export const holderDividendPoolAbi = [
   },
   {
     type: "function",
-    name: "pendingRewardsToken",
+    name: "streamInfo",
     stateMutability: "view",
-    inputs: [
-      { name: "user", type: "address" },
+    inputs: [],
+    outputs: [
       { name: "asset", type: "address" },
+      { name: "accRewardPerShare", type: "uint256" },
+      { name: "streamTotal", type: "uint256" },
+      { name: "streamDistributed", type: "uint256" },
+      { name: "streamStart", type: "uint64" },
+      { name: "periodFinish", type: "uint64" },
+      { name: "undistributed", type: "uint256" },
+      { name: "totalReceived", type: "uint256" },
+      { name: "totalClaimed", type: "uint256" },
+      { name: "eligibleSupply", type: "uint256" },
     ],
-    outputs: [{ type: "uint256" }],
   },
-  {
-    type: "function",
-    name: "previewPendingRewards",
-    stateMutability: "view",
-    inputs: [
-      { name: "user", type: "address" },
-      { name: "asset", type: "address" },
-    ],
-    outputs: [{ type: "uint256" }],
-  },
-  { type: "function", name: "stake", stateMutability: "nonpayable", inputs: [{ name: "amount", type: "uint256" }], outputs: [] },
-  { type: "function", name: "unstake", stateMutability: "nonpayable", inputs: [{ name: "amount", type: "uint256" }], outputs: [] },
+  // Additive round views (CHANGES.md). Read best-effort: if the deployed pool lacks them, the UI shows "Unavailable".
+  { type: "function", name: "roundCount", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "claim", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "amount", type: "uint256" }] },
-  { type: "function", name: "claimAll", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "assetsClaimed", type: "uint256" }] },
-  { type: "function", name: "syncRewards", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "distributed", type: "uint256" }] },
-  {
-    type: "function",
-    name: "syncRewardsToken",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "asset", type: "address" }],
-    outputs: [{ name: "distributed", type: "uint256" }],
-  },
+  { type: "function", name: "syncRewards", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "newlyArrived", type: "uint256" }] },
 ] as const;
 
 export const multicall3Abi = [

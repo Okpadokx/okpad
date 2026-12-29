@@ -166,27 +166,29 @@ test("okpad_build_launch_tx builds unsigned launch calldata offline", async () =
   assert.equal(res[4].result.isError, true);
 });
 
-test("okpad_build_dividend_tx encodes stake, unstake, claimAll, syncRewards for a given pool", async () => {
+test("okpad_build_dividend_tx encodes claim, claimFor, batchClaimFor, syncRewards and rejects staking for a given pool", async () => {
   const pool = "0x5555555555555555555555555555555555555555";
   const res = await runServer(
     [
-      call(1, "okpad_build_dividend_tx", { action: "stake", pool, amount: "1000" }),
-      call(2, "okpad_build_dividend_tx", { action: "unstake", pool, amount: "500" }),
-      call(3, "okpad_build_dividend_tx", { action: "claimAll", pool }),
+      call(1, "okpad_build_dividend_tx", { action: "claim", pool }),
+      call(2, "okpad_build_dividend_tx", { action: "claimFor", pool, holder: CREATOR }),
+      call(3, "okpad_build_dividend_tx", { action: "batchClaimFor", pool, holders: [CREATOR, pool] }),
       call(4, "okpad_build_dividend_tx", { action: "syncRewards", pool }),
-      call(5, "okpad_build_dividend_tx", { action: "stake", pool }),
+      call(5, "okpad_build_dividend_tx", { action: "stake", pool, amount: "1000" }),
+      call(6, "okpad_build_dividend_tx", { action: "claimFor", pool }),
     ],
-    5,
+    6,
   );
   const fn = (r) => decodeFunctionData({ abi: holderDividendPoolAbi, data: structured(r).tx.data });
-  assert.equal(fn(res[0]).functionName, "stake");
-  assert.equal(fn(res[0]).args[0], 1000n);
-  assert.equal(fn(res[1]).functionName, "unstake");
-  assert.equal(fn(res[2]).functionName, "claimAll");
+  assert.equal(fn(res[0]).functionName, "claim");
+  assert.equal(fn(res[1]).functionName, "claimFor");
+  assert.equal(fn(res[2]).functionName, "batchClaimFor");
+  assert.equal(fn(res[2]).args[0].length, 2);
   assert.equal(fn(res[3]).functionName, "syncRewards");
   assert.equal(structured(res[0]).tx.to, pool);
   assert.equal(structured(res[0]).tx.chainId, 196);
   assert.equal(res[4].result.isError, true);
+  assert.equal(res[5].result.isError, true);
 });
 
 test("live X Layer 196: protocol state, token info, dividend pool prediction, dividend launch", async () => {
@@ -196,7 +198,7 @@ test("live X Layer 196: protocol state, token info, dividend pool prediction, di
       call(2, "okpad_get_token", { token: OKTEST }),
       call(3, "okpad_predict_dividend_pool", { token: OKTEST }),
       call(4, "okpad_build_launch_tx", { name: "Agent", symbol: "AGENT", creator: CREATOR, holderDividendsEnabled: true }),
-      call(5, "okpad_build_dividend_tx", { action: "claimAll", token: OKTEST }),
+      call(5, "okpad_build_dividend_tx", { action: "claim", token: OKTEST }),
       call(6, "okpad_get_token", { token: CREATOR }),
     ],
     6,
@@ -336,8 +338,12 @@ test("okpad_get_dividend_pool reads live X Layer 196 dividend state and validate
   assert.match(div.predictedPool, /^0x[0-9a-fA-F]{40}$/);
   assert.equal(typeof div.deployed, "boolean");
   assert.equal(div.account, CREATOR);
-  assert.equal(typeof div.totalStaked, "string");
-  assert.equal(typeof div.userStake, "string");
+  assert.equal(typeof div.totalEligibleSupply, "string");
+  assert.equal(typeof div.eligibleBalance, "string");
+  assert.equal(typeof div.waitingForNextRound, "string");
+  assert.equal(div.roundsPaid === null || typeof div.roundsPaid === "string", true);
+  assert.equal(div.totalStaked, undefined);
+  assert.equal(div.userStake, undefined);
   assert.equal(typeof div.pendingDividends, "string");
   assert.equal(typeof div.totalDistributed, "string");
 

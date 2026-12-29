@@ -544,14 +544,36 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
     ? await client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "feeRecipientOf", args: [token] })
     : null;
   const deployed = !same(deployedPool, ZERO_ADDRESS);
-  let poolState: { totalStaked: bigint; launchToken: Address; rewardAssets: readonly Address[] } | null = null;
+  let poolState: {
+    launchToken: Address;
+    rewardAsset: Address;
+    totalEligibleSupply: bigint;
+    lastRoundAmount: bigint;
+    undistributed: bigint;
+    totalReceived: bigint;
+    totalClaimed: bigint;
+    roundsPaid: bigint | null;
+  } | null = null;
   if (deployed) {
-    const [totalStaked, launchToken, rewardAssets] = await Promise.all([
-      client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "totalStaked" }),
+    const [launchToken, rewardAsset, totalEligibleSupply, stream] = await Promise.all([
       client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "launchToken" }),
-      client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "rewardAssets" }),
+      client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "rewardAsset" }),
+      client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "totalEligibleSupply" }),
+      client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "streamInfo" }),
     ]);
-    poolState = { totalStaked, launchToken, rewardAssets };
+    const roundsPaid = await client
+      .readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "roundCount" })
+      .catch(() => null);
+    poolState = {
+      launchToken,
+      rewardAsset,
+      totalEligibleSupply,
+      lastRoundAmount: stream[2],
+      undistributed: stream[6],
+      totalReceived: stream[7],
+      totalClaimed: stream[8],
+      roundsPaid,
+    };
   }
   const enabled = feeRecipient !== null && same(feeRecipient, predictedPool);
   const data = {
@@ -581,7 +603,17 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
       ["100% to holders", enabled ? "yes" : "no"],
       ["Mode", data.mode],
       ...(poolState
-        ? ([["Total staked", `${fmtUnits(poolState.totalStaked, 18)} tokens`], ["Reward assets", poolState.rewardAssets.join(", ")]] as [string, string][])
+        ? ([
+            ["Fee sharing", enabled ? "on" : "off"],
+            ["Payout", "automatic to holders, paid in rounds based on how much and how long they hold; no staking"],
+            ["Reward asset", poolState.rewardAsset === ZERO_ADDRESS ? "OKB (native)" : poolState.rewardAsset],
+            ["Rounds paid", poolState.roundsPaid !== null ? poolState.roundsPaid.toString() : "unavailable"],
+            ["Last round", fmtUnits(poolState.lastRoundAmount, 18)],
+            ["Waiting for next round", fmtUnits(poolState.undistributed, 18)],
+            ["Received by pool", fmtUnits(poolState.totalReceived, 18)],
+            ["Paid to holders", fmtUnits(poolState.totalClaimed, 18)],
+            ["Eligible supply", fmtUnits(poolState.totalEligibleSupply, 18) + " tokens"],
+          ] as [string, string][])
         : []),
     ]);
   return { data, text };

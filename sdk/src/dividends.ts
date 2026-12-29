@@ -9,78 +9,175 @@ import {
 import { XLAYER_MAINNET_ADDRESSES, ZERO_ADDRESS } from "./addresses.js";
 import { createOkpadPublicClient } from "./client.js";
 
-/** Native OKB sentinel asset address inside HolderDividendPool. */
+/** Native OKB sentinel reward asset inside HolderDividendPool. */
 export const DIVIDEND_NATIVE_ASSET: Address = ZERO_ADDRESS;
 
-/** Precision scaling factor used by HolderDividendPool.accRewardPerShare (1e27). */
-export const DIVIDEND_ACC_PRECISION = 10n ** 27n;
+/** Precision scaling factor used by the automatic HolderDividendPool accumulator (1e36). */
+export const DIVIDEND_ACC_PRECISION = 10n ** 36n;
 
-/** Maximum tracked reward assets per HolderDividendPool (anti-DoS bound). */
-export const DIVIDEND_MAX_REWARD_ASSETS = 8;
+/** STREAM_DURATION() on the round-based pool: short on-chain minimum round length (anti-gaming guard), in seconds. */
+export const DIVIDEND_STREAM_DURATION = 900n;
+
+/** Minimum payout round length used by the round-based pool, in seconds. */
+export const DIVIDEND_MIN_ROUND_LENGTH = 900n;
+
+/** Gas cap used by batchClaimFor for each native OKB push. */
+export const DIVIDEND_PUSH_GAS_LIMIT = 30_000n;
 
 export const holderDividendFactoryAbi = [
+  {
+    type: "function",
+    name: "owner",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
   {
     type: "function",
     name: "poolImplementation",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "address" }],
+    outputs: [
+      { name: "", type: "address" },
+    ],
   },
   {
     type: "function",
     name: "feeRouter",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "address" }],
+    outputs: [
+      { name: "", type: "address" },
+    ],
   },
   {
     type: "function",
     name: "launchFactory",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "address" }],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "lpLocker",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "swapRouter",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "positionManager",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "v3Factory",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "wokb",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "taxRouter",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
   },
   {
     type: "function",
     name: "poolOf",
     stateMutability: "view",
-    inputs: [{ name: "launchToken", type: "address" }],
-    outputs: [{ name: "", type: "address" }],
+    inputs: [
+      { name: "launchToken", type: "address" },
+    ],
+    outputs: [
+      { name: "", type: "address" },
+    ],
   },
   {
     type: "function",
     name: "poolCount",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "uint256" }],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
   },
   {
     type: "function",
     name: "poolAt",
     stateMutability: "view",
-    inputs: [{ name: "index", type: "uint256" }],
-    outputs: [{ name: "", type: "address" }],
+    inputs: [
+      { name: "index", type: "uint256" },
+    ],
+    outputs: [
+      { name: "", type: "address" },
+    ],
   },
   {
     type: "function",
     name: "predictPool",
     stateMutability: "view",
-    inputs: [{ name: "launchToken", type: "address" }],
-    outputs: [{ name: "", type: "address" }],
+    inputs: [
+      { name: "launchToken", type: "address" },
+    ],
+    outputs: [
+      { name: "", type: "address" },
+    ],
   },
   {
     type: "function",
-    name: "deployPool",
+    name: "setTaxRouter",
     stateMutability: "nonpayable",
-    inputs: [{ name: "launchToken", type: "address" }],
-    outputs: [{ name: "pool", type: "address" }],
+    inputs: [
+      { name: "taxRouter_", type: "address" },
+    ],
+    outputs: [],
   },
   {
     type: "function",
-    name: "ensurePool",
+    name: "deployPoolForLaunch",
     stateMutability: "nonpayable",
-    inputs: [{ name: "launchToken", type: "address" }],
-    outputs: [{ name: "pool", type: "address" }],
+    inputs: [
+      { name: "launchToken", type: "address" },
+      { name: "v3Pool", type: "address" },
+      { name: "quote", type: "address" },
+    ],
+    outputs: [
+      { name: "pool", type: "address" },
+    ],
   },
   {
     type: "event",
@@ -88,141 +185,318 @@ export const holderDividendFactoryAbi = [
     inputs: [
       { name: "launchToken", type: "address", indexed: true },
       { name: "pool", type: "address", indexed: true },
+      { name: "v3Pool", type: "address", indexed: true },
+      { name: "rewardAsset", type: "address", indexed: false },
     ],
+  },
+  {
+    type: "event",
+    name: "TaxRouterSet",
+    inputs: [{ name: "taxRouter", type: "address", indexed: true }],
   },
 ] as const;
 
+/** Automatic (no-staking) HolderDividendPool, matching IHolderDividendPool in the V1.5 design. */
 export const holderDividendPoolAbi = [
+  {
+    type: "function",
+    name: "NATIVE_ASSET",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "DEAD_ADDRESS",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "ACC_PRECISION",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "STREAM_DURATION",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "PUSH_GAS_LIMIT",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
+  },
   {
     type: "function",
     name: "launchToken",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "address" }],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "rewardAsset",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "v3Pool",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
   },
   {
     type: "function",
     name: "feeRouter",
     stateMutability: "view",
     inputs: [],
-    outputs: [{ name: "", type: "address" }],
-  },
-  {
-    type: "function",
-    name: "totalStaked",
-    stateMutability: "view",
-    inputs: [],
-    outputs: [{ name: "", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "stakedBalance",
-    stateMutability: "view",
-    inputs: [{ name: "user", type: "address" }],
-    outputs: [{ name: "", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "lastStakeBlock",
-    stateMutability: "view",
-    inputs: [{ name: "user", type: "address" }],
-    outputs: [{ name: "", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "rewardAssets",
-    stateMutability: "view",
-    inputs: [],
-    outputs: [{ name: "", type: "address[]" }],
-  },
-  {
-    type: "function",
-    name: "assetState",
-    stateMutability: "view",
-    inputs: [{ name: "asset", type: "address" }],
     outputs: [
-      { name: "accRewardPerShare", type: "uint256" },
-      { name: "undistributed", type: "uint256" },
-      { name: "totalReceived", type: "uint256" },
-      { name: "totalClaimed", type: "uint256" },
-      { name: "accountedBalance", type: "uint256" },
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "launchFactory",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "dividendFactory",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "address" },
+    ],
+  },
+  {
+    type: "function",
+    name: "totalEligibleSupply",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "eligibleBalance",
+    stateMutability: "view",
+    inputs: [
+      { name: "user", type: "address" },
+    ],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "isExcluded",
+    stateMutability: "view",
+    inputs: [
+      { name: "account", type: "address" },
+    ],
+    outputs: [
+      { name: "", type: "bool" },
     ],
   },
   {
     type: "function",
     name: "pendingRewards",
     stateMutability: "view",
-    inputs: [{ name: "user", type: "address" }],
-    outputs: [{ name: "", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "pendingRewardsToken",
-    stateMutability: "view",
     inputs: [
       { name: "user", type: "address" },
-      { name: "asset", type: "address" },
     ],
-    outputs: [{ name: "", type: "uint256" }],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
   },
   {
     type: "function",
-    name: "previewPendingRewards",
+    name: "batchPendingRewards",
     stateMutability: "view",
     inputs: [
-      { name: "user", type: "address" },
-      { name: "asset", type: "address" },
+      { name: "users", type: "address[]" },
     ],
-    outputs: [{ name: "", type: "uint256" }],
+    outputs: [
+      { name: "amounts", type: "uint256[]" },
+    ],
+  },
+  // Additive round views (CHANGES.md). Callers should tolerate these reverting on pools without them.
+  {
+    type: "function",
+    name: "roundCount",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
   },
   {
     type: "function",
-    name: "stake",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "amount", type: "uint256" }],
-    outputs: [],
+    name: "roundWeight",
+    stateMutability: "view",
+    inputs: [
+      { name: "round", type: "uint256" },
+      { name: "user", type: "address" },
+    ],
+    outputs: [
+      { name: "", type: "uint256" },
+    ],
   },
   {
     type: "function",
-    name: "unstake",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "amount", type: "uint256" }],
-    outputs: [],
+    name: "streamInfo",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "asset", type: "address" },
+      { name: "accRewardPerShare", type: "uint256" },
+      { name: "streamTotal", type: "uint256" },
+      { name: "streamDistributed", type: "uint256" },
+      { name: "streamStart", type: "uint64" },
+      { name: "periodFinish", type: "uint64" },
+      { name: "undistributed", type: "uint256" },
+      { name: "totalReceived", type: "uint256" },
+      { name: "totalClaimed", type: "uint256" },
+      { name: "eligibleSupply", type: "uint256" },
+    ],
   },
   {
     type: "function",
     name: "syncRewards",
     stateMutability: "nonpayable",
     inputs: [],
-    outputs: [{ name: "distributed", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "syncRewardsToken",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "asset", type: "address" }],
-    outputs: [{ name: "distributed", type: "uint256" }],
+    outputs: [
+      { name: "newlyArrived", type: "uint256" },
+    ],
   },
   {
     type: "function",
     name: "claim",
     stateMutability: "nonpayable",
     inputs: [],
-    outputs: [{ name: "amount", type: "uint256" }],
+    outputs: [
+      { name: "amount", type: "uint256" },
+    ],
   },
   {
     type: "function",
-    name: "claimToken",
+    name: "claimFor",
     stateMutability: "nonpayable",
-    inputs: [{ name: "asset", type: "address" }],
-    outputs: [{ name: "amount", type: "uint256" }],
+    inputs: [
+      { name: "user", type: "address" },
+    ],
+    outputs: [
+      { name: "amount", type: "uint256" },
+    ],
   },
   {
     type: "function",
-    name: "claimAll",
+    name: "batchClaimFor",
     stateMutability: "nonpayable",
-    inputs: [],
-    outputs: [{ name: "assetsClaimed", type: "uint256" }],
+    inputs: [
+      { name: "users", type: "address[]" },
+    ],
+    outputs: [
+      { name: "paidCount", type: "uint256" },
+      { name: "totalPaid", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "excludeV3Pool",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "poolAddr", type: "address" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "setExcludedContract",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "account", type: "address" },
+      { name: "excluded", type: "bool" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "event",
+    name: "RewardsClaimed",
+    inputs: [
+      { name: "user", type: "address", indexed: true },
+      { name: "rewardAsset", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+      { name: "caller", type: "address", indexed: true },
+    ],
+  },
+  {
+    type: "event",
+    name: "PayoutFailed",
+    inputs: [
+      { name: "user", type: "address", indexed: true },
+      { name: "rewardAsset", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "RewardsSynced",
+    inputs: [
+      { name: "rewardAsset", type: "address", indexed: true },
+      { name: "newlyArrived", type: "uint256", indexed: false },
+      { name: "streamedNow", type: "uint256", indexed: false },
+      { name: "undistributed", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "RewardStreamUpdated",
+    inputs: [
+      { name: "rewardAsset", type: "address", indexed: true },
+      { name: "streamTotal", type: "uint256", indexed: false },
+      { name: "rewardRate", type: "uint256", indexed: false },
+      { name: "streamStart", type: "uint64", indexed: false },
+      { name: "periodFinish", type: "uint64", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "ExclusionUpdated",
+    inputs: [
+      { name: "account", type: "address", indexed: true },
+      { name: "excluded", type: "bool", indexed: false },
+    ],
   },
 ] as const;
 
@@ -231,7 +505,7 @@ export interface DividendModeResolution {
   holderDividendsEnabled: boolean;
   /** Exact feeRecipient address to pass to DirectLaunchFactory.launch() / launchQuoted(). */
   feeRecipient: Address;
-  /** Share of total trading/tax fees going to stakers (7000 bps = 70%) or 0 when disabled. */
+  /** Share of total trading/tax fees going to holders (7000 bps = 70%) or 0 when disabled. */
   holderFeeBps: 7000 | 0;
   /** Share of total trading/tax fees going to creator wallet (0 or 7000 bps). */
   creatorWalletFeeBps: 0 | 7000;
@@ -251,8 +525,6 @@ export interface DividendPoolStateOptions {
   client?: PublicClient;
   /** Optional RPC URL used when client is not supplied. */
   rpcUrl?: string;
-  /** Reward asset used for top-level pendingDividends & totalDistributed (defaults to native OKB sentinel ZERO_ADDRESS). */
-  asset?: Address;
 }
 
 export interface DividendPoolLookup {
@@ -267,15 +539,28 @@ export interface DividendPoolLookup {
   readonly deployed: boolean;
 }
 
-export interface DividendAssetSnapshot {
+export interface DividendStreamInfo {
+  readonly pool: Address;
+  readonly deployed: boolean;
+  /** Reward asset: ZERO_ADDRESS for native OKB, otherwise the token's ERC-20 quote. */
   readonly asset: Address;
   readonly accRewardPerShare: bigint;
+  readonly streamTotal: bigint;
+  readonly streamDistributed: bigint;
+  readonly streamStart: bigint;
+  readonly periodFinish: bigint;
   readonly undistributed: bigint;
   readonly totalReceived: bigint;
   readonly totalClaimed: bigint;
-  readonly totalDistributed: bigint;
-  readonly accountedBalance: bigint;
-  readonly pendingForAccount: bigint;
+  readonly eligibleSupply: bigint;
+  /** Last closed round amount (streamTotal, equal to streamDistributed). */
+  readonly lastRoundAmount: bigint;
+  /** Start of the current open round (streamStart). */
+  readonly roundStart: bigint;
+  /** Earliest time the current round may close (periodFinish). */
+  readonly earliestClose: bigint;
+  /** Seconds until earliestClose, 0 when it has passed. */
+  readonly secondsUntilEarliestClose: bigint;
 }
 
 export interface DividendPoolState {
@@ -283,22 +568,29 @@ export interface DividendPoolState {
   readonly deployed: boolean;
   readonly launchToken: Address | null;
   readonly feeRouter: Address | null;
+  /** Single reward asset of the pool (ZERO_ADDRESS = native OKB). */
+  readonly rewardAsset: Address | null;
   readonly account: Address | null;
-  readonly totalStaked: bigint;
-  readonly userStake: bigint;
-  readonly userLastStakeBlock: bigint;
+  /** Tokens held by eligible holders (excludes LP pool, lockers, routers, burn address). */
+  readonly totalEligibleSupply: bigint;
+  /** The account's dividend-eligible balance. Holders earn automatically on what they hold. */
+  readonly eligibleBalance: bigint;
+  /** True when the account is excluded from dividends (LP pool, routers, contracts excluded by the factory owner). */
+  readonly accountExcluded: boolean;
   readonly pendingDividends: bigint;
-  readonly totalDistributed: bigint;
+  readonly stream: DividendStreamInfo | null;
+  /** Closed payout rounds (roundCount), or null if the pool does not expose it. */
+  readonly roundsPaid: bigint | null;
   readonly totalReceived: bigint;
   readonly totalClaimed: bigint;
   readonly undistributed: bigint;
-  readonly rewardAssets: readonly Address[];
-  readonly assets: readonly DividendAssetSnapshot[];
+  /** Amount paid in the last closed round (streamInfo.streamDistributed). */
+  readonly totalDistributed: bigint;
 }
 
 function normalizeAddress(addr: string, label: string): Address {
   if (!isAddress(addr, { strict: false })) {
-    throw new TypeError(`${label} must be a valid 0x-prefixed EVM address`);
+    throw new TypeError(label + " must be a valid 0x-prefixed EVM address");
   }
   return getAddress(addr);
 }
@@ -309,7 +601,7 @@ function resolveClient(options?: { client?: PublicClient; rpcUrl?: string }): Pu
 
 /**
  * Look up the HolderDividendPool for a launch token on X Layer Mainnet (196).
- * Reads both `poolOf(token)` and `predictPool(token)` on HolderDividendFactory.
+ * Reads both poolOf(token) and predictPool(token) on HolderDividendFactory.
  */
 export async function getDividendPoolForToken(
   token: Address,
@@ -347,21 +639,106 @@ export async function getDividendPoolForToken(
   };
 }
 
+function streamFromTuple(
+  pool: Address,
+  t: readonly [Address, bigint, bigint, bigint, number | bigint, number | bigint, bigint, bigint, bigint, bigint],
+  nowSec: bigint,
+): DividendStreamInfo {
+  const [asset, accRewardPerShare, streamTotal, streamDistributed, streamStart, periodFinish, undistributed, totalReceived, totalClaimed, eligibleSupply] = t;
+  const finish = BigInt(periodFinish);
+  const secondsUntilEarliestClose = finish > nowSec ? finish - nowSec : 0n;
+  return {
+    pool,
+    deployed: true,
+    asset,
+    accRewardPerShare,
+    streamTotal,
+    streamDistributed,
+    streamStart: BigInt(streamStart),
+    periodFinish: finish,
+    undistributed,
+    totalReceived,
+    totalClaimed,
+    eligibleSupply,
+    lastRoundAmount: streamTotal,
+    roundStart: BigInt(streamStart),
+    earliestClose: finish,
+    secondsUntilEarliestClose,
+  };
+}
+
+const EMPTY_STREAM_TUPLE = [ZERO_ADDRESS, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n] as const;
+
+/** Read the round state of an automatic HolderDividendPool (streamInfo, mapped to rounds). */
+export async function getDividendStreamInfo(
+  pool: Address,
+  options?: DividendPoolStateOptions & { nowSec?: bigint },
+): Promise<DividendStreamInfo> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const client = resolveClient(options);
+  const code = await client.getCode({ address: normalizedPool });
+  if (!code || code === "0x") {
+    return { ...streamFromTuple(normalizedPool, EMPTY_STREAM_TUPLE, 0n), deployed: false };
+  }
+  const t = await client.readContract({
+    address: normalizedPool,
+    abi: holderDividendPoolAbi,
+    functionName: "streamInfo",
+  });
+  const nowSec = options?.nowSec ?? BigInt(Math.floor(Date.now() / 1000));
+  return streamFromTuple(normalizedPool, t, nowSec);
+}
+
+/** Read one holder's pending automatic dividends (already accrued, paid by the keeper or claimable). */
+export async function getPendingDividends(
+  pool: Address,
+  account: Address,
+  options?: DividendPoolStateOptions,
+): Promise<bigint> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const normalizedAccount = normalizeAddress(account, "account");
+  const client = resolveClient(options);
+  const code = await client.getCode({ address: normalizedPool });
+  if (!code || code === "0x") return 0n;
+  return client.readContract({
+    address: normalizedPool,
+    abi: holderDividendPoolAbi,
+    functionName: "pendingRewards",
+    args: [normalizedAccount],
+  });
+}
+
+/** Read pending dividends for many holders in one call (keeper helper). */
+export async function getBatchPendingDividends(
+  pool: Address,
+  accounts: readonly Address[],
+  options?: DividendPoolStateOptions,
+): Promise<bigint[]> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const users = accounts.map((a, i) => normalizeAddress(a, "accounts[" + i + "]"));
+  if (users.length === 0) return [];
+  const client = resolveClient(options);
+  const amounts = await client.readContract({
+    address: normalizedPool,
+    abi: holderDividendPoolAbi,
+    functionName: "batchPendingRewards",
+    args: [users],
+  });
+  return [...amounts];
+}
+
 /**
- * Read live state from a HolderDividendPool clone on X Layer Mainnet (196).
- * If the pool address has no deployed bytecode yet, returns a zeroed state with `deployed: false`.
+ * Read live state from an automatic HolderDividendPool clone on X Layer Mainnet (196).
+ * If the pool address has no deployed bytecode yet, returns a zeroed state with deployed: false.
  */
 export async function getDividendPoolState(
   pool: Address,
   account?: Address,
-  options?: DividendPoolStateOptions,
+  options?: DividendPoolStateOptions & { nowSec?: bigint },
 ): Promise<DividendPoolState> {
   const normalizedPool = normalizeAddress(pool, "pool");
   const normalizedAccount =
     account && account !== ZERO_ADDRESS ? normalizeAddress(account, "account") : null;
-  const primaryAsset = options?.asset
-    ? normalizeAddress(options.asset, "asset")
-    : DIVIDEND_NATIVE_ASSET;
   const client = resolveClient(options);
 
   const code = await client.getCode({ address: normalizedPool });
@@ -371,138 +748,95 @@ export async function getDividendPoolState(
       deployed: false,
       launchToken: null,
       feeRouter: null,
+      rewardAsset: null,
       account: normalizedAccount,
-      totalStaked: 0n,
-      userStake: 0n,
-      userLastStakeBlock: 0n,
+      totalEligibleSupply: 0n,
+      eligibleBalance: 0n,
+      accountExcluded: false,
       pendingDividends: 0n,
-      totalDistributed: 0n,
+      stream: null,
+      roundsPaid: null,
       totalReceived: 0n,
       totalClaimed: 0n,
       undistributed: 0n,
-      rewardAssets: [],
-      assets: [],
+      totalDistributed: 0n,
     };
   }
 
-  const [launchToken, feeRouter, totalStaked, rawRewardAssets] = await Promise.all([
-    client.readContract({
-      address: normalizedPool,
-      abi: holderDividendPoolAbi,
-      functionName: "launchToken",
-    }),
-    client.readContract({
-      address: normalizedPool,
-      abi: holderDividendPoolAbi,
-      functionName: "feeRouter",
-    }),
-    client.readContract({
-      address: normalizedPool,
-      abi: holderDividendPoolAbi,
-      functionName: "totalStaked",
-    }),
-    client.readContract({
-      address: normalizedPool,
-      abi: holderDividendPoolAbi,
-      functionName: "rewardAssets",
-    }),
-  ]);
-
-  const assetList: Address[] = [...rawRewardAssets];
-  if (!assetList.some((a) => a.toLowerCase() === primaryAsset.toLowerCase())) {
-    assetList.unshift(primaryAsset);
-  }
-
-  const [accountReads, assetSnapshots] = await Promise.all([
-    normalizedAccount
-      ? Promise.all([
-          client.readContract({
+  const [launchToken, feeRouter, rewardAsset, totalEligibleSupply, streamTuple, accountReads, pendingDividends] =
+    await Promise.all([
+      client.readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "launchToken" }),
+      client.readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "feeRouter" }),
+      client.readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "rewardAsset" }),
+      client.readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "totalEligibleSupply" }),
+      client.readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "streamInfo" }),
+      normalizedAccount
+        ? Promise.all([
+            client.readContract({
+              address: normalizedPool,
+              abi: holderDividendPoolAbi,
+              functionName: "eligibleBalance",
+              args: [normalizedAccount],
+            }),
+            client.readContract({
+              address: normalizedPool,
+              abi: holderDividendPoolAbi,
+              functionName: "isExcluded",
+              args: [normalizedAccount],
+            }),
+          ])
+        : Promise.resolve([0n, false] as const),
+      normalizedAccount
+        ? client.readContract({
             address: normalizedPool,
             abi: holderDividendPoolAbi,
-            functionName: "stakedBalance",
+            functionName: "pendingRewards",
             args: [normalizedAccount],
-          }),
-          client.readContract({
-            address: normalizedPool,
-            abi: holderDividendPoolAbi,
-            functionName: "lastStakeBlock",
-            args: [normalizedAccount],
-          }),
-        ])
-      : Promise.resolve([0n, 0n] as const),
-    Promise.all(
-      assetList.map(async (asset): Promise<DividendAssetSnapshot> => {
-        const [stateTuple, pendingForAccount] = await Promise.all([
-          client.readContract({
-            address: normalizedPool,
-            abi: holderDividendPoolAbi,
-            functionName: "assetState",
-            args: [asset],
-          }),
-          normalizedAccount
-            ? client.readContract({
-                address: normalizedPool,
-                abi: holderDividendPoolAbi,
-                functionName: "previewPendingRewards",
-                args: [normalizedAccount, asset],
-              })
-            : Promise.resolve(0n),
-        ]);
-        const [accRewardPerShare, undistributed, totalReceived, totalClaimed, accountedBalance] =
-          stateTuple;
-        const totalDistributed = totalReceived >= undistributed ? totalReceived - undistributed : 0n;
-        return {
-          asset,
-          accRewardPerShare,
-          undistributed,
-          totalReceived,
-          totalClaimed,
-          totalDistributed,
-          accountedBalance,
-          pendingForAccount,
-        };
-      }),
-    ),
-  ]);
+          })
+        : Promise.resolve(0n),
+    ]);
 
-  const [userStake, userLastStakeBlock] = accountReads;
-  const primarySnapshot =
-    assetSnapshots.find((s) => s.asset.toLowerCase() === primaryAsset.toLowerCase()) ??
-    assetSnapshots[0];
+  const roundsPaid = await client
+    .readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "roundCount" })
+    .catch(() => null);
+  const nowSec = options?.nowSec ?? BigInt(Math.floor(Date.now() / 1000));
+  const stream = streamFromTuple(normalizedPool, streamTuple, nowSec);
+  const [eligibleBalance, accountExcluded] = accountReads;
 
   return {
     pool: normalizedPool,
     deployed: true,
     launchToken,
     feeRouter,
+    rewardAsset,
     account: normalizedAccount,
-    totalStaked,
-    userStake,
-    userLastStakeBlock,
-    pendingDividends: primarySnapshot?.pendingForAccount ?? 0n,
-    totalDistributed: primarySnapshot?.totalDistributed ?? 0n,
-    totalReceived: primarySnapshot?.totalReceived ?? 0n,
-    totalClaimed: primarySnapshot?.totalClaimed ?? 0n,
-    undistributed: primarySnapshot?.undistributed ?? 0n,
-    rewardAssets: rawRewardAssets,
-    assets: assetSnapshots,
+    totalEligibleSupply,
+    eligibleBalance,
+    accountExcluded,
+    pendingDividends,
+    stream,
+    roundsPaid,
+    totalReceived: stream.totalReceived,
+    totalClaimed: stream.totalClaimed,
+    undistributed: stream.undistributed,
+    totalDistributed: stream.streamDistributed,
   };
 }
 
 /**
  * Resolve the binary Holder Dividends launch toggle.
- * There is no partial split: either 100% of the 70% creator share goes to stakers via
+ * There is no partial split: either 100% of the 70% creator share goes to holders automatically via
  * the deterministic HolderDividendPool, or 100% goes to the creator's chosen wallet.
  *
- * V1.3: a dividend launch passes the HolderDividendFactory address as `feeRecipient`.
- * DirectLaunchFactory detects `feeRecipient == dividendFactory()` (once the dividend
- * factory is locked) and attaches the token's HolderDividendPool atomically via
- * `ensurePool(token)`, so the stored `feeRecipientOf(token)` is still the pool.
+ * A dividend launch passes the HolderDividendFactory address as feeRecipient.
+ * DirectLaunchFactory detects feeRecipient == dividendFactory() (once the dividend
+ * factory is locked) and deploys and attaches the token's HolderDividendPool atomically,
+ * so the stored feeRecipientOf(token) is the pool.
  */
 export function resolveDividendFeeRecipient(params: {
   holderDividendsEnabled: boolean;
   creatorFeeRecipient: Address;
-  /** Kept for API compatibility; no longer used as the launch feeRecipient on V1.3. */
+  /** Kept for API compatibility; not used as the launch feeRecipient. */
   predictedDividendPool: Address;
   /**
    * HolderDividendFactory to pass as the launch feeRecipient. Defaults to
@@ -530,110 +864,118 @@ export function resolveDividendFeeRecipient(params: {
   };
 }
 
-/** Pure off-chain pro-rata dividend estimator matching HolderDividendPool's 1e27 precision math. */
+/** Pure off-chain pro-rata dividend estimator using the pool's 1e36 precision math. */
 export function computeProRataDividend(params: {
   rewardAmount: bigint;
-  userStake: bigint;
-  totalStaked: bigint;
+  /** Holder's eligible balance. */
+  holderBalance: bigint;
+  totalEligibleSupply: bigint;
 }): bigint {
-  if (params.rewardAmount <= 0n || params.userStake <= 0n || params.totalStaked <= 0n) {
+  if (params.rewardAmount <= 0n || params.holderBalance <= 0n || params.totalEligibleSupply <= 0n) {
     return 0n;
   }
-  const perShare = (params.rewardAmount * DIVIDEND_ACC_PRECISION) / params.totalStaked;
-  return (params.userStake * perShare) / DIVIDEND_ACC_PRECISION;
+  const perShare = (params.rewardAmount * DIVIDEND_ACC_PRECISION) / params.totalEligibleSupply;
+  return (params.holderBalance * perShare) / DIVIDEND_ACC_PRECISION;
 }
 
-export function encodeDeployDividendPool(launchToken: Address): Hex {
-  return encodeFunctionData({
-    abi: holderDividendFactoryAbi,
-    functionName: "deployPool",
-    args: [launchToken],
-  });
-}
-
-export function encodeStakeDividendTokens(amount: bigint): Hex {
-  return encodeFunctionData({
-    abi: holderDividendPoolAbi,
-    functionName: "stake",
-    args: [amount],
-  });
-}
-
-export function encodeUnstakeDividendTokens(amount: bigint): Hex {
-  return encodeFunctionData({
-    abi: holderDividendPoolAbi,
-    functionName: "unstake",
-    args: [amount],
-  });
-}
-
+/** Encode HolderDividendPool.claim() — fallback pull for the connected holder. */
 export function encodeClaimDividends(): Hex {
-  return encodeFunctionData({
-    abi: holderDividendPoolAbi,
-    functionName: "claim",
-  });
+  return encodeFunctionData({ abi: holderDividendPoolAbi, functionName: "claim" });
 }
 
-export function encodeClaimAllDividends(): Hex {
-  return encodeFunctionData({
-    abi: holderDividendPoolAbi,
-    functionName: "claimAll",
-  });
-}
-
-export function encodeSyncDividendRewards(): Hex {
-  return encodeFunctionData({
-    abi: holderDividendPoolAbi,
-    functionName: "syncRewards",
-  });
-}
-
-/** Encode HolderDividendPool.stake(amount) calldata with positive-amount guard. */
-export function encodeStakeCalldata(amount: bigint): Hex {
-  if (amount <= 0n) {
-    throw new RangeError("amount must be greater than 0");
-  }
-  return encodeStakeDividendTokens(amount);
-}
-
-/** Encode HolderDividendPool.unstake(amount) calldata with positive-amount guard. */
-export function encodeUnstakeCalldata(amount: bigint): Hex {
-  if (amount <= 0n) {
-    throw new RangeError("amount must be greater than 0");
-  }
-  return encodeUnstakeDividendTokens(amount);
+/** Alias of encodeClaimDividends(): the fallback "Claim now" call. */
+export function claimDividends(): Hex {
+  return encodeClaimDividends();
 }
 
 /**
  * Encode HolderDividendPool claim calldata.
- * When `asset` is omitted or ZERO_ADDRESS, encodes `claim()` (native OKB).
- * When an ERC-20 `asset` address is provided, encodes `claimToken(asset)`.
+ * The automatic pool pays a single reward asset, so this always encodes claim().
+ * The optional asset argument is accepted for API compatibility and validated when given.
  */
 export function encodeClaimDividendsCalldata(asset?: Address): Hex {
-  if (!asset || asset === ZERO_ADDRESS) {
-    return encodeClaimDividends();
-  }
-  const normalizedAsset = normalizeAddress(asset, "asset");
+  if (asset) normalizeAddress(asset, "asset");
+  return encodeClaimDividends();
+}
+
+/** Encode HolderDividendPool.claimFor(user): permissionless push of one holder's dividends to that holder. */
+export function encodeClaimForDividends(user: Address): Hex {
   return encodeFunctionData({
     abi: holderDividendPoolAbi,
-    functionName: "claimToken",
-    args: [normalizedAsset],
+    functionName: "claimFor",
+    args: [normalizeAddress(user, "user")],
   });
 }
 
-/**
- * Encode HolderDividendPool reward sync calldata.
- * When `asset` is omitted or ZERO_ADDRESS, encodes `syncRewards()` (native OKB).
- * When an ERC-20 `asset` address is provided, encodes `syncRewardsToken(asset)`.
- */
-export function encodeSyncRewardsCalldata(asset?: Address): Hex {
-  if (!asset || asset === ZERO_ADDRESS) {
-    return encodeSyncDividendRewards();
-  }
-  const normalizedAsset = normalizeAddress(asset, "asset");
+/** Encode HolderDividendPool.batchClaimFor(users): permissionless keeper push to many holders. */
+export function encodeBatchClaimForDividends(users: readonly Address[]): Hex {
+  if (users.length === 0) throw new RangeError("users must not be empty");
   return encodeFunctionData({
     abi: holderDividendPoolAbi,
-    functionName: "syncRewardsToken",
-    args: [normalizedAsset],
+    functionName: "batchClaimFor",
+    args: [users.map((u, i) => normalizeAddress(u, "users[" + i + "]"))],
   });
+}
+
+/** Alias of encodeBatchClaimForDividends(users). */
+export function batchClaimDividends(users: readonly Address[]): Hex {
+  return encodeBatchClaimForDividends(users);
+}
+
+/** Encode HolderDividendPool.syncRewards() calldata. */
+export function encodeSyncDividendRewards(): Hex {
+  return encodeFunctionData({ abi: holderDividendPoolAbi, functionName: "syncRewards" });
+}
+
+/** Encode HolderDividendPool.syncRewards() calldata. The optional asset is validated and ignored (single reward asset). */
+export function encodeSyncRewardsCalldata(asset?: Address): Hex {
+  if (asset) normalizeAddress(asset, "asset");
+  return encodeSyncDividendRewards();
+}
+
+/**
+ * Read the number of closed payout rounds (roundCount).
+ * Returns null when the pool is not deployed or does not expose roundCount().
+ */
+export async function getDividendRoundCount(
+  pool: Address,
+  options?: DividendPoolStateOptions,
+): Promise<bigint | null> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const client = resolveClient(options);
+  try {
+    return await client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "roundCount",
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read a holder's time-weighted balance (balance x seconds held) for a closed round (roundWeight).
+ * Returns null when the pool does not expose roundWeight().
+ */
+export async function getDividendRoundWeight(
+  pool: Address,
+  round: bigint,
+  account: Address,
+  options?: DividendPoolStateOptions,
+): Promise<bigint | null> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const normalizedAccount = normalizeAddress(account, "account");
+  if (round < 0n) throw new RangeError("round must be >= 0");
+  const client = resolveClient(options);
+  try {
+    return await client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "roundWeight",
+      args: [round, normalizedAccount],
+    });
+  } catch {
+    return null;
+  }
 }

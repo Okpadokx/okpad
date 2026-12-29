@@ -135,8 +135,8 @@ test("core protocol ABIs expose the functions the SDK encoders and readers rely 
   }
   for (const fn of ["positionOf", "collectFeesForToken"]) assert.ok(has(lpLockerAbi, fn), "LpLocker." + fn);
   for (const fn of ["buyWithOkb", "sellForQuote"]) assert.ok(has(taxRouterAbi, fn), "TaxRouter." + fn);
-  for (const fn of ["deployPool", "predictPool", "poolOf", "poolImplementation"]) assert.ok(has(holderDividendFactoryAbi, fn), "HolderDividendFactory." + fn);
-  for (const fn of ["stake", "unstake", "claim", "claimAll", "claimToken", "syncRewards", "syncRewardsToken"]) {
+  for (const fn of ["deployPoolForLaunch", "predictPool", "poolOf", "poolImplementation"]) assert.ok(has(holderDividendFactoryAbi, fn), "HolderDividendFactory." + fn);
+  for (const fn of ["eligibleBalance", "totalEligibleSupply", "pendingRewards", "streamInfo", "claim", "claimFor", "batchClaimFor", "syncRewards"]) {
     assert.ok(has(holderDividendPoolAbi, fn), "HolderDividendPool." + fn);
   }
   // Read helpers must be view; nothing the SDK reads should be state-changing.
@@ -238,42 +238,23 @@ test("TaxRouter encoders: buyWithOkb carries OKB value, sellForQuote carries non
   assert.deepEqual(sellDecoded.args, [TOKEN, 999n, 11n]);
 });
 
-test("HolderDividendFactory encoder: deployPool(launchToken)", () => {
-  const data = sdk.encodeDeployDividendPool(TOKEN);
-  assert.equal(data.slice(0, 10), toFunctionSelector("deployPool(address)"));
-  const decoded = decodeFunctionData({ abi: holderDividendFactoryAbi, data });
-  assert.equal(decoded.functionName, "deployPool");
-  assert.equal(decoded.args[0], TOKEN);
-});
-
-test("HolderDividendPool encoders: stake, unstake, claim, claimAll, syncRewards and asset variants", () => {
-  const stake = decodeFunctionData({ abi: holderDividendPoolAbi, data: sdk.encodeStakeDividendTokens(42n) });
-  assert.equal(stake.functionName, "stake");
-  assert.equal(stake.args[0], 42n);
-  const unstake = decodeFunctionData({ abi: holderDividendPoolAbi, data: sdk.encodeUnstakeDividendTokens(43n) });
-  assert.equal(unstake.functionName, "unstake");
-  assert.equal(unstake.args[0], 43n);
+test("automatic HolderDividendPool encoders: claim, claimFor, batchClaimFor, syncRewards", () => {
   assert.equal(sdk.encodeClaimDividends(), toFunctionSelector("claim()"));
-  assert.equal(sdk.encodeClaimAllDividends(), toFunctionSelector("claimAll()"));
-  assert.equal(sdk.encodeSyncDividendRewards(), toFunctionSelector("syncRewards()"));
-
-  assert.equal(sdk.encodeStakeCalldata(1n), sdk.encodeStakeDividendTokens(1n));
-  assert.equal(sdk.encodeUnstakeCalldata(1n), sdk.encodeUnstakeDividendTokens(1n));
-  assert.throws(() => sdk.encodeStakeCalldata(0n), RangeError);
-  assert.throws(() => sdk.encodeUnstakeCalldata(0n), RangeError);
-  assert.throws(() => sdk.encodeStakeCalldata(-1n), RangeError);
-
+  assert.equal(sdk.claimDividends(), toFunctionSelector("claim()"));
   assert.equal(sdk.encodeClaimDividendsCalldata(), sdk.encodeClaimDividends());
   assert.equal(sdk.encodeClaimDividendsCalldata(ZERO_ADDRESS), sdk.encodeClaimDividends());
-  const claimToken = decodeFunctionData({ abi: holderDividendPoolAbi, data: sdk.encodeClaimDividendsCalldata(A.USDC.toLowerCase()) });
-  assert.equal(claimToken.functionName, "claimToken");
-  assert.equal(claimToken.args[0], A.USDC);
-
+  const claimFor = decodeFunctionData({ abi: holderDividendPoolAbi, data: sdk.encodeClaimForDividends(TOKEN) });
+  assert.equal(claimFor.functionName, "claimFor");
+  assert.equal(claimFor.args[0], TOKEN);
+  const batch = decodeFunctionData({ abi: holderDividendPoolAbi, data: sdk.batchClaimDividends([TOKEN, CREATOR]) });
+  assert.equal(batch.functionName, "batchClaimFor");
+  assert.deepEqual(batch.args[0], [TOKEN, CREATOR]);
+  assert.equal(sdk.encodeSyncDividendRewards(), toFunctionSelector("syncRewards()"));
   assert.equal(sdk.encodeSyncRewardsCalldata(), sdk.encodeSyncDividendRewards());
-  const syncToken = decodeFunctionData({ abi: holderDividendPoolAbi, data: sdk.encodeSyncRewardsCalldata(A.USDG) });
-  assert.equal(syncToken.functionName, "syncRewardsToken");
-  assert.equal(syncToken.args[0], A.USDG);
   assert.throws(() => sdk.encodeClaimDividendsCalldata("0xnotanaddress"));
+  for (const removed of ["encodeStakeDividendTokens", "encodeUnstakeDividendTokens", "encodeStakeCalldata", "encodeUnstakeCalldata", "encodeClaimAllDividends", "encodeDeployDividendPool"]) {
+    assert.equal(sdk[removed], undefined, removed + " must be removed for automatic dividends");
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -445,6 +426,6 @@ test("protocol constants: 70/10/20 split, 1% pool fee, 500 bps tax cap, 1B suppl
   assert.equal(sdk.TOKEN_TOTAL_SUPPLY, 10n ** 27n);
   assert.equal(sdk.TOKEN_DECIMALS, 18);
   assert.equal(sdk.LAUNCH_FEE_WEI, 10n ** 16n);
-  assert.equal(sdk.DIVIDEND_ACC_PRECISION, 10n ** 27n);
+  assert.equal(sdk.DIVIDEND_ACC_PRECISION, 10n ** 36n);
   assert.equal(sdk.DIVIDEND_NATIVE_ASSET, ZERO_ADDRESS);
 });

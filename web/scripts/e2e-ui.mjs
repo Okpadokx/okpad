@@ -398,7 +398,7 @@ async function runViewport(browser, viewport, label) {
   await page.getByText("Wallet address (0x...) that receives the creator fees. Leave blank to use your connected wallet.").waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).click();
-  await page.getByText("100% of creator fees go to staked holders automatically.").first().waitFor();
+  await page.getByText("Fee sharing: 100% of creator fees go to holders automatically, just for holding.").first().waitFor();
   if ((await page.getByPlaceholder("0x... X Layer wallet address").count()) > 0) {
     fail(`${label} holder dividends toggle did not replace the creator fee recipient field`);
   }

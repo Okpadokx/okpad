@@ -107,7 +107,6 @@ test("live X Layer 196: all 6 mainnet contracts respond through @okpad/sdk (read
   assert.equal(typeof (await read(A.HolderDividendFactory, holderDividendFactoryAbi, "poolCount")), "bigint");
 
   // HolderDividendPool implementation (uninitialized clone template)
-  assert.equal(await read(A.HolderDividendPoolImplementation, holderDividendPoolAbi, "totalStaked"), 0n);
   assert.equal(String(await read(A.HolderDividendPoolImplementation, holderDividendPoolAbi, "launchToken")).toLowerCase(), ZERO_ADDRESS);
 
   // Combined snapshot helper
