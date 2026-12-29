@@ -7,9 +7,9 @@
  * floor and parks token-side fees in pendingTokenFees.
  *
  * Anyone can raise a pool's observation cardinality, so each run the keeper:
- *  1. calls pool.increaseObservationCardinalityNext(target=300) on pools of
- *     active tokens: every dividend token, plus standard tokens that have
- *     traded (non-zero fee growth) or already have parked fees. At most
+ *  1. calls pool.increaseObservationCardinalityNext(target=300) on every
+ *     launch pool whose observationCardinalityNext is below 300 (dividend or
+ *     standard, traded or idle). At most
  *     KEEPER_MAX_ORACLE_GROWS_PER_RUN (default 1) growth txs per run, because
  *     growing 32 -> 300 costs ~6M gas and the keeper wallet holds ~0.01 OKB.
  *     Growth runs before fee collection so history can build before fees park.
@@ -163,7 +163,7 @@ async function pendingFees(rpc: RpcClient, config: KeeperConfig, token: Address,
   return readContract<bigint>(rpc, config.addresses.lpLocker, lpLockerAbi, "pendingTokenFees", [token], block).catch(() => 0n);
 }
 
-/** Step 1: grow observation cardinality on active pools, capped per run. */
+/** Step 1: grow observation cardinality on every launch pool below the target (hidden test tokens skipped), capped per run. */
 export async function growPoolOracles(p: {
   rpc: RpcClient;
   config: KeeperConfig;
@@ -185,16 +185,12 @@ export async function growPoolOracles(p: {
       );
       const next = Number(slot0[4]);
       if (next >= target) continue;
-      if (!lp.dividend) {
-        const active = (await hasTraded(rpc, lp.pool, "latest")) || (await pendingFees(rpc, config, lp.token, "latest")) > 0n;
-        if (!active) continue;
-      }
       candidates.push({ lp, next });
     } catch (error) {
       log(`oracle check failed for ${lp.symbol} (${lp.token}): ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  // Dividend tokens first, then standard tokens with trading.
+  // Dividend tokens first, then the other launch pools.
   candidates.sort((a, b) => Number(b.lp.dividend) - Number(a.lp.dividend));
   let sent = 0;
   for (const c of candidates) {
@@ -226,8 +222,11 @@ export async function clearParkedTokenFees(p: {
   runCall: RunCall;
   outcomes: TxOutcome[];
   log: (m: string) => void;
+  /** Receives a warning for every token whose token-side fees are still parked at the end of the run. */
+  warnings?: string[];
 }): Promise<void> {
   const { rpc, config, pools, runCall, outcomes, log } = p;
+  const warnings = p.warnings ?? [];
   const block = await rpc.blockNumber();
   for (const lp of pools) {
     if (isHiddenTestToken(lp.token, config.skipTokens)) continue;
@@ -235,12 +234,15 @@ export async function clearParkedTokenFees(p: {
       const pending = await pendingFees(rpc, config, lp.token, block);
       if (pending === 0n) continue;
       if (!(await twapAvailable(rpc, lp.pool, block))) {
-        log(`parked token fees for ${lp.symbol} (${lp.token}) left alone: TWAP not available yet (pending=${pending})`);
+        const msg = `parked token fees still parked for ${lp.symbol} (${lp.token}): TWAP not available yet (pending=${pending})`;
+        log(msg);
+        warnings.push(msg);
         continue;
       }
+      let clearOut: TxOutcome | null = null;
       if (lp.dividend && lp.distributor) {
         log(`clearing parked token fees for dividend token ${lp.symbol} (${lp.token}) via syncRewards (pending=${pending})`);
-        await runCall(
+        clearOut = await runCall(
           {
             kind: "harvest",
             label: `syncRewards (clear parked token fees) ${lp.distributor}`,
@@ -254,7 +256,7 @@ export async function clearParkedTokenFees(p: {
         );
       } else if (!lp.dividend) {
         log(`clearing parked token fees for standard token ${lp.symbol} (${lp.token}) via collectFeesForToken (pending=${pending})`);
-        await runCall(
+        clearOut = await runCall(
           {
             kind: "collect",
             label: `collectFeesForToken (clear parked token fees) ${lp.symbol} (${lp.token})`,
@@ -265,6 +267,15 @@ export async function clearParkedTokenFees(p: {
           },
           outcomes,
         );
+      }
+      // Dry-run only simulates, so pending cannot change there; judge by the simulation result instead.
+      const simulatedOk = clearOut?.status === "simulated";
+      const after = simulatedOk ? 0n : await pendingFees(rpc, config, lp.token, "latest");
+      if (!simulatedOk && after > 0n) {
+        const why = clearOut === null ? "clearing deferred" : `clearing ${clearOut.status}`;
+        const msg = `parked token fees still parked for ${lp.symbol} (${lp.token}) after clearing attempt (${why}, pending=${after})`;
+        log(msg);
+        warnings.push(msg);
       }
     } catch (error) {
       log(`parked-fee check failed for ${lp.symbol} (${lp.token}): ${error instanceof Error ? error.message : String(error)}`);
