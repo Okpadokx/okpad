@@ -4,22 +4,42 @@ All notable changes to OKPad are documented in this file.
 
 ## Unreleased
 
+---
+
+## [1.5.0] - 2026-12-28
+
+**OKPad V1.1 on X Layer Mainnet, Security Hardening & Unified Branding** (Release PR [#79](https://github.com/Okpadokx/okpad/pull/79))
+
+### Deployment
+- **V1.1 on X Layer Mainnet `196` (PR #68):** Deployed six core contracts, including `DirectLaunchFactory` (`0x6312F9f362d13fc18b1CD38ADECf451175b55b74`), which was deployed at block `79733501`. All six are Sourcify exact-match verified. V1.1 supports 29 quote assets and replaces the earlier V1 deployment for new launches. See the [deployment manifest](./deployments/xlayer-196.json) and [upgrade notes](./docs/V1_1_UPGRADE_NOTES.md).
+- **Live end-to-end verification (PR #71):** Recorded 21 confirmed Mainnet transactions covering standard and Holder Dividends launches, swaps, locked liquidity, fee collection, and claims in [`docs/V1_1_MAINNET_VERIFICATION.md`](./docs/V1_1_MAINNET_VERIFICATION.md).
+
+### Security
+- **V1.1 contract protections (PRs #65, #66):** Added `FeeRouter` handling for WOKB withdrawals, nonzero minimum outputs for buybacks, `LpLocker` slippage protection, and a reserved primary quote slot in `HolderDividendPool`.
+- **Dependencies (PRs #74, #78):** Updated Next.js from `15.5.9` to `15.5.31`, patched other dependency advisories, and resolved the remaining `zod` advisories with a scoped override. As of December 28, 2026, `npm audit` reports **0 vulnerabilities** across all six workspaces (`web`, `sdk`, `cli`, `mcp`, `indexer`, and `examples`).
+- **CI and API hardening (PRs #52, #71, #73, #74, #78):** Strengthened web API and SDK validation, set workflow permissions to read-only, published verification results from CI, and made high and critical `npm audit` advisories fail the Dependency Audit job.
+- **Security documentation (PRs #69, #72, #77):** Published the [security audit report](./docs/SECURITY_AUDIT_REPORT.md), [audit readiness report](./docs/AUDIT_READINESS_REPORT.md), and [multisig governance runbook](./docs/MULTISIG_GOVERNANCE.md). These describe internal verification; no independent third-party audit has been completed. The Safe multisig and timelock migration is documented but has not been executed.
+
 ### Added
-- **Protocol & Contract Map and Security Verification Report:** Upgraded `README.md` with a Mermaid architecture diagram, clickable contract map, all 6 Sourcify exact-match verification links, and reproducible verification commands; added `docs/SECURITY_AUDIT_REPORT.md` with live `forge test --fuzz-runs 2000`, `forge coverage --ir-minimum --report summary`, `forge build --sizes`, and static-analysis results.
-- **Verifiable CI proofs (PR #52):** The `Security` workflow publishes Foundry, Slither, and live Mainnet `196` verification results to job summaries and downloadable artifacts.
-- **Interactive TradingView chart (PR #53):** Token pages gained a TradingView chart with `1m` / `5m` timeframes and a phone-only trade bar.
-- **Referrals (PR #56):** Users can enter the code of the person who invited them and customize their own referral code.
-- **GitHub issue forms:** Added structured bug report and feature request forms and an issue template chooser that links security reports to `SECURITY.md`.
+- **Documentation and CI proofs (PR #52):** Published a Mermaid architecture diagram, contract map, and Sourcify verification links in `README.md`. The Security workflow uploads Foundry, Slither, and live Mainnet `196` verification results.
+- **Interactive TradingView chart (PR #53):** Added a chart with `1m` / `5m` timeframes and a phone-only trade bar to token pages.
+- **Referrals (PR #56):** Users can enter a referrer's code and customize their own referral code.
+- **Site pages and sharing (PRs #57, #59, #62):** Added a site footer, Terms and Privacy pages, a trader and developer `/docs` hub, and per-token share metadata and OpenGraph images.
+- **GitHub issue forms (PR #60):** Added structured bug report and feature request forms, with security reports directed to [`SECURITY.md`](./SECURITY.md).
 
 ### Changed
-- **Web terminal UI polish (PR #16):** Refined the `okpad.family` terminal interface, fixed launch market-cap presets, mobile Trade tab overlap, and liquidity labels.
-- **Web visual redesign and Holder Dividends UI:** Rebuilt `okpad.family` with live USD price/market-cap formatting (subscript-zero notation), a binary "Send 100% of Creator Fees to Token Holders" toggle on Launch, and a Holder Dividends staking/claim panel wired to live Mainnet `196` `HolderDividendFactory`.
-- **Terminal visual upgrade (PR #54):** Layered carbon surfaces, gradient-ring token avatars, and color-coded price-change pills.
-- **Homepage header and Launch tab (PR #50):** Cleaned up the homepage header, refreshed the OpenGraph card, and sharpened the Launch tab.
-- **Community health files:** Expanded `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and the pull request template.
+- **Unified O+K brand mark (PR #76):** Applied the white open O and emerald `#00E38A` K mark to the navigation, documentation, footer, wallet connection dialog, favicons, and share cards.
+- **Flat editorial `/docs` (PR #75):** Replaced boxed headers, statistic pills, numbered section labels, and nested cards with a flat layout, and fixed the sticky header and table of contents.
+- **Web interface (PRs #50, #54, #58, #61, #64, #67, #70):** Decluttered Explore and Trade panels, refined the Leaderboard, Profile, Earn, Burn, and Launch views, changed starting market-cap presets to USD-only labels, and improved SEO metadata.
+- **Performance (PRs #63, #64):** Parallelized RPC and market data requests and added caching.
 
 ### Fixed
-- **Buy buttons (PR #55):** Launchpad and token Buy buttons now open wallet connect when disconnected, switch to X Layer Mainnet `196` when needed, send standard buys as a single native OKB transaction, refresh the quote on click, and show inline status, errors, and an explorer link.
+- **`xBTC` salt guard (PR #76):** The SDK and web app now select a launch salt that places the predicted token below `xBTC`, which avoids the overflow in the deployed V1.1 `LaunchMath`. If a custom salt would fail, the launch stops and asks for a different one.
+- **`LaunchMath` overflow (PR #77, source only):** Fixed `LaunchMath.sqrtPriceX96FromAmounts()` for all 29 quote assets in both token orders. The same change adds pool TWAP observation slots, prevents duplicate quote entries, restricts the main buyback token to WOKB-quoted tokens, and prevents double-counting fees on retries. **These contract source changes are not deployed on X Layer Mainnet**; the live V1.1 contracts are unchanged and the web app uses the `xBTC` salt guard.
+- **Buy buttons (PR #55):** Buy buttons open wallet connection when disconnected, switch to X Layer Mainnet `196` when needed, and send standard buys as a single native OKB transaction.
+
+### Tests
+- Baseline on `develop` at `45cb298`: **235/235** Foundry tests passed (**212** non-fork and **23** live Mainnet fork tests), including **18,000** fuzz inputs and **65,536** calls across seven invariant suites. JavaScript/TypeScript tests: **216 passed, 1 optional live test skipped, 0 failed**. See [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md).
 
 ---
 
