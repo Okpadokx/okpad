@@ -140,6 +140,9 @@ contract OKPadHolderDividendsInvariantTest is StdInvariant, Test {
             wokb
         );
 
+        vm.prank(owner);
+        divFactory.setTaxRouter(makeAddr("taxRouter"));
+
         token = new MockHookedLaunchToken(v3Pool);
         vm.prank(launchFactory);
         pool = HolderDividendPool(payable(divFactory.deployPoolForLaunch(address(token), v3Pool, wokb)));

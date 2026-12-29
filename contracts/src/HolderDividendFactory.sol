@@ -22,6 +22,8 @@ contract HolderDividendFactory is Ownable2Step, IHolderDividendFactory {
     address public immutable v3Factory;
     address public immutable wokb;
 
+    error TaxRouterNotSet();
+
     address public taxRouter;
 
     mapping(address => address) public poolOf;
@@ -88,23 +90,16 @@ contract HolderDividendFactory is Ownable2Step, IHolderDividendFactory {
             revert ZeroAddress();
         }
         if (poolOf[launchToken] != address(0)) revert PoolAlreadyDeployed();
+        if (taxRouter == address(0)) revert TaxRouterNotSet();
 
         address rewardAsset = quote == wokb ? address(0) : quote;
         pool = Clones.cloneDeterministic(poolImplementation, _salt(launchToken));
 
-        address[] memory initialExcluded;
-        if (taxRouter != address(0)) {
-            initialExcluded = new address[](4);
-            initialExcluded[0] = lpLocker;
-            initialExcluded[1] = swapRouter;
-            initialExcluded[2] = positionManager;
-            initialExcluded[3] = taxRouter;
-        } else {
-            initialExcluded = new address[](3);
-            initialExcluded[0] = lpLocker;
-            initialExcluded[1] = swapRouter;
-            initialExcluded[2] = positionManager;
-        }
+        address[] memory initialExcluded = new address[](4);
+        initialExcluded[0] = lpLocker;
+        initialExcluded[1] = swapRouter;
+        initialExcluded[2] = positionManager;
+        initialExcluded[3] = taxRouter;
 
         poolOf[launchToken] = pool;
         _allPools.push(pool);
