@@ -1491,6 +1491,9 @@ function LaunchView({
               ))}
             </div>
             <p className="mt-1 text-xs">Locked permanently at launch · max 5%</p>
+            <p className="mt-1 text-xs" data-testid="tax-scope-note">
+              Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+            </p>
           </div>
           <div className="text-sm text-mute">
             Starting market cap
