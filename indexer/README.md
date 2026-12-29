@@ -20,7 +20,7 @@ Event names and signatures match `abis/*.json` and `contracts/src/`. The factory
 allow-listing with `QuoteConfigured(address indexed quote, bool allowed, uint8 decimals, uint256 preset0, uint256 preset1, uint256 preset2)`;
 there is no `QuoteAllowed` event.
 
-- Start block: `79646597` (factory deployment)
+- Start block: `79733501` (factory deployment)
 - RPC endpoints: `https://rpc.xlayer.tech`, `https://xlayerrpc.okx.com`
 
 ## Usage
@@ -49,7 +49,7 @@ node dist/cli.js status
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `XLAYER_RPC_URLS` | `https://rpc.xlayer.tech,https://xlayerrpc.okx.com` | Comma-separated RPC endpoints, tried in order with failover |
-| `INDEXER_START_BLOCK` | `79646597` | First block to scan |
+| `INDEXER_START_BLOCK` | `79733501` | First block to scan |
 | `INDEXER_CHUNK_SIZE` | `100` | Blocks per `eth_getLogs` request (public X Layer endpoints reject ranges above 100) |
 | `INDEXER_CONFIRMATIONS` | `2` | Blocks to stay behind the head |
 | `INDEXER_STATE_PATH` | `data/state.json` | Checkpoint file |
@@ -79,7 +79,7 @@ node dist/cli.js status
   "version": 1,
   "network": "xlayer",
   "chainId": 196,
-  "startBlock": 79646597,
+  "startBlock": 79733501,
   "cursor": { "lastBlock": 0, "lastBlockHash": "0x...", "updatedAt": "..." },
   "tokens": [{ "address": "0x...", "symbol": "...", "quote": "0x...", "extraTaxBps": 0, "lpLocked": true }],
   "quotes": [{ "quote": "0x...", "allowed": true, "decimals": 18 }],
@@ -99,6 +99,7 @@ indexer builds on the same addresses, start block and entity model.
 ## Tests
 
 `npm test` compiles the sources and runs unit tests with the Node.js test runner: log decoding against
-real mainnet logs (`test/fixtures/mainnet-logs.json`), chunking and adaptive ranges, RPC failover and
+historical V1 mainnet logs (`test/fixtures/mainnet-logs.json`, with emitter addresses remapped to V1.1),
+chunking and adaptive ranges, RPC failover and
 retries, derived state, deduplication, checkpoint persistence, resume, reset, wrong-chain rejection and
 reorg rollback. The tests use an in-memory RPC and do not need network access.

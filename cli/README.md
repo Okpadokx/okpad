@@ -15,7 +15,7 @@ node dist/index.js --help
 npm link             # then: okpad --help
 ```
 
-Requires Node.js 20+.
+Requires Node.js 20+. Install the SDK dependencies first with `cd sdk && npm ci` from the repository root.
 
 ## Commands
 
@@ -26,7 +26,7 @@ Requires Node.js 20+.
 | `okpad token <address> [--json]` | Inspects one token: pool, LP NFT id and lock status in `LpLocker`, quote, extra tax, starting market cap, dividend pool | live read |
 | `okpad fee-router [--json]` | Reads live `FeeRouter` state: 70/10/20 splits, totals, OKB and quote buyback reserves, `mainToken` status | live read |
 | `okpad dividends <token> [--json]` | Checks `HolderDividendFactory` (`predictPool`, `poolOf`) and whether the token's fee recipient is its dividend pool (100% of the creator share to holders) | live read |
-| `okpad v2-validate --anti-snipe <off\|3s\|20s\|60s> --buy-tax-bps <n> --sell-tax-bps <n> [--holder-dividends] [--json]` | Validates a V2 launch config with `validateV2LaunchConfig` and prints the anti-snipe LP-fee decay curve | offline |
+| `okpad v2-validate --anti-snipe <off\|3s\|20s\|60s> --buy-tax-bps <n> --sell-tax-bps <n> [--holder-dividends] [--json]` | Validates a planned V2 launch config with `validateV2LaunchConfig` and prints the anti-snipe LP-fee decay curve | offline |
 | `okpad launch --dry-run ... [--json]` | Validates launch inputs and prints the unsigned `launchQuoted` calldata and target `DirectLaunchFactory` | offline (live reads only with `--creator` or `--check-live`) |
 
 Global options: `--json`, `--rpc <url>` (or `OKPAD_RPC_URL`), `--help`, `--version`. The CLI checks that the RPC reports chain id 196 and falls back from `https://rpc.xlayer.tech` to `https://xlayerrpc.okx.com`.
@@ -40,14 +40,13 @@ Outputs below were captured from live X Layer Mainnet on Dec 28, 2026. Block num
 ### `okpad tokens --limit 3`
 
 ```text
-OKPad launched tokens — X Layer Mainnet (chain 196), block 79692947
-DirectLaunchFactory 0x6312F9f362d13fc18b1CD38ADECf451175b55b74: tokenCount=6, showing 3 (newest first)
+OKPad launched tokens — X Layer Mainnet (chain 196), block 79740377
+DirectLaunchFactory 0x6312F9f362d13fc18b1CD38ADECf451175b55b74: tokenCount=2, showing 2 (newest first)
 
-#  Symbol   Token                                       Quote  Tax bps  LP locked  Dividends  Created (UTC)
--  -------  ------------------------------------------  -----  -------  ---------  ---------  --------------------
-5  OKTAX3   0x28130bD14797Ae344988b454aD489382fB7c0267  OKB    300      yes        creator    2026-12-28T03:22:44Z
-4  OKRECIP  0xB751991bdcf4e8244bf24D047Ca280051C83d8b6  OKB    0        yes        creator    2026-12-28T03:22:24Z
-3  OKTAX2   0x049F4c038F6F9D813Bfcffa6E63f656318072526  OKB    200      yes        creator    2026-12-28T03:22:22Z
+#  Symbol   Token                                       Quote  Tax bps  LP locked  Dividends     Created (UTC)
+-  -------  ------------------------------------------  -----  -------  ---------  ------------  --------------------
+1  V11DIV   0x10393dE19F9964a47C320EC6A208574e43611603  OKB    0        yes        100% holders  2026-12-29T00:30:23Z
+0  V11TEST  0x744fa9A12B62393Af0557af5CC71821B78Cd066a  OKB    0        yes        creator       2026-12-29T00:29:54Z
 ```
 
 ### `okpad quotes --json` (excerpt)
@@ -57,8 +56,8 @@ DirectLaunchFactory 0x6312F9f362d13fc18b1CD38ADECf451175b55b74: tokenCount=6, sh
   "ok": true,
   "chainId": 196,
   "factory": "0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
-  "allowedQuoteCount": "32",
-  "enabledCount": 32,
+  "allowedQuoteCount": "29",
+  "enabledCount": 29,
   "quotes": [
     {
       "index": 0,
@@ -75,17 +74,18 @@ DirectLaunchFactory 0x6312F9f362d13fc18b1CD38ADECf451175b55b74: tokenCount=6, sh
 ### `okpad fee-router`
 
 ```text
+OKPad FeeRouter — X Layer Mainnet (chain 196), block 79740383
 FeeRouter              0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87
 Split                  creator 7000 bps (70%) / treasury 1000 bps (10%) / buyback 2000 bps (20%) of 10000
 Platform treasury      0x3679a78B588e75877017875Da74ea62ea966239A
 Locker                 0xA4863CAFbD7B000920481DE217A37bF024D1AD30
 TaxRouter              0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed
 Wiring locked          yes (tax router locked: yes)
-Total fees collected   0.001137 OKB (1137310470743861 wei)
-Creator accrued        0.000796 OKB
-Treasury accrued       0.000113 OKB
-Treasury unclaimed     0.000113 OKB
-Buyback reserve (OKB)  0.000227 OKB pending (227462094148771 wei)
+Total fees collected   0.000285 OKB (285759817139743 wei)
+Creator accrued        0.0002 OKB
+Treasury accrued       0.000028 OKB
+Treasury unclaimed     0.000028 OKB
+Buyback reserve (OKB)  0.000057 OKB pending (57151963427948 wei)
 Buyback spent          0 OKB; main token burned 0
 Main token             unset (0x0000000000000000000000000000000000000000)
 Buyback status         mainToken is not locked; buyback reserves accumulate and cannot be spent until setAndLockMainToken()
@@ -96,25 +96,30 @@ Quote buyback reserves: none pending.
 ### `okpad token <address>`
 
 ```bash
-okpad token 0xa16212393AA7C060fb468999bafF4f9fF3d8EC78
+okpad token 0x744fa9A12B62393Af0557af5CC71821B78Cd066a
 ```
 
 ```text
-Name              OKPad Tax 1 Test (OKTAX1)
-Token             0xa16212393AA7C060fb468999bafF4f9fF3d8EC78
-Pool              0x5eC0d8C2E1BcC07830ee96e8DdDDC1b53cd8635C (token is token0)
-LP NFT id         97487
-LP locked         yes (LpLocker 0xA4863CAFbD7B000920481DE217A37bF024D1AD30 holds position 97487; NFT owner 0xA4863CAFbD7B000920481DE217A37bF024D1AD30)
+OKPad token V11TEST — X Layer Mainnet (chain 196), block 79740395
+Name              OKPad V1.1 Live Test (V11TEST)
+Token             0x744fa9A12B62393Af0557af5CC71821B78Cd066a
+Creator           0xf9CA8656f11e9F867363fD42A737C6837244bA1A
+Fee recipient     0xf9CA8656f11e9F867363fD42A737C6837244bA1A
+Created           2026-12-29T00:29:54Z (1798504194)
+Metadata URI      {"description":"Live X Layer Mainnet 196 V1.1 verification token"}
+Pool              0x53D60f23dF994fb46a6Be4795c395384384d0F4f (token is token0)
+LP NFT id         98820
+LP locked         yes (LpLocker 0xA4863CAFbD7B000920481DE217A37bF024D1AD30 holds position 98820; NFT owner 0xA4863CAFbD7B000920481DE217A37bF024D1AD30)
 Quote             OKB 0xe538905cf8410324e03A5A23C1c177a474D59b2b (18 decimals)
-Extra tax         100 bps (1%) on buys and sells
+Extra tax         0 bps (0%) on buys and sells
 Starting MC       32 OKB
-Holder dividends  disabled (creator share to fee recipient); predicted pool 0x00a5D6f1042024f8C3c7eC0e50a0F7d3dC7FA649; deployed no
+Holder dividends  disabled (creator share to fee recipient); predicted pool 0xA8AfA9AB5Bc3165fC8FA76DDe85B34a57bEBd4F1; deployed no
 ```
 
 ### `okpad dividends <token>`
 
 ```bash
-okpad dividends 0xa16212393AA7C060fb468999bafF4f9fF3d8EC78 --json
+okpad dividends 0x744fa9A12B62393Af0557af5CC71821B78Cd066a --json
 ```
 
 Returns `holderDividendsEnabled`, `predictedPool`, `deployedPool`, and the token's `feeRecipient`. A token is 100%-to-holders when its fee recipient equals its predicted `HolderDividendPool`.
@@ -145,7 +150,7 @@ Seconds  Fee (pips)  Fee (%)
 21       3000        0.3
 ```
 
-Optional: `--base-fee-pips`, `--launch-fee-pips`, `--launch-token`, `--quote`, `--tick-spacing`, `--sqrt-price-x96`. Fields you leave out use validation-only defaults (base 3000 pips, launch 500000 pips when anti-snipe is on, tick spacing 60, sqrt price 2^96, placeholder launch token).
+V2 is source-only and is not deployed to Mainnet. Optional: `--base-fee-pips`, `--launch-fee-pips`, `--launch-token`, `--quote`, `--tick-spacing`, `--sqrt-price-x96`. Fields you leave out use validation-only defaults (base 3000 pips, launch 500000 pips when anti-snipe is on, tick spacing 60, sqrt price 2^96, placeholder launch token).
 
 ### `okpad launch --dry-run`
 
@@ -171,10 +176,17 @@ Calldata       0xf6be8246...
 
 To route the creator share to holders, add `--creator <address> --holder-dividends`. The CLI then reads `predictToken` and `predictPool` on-chain and sets `feeRecipient` to the predicted dividend pool. Running `okpad launch` without `--dry-run` is refused, and private-key flags are rejected.
 
+Other launch options: `--metadata-uri <uri>`, `--preset <0|1|2>`, `--quote <symbol|address>`, `--extra-tax-bps <n>` (0–500), `--fee-recipient <address>`, `--min-tokens-out <wei>`, `--initial-okb-buy-wei <wei>` (OKB only), and `--quote-buy-amount <units>` (initial buy pulled from the creator). Add `--check-live` to verify that the quote is enabled and to read the live launch fee.
+
+```bash
+okpad launch --dry-run --name "My Token" --symbol MTK --quote USDC --preset 0 --check-live
+```
+
 ## Tests
 
 ```bash
 npm test             # build + unit tests (offline)
+OKPAD_CLI_LIVE=1 npm test  # include the optional live CLI test
 npm run smoke:live   # live read-only smoke test against X Layer Mainnet 196
 ```
 

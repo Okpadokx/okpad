@@ -43,10 +43,12 @@ Optional environment variable: `OKPAD_RPC_URL` sets a preferred X Layer RPC. Rea
 | `okpad_build_dividend_tx` | Unsigned `stake`, `unstake`, `claimAll`, or `syncRewards` calldata for a `HolderDividendPool` | Only when resolving a pool from a token |
 | `okpad_v2_calculate_antisnipe_fee` | OKPad V2 anti-snipe decay fee at any timestamp offset for `Off` / `Fast3s` / `Medium20s` / `Slow60s`, exactly as `OKPadV2Hook.quoteEffectiveFeePips` (pips, bps, percent, optional per-second curve) | No |
 | `okpad_v2_validate_launch_config` | Validates a full OKPad V2 launch config: buy/sell tax caps (<= 500 bps), 32-wallet exempt list, anti-snipe mode, fee pips, partner fee, modular `antiMev` / `autoBurn` / `deepenLp` flags, and binary Holder Dividends | No |
+| `okpad_get_dividend_pool` | Live dividend pool state for a launch `token` or `pool`, with stake and pending dividends for an optional holder `account` and reward `asset` | Yes |
+| `okpad_get_pool_market_stats` | 24h volume, price change, transaction counts, and latest price for a Uniswap V3 `pool` from GeckoTerminal; optional recent trades | GeckoTerminal API |
 
 ## OKPad V2 anti-snipe decay
 
-OKPad V2 runs on the Uniswap V4 `PoolManager` on X Layer Mainnet (196). The launch fee is a Uniswap V4 dynamic LP fee in pips (1e-6). For an enabled mode the fee starts at `launchFeePips` and decays linearly to `baseFeePips` over 3s, 20s, or 60s:
+OKPad V2 is planned and source-only; it is not deployed to Mainnet. It is designed for the Uniswap V4 `PoolManager` on X Layer Mainnet (196). The launch fee is a Uniswap V4 dynamic LP fee in pips (1e-6). For an enabled mode the fee starts at `launchFeePips` and decays linearly to `baseFeePips` over 3s, 20s, or 60s:
 
 ```
 effectiveFeePips = baseFeePips + (launchFeePips - baseFeePips) * (duration - elapsed) / duration
@@ -59,6 +61,8 @@ effectiveFeePips = baseFeePips + (launchFeePips - baseFeePips) * (duration - ela
 Holder Dividends are binary (all-or-nothing). When enabled, the launch `feeRecipient` is the token's deterministic `HolderDividendPool`, so **100% of the 70% creator share** goes to stakers. The 10% treasury and 20% buyback & burn shares are unchanged. There is no partial split.
 
 ## Example
+
+Run from `mcp/` after building:
 
 ```bash
 printf '%s\n' \
