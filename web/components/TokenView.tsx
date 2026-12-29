@@ -17,7 +17,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, isHiddenExploreToken } from "@/lib/config";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
-import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, pillAddr, shortAddr } from "@/lib/format";
+import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount, pillAddr, shortAddr } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
 import { executeTrade, quoteTrade } from "@/lib/trade";
 import { parseMetadata } from "@/lib/metadata";
@@ -190,7 +190,7 @@ export function TokenView({
     let amountWei = 0n;
     try {
       const cleaned = amount.trim();
-      amountWei = cleaned ? (inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals)) : 0n;
+      amountWei = cleaned ? parseTradeAmount(cleaned, side, inputDecimals) : 0n;
     } catch {
       setQuote(0n);
       return;
@@ -234,7 +234,7 @@ export function TokenView({
     try {
       const cleaned = amount.trim();
       if (!cleaned) throw new Error("Enter an amount greater than 0.");
-      amountWei = inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals);
+      amountWei = parseTradeAmount(cleaned, side, inputDecimals);
       if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
     } catch {
       const msg = "Enter a valid amount greater than 0.";

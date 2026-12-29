@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { isAddress, recoverMessageAddress, type Address } from "viem";
 import { HolderDividendsPanel } from "@/components/HolderDividendsPanel";
@@ -20,6 +22,8 @@ import {
   type LocalProfile,
 } from "@/lib/profile";
 import { feeRouterAbi, lpLockerAbi } from "@/lib/abi";
+import { QUOTE_ASSETS } from "@/lib/quotes";
+import { formatQuote } from "@/lib/format";
 import { preflightContract } from "@/lib/preflight";
 import {
   getPublicClient,
@@ -38,6 +42,19 @@ import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
 
 type Tab = "created" | "holdings" | "fees" | "activity";
 
+
+/** ERC-20 quote assets that can hold creator fees (everything except native OKB / WOKB). */
+function quoteFeeAssets() {
+  const seen = new Set<string>();
+  return QUOTE_ASSETS.filter((asset) => {
+    if (asset.kind === "okb") return false;
+    const key = asset.address.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const wallet = useWalletSession();
   const target = rawAddress ?? wallet.account ?? "";
@@ -49,6 +66,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const [holdings, setHoldings] = useState<{ token: TokenRow; balance: bigint }[]>([]);
   const [feeShares, setFeeShares] = useState<{ token: Address; creatorShare: bigint }[]>([]);
   const [claimable, setClaimable] = useState(0n);
+  const [claimableQuotes, setClaimableQuotes] = useState<{ symbol: string; decimals: number; amount: bigint }[]>([]);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [balance, setBalance] = useState(0n);
   const [deployed, setDeployed] = useState(false);
@@ -163,6 +181,33 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     }
   }
 
+  const refreshClaimableQuotes = useCallback(async () => {
+    if (!address || !contractsReady(wallet.chainKey) || !FEE_ROUTER_ADDRESS) {
+      setClaimableQuotes([]);
+      return;
+    }
+    const client = getPublicClient(wallet.chainKey);
+    const rows: { symbol: string; decimals: number; amount: bigint }[] = [];
+    for (const quote of quoteFeeAssets()) {
+      try {
+        const amount = (await client.readContract({
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "creatorFeesQuote",
+          args: [address, quote.address],
+        })) as bigint;
+        if (amount > 0n) rows.push({ symbol: quote.symbol, decimals: quote.decimals, amount });
+      } catch {
+        /* quote fee lookup is best effort */
+      }
+    }
+    setClaimableQuotes(rows);
+  }, [address, wallet.chainKey]);
+
+  useEffect(() => {
+    void refreshClaimableQuotes();
+  }, [refreshClaimableQuotes]);
+
   async function collectAndClaim() {
     if (!own || !wallet.account || !wallet.walletClient || !wallet.provider) {
       return setStatus("Connect this wallet to collect and claim fees.");
@@ -207,23 +252,68 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           functionName: "collectFeesForToken",
           args: [token.address],
         });
-        await client.waitForTransactionReceipt({ hash });
+        await waitForSuccessfulReceipt(client, hash, "Transaction");
       }
-      await preflightContract(client, {
-        account: wallet.account,
+      let claimed = 0;
+      const okbClaimable = (await client.readContract({
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      const claimHash = await wallet.walletClient.writeContract({
-        account: wallet.account,
-        chain: viemChainFor(wallet.chainKey),
+        functionName: "creatorFees",
+        args: [wallet.account],
+      })) as bigint;
+      if (okbClaimable > 0n) {
+        await preflightContract(client, {
+          account: wallet.account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+        });
+        const claimHash = await wallet.walletClient.writeContract({
+          account: wallet.account,
+          chain: viemChainFor(wallet.chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+        });
+        await waitForSuccessfulReceipt(client, claimHash, "Claim");
+        claimed += 1;
+      }
+      // Tokens paired with an ERC-20 quote accrue creator fees in that quote token.
+      for (const quote of quoteFeeAssets()) {
+        const quoteClaimable = (await client.readContract({
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "creatorFeesQuote",
+          args: [wallet.account, quote.address],
+        })) as bigint;
+        if (quoteClaimable === 0n) continue;
+        await preflightContract(client, {
+          account: wallet.account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote.address],
+        });
+        const quoteClaimHash = await wallet.walletClient.writeContract({
+          account: wallet.account,
+          chain: viemChainFor(wallet.chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote.address],
+        });
+        await waitForSuccessfulReceipt(client, quoteClaimHash, "Claim");
+        claimed += 1;
+      }
+      await refreshClaimableQuotes();
+      const okbAfter = (await client.readContract({
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      await client.waitForTransactionReceipt({ hash: claimHash });
-      setStatus("Creator fees collected and claimed.");
+        functionName: "creatorFees",
+        args: [wallet.account],
+      })) as bigint;
+      setClaimable(okbAfter);
+      setStatus(claimed > 0 ? "Creator fees collected and claimed." : "Pool fees collected. No creator fees are claimable yet.");
     } catch (err) {
       setStatus(walletErrorMessage(err, "Could not claim creator fees."));
     }
@@ -599,6 +689,16 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                       <p className="mt-1 text-xs text-mute">
                         Creators earn 70% of collected trading fees in OKB.
                       </p>
+                      {claimableQuotes.length > 0 ? (
+                        <div className="mt-2 text-sm tabular text-white" data-testid="claimable-quote-fees">
+                          {claimableQuotes.map((row) => (
+                            <div key={row.symbol}>
+                              {formatQuote(row.amount, row.decimals)} {row.symbol}
+                            </div>
+                          ))}
+                          <p className="mt-1 text-xs text-mute">Fees from tokens paired with an ERC-20 quote, paid in that quote.</p>
+                        </div>
+                      ) : null}
                     </div>
                     {own ? (
                       <button

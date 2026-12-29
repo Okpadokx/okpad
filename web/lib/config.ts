@@ -177,3 +177,16 @@ export function mergeCollectTokens<T extends { address: string }>(loaded: readon
   }
   return [...merged.values()];
 }
+
+/**
+ * True when account launched the token or is its creator-fee recipient. Address comparison is
+ * case-insensitive so checksum differences between the wallet and chain reads do not matter.
+ */
+export function ownsFeeToken(
+  token: { creator: string; feeRecipient: string },
+  account: string | null | undefined,
+): boolean {
+  if (!account) return false;
+  const who = account.toLowerCase();
+  return token.creator.toLowerCase() === who || token.feeRecipient.toLowerCase() === who;
+}

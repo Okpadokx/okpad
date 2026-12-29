@@ -5,6 +5,7 @@ import { erc20Abi, quoterPathAbi, swapRouterAbi, taxRouterAbi } from "./abi";
 import { getPublicClient, quoteSwap } from "./rpc";
 import { quoteByAddress } from "./quotes";
 import { preflightContract } from "./preflight";
+import { waitForSuccessfulReceipt } from "./receipts";
 
 const ADDRESS_THIS = "0x0000000000000000000000000000000000000002" as const;
 
@@ -107,7 +108,7 @@ export async function executeTrade(opts: {
         value: opts.amountIn,
       });
       opts.onProgress?.("Waiting for X Layer confirmation…");
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Trade");
       return hash;
     }
     if (opts.side === "buy") {
@@ -130,7 +131,7 @@ export async function executeTrade(opts: {
         args: [opts.token, opts.amountIn, minAmountOut],
       });
       opts.onProgress?.("Waiting for X Layer confirmation…");
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Trade");
       return hash;
     }
     await ensureBalance(client, opts.token, opts.account, opts.amountIn, "Insufficient token balance.");
@@ -152,7 +153,7 @@ export async function executeTrade(opts: {
       args: [opts.token, opts.amountIn, minAmountOut],
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
-    await client.waitForTransactionReceipt({ hash });
+    await waitForSuccessfulReceipt(client, hash, "Trade");
     return hash;
   }
 
@@ -184,7 +185,7 @@ export async function executeTrade(opts: {
           value: opts.amountIn,
         });
         opts.onProgress?.("Waiting for X Layer confirmation…");
-        await client.waitForTransactionReceipt({ hash });
+        await waitForSuccessfulReceipt(client, hash, "Trade");
         return hash;
       }
       const buyArgs = [
@@ -217,7 +218,7 @@ export async function executeTrade(opts: {
         value: opts.amountIn,
       });
       opts.onProgress?.("Waiting for X Layer confirmation…");
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Trade");
       return hash;
     }
     await ensureBalance(client, opts.quote, opts.account, opts.amountIn, `Insufficient ${asset?.symbol ?? "quote"} balance.`);
@@ -250,7 +251,7 @@ export async function executeTrade(opts: {
       args: quoteBuyArgs,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
-    await client.waitForTransactionReceipt({ hash });
+    await waitForSuccessfulReceipt(client, hash, "Trade");
     return hash;
   }
 
@@ -277,7 +278,7 @@ export async function executeTrade(opts: {
       args: sellHopArgs,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
-    await client.waitForTransactionReceipt({ hash });
+    await waitForSuccessfulReceipt(client, hash, "Trade");
     return hash;
   }
   if (asset?.kind === "okb" || opts.payWithOkb) {
@@ -322,7 +323,7 @@ export async function executeTrade(opts: {
       args: multicallArgs,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
-    await client.waitForTransactionReceipt({ hash });
+    await waitForSuccessfulReceipt(client, hash, "Trade");
     return hash;
   }
   const sellQuoteArgs = [
@@ -353,7 +354,7 @@ export async function executeTrade(opts: {
     args: sellQuoteArgs,
   });
   opts.onProgress?.("Waiting for X Layer confirmation…");
-  await client.waitForTransactionReceipt({ hash });
+  await waitForSuccessfulReceipt(client, hash, "Trade");
   return hash;
 }
 
@@ -399,7 +400,7 @@ async function ensureAllowance(
       args: [spender, 0n],
     });
     opts.onProgress?.("Waiting for approval reset…");
-    await client.waitForTransactionReceipt({ hash: resetHash });
+    await waitForSuccessfulReceipt(client, resetHash, "Approval reset");
   }
   opts.onProgress?.("Approve token in wallet…");
   const hash = await opts.walletClient.writeContract({
@@ -411,5 +412,5 @@ async function ensureAllowance(
     args: [spender, amount],
   });
   opts.onProgress?.("Waiting for approval confirmation…");
-  await client.waitForTransactionReceipt({ hash });
+  await waitForSuccessfulReceipt(client, hash, "Approval");
 }

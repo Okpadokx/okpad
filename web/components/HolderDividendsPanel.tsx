@@ -1,5 +1,7 @@
 "use client";
 
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
+
 import { useCallback, useEffect, useState } from "react";
 import { parseEther, type Address, type WalletClient } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
@@ -100,7 +102,7 @@ export function HolderDividendsPanel({
         functionName: "ensurePool",
         args: [token.address],
       });
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Transaction");
     });
   }
 
@@ -124,7 +126,7 @@ export function HolderDividendsPanel({
           functionName: "approve",
           args: [state.pool as Address, parsed],
         });
-        await client.waitForTransactionReceipt({ hash: approveHash });
+        await waitForSuccessfulReceipt(client, approveHash, "Approval");
       }
       await preflightContract(client, {
         account,
@@ -141,7 +143,7 @@ export function HolderDividendsPanel({
         functionName: "stake",
         args: [parsed],
       });
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Transaction");
       setAmount("");
     });
   }
@@ -166,7 +168,7 @@ export function HolderDividendsPanel({
         functionName: "unstake",
         args: [parsed],
       });
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Transaction");
       setAmount("");
     });
   }
@@ -188,7 +190,7 @@ export function HolderDividendsPanel({
         abi: holderDividendPoolAbi,
         functionName: "claim",
       });
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Transaction");
     });
   }
 
@@ -209,7 +211,7 @@ export function HolderDividendsPanel({
         abi: holderDividendPoolAbi,
         functionName: "syncRewards",
       });
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Transaction");
     });
   }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
@@ -33,13 +35,14 @@ import {
   holderDividendFactoryReady,
   defaultPublicTradeToken,
   mergeCollectTokens,
+  ownsFeeToken,
   publicPendingBuybackOkb,
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb,
+import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
@@ -1101,7 +1104,7 @@ function LaunchView({
               functionName: "approve",
               args: [LAUNCHPAD_ADDRESS as Address, 0n],
             });
-            await client.waitForTransactionReceipt({ hash: resetHash });
+            await waitForSuccessfulReceipt(client, resetHash, "Approval reset");
           }
           setStatus(`Approve ${quoteAsset.symbol} in your wallet.`);
           const approveHash = await walletClient.writeContract({
@@ -1112,7 +1115,7 @@ function LaunchView({
             functionName: "approve",
             args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
           });
-          await client.waitForTransactionReceipt({ hash: approveHash });
+          await waitForSuccessfulReceipt(client, approveHash, "Approval");
         }
       }
       const launchArgs = [
@@ -1146,7 +1149,7 @@ function LaunchView({
         args: launchArgs,
         value,
       });
-      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction");
       setStatus("Launch submitted.");
       onLaunched();
     } catch (err) {
@@ -1433,7 +1436,7 @@ function TradeView({
     let amountWei = 0n;
     try {
       const cleaned = amount.trim();
-      amountWei = cleaned ? (inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals)) : 0n;
+      amountWei = cleaned ? parseTradeAmount(cleaned, side, inputDecimals) : 0n;
     } catch {
       setQuote(0n);
       return;
@@ -1477,7 +1480,7 @@ function TradeView({
     try {
       const cleaned = amount.trim();
       if (!cleaned) throw new Error("Enter an amount greater than 0.");
-      amountWei = inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals);
+      amountWei = parseTradeAmount(cleaned, side, inputDecimals);
       if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
     } catch {
       const msg = "Enter a valid amount greater than 0.";
@@ -1546,7 +1549,7 @@ function TradeView({
 
   let priceImpact = "n/a";
   try {
-    const amountWei = parseOkb(amount);
+    const amountWei = parseTradeAmount(amount, side, inputDecimals);
     if (token && token.price > 0n && quote > 0n && amountWei > 0n) {
       const spotOut = side === "buy" ? (amountWei * 10n ** 18n) / token.price : (amountWei * token.price) / 10n ** 18n;
       if (spotOut > 0n) {
@@ -1801,9 +1804,10 @@ function EarnView({
       } catch {
         /* fall back to the tokens already loaded */
       }
-      const owned = pool.filter((t) => account && (t.creator === account || t.feeRecipient === account));
-      const targets = owned.length > 0 ? owned : pool;
-      if (targets.length === 0) throw new Error("Launch a token before collecting fees.");
+      // Only this wallet's own tokens (creator or fee recipient). Never fall back to every token on
+      // the launchpad: a wallet with no tokens must not be asked to sign collects for other creators.
+      const targets = pool.filter((t) => account && ownsFeeToken(t, account));
+      if (targets.length === 0) throw new Error("This wallet has no tokens to collect fees for. Launch a token or be set as a fee recipient first.");
       const client = getPublicClient(chainKey);
       let collected = 0;
       let lastRevert = "No pool fees to collect yet.";
@@ -1828,7 +1832,7 @@ function EarnView({
           functionName: "collectFeesForToken",
           args: [token.address],
         });
-        await client.waitForTransactionReceipt({ hash });
+        await waitForSuccessfulReceipt(client, hash, "Transaction");
         collected += 1;
       }
       if (collected === 0) throw new Error(lastRevert);
@@ -1860,22 +1864,59 @@ function EarnView({
     if (!walletClient || !account || !provider) return setStatus("Connect a wallet to claim.");
     try {
       await assertSelectedChain(provider, chainKey);
+      const client = getPublicClient(chainKey);
       const claimable = await readCreatorFees(chainKey, account);
-      if (claimable === 0n) throw new Error("No creator fees to claim.");
-      await preflightContract(getPublicClient(chainKey), {
-        account,
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(chainKey),
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
+      const quoteClaims: Address[] = [];
+      for (const quote of QUOTE_ASSETS) {
+        if (quote.kind === "okb") continue;
+        if (quoteClaims.some((item) => item.toLowerCase() === quote.address.toLowerCase())) continue;
+        try {
+          const amount = (await client.readContract({
+            address: FEE_ROUTER_ADDRESS as Address,
+            abi: feeRouterAbi,
+            functionName: "creatorFeesQuote",
+            args: [account, quote.address],
+          })) as bigint;
+          if (amount > 0n) quoteClaims.push(quote.address);
+        } catch {
+          /* skip quotes whose fee balance cannot be read */
+        }
+      }
+      if (claimable === 0n && quoteClaims.length === 0) throw new Error("No creator fees to claim.");
+      if (claimable > 0n) {
+        await preflightContract(client, {
+          account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+        });
+        const hash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+        });
+        await waitForSuccessfulReceipt(client, hash, "Claim");
+      }
+      for (const quote of quoteClaims) {
+        await preflightContract(client, {
+          account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote],
+        });
+        const quoteHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote],
+        });
+        await waitForSuccessfulReceipt(client, quoteHash, "Claim");
+      }
       setStatus("Creator fee claim submitted.");
       onDone();
     } catch (err) {
@@ -2070,7 +2111,7 @@ function BurnView({
         functionName: "executeBuybackAndBurn",
         args: [pendingOkb, minTokensOut],
       });
-      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction");
       setStatus("Buyback and burn submitted.");
       onDone();
     } catch (err) {
