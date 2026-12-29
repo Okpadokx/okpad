@@ -474,8 +474,14 @@ async function runViewport(browser, viewport, label) {
   }
 
   await clickTab(page, "Trade");
-  await page.getByRole("button", { name: "Buy on Uniswap V3" }).waitFor();
-  await page.getByText("Pool fee: 1%.").waitFor();
+  await page.getByTestId("trade-submit").filter({ hasText: /^Buy / }).waitFor();
+  await page.getByText("Pool fee: 1%", { exact: true }).waitFor();
+  const slippageGroup = page.getByRole("group", { name: "Slippage" });
+  const slippageLabels = await slippageGroup.getByRole("button").allInnerTexts();
+  if (JSON.stringify(slippageLabels) !== JSON.stringify(["0.5%", "1%", "2%"])) fail(label + " unexpected slippage options: " + slippageLabels.join(", "));
+  await slippageGroup.getByRole("button", { name: "0.5%", exact: true }).click();
+  if (await slippageGroup.getByRole("button", { name: "0.5%", exact: true }).getAttribute("aria-pressed") !== "true") fail(label + " slippage selection failed");
+  await slippageGroup.getByRole("button", { name: "1%", exact: true }).click();
   const tradeText = await page.locator("body").innerText();
   if (tradeText.includes("70% creator / 10% treasury / 20% buyback") || tradeText.includes("Fee split")) {
     fail(`${label} trade still shows the fee-split breakdown`);

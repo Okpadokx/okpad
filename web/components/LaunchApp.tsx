@@ -1525,8 +1525,8 @@ function TradeView({
         </select>
         {!token ? (
           <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
-            <div className="text-sm font-medium">No market selected</div>
-            <p className="mt-1 text-sm text-mute">{deployed ? "Launch a token to open the trading view." : "Awaiting deployment."}</p>
+            <div className="text-sm font-medium">No token selected</div>
+            <p className="mt-1 text-sm text-mute">{deployed ? "Launch a token to start trading." : "Awaiting deployment."}</p>
           </div>
         ) : (
           <>
@@ -1538,7 +1538,6 @@ function TradeView({
                     {token.name} <span className="text-mute">{token.symbol}</span>
                   </Link>
                 </h2>
-                <p className="text-sm text-mute">Trades settle on the locked Uniswap V3 1% pool paired with WOKB.</p>
                 <div className="text-xs">
                   Creator <AddressLink address={token.creator} />
                 </div>
@@ -1635,14 +1634,28 @@ function TradeView({
             <span className="self-center text-xs tabular text-mute">Balance {formatTokens(tokenBalance)}</span>
           </div>
         )}
-        <label className="mt-2 block text-sm text-mute">
-          Slippage %
-          <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={slippage} onChange={(e) => setSlippage(e.target.value)} />
-        </label>
-        <div className="mt-3 rounded border border-line bg-raised p-3 text-sm">
-          <div className="tabular">Quoted out: {side === "buy" ? formatTokens(quote) : `${formatOkb(quote)} OKB`}</div>
-          <div className="tabular text-mute">Price impact: {priceImpact}</div>
-          <div className="tabular text-mute">Pool fee: 1%.</div>
+        <div role="group" aria-label="Slippage" className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-mute">Slippage</span>
+          <div className="flex items-center gap-1">
+            {["0.5", "1", "2"].map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={slippage === value}
+                className={`rounded-full border px-2.5 py-1 text-xs tabular transition-colors ${slippage === value ? "border-ink bg-white/10 text-ink" : "border-line text-mute hover:text-ink"}`}
+                onClick={() => setSlippage(value)}
+              >
+                {value}%
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-3 space-y-1 rounded-xl border border-line bg-raised px-3 py-2 text-sm tabular">
+          <div className="flex flex-wrap items-center justify-between gap-x-3"><span className="text-mute">You receive (est.)</span><span>{side === "buy" ? formatTokens(quote) : `${formatOkb(quote)} OKB`}{side === "buy" && token ? ` ${token.symbol}` : ""}</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-mute">
+            <span>Price impact: {priceImpact}</span>
+            <span>Pool fee: 1%</span>
+          </div>
         </div>
         <button
           type="button"
@@ -1656,18 +1669,15 @@ function TradeView({
               ? "Buying…"
               : "Selling…"
             : side === "buy"
-              ? "Buy on Uniswap V3"
-              : "Sell on Uniswap V3"}
+              ? (token ? `Buy ${token.symbol}` : "Buy token")
+              : (token ? `Sell ${token.symbol}` : "Sell token")}
         </button>
         <TradeFeedbackBanner feedback={feedback} explorer={chain.explorer} />
       </section>
       <aside className="rounded border border-line bg-card p-3">
         <h2 className="mb-2 text-sm font-semibold">Holders</h2>
         {holders.length === 0 ? (
-          <div className="rounded border border-line bg-raised px-3 py-4">
-            <div className="text-sm font-medium">No holders yet</div>
-            <p className="mt-1 text-sm text-mute">No holder balances in the current read window.</p>
-          </div>
+          <p className="text-sm text-mute">No holders yet.</p>
         ) : (
           <ul className="space-y-1 text-sm">
             {holders.map((h) => (
@@ -1678,9 +1688,9 @@ function TradeView({
             ))}
           </ul>
         )}
-        <h2 className="mb-2 mt-4 text-sm font-semibold">On-chain tape</h2>
+        <h2 className="mb-2 mt-4 text-sm font-semibold">Recent trades</h2>
         {tape.length === 0 ? (
-          <p className="text-sm text-mute">No on-chain trades in the current read window.</p>
+          <p className="text-sm text-mute">No trades yet.</p>
         ) : (
           tape.slice(0, 8).map((item) => (
             <div key={`${item.txHash}-${item.kind}`} className="text-sm">
