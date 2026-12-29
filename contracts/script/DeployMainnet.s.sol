@@ -44,7 +44,10 @@ contract DeployMainnet is Script {
         );
         tokenDeployer.setFactory(address(factory));
         TaxRouter taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
-        HolderDividendFactory dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        HolderDividendFactory dividendFactory = new HolderDividendFactory(
+            owner, address(feeRouter), address(factory), address(locker), SWAP_ROUTER, NPM, V3_FACTORY, WOKB
+        );
+        dividendFactory.setTaxRouter(address(taxRouter));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
@@ -61,6 +64,15 @@ contract DeployMainnet is Script {
         require(feeRouter.locker() == address(locker), "DeployMainnet: feeRouter.locker mismatch");
         require(feeRouter.taxRouter() == address(taxRouter), "DeployMainnet: feeRouter.taxRouter mismatch");
         require(factory.dividendFactory() == address(dividendFactory), "DeployMainnet: dividendFactory mismatch");
+        require(dividendFactory.owner() == owner, "DeployMainnet: dividendFactory.owner mismatch");
+        require(dividendFactory.feeRouter() == address(feeRouter), "DeployMainnet: dividendFactory.feeRouter mismatch");
+        require(dividendFactory.launchFactory() == address(factory), "DeployMainnet: dividendFactory.launchFactory mismatch");
+        require(dividendFactory.lpLocker() == address(locker), "DeployMainnet: dividendFactory.lpLocker mismatch");
+        require(dividendFactory.swapRouter() == SWAP_ROUTER, "DeployMainnet: dividendFactory.swapRouter mismatch");
+        require(dividendFactory.positionManager() == NPM, "DeployMainnet: dividendFactory.positionManager mismatch");
+        require(dividendFactory.v3Factory() == V3_FACTORY, "DeployMainnet: dividendFactory.v3Factory mismatch");
+        require(dividendFactory.wokb() == WOKB, "DeployMainnet: dividendFactory.wokb mismatch");
+        require(dividendFactory.taxRouter() == address(taxRouter), "DeployMainnet: dividendFactory.taxRouter mismatch");
         require(feeRouter.platformTreasury() == EXPECTED_PLATFORM_TREASURY, "DeployMainnet: platformTreasury mismatch");
         require(factory.allowedQuoteCount() == 29, "DeployMainnet: expected 29 allowlisted quotes");
 

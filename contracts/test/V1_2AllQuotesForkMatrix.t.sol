@@ -43,7 +43,8 @@ contract V1_2AllQuotesForkMatrixTest is Test, DeployMainnet {
         , address(_tokenDeployer));
         _tokenDeployer.setFactory(address(FACTORY));
         taxRouter = new TaxRouter(address(FACTORY), address(feeRouter), SWAP_ROUTER, WOKB);
-        divFactory = new HolderDividendFactory(address(feeRouter), address(FACTORY));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(FACTORY), address(LOCKER), SWAP_ROUTER, NPM, V3_FACTORY, WOKB);
+        divFactory.setTaxRouter(address(taxRouter));
 
         LOCKER.setFactory(address(FACTORY));
         feeRouter.setWiring(address(FACTORY), address(LOCKER));

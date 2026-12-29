@@ -63,7 +63,8 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         , address(_tokenDeployer));
         _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(factory), address(locker), SWAP_ROUTER, NPM, V3_FACTORY, WOKB);
+        divFactory.setTaxRouter(address(taxRouter));
 
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
@@ -132,7 +133,7 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
 
         // Staker buys & stakes
         vm.startPrank(staker);
-        IWOKB(WOKB).deposit{value: 0.5 ether}();
+        IWOKB(WOKB).deposit{value: 2 ether}();
         IERC20(WOKB).approve(SWAP_ROUTER, type(uint256).max);
         uint256 stakerTok = ISwapRouter02(SWAP_ROUTER).exactInputSingle(
             ISwapRouter02.ExactInputSingleParams({
@@ -140,28 +141,27 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
                 tokenOut: token,
                 fee: 10_000,
                 recipient: staker,
-                amountIn: 0.5 ether,
+                amountIn: 2 ether,
                 amountOutMinimum: 1,
                 sqrtPriceLimitX96: 0
             })
         );
         HolderDividendPool pool = HolderDividendPool(payable(predictedPool));
-        IERC20(token).approve(address(pool), stakerTok);
-        pool.stake(stakerTok);
+        assertGt(stakerTok, 0);
+        assertEq(pool.eligibleBalance(staker), stakerTok, "automatic balance tracking without staking");
         vm.stopPrank();
 
-        // Advance time & block so TWAP is valid and queued rewards (if any) unlock
-        vm.warp(vm.getBlockTimestamp() + 120);
+        // Advance time & block so TWAP is valid and MIN_ROUND_DURATION has elapsed
+        vm.warp(vm.getBlockTimestamp() + pool.MIN_ROUND_DURATION());
         vm.roll(vm.getBlockNumber() + 120);
 
         // Outsider cannot collect LP fees early on a dividend-enabled token
         vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
         locker.collectFees(posId);
 
-        // Dividend pool collects its own LP fees atomically and routes 70% creator share to HolderDividendPool
-        vm.prank(predictedPool);
-        uint256 routed = locker.collectFees(posId);
-        assertGt(routed, 0);
+        // Permissionless syncRewards atomically collects LP fees via LpLocker and closes the round
+        uint256 synced = pool.syncRewards();
+        assertGt(synced, 0);
 
         uint256 stakerBalBefore = staker.balance;
         vm.prank(staker);

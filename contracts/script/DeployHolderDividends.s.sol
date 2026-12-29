@@ -4,22 +4,34 @@ pragma solidity ^0.8.24;
 import {Script, console2} from "forge-std/Script.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 
-/// @notice Deploy HolderDividendFactory wired to the live OKPad V1 FeeRouter and DirectLaunchFactory.
+/// @notice Deploys HolderDividendFactory and wires it onto an existing DirectLaunchFactory if desired.
 contract DeployHolderDividends is Script {
-    address internal constant XLAYER_FEE_ROUTER = 0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8;
-    address internal constant XLAYER_LAUNCH_FACTORY = 0xB168b75fb978f0133A414F75a351142eF78Af874;
-
     function run() external returns (HolderDividendFactory factory) {
-        address feeRouter = vm.envOr("OKPAD_FEE_ROUTER", XLAYER_FEE_ROUTER);
-        address launchFactory = vm.envOr("OKPAD_LAUNCH_FACTORY", XLAYER_LAUNCH_FACTORY);
+        uint256 pk = vm.envUint("PRIVATE_KEY");
+        address owner = vm.addr(pk);
+        address feeRouter = vm.envAddress("FEE_ROUTER");
+        address launchFactory = vm.envAddress("LAUNCH_FACTORY");
+        address lpLocker = vm.envAddress("LP_LOCKER");
+        address swapRouter = vm.envAddress("SWAP_ROUTER");
+        address positionManager = vm.envAddress("POSITION_MANAGER");
+        address v3Factory = vm.envAddress("V3_FACTORY");
+        address wokb = vm.envAddress("WOKB");
+        address taxRouter = vm.envOr("TAX_ROUTER", address(0));
 
-        vm.startBroadcast();
-        factory = new HolderDividendFactory(feeRouter, launchFactory);
+        vm.startBroadcast(pk);
+        factory = new HolderDividendFactory(
+            owner, feeRouter, launchFactory, lpLocker, swapRouter, positionManager, v3Factory, wokb
+        );
+        if (taxRouter != address(0)) {
+            factory.setTaxRouter(taxRouter);
+        }
         vm.stopBroadcast();
 
-        console2.log("HolderDividendFactory:", address(factory));
-        console2.log("HolderDividendPool impl:", factory.poolImplementation());
-        console2.log("Wired FeeRouter:", feeRouter);
-        console2.log("Wired DirectLaunchFactory:", launchFactory);
+        console2.log("HolderDividendFactory", address(factory));
+        console2.log("HolderDividendPoolImplementation", factory.poolImplementation());
+        console2.log("feeRouter", feeRouter);
+        console2.log("launchFactory", launchFactory);
+        console2.log("lpLocker", lpLocker);
+        console2.log("taxRouter", factory.taxRouter());
     }
 }

@@ -56,12 +56,13 @@ contract V1_4TwapEnforcementTest is Test {
         vm.prank(owner);
         _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(factory), address(locker), address(swapRouter), address(npm), address(v3Factory), address(wokb));
 
         vm.startPrank(owner);
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
+        divFactory.setTaxRouter(address(taxRouter));
         factory.setDividendFactory(address(divFactory));
         factory.setQuote(address(quote), true, 6, 3_000e6, 9_375e6, 18_750e6);
         vm.stopPrank();
