@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWalletSession } from "@/components/WalletSession";
 
 const REASONS: { id: string; label: string }[] = [
@@ -14,7 +14,26 @@ const REASONS: { id: string; label: string }[] = [
 /** Report button for a token page. Reports are saved server-side for the OKPad owner to review. */
 export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
   const wallet = useWalletSession();
+  const [storageConfigured, setStorageConfigured] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/reports", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { storageConfigured: false }))
+      .then((data: { storageConfigured?: boolean }) => {
+        if (active) setStorageConfigured(Boolean(data?.storageConfigured));
+      })
+      .catch(() => {
+        if (active) setStorageConfigured(false);
+      });
+    // Never show a broken Report button when durable report storage is not configured.
+  if (storageConfigured !== true) return null;
+
+  return () => {
+      active = false;
+    };
+  }, []);
   const [reason, setReason] = useState("scam");
   const [details, setDetails] = useState("");
   const [busy, setBusy] = useState(false);

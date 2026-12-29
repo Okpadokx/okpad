@@ -15,6 +15,7 @@
     "@solana-program/system": "0.16.0",
     "@solana-program/token": "0.16.1",
     "@solana/kit": "8.7.0",
+    "@vercel/blob": "^3.0.1",
     "lightweight-charts": "^5.4.0",
     "next": "15.5.31",
     "react": "19.0.0",

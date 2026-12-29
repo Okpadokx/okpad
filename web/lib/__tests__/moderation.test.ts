@@ -4,7 +4,10 @@ import { privateKeyToAccount } from "viem/accounts";
 import {
   buildModerationMessage,
   buildReport,
+  filterModeratedTokens,
   MemoryModerationStore,
+  VercelBlobModerationStore,
+  type BlobSdkLike,
   ModerationError,
   MODERATION_OWNER,
   verifyOwnerRequest,
@@ -59,4 +62,66 @@ test("reports are validated and stored", async () => {
   assert.equal((await store.listHidden()).length, 1);
   await store.setHidden(TOKEN, false);
   assert.equal((await store.listHidden()).length, 0);
+});
+
+test("VercelBlobModerationStore stores reports, hidden tokens and nonces privately", async () => {
+  const objects = new Map<string, string>();
+  const accessSeen: string[] = [];
+  const fakeSdk: BlobSdkLike = {
+    async put(pathname, body, opts) {
+      accessSeen.push(opts.access);
+      if (!opts.allowOverwrite && objects.has(pathname)) {
+        throw new Error("Blob already exists");
+      }
+      objects.set(pathname, body);
+      return { url: "https://private.blob.local/" + pathname, pathname };
+    },
+    async get(pathname, opts) {
+      accessSeen.push(opts.access);
+      const val = objects.get(pathname);
+      if (val === undefined) return null;
+      return { stream: new Response(val).body! };
+    },
+    async list({ prefix = "", limit = 1000 }) {
+      const blobs = [...objects.keys()]
+        .filter((k) => k.startsWith(prefix))
+        .sort()
+        .slice(0, limit)
+        .map((pathname) => ({ url: "https://private.blob.local/" + pathname, pathname }));
+      return { blobs };
+    },
+    async del(pathOrList) {
+      const paths = Array.isArray(pathOrList) ? pathOrList : [pathOrList];
+      for (const p of paths) objects.delete(p);
+    },
+  };
+
+  const store = new VercelBlobModerationStore("test-token", fakeSdk);
+  const r1 = buildReport({ tokenAddress: TOKEN, reason: "scam", details: "older" }, 1000);
+  const r2 = buildReport({ tokenAddress: TOKEN, reason: "impersonation", details: "newer" }, 2000);
+  await store.addReport(r1);
+  await store.addReport(r2);
+
+  const reports = await store.listReports(10);
+  assert.equal(reports.length, 2);
+  assert.equal(reports[0]!.details, "newer");
+  assert.equal(reports[1]!.details, "older");
+
+  await store.setHidden(TOKEN, true);
+  assert.deepEqual(await store.listHidden(), [TOKEN]);
+  await store.setHidden(TOKEN, false);
+  assert.deepEqual(await store.listHidden(), []);
+
+  assert.equal(await store.consumeNonce("nonce-blob-1", 60_000), true);
+  assert.equal(await store.consumeNonce("nonce-blob-1", 60_000), false);
+  assert.ok(accessSeen.length > 0 && accessSeen.every((a) => a === "private"));
+});
+
+test("filterModeratedTokens hides owner-moderated tokens case-insensitively during fallback", () => {
+  const rows = [
+    { address: "0x1111111111111111111111111111111111111111", symbol: "A" },
+    { address: "0x2222222222222222222222222222222222222222", symbol: "B" },
+  ];
+  const kept = filterModeratedTokens(rows, ["0x1111111111111111111111111111111111111111".toUpperCase()]);
+  assert.deepEqual(kept.map((r) => r.symbol), ["B"]);
 });

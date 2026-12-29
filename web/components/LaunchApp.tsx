@@ -205,9 +205,19 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           rpcOk: snapshot.chainId !== null,
         };
       } catch {
-        const [fallbackTel, fallbackState] = await Promise.all([readTelemetry(chainKey), readLaunchpadState(chainKey)]);
+        const [fallbackTel, fallbackState, modRes] = await Promise.all([
+          readTelemetry(chainKey),
+          readLaunchpadState(chainKey),
+          fetch("/api/moderation", { cache: "no-store" })
+            .then((r) => (r.ok ? (r.json() as Promise<{ hidden?: string[] }>) : { hidden: [] }))
+            .catch(() => ({ hidden: [] as string[] })),
+        ]);
         tel = fallbackTel;
-        const priced = await attachUsdPrices(chainKey, fallbackState.tokens);
+        const visibleFallback = filterModeratedTokens(
+          fallbackState.tokens.filter((t) => !isHiddenExploreToken(t.address)),
+          modRes.hidden ?? [],
+        );
+        const priced = await attachUsdPrices(chainKey, visibleFallback);
         state = { ...fallbackState, tokens: priced };
         nextQuoteUsdPrices = pricesFromTokens(priced);
       }
