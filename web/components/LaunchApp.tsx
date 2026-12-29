@@ -1,4 +1,6 @@
 "use client";
+import { isHiddenExploreToken } from "@/lib/config";
+import { filterModeratedTokens } from "@/lib/moderation";
 
 import { bufferedContractGas } from "@/lib/gasBuffer";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
@@ -10,6 +12,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
+import { LaunchCopycatWarning } from "@/components/CopycatWarning";
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import { CommandJump } from "@/components/CommandJump";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
@@ -204,9 +207,19 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           rpcOk: snapshot.chainId !== null,
         };
       } catch {
-        const [fallbackTel, fallbackState] = await Promise.all([readTelemetry(chainKey), readLaunchpadState(chainKey)]);
+        const [fallbackTel, fallbackState, modRes] = await Promise.all([
+          readTelemetry(chainKey),
+          readLaunchpadState(chainKey),
+          fetch("/api/moderation", { cache: "no-store" })
+            .then((r) => (r.ok ? (r.json() as Promise<{ hidden?: string[] }>) : { hidden: [] }))
+            .catch(() => ({ hidden: [] as string[] })),
+        ]);
         tel = fallbackTel;
-        const priced = await attachUsdPrices(chainKey, fallbackState.tokens);
+        const visibleFallback = filterModeratedTokens(
+          fallbackState.tokens.filter((t) => !isHiddenExploreToken(t.address)),
+          modRes.hidden ?? [],
+        );
+        const priced = await attachUsdPrices(chainKey, visibleFallback);
         state = { ...fallbackState, tokens: priced };
         nextQuoteUsdPrices = pricesFromTokens(priced);
       }
@@ -1398,6 +1411,7 @@ function LaunchView({
           <Field label="Name" value={name} onChange={(v) => { setName(v); clearFixedError("name", { name: v }); }} error={fieldErrors.name} inputRef={(el) => { fieldRefs.current.name = el; }} fieldId="launch-name" />
           <Field label="Ticker" value={symbol} onChange={(v) => { setSymbol(v); clearFixedError("symbol", { symbol: v }); }} error={fieldErrors.symbol} inputRef={(el) => { fieldRefs.current.symbol = el; }} fieldId="launch-symbol" />
           <Field label="Artwork URL" value={image} onChange={(v) => { setImage(v); clearFixedError("image", { image: v }); }} error={fieldErrors.image} inputRef={(el) => { fieldRefs.current.image = el; }} fieldId="launch-image" />
+          <LaunchCopycatWarning name={name} symbol={symbol} image={image} />
           <label className="text-sm text-mute">
             Description
             <textarea

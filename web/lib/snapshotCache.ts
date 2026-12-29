@@ -1,6 +1,7 @@
 import type { ChainKey } from "./chains";
 import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
 import { isHiddenExploreToken, publicLaunchSnapshot } from "./config";
+import { readOwnerHiddenTokens } from "./moderation";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
 import { readLaunchpadState, readTelemetry } from "./rpc";
@@ -63,10 +64,14 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
 }
 
 export async function getLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
-  return publicLaunchSnapshot(await readCachedLaunchSnapshot(chainKey));
+  const snapshot = publicLaunchSnapshot(await readCachedLaunchSnapshotFull(chainKey));
+  // Tokens the owner hid after reports (plan item 23) stay out of public lists.
+  const ownerHidden = await readOwnerHiddenTokens();
+  if (ownerHidden.size === 0) return snapshot;
+  return { ...snapshot, tokens: snapshot.tokens.filter((t) => !ownerHidden.has(t.address.toLowerCase())) };
 }
 
-async function readCachedLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
+export async function readCachedLaunchSnapshotFull(chainKey: ChainKey): Promise<LaunchSnapshot> {
   const now = Date.now();
   const cached = snapshotCache.get(chainKey);
   if (cached && cached.freshUntil > now) return cached.value;
@@ -96,7 +101,8 @@ async function readCachedLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnaps
 }
 
 export async function getTokenSnapshot(chainKey: ChainKey, address: string): Promise<TokenSnapshot> {
-  const snapshot = await getLaunchSnapshot(chainKey);
+  // Direct token pages keep working for tokens the owner hid from public lists.
+  const snapshot = publicLaunchSnapshot(await readCachedLaunchSnapshotFull(chainKey));
   // Internal pre-launch verification tokens are never served on their own token page, API, or share card.
   const token = isHiddenExploreToken(address)
     ? null
