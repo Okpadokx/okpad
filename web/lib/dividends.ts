@@ -1,5 +1,5 @@
 import { type Address, type PublicClient } from "viem";
-import { holderDividendFactoryAbi, holderDividendPoolAbi, launchpadAbi } from "./abi";
+import { erc20Abi, holderDividendFactoryAbi, holderDividendPoolAbi, launchpadAbi } from "./abi";
 import { HOLDER_DIVIDEND_FACTORY_ADDRESS, LAUNCHPAD_ADDRESS, ZERO_ADDRESS, holderDividendFactoryReady } from "./config";
 import type { ChainKey } from "./chains";
 import { getPublicClient } from "./rpc";
@@ -7,16 +7,35 @@ import type { TokenRow } from "./rpc";
 
 export const DIVIDEND_NATIVE_ASSET = ZERO_ADDRESS;
 
+/** Round view mapped from streamInfo() (see CHANGES.md, 1:31 PM): backward-looking rounds, no streaming.
+ * lastRoundAmount = streamTotal (= streamDistributed), roundStart = streamStart,
+ * earliestClose = periodFinish (short on-chain anti-gaming minimum, not shown as a fixed interval). */
+export type DividendRoundState = {
+  lastRoundAmount: bigint;
+  roundStart: bigint;
+  earliestClose: bigint;
+  undistributed: bigint;
+  totalReceived: bigint;
+  totalClaimed: bigint;
+};
+
 export type DividendPoolState = {
   enabled: boolean;
   pool: Address | null;
   deployed: boolean;
-  totalStaked: bigint;
-  yourStaked: bigint;
-  pendingOkb: bigint;
-  pendingQuote: bigint;
-  accountedOkb: bigint;
-  accountedQuote: bigint;
+  /** Reward asset of the pool: ZERO_ADDRESS for native OKB, otherwise the ERC-20 quote. */
+  rewardAsset: Address | null;
+  /** Connected wallet's launch-token balance. */
+  yourBalance: bigint;
+  /** Balance that earns dividends (0 when the wallet is excluded, e.g. a pool or router). */
+  eligibleBalance: bigint;
+  excluded: boolean;
+  /** Pending dividends in the pool's single reward asset. */
+  pending: bigint;
+  totalEligibleSupply: bigint;
+  round: DividendRoundState | null;
+  /** Number of closed payout rounds, or null when the pool does not expose roundCount(). */
+  roundsPaid: bigint | null;
 };
 
 function sameAddress(a?: string | null, b?: string | null): boolean {
@@ -117,75 +136,85 @@ export async function readDividendState(
     enabled: false,
     pool: null,
     deployed: false,
-    totalStaked: 0n,
-    yourStaked: 0n,
-    pendingOkb: 0n,
-    pendingQuote: 0n,
-    accountedOkb: 0n,
-    accountedQuote: 0n,
+    rewardAsset: null,
+    yourBalance: 0n,
+    eligibleBalance: 0n,
+    excluded: false,
+    pending: 0n,
+    totalEligibleSupply: 0n,
+    round: null,
+    roundsPaid: null,
   };
   const resolved = await resolveDividendPool(chainKey, token);
   if (!resolved.enabled || !resolved.pool) return empty;
   if (!resolved.deployed) return { ...empty, enabled: true, pool: resolved.pool, deployed: false };
 
   const client = getPublicClient(chainKey);
-  const account = user ?? ZERO_ADDRESS;
-  const quoteAsset = token.quote;
-  const quoteIsNative =
-    !quoteAsset ||
-    quoteAsset.toLowerCase() === ZERO_ADDRESS.toLowerCase() ||
-    token.quoteSymbol === "OKB" ||
-    quoteAsset.toLowerCase() === "0xe538905cf8410324e03a5a23c1c177a474d59b2b";
-
-  const [totalStaked, yourStaked, pendingOkb, accountedOkb, pendingQuote, accountedQuote] = await Promise.all([
-    client.readContract({ address: resolved.pool, abi: holderDividendPoolAbi, functionName: "totalStaked" }) as Promise<bigint>,
+  const pool = resolved.pool;
+  const roundsPaidPromise: Promise<bigint | null> = (
+    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "roundCount" }) as Promise<bigint>
+  ).catch(() => null);
+  const [roundsPaid, rewardAsset, totalEligibleSupply, streamTuple, yourBalance, eligibleBalance, excluded, pending] = await Promise.all([
+    roundsPaidPromise,
+    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "rewardAsset" }) as Promise<Address>,
+    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "totalEligibleSupply" }) as Promise<bigint>,
+    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "streamInfo" }) as Promise<
+      readonly [Address, bigint, bigint, bigint, number | bigint, number | bigint, bigint, bigint, bigint, bigint]
+    >,
     user
       ? (client.readContract({
-          address: resolved.pool,
-          abi: holderDividendPoolAbi,
-          functionName: "stakedBalance",
+          address: token.address,
+          abi: erc20Abi,
+          functionName: "balanceOf",
           args: [user],
         }) as Promise<bigint>)
       : Promise.resolve(0n),
-    client.readContract({
-      address: resolved.pool,
-      abi: holderDividendPoolAbi,
-      functionName: "previewPendingRewards",
-      args: [account, DIVIDEND_NATIVE_ASSET],
-    }) as Promise<bigint>,
-    client.readContract({
-      address: resolved.pool,
-      abi: holderDividendPoolAbi,
-      functionName: "pendingRewards",
-      args: [account],
-    }) as Promise<bigint>,
-    quoteIsNative
-      ? Promise.resolve(0n)
-      : (client.readContract({
-          address: resolved.pool,
+    user
+      ? (client.readContract({
+          address: pool,
           abi: holderDividendPoolAbi,
-          functionName: "previewPendingRewards",
-          args: [account, quoteAsset],
-        }) as Promise<bigint>),
-    quoteIsNative
-      ? Promise.resolve(0n)
-      : (client.readContract({
-          address: resolved.pool,
+          functionName: "eligibleBalance",
+          args: [user],
+        }) as Promise<bigint>)
+      : Promise.resolve(0n),
+    user
+      ? (client.readContract({
+          address: pool,
           abi: holderDividendPoolAbi,
-          functionName: "pendingRewardsToken",
-          args: [account, quoteAsset],
-        }) as Promise<bigint>),
+          functionName: "isExcluded",
+          args: [user],
+        }) as Promise<boolean>)
+      : Promise.resolve(false),
+    user
+      ? (client.readContract({
+          address: pool,
+          abi: holderDividendPoolAbi,
+          functionName: "pendingRewards",
+          args: [user],
+        }) as Promise<bigint>)
+      : Promise.resolve(0n),
   ]);
+
+  const [, , lastRoundAmount, , roundStart, earliestClose, undistributed, totalReceived, totalClaimed] = streamTuple;
 
   return {
     enabled: true,
-    pool: resolved.pool,
+    pool,
     deployed: true,
-    totalStaked,
-    yourStaked,
-    pendingOkb,
-    pendingQuote,
-    accountedOkb,
-    accountedQuote,
+    rewardAsset,
+    yourBalance,
+    eligibleBalance,
+    excluded,
+    pending,
+    totalEligibleSupply,
+    roundsPaid,
+    round: {
+      lastRoundAmount,
+      roundStart: BigInt(roundStart),
+      earliestClose: BigInt(earliestClose),
+      undistributed,
+      totalReceived,
+      totalClaimed,
+    },
   };
 }

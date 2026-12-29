@@ -52,7 +52,7 @@ export const taxRouterEvents = parseAbi([
 ]);
 
 export const holderDividendFactoryEvents = parseAbi([
-  "event PoolDeployed(address indexed launchToken, address indexed pool)",
+  "event PoolDeployed(address indexed launchToken, address indexed pool, address indexed v3Pool, address rewardAsset)",
 ]);
 
 export const EVENTS_BY_CONTRACT = {
@@ -62,3 +62,11 @@ export const EVENTS_BY_CONTRACT = {
   TaxRouter: taxRouterEvents,
   HolderDividendFactory: holderDividendFactoryEvents,
 } as const;
+
+/**
+ * Legacy HolderDividendFactory.PoolDeployed from the staking-era V1.3 deployment.
+ * Kept so historical dividend pools stay indexed after the automatic-dividends upgrade.
+ */
+export const legacyHolderDividendFactoryEvents = parseAbi([
+  "event PoolDeployed(address indexed launchToken, address indexed pool)",
+]);

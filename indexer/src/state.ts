@@ -50,6 +50,10 @@ export interface QuoteRecord {
 export interface DividendPoolRecord {
   launchToken: string;
   pool: string;
+  /** Uniswap V3 pool excluded from dividends (automatic-dividends PoolDeployed only; null for legacy events). */
+  v3Pool: string | null;
+  /** Single reward asset of the pool, zero address for native OKB (null for legacy events). */
+  rewardAsset: string | null;
   deployedAtBlock: number;
   deployTx: string;
 }
@@ -335,6 +339,8 @@ export function rebuildDerived(state: IndexerState, unknownLogCount = 0): void {
         pools.set(launchToken, {
           launchToken,
           pool: str(event, "pool"),
+          v3Pool: event.args.v3Pool !== undefined ? str(event, "v3Pool") : null,
+          rewardAsset: event.args.rewardAsset !== undefined ? str(event, "rewardAsset") : null,
           deployedAtBlock: event.blockNumber,
           deployTx: event.transactionHash,
         });

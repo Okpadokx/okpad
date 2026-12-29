@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { parseEther, type Address, type WalletClient } from "viem";
+import { formatUnits, type Address, type WalletClient } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
-import { erc20Abi, holderDividendFactoryAbi, holderDividendPoolAbi } from "@/lib/abi";
-import { HOLDER_DIVIDEND_FACTORY_ADDRESS, holderDividendFactoryReady } from "@/lib/config";
-import { formatOkb, formatQuote, formatTokens } from "@/lib/format";
+import { holderDividendPoolAbi } from "@/lib/abi";
+import { ZERO_ADDRESS } from "@/lib/config";
+import { formatTokens } from "@/lib/format";
 import { quoteByAddress } from "@/lib/quotes";
 import { getPublicClient, type TokenRow } from "@/lib/rpc";
 import { readDividendState, type DividendPoolState } from "@/lib/dividends";
@@ -13,12 +13,24 @@ import { preflightContract } from "@/lib/preflight";
 import { viemChainFor } from "@/lib/chains";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
+/** Plain text label (no badge styling). */
 export function HolderDividendsBadge() {
-  return (
-    <span className="rounded-md border border-[#00E38A]/30 bg-[#00E38A]/10 px-2 py-0.5 text-[11px] font-medium text-[#00E38A]">
-      Holder Dividends
-    </span>
-  );
+  return <span className="text-[11px] font-medium text-[#00E38A]">Holder fee sharing on</span>;
+}
+
+function rewardMeta(state: DividendPoolState, token: TokenRow): { symbol: string; decimals: number } {
+  const asset = state.rewardAsset;
+  if (!asset || asset.toLowerCase() === ZERO_ADDRESS.toLowerCase()) return { symbol: "OKB", decimals: 18 };
+  const quote = quoteByAddress(asset) ?? quoteByAddress(token.quote);
+  return { symbol: quote?.symbol ?? token.quoteSymbol ?? "quote", decimals: quote?.decimals ?? 18 };
+}
+
+function formatReward(value: bigint, decimals: number): string {
+  const n = Number(formatUnits(value, decimals));
+  if (!Number.isFinite(n)) return formatUnits(value, decimals);
+  if (n === 0) return "0";
+  if (n < 0.0001) return "<0.0001";
+  return n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 6 : 4 });
 }
 
 export function HolderDividendsPanel({
@@ -32,10 +44,7 @@ export function HolderDividendsPanel({
 }) {
   const wallet = useWalletSession();
   const [state, setState] = useState<DividendPoolState | null>(null);
-  const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
-  const quote = quoteByAddress(token.quote);
-  const quoteIsOkb = !quote || quote.kind === "okb";
 
   const refresh = useCallback(async () => {
     const next = await readDividendState(wallet.chainKey, token, wallet.account);
@@ -61,7 +70,7 @@ export function HolderDividendsPanel({
 
   async function run(label: string, action: (walletClient: WalletClient, account: Address) => Promise<void>) {
     if (!wallet.walletClient || !wallet.account || !wallet.provider) {
-      onStatus?.("Connect a wallet to use Holder Dividends.");
+      onStatus?.("Connect a wallet to claim Holder Dividends.");
       return;
     }
     setBusy(true);
@@ -78,113 +87,21 @@ export function HolderDividendsPanel({
     }
   }
 
-  async function deployPool() {
-    if (!holderDividendFactoryReady()) {
-      onStatus?.("Holder dividends are not available on this network yet.");
-      return;
-    }
-    await run("Confirm activation in your wallet.", async (walletClient, account) => {
-      const client = getPublicClient(wallet.chainKey);
-      await preflightContract(client, {
-        account,
-        address: HOLDER_DIVIDEND_FACTORY_ADDRESS as Address,
-        abi: holderDividendFactoryAbi,
-        functionName: "ensurePool",
-        args: [token.address],
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(wallet.chainKey),
-        address: HOLDER_DIVIDEND_FACTORY_ADDRESS as Address,
-        abi: holderDividendFactoryAbi,
-        functionName: "ensurePool",
-        args: [token.address],
-      });
-      await client.waitForTransactionReceipt({ hash });
-    });
-  }
-
-  async function stake() {
+  async function claimNow() {
     if (!state?.pool) return;
-    const parsed = parseAmount(amount);
-    await run("Confirm Stake in your wallet.", async (walletClient, account) => {
-      const client = getPublicClient(wallet.chainKey);
-      const allowance = (await client.readContract({
-        address: token.address,
-        abi: erc20Abi,
-        functionName: "allowance",
-        args: [account, state.pool as Address],
-      })) as bigint;
-      if (allowance < parsed) {
-        const approveHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(wallet.chainKey),
-          address: token.address,
-          abi: erc20Abi,
-          functionName: "approve",
-          args: [state.pool as Address, parsed],
-        });
-        await client.waitForTransactionReceipt({ hash: approveHash });
-      }
-      await preflightContract(client, {
-        account,
-        address: state.pool as Address,
-        abi: holderDividendPoolAbi,
-        functionName: "stake",
-        args: [parsed],
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(wallet.chainKey),
-        address: state.pool as Address,
-        abi: holderDividendPoolAbi,
-        functionName: "stake",
-        args: [parsed],
-      });
-      await client.waitForTransactionReceipt({ hash });
-      setAmount("");
-    });
-  }
-
-  async function unstake() {
-    if (!state?.pool) return;
-    const parsed = parseAmount(amount);
-    await run("Confirm Unstake in your wallet.", async (walletClient, account) => {
+    const pool = state.pool;
+    await run("Confirm Claim now in your wallet.", async (walletClient, account) => {
       const client = getPublicClient(wallet.chainKey);
       await preflightContract(client, {
         account,
-        address: state.pool as Address,
-        abi: holderDividendPoolAbi,
-        functionName: "unstake",
-        args: [parsed],
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(wallet.chainKey),
-        address: state.pool as Address,
-        abi: holderDividendPoolAbi,
-        functionName: "unstake",
-        args: [parsed],
-      });
-      await client.waitForTransactionReceipt({ hash });
-      setAmount("");
-    });
-  }
-
-  async function claim() {
-    if (!state?.pool) return;
-    await run("Confirm Claim in your wallet.", async (walletClient, account) => {
-      const client = getPublicClient(wallet.chainKey);
-      await preflightContract(client, {
-        account,
-        address: state.pool as Address,
+        address: pool,
         abi: holderDividendPoolAbi,
         functionName: "claim",
       });
       const hash = await walletClient.writeContract({
         account,
         chain: viemChainFor(wallet.chainKey),
-        address: state.pool as Address,
+        address: pool,
         abi: holderDividendPoolAbi,
         functionName: "claim",
       });
@@ -192,105 +109,77 @@ export function HolderDividendsPanel({
     });
   }
 
-  async function syncRewards() {
-    if (!state?.pool) return;
-    await run("Confirm reward refresh in your wallet.", async (walletClient, account) => {
-      const client = getPublicClient(wallet.chainKey);
-      await preflightContract(client, {
-        account,
-        address: state.pool as Address,
-        abi: holderDividendPoolAbi,
-        functionName: "syncRewards",
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(wallet.chainKey),
-        address: state.pool as Address,
-        abi: holderDividendPoolAbi,
-        functionName: "syncRewards",
-      });
-      await client.waitForTransactionReceipt({ hash });
-    });
-  }
-
-  const pendingLabel = quoteIsOkb
-    ? `${formatOkb(state.pendingOkb)} OKB`
-    : `${formatOkb(state.pendingOkb)} OKB · ${formatQuote(state.pendingQuote, quote.decimals)} ${quote.symbol}`;
+  const reward = rewardMeta(state, token);
+  const round = state.round;
+  const hasPending = state.pending > 0n;
 
   return (
-    <section className={`panel rounded-2xl ${compact ? "p-3" : "p-4"}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className={"border-t border-white/[0.08] " + (compact ? "pt-3" : "pt-4")}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-display text-sm font-semibold text-white">Holder Dividends</h3>
         <HolderDividendsBadge />
       </div>
-      <p className="mt-1 text-xs text-mute">
-        Stake {token.symbol} to earn a proportional share of this token&apos;s trading fees.
+      <p className="mt-1 text-xs leading-relaxed text-mute">
+        Fee sharing is on for {token.symbol}. Holders earn automatically just by holding, with no staking.
+        Rewards are paid in rounds based on how much and how long you hold, and sent to your wallet. Selling
+        everything before a round closes forfeits that round.
       </p>
       {!state.deployed ? (
-        <div className="mt-3">
-          <p className="text-xs text-mute">
-            Activate the dividend pool once to start staking and claiming rewards.
-          </p>
-          <button
-            type="button"
-            className="mt-2.5 rounded-xl bg-cta px-3.5 py-2 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
-            disabled={busy}
-            onClick={deployPool}
-          >
-            Activate dividend pool
-          </button>
-        </div>
+        <p className="mt-3 text-xs text-mute">The dividend pool for this token is not deployed yet.</p>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Stat label="Total Staked" value={formatTokens(state.totalStaked)} />
-            <Stat label="Your Staked" value={formatTokens(state.yourStaked)} />
-            <div className="col-span-2">
-              <Stat label="Claimable Dividends" value={pendingLabel} accent={state.pendingOkb > 0n || state.pendingQuote > 0n} />
-            </div>
-          </div>
-          <label className="mt-3 block text-xs text-mute">
-            Stake or unstake amount
-            <input
-              className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-ink"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.0"
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+            <Stat label="Fee sharing" value="On" accent />
+            <Stat label="Rounds paid" value={state.roundsPaid !== null ? state.roundsPaid.toString() : "Unavailable"} />
+            <Stat
+              label="Your balance"
+              value={wallet.account ? formatTokens(state.yourBalance) + " " + token.symbol : "Connect wallet"}
             />
-          </label>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <Stat
+              label="Pending dividends"
+              value={wallet.account ? formatReward(state.pending, reward.decimals) + " " + reward.symbol : "Connect wallet"}
+              accent={hasPending}
+            />
+            <Stat
+              label="Last round paid"
+              value={round ? formatReward(round.lastRoundAmount, reward.decimals) + " " + reward.symbol : "0"}
+            />
+            <Stat
+              label="Paid to holders so far"
+              value={round ? formatReward(round.totalClaimed, reward.decimals) + " " + reward.symbol : "0"}
+            />
+
+          </dl>
+
+          {round ? (
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.06] pt-3">
+              <Stat
+                label="Waiting for the next round"
+                value={formatReward(round.undistributed, reward.decimals) + " " + reward.symbol}
+              />
+              <Stat
+                label="Received by the pool"
+                value={formatReward(round.totalReceived, reward.decimals) + " " + reward.symbol}
+              />
+            </dl>
+          ) : null}
+
+          {wallet.account && state.excluded ? (
+            <p className="mt-3 text-xs text-mute">This wallet is excluded from dividends (the token pool, protocol contracts and burn addresses do not earn).</p>
+          ) : null}
+
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              className="rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
-              disabled={busy}
-              onClick={stake}
+              className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
+              disabled={busy || !wallet.account || !hasPending}
+              onClick={claimNow}
             >
-              Stake
+              Claim now
             </button>
-            <button
-              type="button"
-              className="rounded-lg border border-white/[0.1] bg-white/[0.02] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/25"
-              disabled={busy}
-              onClick={unstake}
-            >
-              Unstake
-            </button>
-            <button
-              type="button"
-              className="rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
-              disabled={busy}
-              onClick={claim}
-            >
-              Claim
-            </button>
-            <button
-              type="button"
-              className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs text-mute hover:text-ink"
-              disabled={busy}
-              onClick={syncRewards}
-            >
-              Refresh rewards
-            </button>
+            <span className="text-[11px] leading-relaxed text-mute">
+              Optional. Dividends are sent to your wallet each round; use this to pull yours sooner.
+            </span>
           </div>
         </>
       )}
@@ -300,17 +189,9 @@ export function HolderDividendsPanel({
 
 function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2">
-      <div className="text-[11px] text-mute">{label}</div>
-      <div className={`tabular mt-0.5 text-sm font-medium ${accent ? "text-[#00E38A]" : "text-ink"}`}>{value}</div>
+    <div className="min-w-0">
+      <dt className="text-[11px] text-mute">{label}</dt>
+      <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-[#00E38A]" : "text-ink")}>{value}</dd>
     </div>
   );
-}
-
-function parseAmount(value: string): bigint {
-  const clean = value.trim();
-  if (!clean) throw new Error("Enter a token amount.");
-  const parsed = parseEther(clean);
-  if (parsed <= 0n) throw new Error("Enter an amount greater than zero.");
-  return parsed;
 }

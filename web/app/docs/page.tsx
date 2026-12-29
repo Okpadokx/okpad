@@ -461,7 +461,9 @@ export default function DocsPage() {
                     The token&apos;s fee recipient is set permanently to its deterministic{" "}
                     <code className="text-ink">HolderDividendPool</code> address from{" "}
                     <code className="text-ink">HolderDividendFactory</code>. Every collected fee routes 100% of the
-                    70% creator share to participating holders on-chain.
+                    70% creator share to everyone holding the token. Holders earn automatically just by
+                    holding, with no staking. Rewards are paid in rounds based on how much and how long you
+                    hold; selling everything before a round closes forfeits that round.
                   </p>
                 </div>
               </div>
@@ -469,7 +471,8 @@ export default function DocsPage() {
               <Callout title="Immutable Once Launched">
                 Because the fee recipient is written at token deployment, traders can verify directly on-chain whether
                 a token routes its 70% fee share to a <code className="text-ink">HolderDividendPool</code>. Rewards
-                are non-custodial and pull-based: holders claim their share directly from the pool contract.
+                are non-custodial: holders earn automatically just by holding the token, and each round is sent
+                to holder wallets. A holder can also claim directly as a fallback.
               </Callout>
             </SectionCard>
 

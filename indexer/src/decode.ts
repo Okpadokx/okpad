@@ -2,7 +2,7 @@
  * Decode raw RPC logs from the OKPad contracts into normalized indexer events.
  */
 import { decodeEventLog, type Hex } from "viem";
-import { EVENTS_BY_CONTRACT } from "./eventAbis.js";
+import { EVENTS_BY_CONTRACT, legacyHolderDividendFactoryEvents } from "./eventAbis.js";
 import { CONTRACT_BY_ADDRESS, type ContractName } from "./config.js";
 import type { RpcLog } from "./rpc.js";
 
@@ -48,7 +48,20 @@ export function decodeLog(log: RpcLog): DecodeOutcome {
       strict: false,
     });
   } catch {
-    return { event: null, unknownTopic: log.topics[0] };
+    if (contract === "HolderDividendFactory") {
+      try {
+        decoded = decodeEventLog({
+          abi: legacyHolderDividendFactoryEvents,
+          data: log.data as Hex,
+          topics: log.topics as [Hex, ...Hex[]],
+          strict: false,
+        });
+      } catch {
+        return { event: null, unknownTopic: log.topics[0] };
+      }
+    } else {
+      return { event: null, unknownTopic: log.topics[0] };
+    }
   }
   const args: EventArgs = {};
   const rawArgs = decoded.args;
