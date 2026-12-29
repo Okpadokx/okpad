@@ -4,6 +4,7 @@ import {
   HIDDEN_EXPLORE_TOKENS,
   defaultPublicTradeToken,
   isHiddenExploreToken,
+  publicLaunchSnapshot,
   publicPendingBuybackOkb,
   visibleExploreTape,
   visibleExploreTokens,
@@ -15,6 +16,8 @@ const V13STD = "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0";
 const V13DIV = "0x76e11840be7d1afa94e8cf9a11f868402e989cab";
 const V14STD = "0x43d04e777669482c51401bf3305a585f4839e4a0";
 const NORMAL = "0x1111111111111111111111111111111111111111";
+const NORMAL2 = "0x2222222222222222222222222222222222222222";
+const HIDDEN = [V12TEST, V12DIV, V13STD, V13DIV, V14STD];
 
 test("HIDDEN_EXPLORE_TOKENS lists the internal pre-launch verification tokens", () => {
   assert.equal(HIDDEN_EXPLORE_TOKENS.size, 5);
@@ -104,14 +107,75 @@ test("publicPendingBuybackOkb returns the on-chain balance once a public token e
   assert.equal(publicPendingBuybackOkb(undefined, mixed), 0n);
 });
 
-test("getTokenSnapshot never serves an internal verification token on its own token page or API", async () => {
-  const { readFileSync } = await import("node:fs");
-  const cache = readFileSync(new URL("../snapshotCache.ts", import.meta.url), "utf8");
-  const fn = cache.slice(cache.indexOf("export async function getTokenSnapshot"));
-  assert.match(fn, /isHiddenExploreToken\(address\)\s*\?\s*null/);
-  const view = readFileSync(new URL("../../components/TokenView.tsx", import.meta.url), "utf8");
-  assert.match(view, /found = isHiddenExploreToken\(rawAddress\)\s*\?\s*null/);
-  for (const address of [V12TEST, V12DIV, V13STD, V13DIV, V14STD]) {
-    assert.equal(isHiddenExploreToken(address), true);
-  }
+function snapshotToken(address: string, symbol: string) {
+  return { address, symbol, name: symbol + " token", pool: "0x3333333333333333333333333333333333333333" };
+}
+
+function fixtureSnapshot(tokens: ReturnType<typeof snapshotToken>[]) {
+  return {
+    chainKey: "mainnet",
+    deployed: true,
+    launchFee: "10000000000000000",
+    blockNumber: "79800000",
+    chainId: 196,
+    feeRouter: {
+      mainToken: "0x0000000000000000000000000000000000000000",
+      mainTokenLocked: false,
+      platformTreasury: "0x3679a78B588e75877017875Da74ea62ea966239A",
+      buybackExecutor: "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      pendingBuybackOKB: "219999999999998",
+      totalFeesCollected: "1099999999999998",
+      totalCreatorFeesAccrued: "770000000000002",
+      totalTreasuryFeesAccrued: "109999999999998",
+      totalOkbSpentOnBuybacks: "0",
+      totalMainTokenBurned: "0",
+      treasuryFees: "109999999999998",
+      mainTokenSupply: "0",
+    },
+    tokens,
+    quoteUsdPrices: { OKB: "150" },
+  };
+}
+
+test("publicLaunchSnapshot drops every hidden verification token and keeps normal tokens in order", () => {
+  const input = fixtureSnapshot([
+    snapshotToken(V14STD, "V14STD"),
+    snapshotToken(NORMAL, "REAL"),
+    snapshotToken(V13STD.toUpperCase().replace("0X", "0x"), "V13STD"),
+    snapshotToken(V12TEST, "V12TEST"),
+    snapshotToken(NORMAL2, "REAL2"),
+    snapshotToken(V13DIV, "V13DIV"),
+    snapshotToken(V12DIV, "V12DIV"),
+  ]);
+  const out = publicLaunchSnapshot(input);
+  assert.deepEqual(out.tokens.map((token: { symbol: string }) => token.symbol), ["REAL", "REAL2"]);
+  const json = JSON.stringify(out).toLowerCase();
+  for (const hidden of HIDDEN) assert.equal(json.includes(hidden), false, hidden + " leaked into the public snapshot");
+  assert.equal(input.tokens.length, 7, "input snapshot is not mutated");
+});
+
+test("publicLaunchSnapshot leaves protocol fee and buyback totals unchanged", () => {
+  const input = fixtureSnapshot([snapshotToken(V14STD, "V14STD"), snapshotToken(NORMAL, "REAL")]);
+  const out = publicLaunchSnapshot(input);
+  assert.deepEqual(out.feeRouter, input.feeRouter);
+  assert.equal(out.launchFee, input.launchFee);
+  assert.equal(out.deployed, input.deployed);
+  assert.equal(out.blockNumber, input.blockNumber);
+  assert.deepEqual(out.quoteUsdPrices, input.quoteUsdPrices);
+  // Buyback display rule gives the same answer before and after public filtering.
+  assert.equal(
+    publicPendingBuybackOkb(BigInt(out.feeRouter!.pendingBuybackOKB), out.tokens),
+    publicPendingBuybackOkb(BigInt(input.feeRouter!.pendingBuybackOKB), input.tokens),
+  );
+  const hiddenOnly = fixtureSnapshot(HIDDEN.map((address) => snapshotToken(address, "HIDDEN")));
+  const hiddenOut = publicLaunchSnapshot(hiddenOnly);
+  assert.deepEqual(hiddenOut.tokens, []);
+  assert.equal(publicPendingBuybackOkb(BigInt(hiddenOut.feeRouter!.pendingBuybackOKB), hiddenOut.tokens), 0n);
+});
+
+test("publicLaunchSnapshot returns a snapshot with only normal tokens unchanged", () => {
+  const input = fixtureSnapshot([snapshotToken(NORMAL, "REAL"), snapshotToken(NORMAL2, "REAL2")]);
+  const out = publicLaunchSnapshot(input);
+  assert.equal(out, input);
+  assert.deepEqual(out.tokens.map((token: { address: string }) => token.address), [NORMAL, NORMAL2]);
 });
