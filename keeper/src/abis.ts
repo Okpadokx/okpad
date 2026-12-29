@@ -1,0 +1,43 @@
+/** Minimal ABIs used by the keeper (V1.4 contracts at 2791efd). */
+import { parseAbi } from "viem";
+
+export const factoryAbi = parseAbi([
+  "function tokenCount() view returns (uint256)",
+  "function tokenAt(uint256 index) view returns (address)",
+  "function feeRecipientOf(address token) view returns (address)",
+  "function quoteOf(address token) view returns (address)",
+  "function allowedQuoteCount() view returns (uint256)",
+  "function allowedQuotes(uint256 index) view returns (address)",
+  "function dividendFactory() view returns (address)",
+  "function wokb() view returns (address)",
+  "function getTokenInfo(address token) view returns ((address token, address creator, address feeRecipient, string name, string symbol, string metadataURI, uint256 createdAt, address pool, uint256 positionId, uint256 startingMcOkb, bool tokenIsToken0, address quote, uint256 startingMc, uint16 extraTaxBps, uint8 quoteDecimals))",
+]);
+
+export const dividendFactoryAbi = parseAbi([
+  "function poolOf(address launchToken) view returns (address)",
+  "function predictPool(address launchToken) view returns (address)",
+  "function poolCount() view returns (uint256)",
+  "function poolAt(uint256 index) view returns (address)",
+  "event PoolDeployed(address indexed launchToken, address indexed pool)",
+]);
+
+export const lpLockerAbi = parseAbi([
+  "function collectFeesForToken(address token) returns (uint256 routedOkb)",
+  "function positionOf(address token) view returns (uint256)",
+  "function pendingTokenFees(address token) view returns (uint256)",
+  "error NothingToCollect()",
+  "error UnknownToken()",
+]);
+
+export const feeRouterAbi = parseAbi([
+  "function creatorFees(address recipient) view returns (uint256)",
+  "function creatorFeesQuote(address recipient, address quote) view returns (uint256)",
+]);
+
+export const erc20Abi = parseAbi([
+  "function balanceOf(address account) view returns (uint256)",
+  "function decimals() view returns (uint8)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+]);
+
+export const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
