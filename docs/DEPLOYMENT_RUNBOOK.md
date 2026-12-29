@@ -2,18 +2,19 @@
 
 Reproducible deployment, verification, and post-deployment checks for OKPad. This runbook describes deployments; it does not authorize one. Never commit private keys.
 
-## 1. Live V1.4 Mainnet (196) addresses
+## 1. Live V1.5 Mainnet (196) addresses
 
-All six addresses below returned Sourcify `exact_match` for both creation and runtime bytecode (checked through `https://sourcify.dev/server/v2/contract/196/<address>`).
+All seven addresses below returned Sourcify `exact_match` (creation and runtime bytecode; the `HolderDividendPool` implementation matches on runtime bytecode) (checked through `https://sourcify.dev/server/v2/contract/196/<address>`).
 
 | # | Contract | Address | Created in block | Creation tx |
 | --- | --- | --- | --- | --- |
 | 1 | `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | 79809137 | `0x6bfd2b8882cf58f3830e9ded7ffc682d58ec2a93ec3b6d6e51887b5765e6bb23` |
-| 2 | `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | 79791455 | `0x247e9e74fb3b2dad218c20a62390f2b96529167bb880f3591ce02377ccdff2fb` |
-| 3 | `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | 79791458 | `0x4bbc7b206be79c2b4a875901cda370361f96a9e5928f5045537ebe95a9696de3` |
-| 4 | `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | 79791461 | `0x7edbcfe8257ee77aa74c2239e75c96414ef265f03d4395c3de5d9cd2f34dce4b` |
+| 2 | `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | 79809140 | `0x247e9e74fb3b2dad218c20a62390f2b96529167bb880f3591ce02377ccdff2fb` |
+| 3 | `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | 79809145 | `0x4bbc7b206be79c2b4a875901cda370361f96a9e5928f5045537ebe95a9696de3` |
+| 4 | `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | 79809150 | `0x7edbcfe8257ee77aa74c2239e75c96414ef265f03d4395c3de5d9cd2f34dce4b` |
 | 5 | `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | 79809153 | `0xa9da98549bc2ef258b6f4e5cbf558216055889bc1aa2d7e7c815782a540f7cf4` |
 | 6 | `HolderDividendPool` implementation | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | 79809153 (created inside the factory constructor) | same as #5 |
+| 7 | `LaunchpadTokenDeployer` | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` | 79809143 | `0x1181262a5a9b38d83502690687db43d020ea37d8091b0fb0f69bc0b91314c569` |
 
 Sourcify lookup pages: `https://repo.sourcify.dev/196/<address>`.
 
@@ -182,8 +183,8 @@ V1.5 post-deployment checks, in addition to section 6:
 
 Keeper configuration after the V1.5 deployment:
 
-- The keeper's built-in fallback addresses and start block are the V1.4 deployment (`keeper/src/config.ts`). It reads `deployments/xlayer-196.json` (`KEEPER_DEPLOYMENT_PATH`, default `../deployments/xlayer-196.json`), and the GitHub Actions workflow can override addresses with the repository variables `KEEPER_FACTORY`, `KEEPER_LP_LOCKER`, `KEEPER_FEE_ROUTER`, `KEEPER_DIVIDEND_FACTORY`, `KEEPER_TAX_ROUTER`, `KEEPER_SWAP_ROUTER`, and `KEEPER_START_BLOCK`.
-- After V1.5 is deployed, update `deployments/xlayer-196.json` with the V1.5 `DirectLaunchFactory`, `LpLocker`, `FeeRouter`, `HolderDividendFactory`, and deployment block, or set the `KEEPER_*` repository variables to those V1.5 values, including `KEEPER_START_BLOCK` = the V1.5 deployment block.
+- The keeper's built-in fallback addresses and start block are the V1.5 deployment (`keeper/src/config.ts`). It reads `deployments/xlayer-196.json` (`KEEPER_DEPLOYMENT_PATH`, default `../deployments/xlayer-196.json`), and the GitHub Actions workflow can override addresses with the repository variables `KEEPER_FACTORY`, `KEEPER_LP_LOCKER`, `KEEPER_FEE_ROUTER`, `KEEPER_DIVIDEND_FACTORY`, `KEEPER_TAX_ROUTER`, `KEEPER_SWAP_ROUTER`, and `KEEPER_START_BLOCK`.
+- `deployments/xlayer-196.json` records the V1.5 `DirectLaunchFactory`, `LpLocker`, `FeeRouter`, `HolderDividendFactory`, and deployment block `79809137`. The `KEEPER_*` repository variables can override those V1.5 values, including `KEEPER_START_BLOCK`.
 - Reset or archive the keeper state on the `keeper-state` branch so scans start from the V1.5 deployment block, then run one dry run (`workflow_dispatch` with `dry_run`) and confirm the reported addresses are the V1.5 ones before live runs.
 
 ## 5. Sourcify verification

@@ -1,7 +1,7 @@
 # OKPad Protocol — Security Hardening & Audit Readiness Report
 
 - **Repository:** `Okpadokx/okpad`
-- **Branch / Baseline:** `main` at v1.7.0 (OKPad V1.4 contracts). Test counts below were executed on this revision.
+- **Branch / Baseline:** `main` at v1.7.0 (before the V1.5 deployment). Test counts below were executed on this revision.
 - **Target Network:** X Layer Mainnet (Chain ID `196`, V1.5 deployed at block `79,809,137`)
 - **Compiler & Tooling:** Solc `0.8.33` (`contracts/foundry.toml`), Foundry, Slither, Node.js `20+`
 - **Date:** December 28, 2026
@@ -11,11 +11,11 @@
 
 ---
 
-## Scope & Live Deployed Contracts (X Layer Mainnet `196`, V1.4)
+## Scope & Live Deployed Contracts (X Layer Mainnet `196`, V1.5)
 
-All 6 live V1.4 core contracts are **Sourcify exact-match** verified (both creation and runtime bytecode) and immutable (non-upgradeable):
+All 7 live V1.5 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode; the `HolderDividendPool` implementation matches on runtime bytecode) and immutable (non-upgradeable):
 
-| Contract | Source File | Lines | Live V1.4 Mainnet `196` Address | Sourcify Verification |
+| Contract | Source File | Lines | Live V1.5 Mainnet `196` Address | Sourcify Verification |
 | --- | --- | ---: | --- | --- |
 | `DirectLaunchFactory` | `contracts/src/DirectLaunchFactory.sol` | 474 | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | [Exact Match](https://repo.sourcify.dev/196/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529) |
 | `FeeRouter` | `contracts/src/FeeRouter.sol` | 356 | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | [Exact Match](https://repo.sourcify.dev/196/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a) |
@@ -23,6 +23,7 @@ All 6 live V1.4 core contracts are **Sourcify exact-match** verified (both creat
 | `TaxRouter` | `contracts/src/TaxRouter.sol` | 152 | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | [Exact Match](https://repo.sourcify.dev/196/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
 | `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | 73 | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | [Exact Match](https://repo.sourcify.dev/196/0x874383527c3d2a4284F0CeC661631B8ef2452661) |
 | `HolderDividendPool` (impl) | `contracts/src/HolderDividendPool.sol` | 408 | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | [Exact Match](https://repo.sourcify.dev/196/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) |
+| `LaunchpadTokenDeployer` | `contracts/src/LaunchpadTokenDeployer.sol` | 47 | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` | [Exact Match](https://repo.sourcify.dev/196/0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189) |
 | `LaunchpadToken` (deployed per launch) | `contracts/src/LaunchpadToken.sol` | 16 | Deployed via CREATE2 per token | Verified via factory |
 | `LaunchMath` (library) | `contracts/src/libraries/LaunchMath.sol` | 123 | Compiled into `DirectLaunchFactory` / `LpLocker` | Verified via caller |
 
@@ -244,9 +245,9 @@ Verification of that override: `npm ci` succeeds, `npm run build` succeeds, the 
 
 ## 9. Known Limitations
 
-- **Immutable V1.4 Bytecode:** Deployed V1.4 contracts have no proxy or upgrade mechanism. Any future contract-level change requires deploying a new versioned suite.
+- **Immutable V1.5 Bytecode:** Deployed V1.5 contracts have no proxy or upgrade mechanism. Any future contract-level change requires deploying a new versioned suite.
 - **Standard ERC-20 Quotes Only:** `DirectLaunchFactory`, `FeeRouter`, `TaxRouter`, and `HolderDividendPool` assume standard ERC-20 quote tokens (no fee-on-transfer, rebasing, or ERC-777 callback quote tokens). All 29 allowlisted quotes are vetted by governance via `setQuote`.
-- **Single-Sided 1% Fee Tier:** All V1.4 launches create a `10_000` (1%) Uniswap V3 pool with full `1,000,000,000` supply placed single-sided and permanently locked.
+- **Single-Sided 1% Fee Tier:** All V1.5 launches create a `10_000` (1%) Uniswap V3 pool with full `1,000,000,000` supply placed single-sided and permanently locked.
 - **`HolderDividendPool` Asset Cap & V1-Only Tracking:** Each dividend pool tracks at most `MAX_REWARD_ASSETS = 8` ERC-20 assets (with the 8th slot reserved for the primary launch quote) plus native OKB, and `_ensureTrackedQuote` recognizes ERC-20 assets via the live V1.4 `FeeRouter` / `DirectLaunchFactory` only.
 - **No Testnet `1952` Deployment:** Uniswap V3 core contracts used by OKPad are deployed on X Layer Mainnet `196` only; local integration testing uses Mainnet `196` forks.
 
