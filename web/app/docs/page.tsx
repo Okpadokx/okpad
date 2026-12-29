@@ -524,12 +524,12 @@ export default function DocsPage() {
                     href={"https://www.oklink.com/xlayer/address/" + MULTICALL3}
                   />
                   <AddressTile
-                    label={"Live Reference Token OKTEST (LP NFT #" + TEST_LP_NFT_ID.toString() + ")"}
+                    label={"Live Reference Token V12TEST (LP NFT #" + TEST_LP_NFT_ID.toString() + ")"}
                     value={TEST_TOKEN_ADDRESS}
                     href={"https://www.oklink.com/xlayer/address/" + TEST_TOKEN_ADDRESS}
                   />
                   <AddressTile
-                    label="OKTEST Uniswap V3 Pool"
+                    label="V12TEST Uniswap V3 Pool"
                     value={TEST_POOL_ADDRESS}
                     href={"https://www.oklink.com/xlayer/address/" + TEST_POOL_ADDRESS}
                   />

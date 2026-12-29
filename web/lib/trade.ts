@@ -387,6 +387,20 @@ async function ensureAllowance(
     args: [opts.account, spender],
   })) as bigint;
   if (current >= amount) return;
+  if (current > 0n) {
+    // Reset non-zero allowance to 0 first so USDT-style ERC-20s do not revert on approve(spender, amount).
+    opts.onProgress?.("Reset token approval in wallet…");
+    const resetHash = await opts.walletClient.writeContract({
+      account: opts.account,
+      chain: viemChainFor(opts.chainKey),
+      address: token,
+      abi: erc20Abi,
+      functionName: "approve",
+      args: [spender, 0n],
+    });
+    opts.onProgress?.("Waiting for approval reset…");
+    await client.waitForTransactionReceipt({ hash: resetHash });
+  }
   opts.onProgress?.("Approve token in wallet…");
   const hash = await opts.walletClient.writeContract({
     account: opts.account,

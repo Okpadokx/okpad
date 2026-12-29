@@ -15,7 +15,7 @@ export const XLAYER_MAINNET_ADDRESSES = {
   FeeRouter: "0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1" as Address,
   LpLocker: "0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c" as Address,
   TaxRouter: "0x67F693f774667ee555c088ED2aa28C46Cb969bA5" as Address,
-  /** Holder Dividends add-on: CREATE2 factory for per-token HolderDividendPool clones (deployed at block 79,733,621). */
+  /** Holder Dividends add-on: CREATE2 factory for per-token HolderDividendPool clones (deployed at block 79,744,089). */
   HolderDividendFactory: "0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74" as Address,
   HolderDividendPoolImplementation: "0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558" as Address,
   PLATFORM_TREASURY: "0x3679a78B588e75877017875Da74ea62ea966239A" as Address,

@@ -11,6 +11,7 @@ contracts:
   FeeRouter: "0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1"
   LpLocker: "0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c"
   TaxRouter: "0x67F693f774667ee555c088ED2aa28C46Cb969bA5"
+  HolderDividendFactory: "0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74"
 events:
   DirectLaunchFactory:
     - TokenLaunched(address indexed token, address indexed creator, address indexed feeRecipient, address pool, uint256 positionId, uint256 startingMcOkb, string name, string symbol, string metadataURI)
