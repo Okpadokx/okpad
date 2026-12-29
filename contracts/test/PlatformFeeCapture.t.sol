@@ -526,7 +526,8 @@ contract PlatformFeeCaptureTest is Test {
         uint256 burned = feeRouter.executeBuybackAndBurn(1 ether, 1);
 
         assertEq(burned, 10_000 ether, "1 OKB buys and burns 10,000 main tokens in mock");
-        assertEq(LaunchpadToken(mainTok).totalSupply(), supplyBefore - burned, "main token supply reduced");
+        assertEq(LaunchpadToken(mainTok).totalSupply(), supplyBefore, "fixed 1B supply preserved on 0xdead burn");
+        assertEq(LaunchpadToken(mainTok).balanceOf(feeRouter.BURN_ADDRESS()), burned, "burned tokens sent to 0xdead");
         assertEq(feeRouter.pendingBuybackOKB(), 0);
         assertEq(feeRouter.totalOkbSpentOnBuybacks(), 1 ether);
         assertEq(feeRouter.totalMainTokenBurned(), burned);

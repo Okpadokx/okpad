@@ -9,7 +9,9 @@ import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
+import {HolderDividendPool} from "../src/HolderDividendPool.sol";
 import {
     ISwapRouter02,
     IUniswapV3Factory,
@@ -47,11 +49,16 @@ contract AutoBuybackForkTest is Test, DeployMainnet {
         vm.startPrank(owner);
         feeRouter = new FeeRouter(owner, TREASURY, WOKB, SWAP_ROUTER, V3_FACTORY);
         locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
+        LaunchpadTokenDeployer tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
-            owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
+            owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB, address(tokenDeployer)
         );
+        tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(
+            owner, address(feeRouter), address(factory), address(locker), SWAP_ROUTER, NPM, V3_FACTORY, WOKB
+        );
+        divFactory.setTaxRouter(address(taxRouter));
 
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
@@ -214,5 +221,79 @@ contract AutoBuybackForkTest is Test, DeployMainnet {
         assertGt(okbAdded, 0);
         assertEq(feeRouter.pendingBuybackOKB(), pendingOkbBefore + okbAdded);
         assertEq(feeRouter.pendingBuybackQuote(USDC), 40e6 - quoteSpent);
+    }
+
+    /// @notice Verifies automatic buyback-and-burn on a dividend-enabled main token:
+    ///         transfer hooks fire cleanly during SwapRouter02 -> FeeRouter -> 0xdead burn,
+    ///         neither FeeRouter nor 0xdead accrue dividend weight/rewards, and the buyback
+    ///         swap's own 1% LP fee flows back into the dividend round for real holders.
+    function test_Fork_AutoBuyback_DividendEnabledMainToken() public onlyMainnetFork {
+        // 1. Launch mainToken with automatic holder dividends enabled
+        vm.prank(creator);
+        (address mainToken,, uint256 creatorBought) = factory.launch{value: 5.01 ether}(
+            "OKPad Div Main", "OKDIV", "ipfs://okdiv", address(divFactory), 1, keccak256("ab-fork-div-main"), 1
+        );
+        assertGt(creatorBought, 0);
+
+        HolderDividendPool divPool = HolderDividendPool(payable(divFactory.poolOf(mainToken)));
+        assertEq(factory.feeRecipientOf(mainToken), address(divPool), "dividend pool attached");
+        assertTrue(divPool.isExcluded(address(feeRouter)), "FeeRouter excluded from dividends");
+        assertTrue(divPool.isExcluded(feeRouter.BURN_ADDRESS()), "0xdead excluded from dividends");
+
+        vm.prank(owner);
+        feeRouter.setAndLockMainToken(mainToken);
+
+        // 2. Build >30 min TWAP history on the real V3 pool
+        for (uint256 i = 0; i < 7; i++) {
+            vm.warp(vm.getBlockTimestamp() + 300);
+            vm.roll(vm.getBlockNumber() + 150);
+            _buyToken(trader, mainToken, 0.2 ether);
+        }
+
+        // 3. Accrue buyback reserve (e.g. from ecosystem fees) and execute permissionless pokeBuyback
+        vm.deal(address(locker), 5 ether);
+        vm.prank(address(locker));
+        feeRouter.routeFee{value: 5 ether}(mainToken, address(divPool)); // +1.0 OKB buyback reserve
+
+        uint256 eligibleBefore = divPool.totalEligibleSupply();
+        uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
+
+        vm.prank(keeper);
+        (uint256 okbSpent, uint256 tokensBurned, uint256 reward) = feeRouter.pokeBuyback();
+
+        console2.log("Fork dividend-main pokeBuyback okbSpent:", okbSpent);
+        console2.log("Fork dividend-main pokeBuyback tokensBurned:", tokensBurned);
+        console2.log("Fork dividend-main pokeBuyback callerReward:", reward);
+
+        assertGt(okbSpent, 0);
+        assertGt(tokensBurned, 0);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore, "totalSupply remains fixed 1B");
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + tokensBurned);
+        assertEq(divPool.totalEligibleSupply(), eligibleBefore, "buyback burn to 0xdead must not inflate eligible supply");
+        assertEq(divPool.eligibleBalance(address(feeRouter)), 0, "FeeRouter eligibleBalance == 0");
+        assertEq(divPool.eligibleBalance(feeRouter.BURN_ADDRESS()), 0, "0xdead eligibleBalance == 0");
+
+        // 4. Close dividend round atomically (collecting real LP fees including from buyback swap) and push payouts
+        vm.warp(vm.getBlockTimestamp() + divPool.MIN_ROUND_DURATION());
+        vm.roll(vm.getBlockNumber() + 150);
+        uint256 synced = divPool.syncRewards();
+        assertGt(synced, 0);
+        assertEq(divPool.roundCount(), 1);
+        assertEq(divPool.pendingRewards(feeRouter.BURN_ADDRESS()), 0, "0xdead earns 0 dividends");
+        assertEq(divPool.pendingRewards(address(feeRouter)), 0, "FeeRouter earns 0 dividends");
+
+        address[] memory holders = new address[](2);
+        holders[0] = creator;
+        holders[1] = trader;
+        uint256 creatorBalBefore = creator.balance;
+        uint256 traderBalBefore = trader.balance;
+
+        vm.prank(keeper);
+        (uint256 paidCount, uint256 totalPaid) = divPool.batchClaimFor(holders);
+        assertEq(paidCount, 2, "both real holders paid");
+        assertGt(totalPaid, 0);
+        assertGt(creator.balance, creatorBalBefore);
+        assertGt(trader.balance, traderBalBefore);
     }
 }

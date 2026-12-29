@@ -23,7 +23,72 @@
   },
   {
     "type": "function",
-    "name": "MAX_REWARD_ASSETS",
+    "name": "BURN_ADDRESS_ONE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "DEAD_ADDRESS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "EXPIRY_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_COLLECT_GAS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_ROUND_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_ROUND_REWARD_DIVISOR",
     "inputs": [],
     "outputs": [
       {
@@ -49,19 +114,8 @@
   },
   {
     "type": "function",
-    "name": "accruedRewards",
-    "inputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
+    "name": "PUSH_ERC20_GAS_LIMIT",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
@@ -73,42 +127,109 @@
   },
   {
     "type": "function",
-    "name": "assetState",
-    "inputs": [
-      {
-        "name": "asset",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
+    "name": "PUSH_GAS_LIMIT",
+    "inputs": [],
     "outputs": [
       {
-        "name": "accRewardPerShare",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "undistributed",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "totalReceived",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "totalClaimed",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "accountedBalance",
+        "name": "",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "STREAM_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "accRewardPerToken",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "batchClaimFor",
+    "inputs": [
+      {
+        "name": "users",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "paidCount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalPaid",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "batchPendingRewards",
+    "inputs": [
+      {
+        "name": "users",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "amounts",
+        "type": "uint256[]",
+        "internalType": "uint256[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "batchReclaimExpired",
+    "inputs": [
+      {
+        "name": "users",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "reclaimedCount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalReclaimed",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -125,23 +246,10 @@
   },
   {
     "type": "function",
-    "name": "claimAll",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "assetsClaimed",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "claimToken",
+    "name": "claimFor",
     "inputs": [
       {
-        "name": "asset",
+        "name": "user",
         "type": "address",
         "internalType": "address"
       }
@@ -154,6 +262,88 @@
       }
     ],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "currentRound",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "currentRoundInfo",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "roundId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "roundStart",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "earliestClose",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "liveTotalWeight",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "waitingRewards",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "lastRoundAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "lastClosedAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "currentRoundStart",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "currentRoundTotalWeight",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -170,13 +360,69 @@
   },
   {
     "type": "function",
+    "name": "eligibleBalance",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "excludeV3Pool",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
+    "name": "failedPayoutOf",
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "failedAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "feeRouter",
     "inputs": [],
     "outputs": [
       {
         "name": "",
         "type": "address",
-        "internalType": "contract IFeeRouter"
+        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -191,6 +437,16 @@
         "internalType": "address"
       },
       {
+        "name": "rewardAsset_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "v3Pool_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
         "name": "feeRouter_",
         "type": "address",
         "internalType": "address"
@@ -199,6 +455,11 @@
         "name": "launchFactory_",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "initialExcluded_",
+        "type": "address[]",
+        "internalType": "address[]"
       }
     ],
     "outputs": [],
@@ -206,7 +467,7 @@
   },
   {
     "type": "function",
-    "name": "isTrackedAsset",
+    "name": "isExcluded",
     "inputs": [
       {
         "name": "",
@@ -225,19 +486,39 @@
   },
   {
     "type": "function",
-    "name": "lastStakeBlock",
-    "inputs": [
+    "name": "lastRoundClosedAt",
+    "inputs": [],
+    "outputs": [
       {
         "name": "",
-        "type": "address",
-        "internalType": "address"
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastRoundDistributed",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastWeightUpdateTime",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -250,7 +531,7 @@
       {
         "name": "",
         "type": "address",
-        "internalType": "contract IDirectLaunchFactory"
+        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -267,6 +548,42 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "minRoundReward",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "onTokenTransfer",
+    "inputs": [
+      {
+        "name": "from",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "to",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "value",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -289,91 +606,200 @@
   },
   {
     "type": "function",
-    "name": "pendingRewardsToken",
+    "name": "reclaimExpired",
     "inputs": [
       {
         "name": "user",
         "type": "address",
         "internalType": "address"
-      },
-      {
-        "name": "asset",
-        "type": "address",
-        "internalType": "address"
       }
     ],
     "outputs": [
       {
-        "name": "",
+        "name": "reclaimed",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "previewPendingRewards",
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "asset",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "rewardAssets",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address[]",
-        "internalType": "address[]"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "stake",
-    "inputs": [
-      {
-        "name": "amount",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
     "stateMutability": "nonpayable"
   },
   {
     "type": "function",
-    "name": "stakedBalance",
-    "inputs": [
+    "name": "rewardAsset",
+    "inputs": [],
+    "outputs": [
       {
         "name": "",
         "type": "address",
         "internalType": "address"
       }
     ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "rewardRemainder",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "roundCount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "roundInfo",
+    "inputs": [
+      {
+        "name": "roundId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "rewardPerWeight",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "accAtEnd",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "startTime",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "endTime",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "totalWeight",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "distributed",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "roundWeight",
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "userWeight",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalWeight",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "setExcludedContract",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
+    "name": "streamInfo",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "accRewardPerShare",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "streamTotal",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "streamDistributed",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "streamStart",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "periodFinish",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "undistributed_",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalReceived_",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalClaimed_",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "eligibleSupply",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -386,7 +812,7 @@
     "inputs": [],
     "outputs": [
       {
-        "name": "distributed",
+        "name": "newlyArrived",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -395,26 +821,7 @@
   },
   {
     "type": "function",
-    "name": "syncRewardsToken",
-    "inputs": [
-      {
-        "name": "asset",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "distributed",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "totalStaked",
+    "name": "totalClaimed",
     "inputs": [],
     "outputs": [
       {
@@ -427,32 +834,8 @@
   },
   {
     "type": "function",
-    "name": "unstake",
-    "inputs": [
-      {
-        "name": "amount",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "userRewardPerSharePaid",
-    "inputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
+    "name": "totalEligibleSupply",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
@@ -463,14 +846,146 @@
     "stateMutability": "view"
   },
   {
+    "type": "function",
+    "name": "totalReceived",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "undistributed",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "v3Pool",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
     "type": "event",
-    "name": "RewardAssetTracked",
+    "name": "ExclusionUpdated",
     "inputs": [
       {
-        "name": "asset",
+        "name": "account",
         "type": "address",
         "indexed": true,
         "internalType": "address"
+      },
+      {
+        "name": "excluded",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ExpiredPayoutReclaimed",
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "rewardAsset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PayoutFailed",
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "rewardAsset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "RewardStreamUpdated",
+    "inputs": [
+      {
+        "name": "rewardAsset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "streamTotal",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "rewardRate",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "streamStart",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      },
+      {
+        "name": "periodFinish",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -486,7 +1001,7 @@
         "internalType": "address"
       },
       {
-        "name": "asset",
+        "name": "rewardAsset",
         "type": "address",
         "indexed": true,
         "internalType": "address"
@@ -496,6 +1011,12 @@
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "caller",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
       }
     ],
     "anonymous": false
@@ -505,7 +1026,7 @@
     "name": "RewardsSynced",
     "inputs": [
       {
-        "name": "asset",
+        "name": "rewardAsset",
         "type": "address",
         "indexed": true,
         "internalType": "address"
@@ -517,7 +1038,7 @@
         "internalType": "uint256"
       },
       {
-        "name": "distributed",
+        "name": "streamedNow",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -532,61 +1053,63 @@
     "anonymous": false
   },
   {
-    "type": "event",
-    "name": "Staked",
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "amount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "Unstaked",
-    "inputs": [
-      {
-        "name": "user",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "amount",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
     "type": "error",
     "name": "AlreadyInitialized",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "InsufficientStake",
+    "name": "CollectionFailed",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "InvalidAsset",
+    "name": "EmptyBatch",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ExclusionManagementDisabled",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InsufficientGasForCollection",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NativeNotAccepted",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotAContract",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotAV3Pool",
     "inputs": []
   },
   {
     "type": "error",
     "name": "NothingToClaim",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "OnlyFactoryOwner",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "OnlyLaunchToken",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PayoutNotExpired",
     "inputs": []
   },
   {
@@ -607,32 +1130,12 @@
   },
   {
     "type": "error",
-    "name": "SameBlockUnstake",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "TooManyRewardAssets",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "TransferFailed",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "UnsupportedRewardAsset",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "ZeroAddress",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "ZeroAmount",
     "inputs": []
   }
 ]
