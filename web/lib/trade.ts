@@ -112,6 +112,29 @@ export async function readHopSpotQuotePerOkb(chainKey: ChainKey, quote: Address)
   }
 }
 
+/**
+ * Reads the token pool's full-precision spot price (slot0 sqrtPriceX96) and token ordering, used for
+ * price impact. Returns null when the pool cannot be read.
+ */
+export async function readPoolSpotPrice(
+  chainKey: ChainKey,
+  pool: Address,
+  token: Address,
+): Promise<{ sqrtPriceX96: bigint; tokenIsToken0: boolean } | null> {
+  if (!pool || /^0x0{40}$/i.test(pool)) return null;
+  const client = getPublicClient(chainKey);
+  try {
+    const [slot0, token0] = await Promise.all([
+      client.readContract({ address: pool, abi: poolAbi, functionName: "slot0" }) as Promise<readonly [bigint, ...unknown[]]>,
+      client.readContract({ address: pool, abi: poolToken0Abi, functionName: "token0" }) as Promise<Address>,
+    ]);
+    if (!slot0[0] || slot0[0] <= 0n) return null;
+    return { sqrtPriceX96: slot0[0], tokenIsToken0: token0.toLowerCase() === token.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
 export async function quoteTrade(opts: {
   chainKey: ChainKey;
   token: Address;
