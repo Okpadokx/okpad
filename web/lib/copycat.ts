@@ -24,6 +24,13 @@ export interface CopycatTarget {
   image?: string;
   imageHash?: string;
   address?: string;
+  /**
+   * Position in the factory launch list (0 = first launch). Used so that only a later
+   * token is flagged as a copy of an earlier one.
+   */
+  launchIndex?: number;
+  /** Launch time in unix seconds, as a decimal string. Used when launchIndex is missing. */
+  createdAt?: string;
 }
 
 export interface CopycatMatch {
@@ -43,6 +50,54 @@ export interface CopycatCandidate {
   imageHash?: string;
   /** When checking an existing token, its own address so it does not match itself. */
   address?: string;
+  /** When checking an existing token, its launch position (see CopycatTarget.launchIndex). */
+  launchIndex?: number;
+  /** When checking an existing token, its launch time in unix seconds. */
+  createdAt?: string;
+}
+
+type LaunchOrder = { launchIndex?: number; createdAt?: string };
+
+function finiteIndex(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function seconds(value: unknown): bigint | null {
+  if (typeof value !== "string" || !/^\d{1,20}$/.test(value.trim())) return null;
+  try {
+    return BigInt(value.trim());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Negative when a launched before b, positive when a launched after b, 0 when they launched
+ * together, null when the order is unknown.
+ */
+export function compareLaunchOrder(a: LaunchOrder, b: LaunchOrder): number | null {
+  const ai = finiteIndex(a.launchIndex);
+  const bi = finiteIndex(b.launchIndex);
+  if (ai !== null && bi !== null) return ai === bi ? 0 : ai < bi ? -1 : 1;
+  const at = seconds(a.createdAt);
+  const bt = seconds(b.createdAt);
+  if (at !== null && bt !== null) return at === bt ? 0 : at < bt ? -1 : 1;
+  return null;
+}
+
+/**
+ * Adds launch order from the token directory to built-in OKPad token labels (hidden test
+ * tokens), so those labels follow the same earlier/later rule.
+ */
+export function withLaunchOrder<T extends CopycatTarget>(targets: readonly T[], directory: readonly CopycatTarget[]): T[] {
+  const byAddress = new Map<string, CopycatTarget>();
+  for (const row of directory) if (row.address) byAddress.set(row.address.toLowerCase(), row);
+  return targets.map((t) => {
+    if (t.kind !== "okpad-token" || !t.address) return t;
+    const row = byAddress.get(t.address.toLowerCase());
+    if (!row) return t;
+    return { ...t, launchIndex: row.launchIndex ?? t.launchIndex, createdAt: row.createdAt ?? t.createdAt };
+  });
 }
 
 const HOMOGLYPHS: Record<string, string> = {
@@ -179,6 +234,16 @@ export function findCopycatMatches(candidate: CopycatCandidate, targets: readonl
   const image = normalizeImageRef(candidate.image);
   const imageHash = candidate.imageHash?.trim().toLowerCase() || "";
   const own = candidate.address?.toLowerCase();
+  // An existing token is only a copy of tokens launched before it. A token being typed in the
+  // launch form (no address) does not exist yet, so every existing token is earlier.
+  let ownOrder: LaunchOrder | null = null;
+  if (own) {
+    const self = targets.find((t) => t.address && t.address.toLowerCase() === own);
+    ownOrder = {
+      launchIndex: candidate.launchIndex ?? self?.launchIndex,
+      createdAt: candidate.createdAt ?? self?.createdAt,
+    };
+  }
 
   const push = (m: CopycatMatch) => {
     const key = m.field + "|" + m.kind + "|" + m.target.toLowerCase() + "|" + (m.targetAddress ?? "");
@@ -189,6 +254,11 @@ export function findCopycatMatches(candidate: CopycatCandidate, targets: readonl
 
   for (const target of targets) {
     if (own && target.address && target.address.toLowerCase() === own) continue;
+    if (ownOrder && target.kind === "okpad-token") {
+      // Skip later tokens, tokens launched at the same moment, and tokens whose order is unknown.
+      const order = compareLaunchOrder(target, ownOrder);
+      if (order === null || order >= 0) continue;
+    }
     const tName = normalizeLabel(target.name);
     const tSymbol = normalizeLabel(target.symbol);
     const label = labelOf(target);

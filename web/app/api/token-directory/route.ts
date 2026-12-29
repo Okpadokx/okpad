@@ -38,6 +38,9 @@ export async function GET(request: NextRequest) {
           symbol: t.symbol,
           metadataURI: t.metadataURI,
           imageHash: hashes[i] ?? undefined,
+          // Position in the factory's launch list (launch order), so only later copies are flagged.
+          launchIndex: i,
+          createdAt: t.createdAt,
         })),
       },
       { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" } },

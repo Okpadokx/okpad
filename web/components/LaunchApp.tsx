@@ -200,7 +200,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
         const [fallbackTel, fallbackState, modRes] = await Promise.all([
           readTelemetry(chainKey),
           readLaunchpadState(chainKey),
-          fetch("/api/moderation", { cache: "no-store" })
+          fetch("/api/moderation", { cache: "no-store", signal: AbortSignal.timeout(3_000) })
             .then((r) => (r.ok ? (r.json() as Promise<{ hidden?: string[] }>) : { hidden: [] }))
             .catch(() => ({ hidden: [] as string[] })),
         ]);
