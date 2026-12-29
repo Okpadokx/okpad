@@ -10,11 +10,11 @@ This document describes the security properties, verified Mainnet `196` scope, a
 | `develop` (pre-release integration branch) | Yes, fixes land here first |
 | Older releases (superseded V1 and V1.1 deployments) | No, please upgrade to the latest release |
 
-Security fixes for the deployed V1.4 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
+Security fixes for the deployed V1.5 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
 
-## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.4)
+## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.5)
 
-All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
+All 7 deployed V1.5 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode; the `HolderDividendPool` implementation matches on runtime bytecode):
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
@@ -24,6 +24,7 @@ All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified (creati
 | `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | [Exact Match](https://repo.sourcify.dev/196/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
 | `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | [Exact Match](https://repo.sourcify.dev/196/0x874383527c3d2a4284F0CeC661631B8ef2452661) |
 | `HolderDividendPool` (impl) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | [Exact Match](https://repo.sourcify.dev/196/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) |
+| `LaunchpadTokenDeployer` | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` | [Exact Match](https://repo.sourcify.dev/196/0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189) |
 
 Also in scope (source-only, not yet deployed to Mainnet):
 - `contracts/src/v2/OKPadV2Hook.sol` and `contracts/src/v2/OKPadV2Factory.sol`

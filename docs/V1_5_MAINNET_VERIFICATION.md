@@ -1,6 +1,6 @@
 # OKPad V1.5 Live Mainnet Verification & QA (X Layer Mainnet 196)
 
-> Deployment and live end-to-end verification are complete. Live automatic buyback results are recorded separately and are added below when that run finishes. Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
+> Deployment and live end-to-end verification are complete. Live automatic buyback verification passed 24/24 checks on a separate test deployment (section 5). Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
 
 - **Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **Deployed:** Dec 29, 2026, 4:02 PM ET (start block) to 4:05 PM ET (final route-lock block); blocks `79,809,137`–`79,809,277`. All 66 deployment and setup transactions succeeded.
@@ -62,7 +62,7 @@ Not changed in V1.5: NEW-L2 (`LaunchMath` tick approximation for quotes with `st
 | Live `eth_call` simulation of launches with the V1.5 factory | Succeeds (no `NotActivated`) | Pass: launch simulation succeeded for all 29 quotes on the live V1.5 factory (read-only preflight, Dec 29, 2026, 4:07 PM ET) |
 | Dry-run deployment | Succeeds, no broadcast | Pass: `DeployMainnet.s.sol` simulation of source `87aaa47` against X Layer completed with 66 transactions and no broadcast |
 
-Other release suites on the post-deploy tree: SDK 89/89, MCP 30/30, CLI 46 passed and 1 skipped (optional live read, `OKPAD_CLI_LIVE` not set), indexer 37/37, keeper 39/39, web unit 101/101 including the inline error-handling change. Manifest parity, risk map (103 mapped test references, 37 items), and the ABI sync check passed.
+Other release suites on the post-deploy tree: SDK 89/89, MCP 30/30, CLI 46 passed and 1 skipped (optional live read, `OKPAD_CLI_LIVE` not set), indexer 37/37, keeper 39/39, web unit 106/106 including the inline error-handling change. Manifest parity, risk map (103 mapped test references, 37 items), and the ABI sync check passed.
 
 ---
 
@@ -91,10 +91,32 @@ There was no untaxed plain OKB launch in this run. The OKB-quoted launches were 
 | Buyback settings and guards while `mainToken` is unset | Pass | `BURN_ADDRESS` is `0x…dEaD`; 25 routes match the deployment script; `pokeBuyback` reverted with `MainTokenNotLocked()`; `convertQuoteToBuyback` reverted; `canPokeBuyback` reported not ready; removed executor functions no longer exist |
 | Admin calls from an ordinary wallet | Pass | 11 owner-only calls reverted for an ordinary wallet |
 | `mainToken` remains unset | Pass | `0x0000000000000000000000000000000000000000` |
-| Explore UI hiding of V1.5 test tokens | Added in this release (site not yet redeployed) | V15USD `0xf23B54765BEb6CF53Ce9d58d7e2a4E3e0EB0d723`, V15DIV `0x1C3Bc7A3557321b1A1B154AC811610e21CB86BE1`, V15TAX `0x9B3a9C20C583b1F050088FA073cbB634A507badC` are in `HIDDEN_EXPLORE_TOKENS` (`web/lib/config.ts`, 11 entries) |
+| Explore UI hiding of V1.5 test tokens | Included in this release | V15USD `0xf23B54765BEb6CF53Ce9d58d7e2a4E3e0EB0d723`, V15DIV `0x1C3Bc7A3557321b1A1B154AC811610e21CB86BE1`, V15TAX `0x9B3a9C20C583b1F050088FA073cbB634A507badC` are in `HIDDEN_EXPLORE_TOKENS` (`web/lib/config.ts`, 11 entries) |
 
 ---
 
 ## 5. Live Automatic Buyback Verification
 
-Pending. The live automatic buyback run had not finished when this document was prepared, so its results are not recorded here yet.
+The live automatic buyback run finished on Dec 29, 2026 at 4:30 PM ET with **24/24 checks passed**. It ran on a separate test deployment of the same V1.5 bytecode (source `87aaa47`), not on the production contracts, so the production `mainToken` stays unset (`0x0000000000000000000000000000000000000000`). An independent read-only check confirmed the result.
+
+Test deployment: `FeeRouter` `0x6AFE586475f981D9fbC84e8ec1e95bA929240f7a` · `LpLocker` `0xc3dEC0b79822fD1f02A71334729037E885bFa485` · `LaunchpadTokenDeployer` `0xAa83A3a0683656Ea689CdcA0557A49429ea2de89` · `DirectLaunchFactory` `0x113864c80b951AE9741380f886605f7753d502F2`. Test main token BBTEST `0x36e2E621588ef406DE4B22BC20EC5b818fae0067`. All 98 recorded transactions succeeded.
+
+| Check | Result |
+| --- | --- |
+| Owner buyback settings reject out-of-bounds values (cooldown, pacing window below 1 hour or below 10 times the cooldown, minimum below floor, caller reward and bps caps, TWAP window below 5 minutes, deviation above 10%) | Pass, 8 checks reverted with `InvalidParameter()` |
+| Non-owner cannot call `setBuybackSchedule` | Pass, reverted with `OwnableUnauthorizedAccount` |
+| Owner settings within bounds are accepted | Pass |
+| `pokeBuyback` before the main token is locked | Pass, reverted with `MainTokenNotLocked()` |
+| `pokeBuyback` below the buyback threshold | Pass, reverted with `BelowBuybackThreshold()` |
+| Locked routes cannot be repointed (fee tier, intermediate, while paused) | Pass, 3 checks reverted with `QuoteRouteLocked()` |
+| Route with `maxQuoteAmount = 0` rejected | Pass, reverted with `InvalidParameter()` |
+| Route lock, pause, and resume | Pass |
+| `pokeBuyback` before the TWAP is available | Pass, reverted with `TwapUnavailable()` |
+| `convertQuoteToBuyback` on a paused route | Pass, reverted with `QuoteRoutePaused()` |
+| 1-hop quote conversion (USDC) | Pass, tx `0xc7ee1e615beaed03260f6283f80188aed1a7b63fd3e2e960ab455a3347edd55b`, +0.000001135056870804 OKB added to the buyback reserve |
+| 2-hop quote conversion (xETH → USDG → WOKB) | Pass, tx `0x3cdce9ae286da12273f1c458aa8c109c3cb278019b3d9ec7ee41e9592f2099c3`, +0.000001742740783914 OKB added to the buyback reserve |
+| Price guard rejects a manipulated price | Pass, reverted with `PriceOutOfRange()` |
+| `pokeBuyback` by a non-owner keeper buys and burns the main token | Pass, tx `0x6e6340e9e8c9d6978bd6996d6f4c9b055bb7aa587b13fe9e5554b21e55354a3a` (block `79810782`): 24,973.507197225186747626 BBTEST sent to `0x000000000000000000000000000000000000dEaD`, caller reward 0.0000099 OKB |
+| Second `pokeBuyback` inside the cooldown | Pass, reverted with `CooldownNotElapsed()` |
+
+Two earlier attempts stopped on test-setup problems, not contract faults. One swap ran out of gas because its gas limit was below the estimate, and one price-guard check did not trip because an outside swap had already moved the guard pool, so the planned dump moved the price too little. The reruns fixed the gas limit and used a larger dump; no check or expectation was changed. Test funds were recovered to the deployer afterwards, except about 0.0081 OKB of buyback reserve left in the test `FeeRouter`, which has no withdrawal path.

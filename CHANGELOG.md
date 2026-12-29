@@ -15,6 +15,7 @@ All notable changes to OKPad are documented in this file.
 - Manifest, ABIs, web, SDK, CLI, MCP, indexer, and keeper wired to V1.5; V1.4 kept as `previousV1_4`.
 - Keeper (`keeper/`), `dividend-keeper` and `metrics-snapshot` workflows, `/analytics` page and `/api/metrics`.
 - V1.5 live E2E verification tokens (V15USD, V15DIV, V15TAX) added to `HIDDEN_EXPLORE_TOKENS`.
+- Live automatic buyback verification on a separate test deployment of the same V1.5 bytecode: 24/24 checks passed, including a keeper `pokeBuyback` that burned the bought tokens to `0x…dEaD`.
 - Launch and action errors show inline next to the button, with invalid launch fields marked in red and a short instruction.
 
 ## [1.7.0] - 2026-12-29

@@ -4,7 +4,7 @@ This document defines the recommended Safe `{Wallet}` multisig + OpenZeppelin `T
 
 ---
 
-## 1. Current Ownership Posture (V1.4 Live Baseline)
+## 1. Current Ownership Posture (V1.5 Live Baseline)
 
 - **Network:** X Layer Mainnet (Chain ID `196`, RPC `https://rpc.xlayer.tech`)
 - **Current Deployer / Owner EOA:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A`

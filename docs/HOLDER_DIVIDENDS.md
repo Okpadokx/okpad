@@ -13,7 +13,7 @@ There is no partial split (no 50/50). When a creator enables Holder Dividends at
 
 ## V1.5 Architecture (Automatic Time-Weighted Rounds)
 
-> **Status:** The V1.5 automatic holder dividend design below is checked against the integrated V1.5 contracts (integration commit `7ed68bd`). V1.5 is not deployed yet. For the currently deployed V1.4 staking-based pools, see "V1.4 behavior (currently deployed pools)" below.
+> **Status:** The V1.5 automatic holder dividend design below is checked against the integrated V1.5 contracts (integration commit `7ed68bd`). V1.5 is deployed on X Layer Mainnet `196`. For the previous V1.4 staking-based pools, see "V1.4 behavior (previous deployment)" below.
 
 ### 1. Token Deployment & Transfer Hook (`LaunchpadTokenDeployer` & `LaunchpadToken`)
 
@@ -67,7 +67,7 @@ All round math is computed **100% on-chain** inside `HolderDividendPool`:
 4. **Strict solvency & bounded push gas:** Round accounting uses `ACC_PRECISION = 1e36` with 512-bit `mulDiv` and an exact remainder carry (`rewardRemainder`), so payouts never exceed rewards received. The `invariant_StrictSolvency` invariant and multi-decimal solvency tests cover this. Push payouts use bounded gas: `PUSH_GAS_LIMIT = 100,000` for native OKB and `PUSH_ERC20_GAS_LIMIT = 150,000` for ERC-20 quotes, so a reverting recipient cannot block a batch. `batchClaimFor` skips users with zero pending rewards before settling them, which preserves sub-1-wei accrual across rounds.
 5. **Reentrancy protection:** State-mutating external functions use OpenZeppelin `ReentrancyGuardTransient` with Checks-Effects-Interactions and `SafeERC20`. The transfer hook itself is not reentrancy-gated so token transfers are never blocked by an in-progress pool call.
 
-### V1.4 behavior (currently deployed pools)
+### V1.4 behavior (previous deployment)
 
 On V1.4 (live on X Layer Mainnet `196` prior to V1.5), `HolderDividendPool` required holders to stake tokens and distributed synced rewards immediately to whoever was staked at sync time. The internal review confirmed two consequences on V1.4:
 

@@ -2,7 +2,7 @@
 
 - **Repository:** `Okpadokx/okpad`
 - **Branch / Baseline:** `main` at v1.7.0 (OKPad V1.4 contracts). Test counts below were executed on this revision.
-- **Target Network:** X Layer Mainnet (Chain ID `196`, V1.4 deployed at block `79,809,137`)
+- **Target Network:** X Layer Mainnet (Chain ID `196`, V1.5 deployed at block `79,809,137`)
 - **Compiler & Tooling:** Solc `0.8.33` (`contracts/foundry.toml`), Foundry, Slither, Node.js `20+`
 - **Date:** December 28, 2026
 

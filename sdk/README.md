@@ -56,7 +56,7 @@ npm test
 | File | Role |
 | --- | --- |
 | `src/addresses.ts` | X Layer Mainnet `196` addresses, deploy block `79809137`, explorer links |
-| `src/abis.ts` | Typed ABIs for the deployed V1.4 contracts |
+| `src/abis.ts` | Typed ABIs for the deployed V1.5 contracts |
 | `src/quotes.ts` | The 29 configured quote assets and tax presets |
 | `src/math.ts` | 70/10/20 split, extra-tax math, `sqrtPriceX96` conversion, WOKB preset ticks |
 | `src/types.ts` | Shared public types re-exported by the package |
