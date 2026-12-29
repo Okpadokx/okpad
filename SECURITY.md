@@ -6,15 +6,15 @@ This document describes the security properties, verified Mainnet `196` scope, a
 
 | Version | Supported |
 | --- | --- |
-| Latest tagged release (`v1.5.0` / V1.1) and `main` | Yes |
+| Latest tagged release and `main` | Yes |
 | `develop` (pre-release integration branch) | Yes, fixes land here first |
-| Older releases (`v1.0.0` – `v1.4.0`, superseded V1 deployment) | No, please upgrade to V1.1 |
+| Older releases (superseded V1 and V1.1 deployments) | No, please upgrade to the latest release |
 
-Security fixes for the deployed V1.1 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
+Security fixes for the deployed V1.2 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
 
-## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.1)
+## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.2)
 
-All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
+All 6 deployed V1.2 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
@@ -41,10 +41,10 @@ Also in scope (source-only, not yet deployed to Mainnet):
 
 ## Automated Verification
 
-Reproduced on `develop` at `45cb298` with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
-- `forge test --no-match-path "*Fork*" --summary`: **212 passed, 0 failed, 0 skipped** across **24** test suites (including 7 stateful invariant suites and 18 stateless fuzz tests at 1,000 runs each). `forge test --summary` including live fork suites: **235 passed, 0 failed, 0 skipped** across **30** suites.
-- Live X Layer Mainnet `196` fork suites (`*Fork*.t.sol`): **23** fork tests across **6** suites.
-- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **224 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
+Reproduced on `develop` at `53d545e` with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
+- `forge test --no-match-path "*Fork*" --summary`: **221 passed, 0 failed, 0 skipped** across **25** test suites (including 7 stateful invariant suites and 22 stateless fuzz tests at 1,000 runs each). `forge test --summary` including live fork suites: **248 passed, 0 failed, 0 skipped** across **33** suites.
+- Live X Layer Mainnet `196` fork suites (`*Fork*.t.sol`): **27** fork tests across **8** suites.
+- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **229 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
 
 ## Responsible Disclosure
 

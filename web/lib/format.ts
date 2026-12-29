@@ -166,7 +166,8 @@ export function parseQuoteUnits(input: string, decimals: number): bigint {
   }
   const trimmed = input.trim();
   if (!trimmed) return 0n;
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) throw new Error("Enter a valid amount.");
+  // Accept ".5" and "5." as well as "5" and "5.5"; a bare "." is still rejected.
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(trimmed)) throw new Error("Enter a valid amount.");
   const [whole, frac = ""] = trimmed.split(".");
   if (frac.length > decimals) {
     throw new Error(`Amount has more than ${decimals} decimal places.`);

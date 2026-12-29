@@ -2,13 +2,17 @@
 
 All notable changes to OKPad are documented in this file.
 
-## Unreleased
+## [1.6.1] - 2026-12-29
 
----
-
-## [Unreleased]
+### Changed
+- **Documentation aligned with live V1.2:** `SECURITY.md`, `ARCHITECTURE.md`, and the `docs/` reports now describe the live X Layer Mainnet `196` system as V1.2 with the V1.2 addresses from [`deployments/xlayer-196.json`](./deployments/xlayer-196.json). The `SECURITY.md` supported-versions row reads "Latest tagged release and `main`". The V1.2 `V12TEST` and `V12DIV` pool addresses in [`docs/ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) and the V1.2 LP NFT IDs in [`docs/TESTING.md`](./docs/TESTING.md) match the live snapshot. The historical V1.1 verification report and upgrade notes now carry a note that V1.2 superseded them. Test baselines in the README, `SECURITY.md`, and docs match the current suites: 221 non-fork Foundry tests across 25 suites, 248 including 27 live fork tests across 33 suites, and 229 JavaScript/TypeScript tests passed (1 optional live CLI test skipped).
+- **Review priorities wording:** Section 10 of [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) is now "Prioritized Security Review Areas", and the matching reference in [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) uses the same neutral wording.
+- **README tagline:** The README tagline is now "Token launchpad on X Layer Mainnet (Chain ID 196)."
+- **Docs page:** Removed the two V1.2 reference-token tiles (token and pool) from the `/docs` contract addresses list, and removed the outdated Foundry test count from the CI workflow link label.
 
 ### Fixed
+- **Leading-dot and trailing-dot quote amounts:** `parseQuoteUnits()` in [`web/lib/format.ts`](./web/lib/format.ts) now accepts amounts such as `.5` and `5.`, with regression tests in `web/lib/__tests__/format.test.ts`. A bare `.` is still rejected.
+
 - **Exact BigInt quote-amount parsing on token launch:** Replaced floating-point `Number(...) * 10**decimals` math in `web/components/LaunchApp.tsx` with exact `parseQuoteUnits()` in `web/lib/format.ts`, preventing precision loss on 18-decimal non-OKB quotes and `BigInt(NaN)` crashes on malformed input (with regression tests in `web/lib/__tests__/format.test.ts`).
 - **USDT-safe ERC-20 approval handling:** Updated `web/lib/trade.ts` and `web/components/LaunchApp.tsx` to check existing allowance before prompting and reset non-zero insufficient allowances to `0` before approving the new amount.
 - **RPC proxy cache & rate-limit hardening:** Prevented `/api/rpc` from caching JSON-RPC error payloads (`isCacheableRpcResponse`), enforced 32-byte hex `blockHash` validation in `eth_getLogs`, and preferred Vercel/trusted proxy headers (`x-vercel-forwarded-for`, `x-real-ip`) over spoofable `x-forwarded-for` in `extractClientIp`.
