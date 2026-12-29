@@ -12,6 +12,7 @@ import {
   directLaunchFactoryAbi,
   encodeLaunchQuotedCall,
   feeRouterAbi,
+  getParkedReleaseStream,
   holderDividendFactoryAbi,
   holderDividendPoolAbi,
   lpLockerAbi,
@@ -21,6 +22,7 @@ import {
   quoteCategory,
   validateV2LaunchConfig,
   type Address,
+  type ParkedReleaseStream,
   type V2LaunchConfig,
 } from "@okpad/sdk";
 import { connectReadOnly, factoryQuoteAbi, positionManagerOwnerAbi, type RpcSession } from "./chain.js";
@@ -558,6 +560,7 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
     roundsPaid: bigint | null;
     earliestClose: bigint | null;
     lastRoundClosedAt: bigint | null;
+    parkedStream: ParkedReleaseStream | null;
   } | null = null;
   if (deployed) {
     const [launchToken, rewardAsset, totalEligibleSupply, stream, roundsPaid, curRound, minRoundReward] = await Promise.all([
@@ -591,6 +594,7 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
             .catch(() => null)
         : null;
     const undistributed = curRound ? curRound[4] : stream[6];
+    const parkedStream = await getParkedReleaseStream(deployedPool, { client });
     poolState = {
       launchToken,
       rewardAsset,
@@ -598,13 +602,15 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
       lastRoundAmount: lastRoundSnapshot ? lastRoundSnapshot[5] : curRound ? curRound[5] : stream[2],
       undistributed,
       uncollectedFeeRouter,
-      waitingForNextRound: undistributed + uncollectedFeeRouter,
+      // V1.6: include the part of the parked-release stream that has vested since the last syncRewards().
+      waitingForNextRound: undistributed + uncollectedFeeRouter + (parkedStream?.vestedNotSynced ?? 0n),
       minRoundReward,
       totalReceived: stream[7],
       totalClaimed: stream[8],
       roundsPaid,
       earliestClose: curRound ? BigInt(curRound[2]) : BigInt(stream[5]),
       lastRoundClosedAt: lastRoundSnapshot ? BigInt(lastRoundSnapshot[3]) : curRound ? BigInt(curRound[6]) : null,
+      parkedStream,
     };
   }
   const enabled = feeRecipient !== null && same(feeRecipient, predictedPool);
@@ -648,6 +654,20 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
                   ? ` (${fmtUnits(poolState.undistributed, 18)} in pool + ${fmtUnits(poolState.uncollectedFeeRouter, 18)} in FeeRouter)`
                   : ""),
             ],
+            ...(poolState.parkedStream && poolState.parkedStream.active
+              ? ([
+                  [
+                    "Streaming over 24h",
+                    fmtUnits(poolState.parkedStream.remaining + poolState.parkedStream.pendingNotification, 18) +
+                      (poolState.parkedStream.remaining > 0n
+                        ? " (" + fmtStreamRemaining(poolState.parkedStream.secondsRemaining) + " left in the current stream)"
+                        : "") +
+                      (poolState.parkedStream.pendingNotification > 0n
+                        ? " (" + fmtUnits(poolState.parkedStream.pendingNotification, 18) + " starts streaming at the next fee sync)"
+                        : ""),
+                  ],
+                ] as [string, string][])
+              : []),
             ["Min round reward", fmtUnits(poolState.minRoundReward, 18)],
             ["Fee collection", "pool.syncRewards() only (gas >= 2,000,000; only the pool may collect LP fees on dividend tokens)"],
             ["Received by pool", fmtUnits(poolState.totalReceived, 18)],
@@ -969,4 +989,11 @@ const predictTokenAbi = [
   },
 ] as const;
 
-
+function fmtStreamRemaining(seconds: bigint): string {
+  const total = seconds > 0n ? Number(seconds) : 0;
+  if (total <= 0) return "under a minute";
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (hours === 0) return mins === 0 ? "under a minute" : mins + "m";
+  return mins > 0 ? hours + "h " + mins + "m" : hours + "h";
+}

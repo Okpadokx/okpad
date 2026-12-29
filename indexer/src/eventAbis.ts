@@ -17,6 +17,7 @@ export const directLaunchFactoryEvents = parseAbi([
   "event LaunchFeeUpdated(uint256 launchFeeOKB)",
   "event DividendFactorySet(address indexed dividendFactory)",
   "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)",
+  "event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner)",
 ]);
 
 export const feeRouterEvents = parseAbi([
@@ -34,6 +35,7 @@ export const feeRouterEvents = parseAbi([
   "event WiringLocked(address indexed factory, address indexed locker)",
   "event TaxRouterLocked(address indexed taxRouter)",
   "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)",
+  "event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner)",
 ]);
 
 export const lpLockerEvents = parseAbi([
@@ -44,6 +46,7 @@ export const lpLockerEvents = parseAbi([
   "event TokenFeesPending(address indexed token, uint256 amount)",
   "event PendingTokenFeesSwapped(address indexed token, address indexed quote, uint256 amountIn, uint256 quoteOut)",
   "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)",
+  "event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner)",
 ]);
 
 export const taxRouterEvents = parseAbi([
@@ -53,6 +56,8 @@ export const taxRouterEvents = parseAbi([
 
 export const holderDividendFactoryEvents = parseAbi([
   "event PoolDeployed(address indexed launchToken, address indexed pool, address indexed v3Pool, address rewardAsset)",
+  "event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner)",
+  "event OwnershipTransferred(address indexed previousOwner, address indexed newOwner)",
 ]);
 
 export const EVENTS_BY_CONTRACT = {
