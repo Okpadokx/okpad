@@ -32,6 +32,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
       - name: Run Foundry fuzz and stateful invariant tests (1000 fuzz runs)
         run: forge test --no-match-path "*Fork*" --fuzz-runs 1000 -vv
 
@@ -47,6 +49,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
       - name: Build and verify contract bytecode sizes (< 24,576 bytes)
         run: forge build --sizes
 
@@ -119,6 +123,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -160,6 +166,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
       - name: Run read-only Mainnet 196 verifier
         run: |
           set -euo pipefail
