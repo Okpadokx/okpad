@@ -86,8 +86,11 @@ export function holderDividendFactoryReady(): boolean {
  */
 export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
   "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0", // V13STD (V1.3 pre-launch E2E proof)
-  "0x76e11840be7d1afa94e8cf9a11f868402e989cab",
-  "0x43d04e777669482c51401bf3305a585f4839e4a0", // V13DIV (V1.3 pre-launch atomic dividend E2E proof)
+  "0x76e11840be7d1afa94e8cf9a11f868402e989cab", // V13DIV (V1.3 pre-launch atomic dividend E2E proof)
+  "0x43d04e777669482c51401bf3305a585f4839e4a0", // V14STD (V1.4 smoke verification)
+  "0xfaed1318beda95c48cb07b64d9c3bb84dec51777", // V14TSTD (V1.4 live E2E standard OKB launch)
+  "0xc79b8adb41873935cf4bd37edef933c6e32b437e", // V14TDIV (V1.4 live E2E holder-dividend launch)
+  "0x3e548e0dad82fb54a339095b9bc0600cbba0a550", // V14TTAX (V1.4 live E2E 2% taxed launch)
   "0xe18e7d6b3f0b981dc5640f6171a7f51915199320", // V12TEST (V1.2 pre-launch E2E proof)
   "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8", // V12DIV (V1.2 pre-launch dividend E2E proof)
 ]);

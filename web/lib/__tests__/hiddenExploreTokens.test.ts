@@ -14,13 +14,19 @@ const V12DIV = "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8";
 const V13STD = "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0";
 const V13DIV = "0x76e11840be7d1afa94e8cf9a11f868402e989cab";
 const V14STD = "0x43d04e777669482c51401bf3305a585f4839e4a0";
+const V14TSTD = "0xfaed1318beda95c48cb07b64d9c3bb84dec51777";
+const V14TDIV = "0xc79b8adb41873935cf4bd37edef933c6e32b437e";
+const V14TTAX = "0x3e548e0dad82fb54a339095b9bc0600cbba0a550";
 const NORMAL = "0x1111111111111111111111111111111111111111";
 
 test("HIDDEN_EXPLORE_TOKENS lists the internal pre-launch verification tokens", () => {
-  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 5);
+  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 8);
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13STD));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13DIV));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14STD));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14TSTD));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14TDIV));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14TTAX));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12TEST));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12DIV));
 });
@@ -111,7 +117,7 @@ test("getTokenSnapshot never serves an internal verification token on its own to
   assert.match(fn, /isHiddenExploreToken\(address\)\s*\?\s*null/);
   const view = readFileSync(new URL("../../components/TokenView.tsx", import.meta.url), "utf8");
   assert.match(view, /found = isHiddenExploreToken\(rawAddress\)\s*\?\s*null/);
-  for (const address of [V12TEST, V12DIV, V13STD, V13DIV, V14STD]) {
+  for (const address of [V12TEST, V12DIV, V13STD, V13DIV, V14STD, V14TSTD, V14TDIV, V14TTAX]) {
     assert.equal(isHiddenExploreToken(address), true);
   }
 });
