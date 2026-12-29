@@ -175,6 +175,21 @@ V2 contracts live in [`contracts/src/v2/`](./contracts/src/v2/) and are **not de
 
 ---
 
+## Security, Audits & Adversarial Testing
+
+Internal verification only. No external third-party audit is claimed. Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
+
+| Area | Verified result | Where to check |
+| --- | --- | --- |
+| Foundry tests | **217 passed, 0 failed, 0 skipped** across **28** suites on `develop` | [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) |
+| Fuzzing | **16** fuzz tests × **1,000** runs = **16,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
+| Stateful invariants | **7** suites, **65,536** randomized calls, all passed | [`contracts/test/`](./contracts/test/) |
+| Live Mainnet `196` fork tests | **19** passed across 5 fork suites | [`contracts/test/OKPadV1_1MainnetFork.t.sol`](./contracts/test/OKPadV1_1MainnetFork.t.sol) |
+| Adversarial drain audit | **16** attack tests + **1** invariant suite passed (LP lock escape, reentrancy, malicious recipients, dividend slot exhaustion, factory griefing) | [`contracts/test/AdversarialDrainAudit.t.sol`](./contracts/test/AdversarialDrainAudit.t.sol) |
+| Slither `0.11.6` | **2** reviewed High false positives; any other High or Critical finding fails CI | [`contracts/slither-reviewed.json`](./contracts/slither-reviewed.json) |
+| V1.1 fixes | `FeeRouter` WOKB `receive()`, `LpLocker` TWAP/`minQuoteOut`, buyback `ZeroMinOut()` ([#65](https://github.com/Okpadokx/okpad/pull/65)); `HolderDividendPool` slot reservation ([#66](https://github.com/Okpadokx/okpad/pull/66)) | [`docs/V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md) |
+| Wallet approvals | `Multicall3` is used only for `readContract` reads; ERC-20 approvals go to `SwapRouter02`, `TaxRouter`, `DirectLaunchFactory`, or `HolderDividendPool` | [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) |
+
 ## Security, Contributing & License
 
 - Security & coverage report: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
