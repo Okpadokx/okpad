@@ -1,8 +1,8 @@
 {
   "network": "X Layer Mainnet",
   "chainId": 196,
-  "factory": "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
-  "totalQuotes": 32,
+  "factory": "0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
+  "totalQuotes": 29,
   "quotes": [
     {
       "id": "OKB",
@@ -132,25 +132,6 @@
       }
     },
     {
-      "id": "wCOINx",
-      "symbol": "wCOINx",
-      "name": "COIN xStock",
-      "ticker": "COIN",
-      "kind": "stock",
-      "address": "0x44C7eD7fFDF8465c9d27F60AEC845EEd3d49d56e",
-      "decimals": 18,
-      "presetsWei": [
-        "19593849153728090112",
-        "61230778605400281600",
-        "122461557210800563200"
-      ],
-      "hop": {
-        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
-        "feeIn": 500,
-        "feeOut": 500
-      }
-    },
-    {
       "id": "wMSTRx",
       "symbol": "wMSTRx",
       "name": "MSTR xStock",
@@ -208,25 +189,6 @@
       }
     },
     {
-      "id": "wAMZNx",
-      "symbol": "wAMZNx",
-      "name": "AMZN xStock",
-      "ticker": "AMZN",
-      "kind": "stock",
-      "address": "0x910cabdE3EBa7Fc1Ce64fD14bD680b9f60fA0F90",
-      "decimals": 18,
-      "presetsWei": [
-        "10979109507379918848",
-        "34309717210562246400",
-        "68619434421124492800"
-      ],
-      "hop": {
-        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
-        "feeIn": 500,
-        "feeOut": 500
-      }
-    },
-    {
       "id": "wMSFTx",
       "symbol": "wMSFTx",
       "name": "MSFT xStock",
@@ -243,25 +205,6 @@
         "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
         "feeIn": 500,
         "feeOut": 500
-      }
-    },
-    {
-      "id": "wHOODx",
-      "symbol": "wHOODx",
-      "name": "HOOD xStock",
-      "ticker": "HOOD",
-      "kind": "stock",
-      "address": "0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8",
-      "decimals": 18,
-      "presetsWei": [
-        "38938971002109231104",
-        "121684284381591347200",
-        "243368568763182694400"
-      ],
-      "hop": {
-        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
-        "feeIn": 500,
-        "feeOut": 3000
       }
     },
     {
@@ -306,7 +249,7 @@
     {
       "id": "USDT0",
       "symbol": "USDT0",
-      "name": "USD\u20ae0",
+      "name": "USD₮0",
       "kind": "usdc",
       "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
       "decimals": 6,

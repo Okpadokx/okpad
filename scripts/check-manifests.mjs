@@ -53,7 +53,9 @@ const core = {
 
 for (const [name, addr] of Object.entries(core)) {
   assert.match(addr, /^0x[0-9a-fA-F]{40}$/, `Invalid hex address for ${name}`);
-  eqAddr(liveTests.contracts[name], addr, `live-tests.${name}`);
+  // live-tests.json records the historical V1 live test suite; verify against previousV1 when present
+  const liveTestExpected = deploy.previousV1?.contracts?.[name] ?? (name === "platformTreasury" ? deploy.platformTreasury : addr);
+  eqAddr(liveTests.contracts[name], liveTestExpected, `live-tests.${name}`);
   assert.ok(
     sdkAddressesSrc.toLowerCase().includes(addr.toLowerCase()),
     `sdk/src/addresses.ts missing ${name} (${addr})`,
@@ -65,8 +67,8 @@ for (const [name, addr] of Object.entries(core)) {
 }
 eqAddr(quotesJson.factory, core.DirectLaunchFactory, "quotes.factory");
 
-assert.equal(quotesJson.totalQuotes, 32);
-assert.equal(quotesJson.quotes.length, 32);
+assert.equal(quotesJson.totalQuotes, 29);
+assert.equal(quotesJson.quotes.length, 29);
 
 const seenQuotes = new Set();
 for (const q of quotesJson.quotes) {
@@ -89,7 +91,7 @@ assert.equal(liveTests.launches.length, 5);
 assert.equal(liveTests.after.tokenCount, 6);
 assert.equal(liveTests.after.allSixLpNftsOwnedByLpLocker, true);
 for (const launch of liveTests.launches) {
-  eqAddr(launch.lpNftOwner, core.LpLocker, `launch ${launch.symbol} lpNftOwner`);
+  eqAddr(launch.lpNftOwner, liveTests.contracts.LpLocker, `launch ${launch.symbol} lpNftOwner`);
 }
 
 for (const splitKey of ["sellTaxSplitWei", "lpFeeSplitWei"]) {

@@ -6,10 +6,10 @@ OKPad V1 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainnet
 
 | Contract | Address | Bytecode | Explorer |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0x404d34F44eE7774d87b2de1F67553b3B94b756bc` | 22,748 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x404d34F44eE7774d87b2de1F67553b3B94b756bc) |
-| `FeeRouter` | `0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A` | 8,918 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A) |
-| `LpLocker` | `0xF843eB7764B600ed269A7268eAAf5148449ABa79` | 5,796 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xF843eB7764B600ed269A7268eAAf5148449ABa79) |
-| `TaxRouter` | `0x9916b85f6fcf412290fBc3Fd3262d510727da922` | 5,036 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9916b85f6fcf412290fBc3Fd3262d510727da922) |
+| `DirectLaunchFactory` | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | 22,748 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) |
+| `FeeRouter` | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | 8,918 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) |
+| `LpLocker` | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | 5,796 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) |
+| `TaxRouter` | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | 5,036 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Receiver | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 ## Contract Responsibilities

@@ -1,5 +1,5 @@
 // Thorough surface tests for @okpad/sdk: ABI exports, calldata encoders, vanity CREATE2
-// prediction math, the 32-quote registry, and X Layer Mainnet (196) address constants.
+// prediction math, the 29-quote registry, and X Layer Mainnet (196) address constants.
 // Offline only: no network access and no signing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -355,17 +355,17 @@ test("normalizeVanityHex strips 0x, keeps case, and enforces hex-only and length
 // Quote asset registry
 // ---------------------------------------------------------------------------
 
-test("QUOTE_ASSETS has exactly 32 quotes with EIP-55 checksums and no duplicates", () => {
-  assert.equal(QUOTE_ASSETS.length, 32);
+test("QUOTE_ASSETS has exactly 29 quotes with EIP-55 checksums and no duplicates", () => {
+  assert.equal(QUOTE_ASSETS.length, 29);
   const addresses = QUOTE_ASSETS.map((q) => q.address);
   for (const address of addresses) {
     assert.match(address, /^0x[0-9a-fA-F]{40}$/);
     assert.equal(address, getAddress(address), address + " is not EIP-55 checksummed");
     assert.notEqual(address, ZERO_ADDRESS);
   }
-  assert.equal(new Set(addresses.map((a) => a.toLowerCase())).size, 32, "duplicate quote address");
-  assert.equal(new Set(QUOTE_ASSETS.map((q) => q.symbol.toLowerCase())).size, 32, "duplicate quote symbol");
-  assert.equal(new Set(QUOTE_ASSETS.map((q) => q.id.toLowerCase())).size, 32, "duplicate quote id");
+  assert.equal(new Set(addresses.map((a) => a.toLowerCase())).size, 29, "duplicate quote address");
+  assert.equal(new Set(QUOTE_ASSETS.map((q) => q.symbol.toLowerCase())).size, 29, "duplicate quote symbol");
+  assert.equal(new Set(QUOTE_ASSETS.map((q) => q.id.toLowerCase())).size, 29, "duplicate quote id");
 });
 
 test("every quote has valid decimals, kind, three ascending presets, and consistent lookups", () => {
@@ -401,7 +401,7 @@ test("quote registry matches deployments/xlayer-196-quotes.json address for addr
   const list = Array.isArray(manifest) ? manifest : manifest.quotes ?? manifest.quoteAssets ?? Object.values(manifest).find(Array.isArray);
   assert.ok(Array.isArray(list), "manifest quote list");
   const manifestAddrs = new Set(list.map((q) => String(q.address ?? q.quote ?? q).toLowerCase()));
-  assert.equal(manifestAddrs.size, 32);
+  assert.equal(manifestAddrs.size, 29);
   for (const q of QUOTE_ASSETS) assert.ok(manifestAddrs.has(q.address.toLowerCase()), q.symbol + " missing from manifest");
 });
 
@@ -417,7 +417,7 @@ test("X Layer 196 constants: chain id, RPC URLs, explorer, and checksummed disti
   assert.match(XLAYER_MAINNET_EXPLORER_URL, /^https:\/\//);
   assert.equal(sdk.xlayerMainnet.id, 196);
   assert.equal(sdk.xlayerMainnet.nativeCurrency.symbol, "OKB");
-  assert.equal(A.deployBlock, 79_646_597n);
+  assert.equal(A.deployBlock, 79_733_501n);
 
   const protocol = ["DirectLaunchFactory", "FeeRouter", "LpLocker", "TaxRouter", "HolderDividendFactory", "HolderDividendPoolImplementation"];
   const seen = new Set();

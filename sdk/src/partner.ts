@@ -40,7 +40,7 @@ export const QUOTE_CATEGORIES: readonly QuoteCategory[] = ["native", "stable", "
 const STABLE_SYMBOLS = new Set(["USDC", "USDG", "USDT0"]);
 const BLUECHIP_SYMBOLS = new Set(["xBTC", "xETH", "xSOL"]);
 
-/** Classifies one of the 32 verified X Layer quote assets into native / stable / bluechip / xstock. */
+/** Classifies one of the 29 verified X Layer quote assets into native / stable / bluechip / xstock. */
 export function quoteCategory(quote: QuoteAsset): QuoteCategory {
   if (quote.symbol === "OKB") return "native";
   if (STABLE_SYMBOLS.has(quote.symbol)) return "stable";
@@ -58,7 +58,7 @@ export interface PartnerConfig {
   readonly partnerId: string;
   /** Human-readable partner name shown in partner frontends. */
   readonly displayName: string;
-  /** Default quote (symbol or address). Defaults to OKB. Must be one of the 32 verified quotes. */
+  /** Default quote (symbol or address). Defaults to OKB. Must be one of the 29 verified quotes. */
   readonly defaultQuote?: string;
   /** Optional allowlist filter (symbols or addresses). Every entry must be a verified quote. */
   readonly allowedQuotes?: readonly string[];
@@ -177,7 +177,7 @@ function resolveQuoteRef(ref: string, label: string): QuoteAsset {
   const trimmed = ref.trim();
   const found = trimmed.startsWith("0x") ? quoteByAddress(trimmed) : quoteBySymbol(trimmed);
   if (!found) {
-    throw new Error(`${label} "${ref}" is not one of the 32 verified X Layer Mainnet 196 quote assets`);
+    throw new Error(`${label} "${ref}" is not one of the 29 verified X Layer Mainnet 196 quote assets`);
   }
   return found;
 }
@@ -193,7 +193,7 @@ function normalizeAddress(value: string, label: string): Address {
   return checksummed;
 }
 
-/** Validates a partner config against the 32 verified X Layer quote pairs. Throws on any violation. */
+/** Validates a partner config against the 29 verified X Layer quote pairs. Throws on any violation. */
 export function validatePartnerConfig(config: PartnerConfig): ResolvedPartnerConfig {
   if (!config || typeof config !== "object") throw new Error("partner config is required");
   if (typeof config.partnerId !== "string" || !PARTNER_ID_RE.test(config.partnerId)) {
@@ -277,7 +277,7 @@ function formatUnits(amount: bigint, decimals: number): string {
 
 export interface PartnerLauncher {
   readonly config: ResolvedPartnerConfig;
-  /** Quotes this partner may launch against (verified subset of the 32 X Layer quote pairs). */
+  /** Quotes this partner may launch against (verified subset of the 29 X Layer quote pairs). */
   listQuotes(category?: QuoteCategory): readonly QuoteAsset[];
   /** Builds a full structured, unsigned launch plan. */
   buildLaunchPlan(request: PartnerLaunchRequest): Promise<PartnerLaunchPlan>;

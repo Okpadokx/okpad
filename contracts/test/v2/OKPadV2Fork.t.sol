@@ -25,8 +25,8 @@ contract OKPadV2ForkTest is Test {
     address internal constant LIVE_V4_UNIVERSAL_ROUTER = 0xDa00aE15d3A71466517129255255db7c0c0956d3;
 
     // Verified live X Layer Mainnet (196) OKPad V1 contracts
-    address internal constant LIVE_FEE_ROUTER = 0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A;
-    address internal constant LIVE_HOLDER_DIVIDEND_FACTORY = 0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675;
+    address internal constant LIVE_FEE_ROUTER = 0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87;
+    address internal constant LIVE_HOLDER_DIVIDEND_FACTORY = 0x55E83fdbEc49Ed22a901C843b3c66f888568F91b;
     address internal constant LIVE_WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
 
     uint160 internal constant SQRT_PRICE_1_1 = 79228162514264337593543950336;

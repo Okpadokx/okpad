@@ -23,7 +23,7 @@ const TOKEN = "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F" as const;
 const POOL = "0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596" as const;
 const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as const;
 const CREATOR = "0xf9cA8656F11E9f867363fd42A737C6837244bA1A" as const;
-const LOCKER = "0xF843eB7764B600ed269A7268eAAf5148449ABa79" as const;
+const LOCKER = "0xA4863CAFbD7B000920481DE217A37bF024D1AD30" as const;
 const TRADER = "0x1111111111111111111111111111111111111111" as const;
 
 test("parseMultiPoolsResponse parses real GeckoTerminal pool stats and ignores malformed entries", () => {

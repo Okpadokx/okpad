@@ -78,7 +78,7 @@ test("rejects corrupt or unsupported checkpoint files", async () => {
 
 test("config reads environment overrides and validates them", () => {
   const defaults = loadConfig({});
-  assert.equal(defaults.startBlock, 79_646_597n);
+  assert.equal(defaults.startBlock, 79_733_501n);
   assert.equal(defaults.chunkSize, 100n);
   assert.deepEqual(defaults.rpcUrls, ["https://rpc.xlayer.tech", "https://xlayerrpc.okx.com"]);
   const custom = loadConfig({ XLAYER_RPC_URLS: "https://a.example, https://b.example", INDEXER_CHUNK_SIZE: "50" });
