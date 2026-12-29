@@ -214,7 +214,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   }
   if (!config.dryRun) {
     if (!config.privateKey) throw new Error("Live execution requires OKPAD_KEEPER_PRIVATE_KEY");
-    if (keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
+    if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
       report.aborted = `keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap ${formatEther(config.maxKeeperBalanceWei)} OKB; keep only gas money on the keeper`;
       return report;
     }
@@ -227,7 +227,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         `keeper balance ${formatEther(keeperBalance)} OKB below refill threshold ${formatEther(config.lowBalanceWarningWei)} OKB; refill soon`,
       );
     }
-  } else if (keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
+  } else if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
     warnings.push(`keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap`);
   }
 

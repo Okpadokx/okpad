@@ -30,6 +30,8 @@ jobs:
         id: guard
         env:
           OKPAD_KEEPER_PRIVATE_KEY: ${{ secrets.OKPAD_KEEPER_PRIVATE_KEY }}
+          KEEPER_ALERT_WEBHOOK_URL: ${{ secrets.KEEPER_ALERT_WEBHOOK_URL }}
+          KEEPER_HEARTBEAT_URL: ${{ secrets.KEEPER_HEARTBEAT_URL }}
           DRY_RUN: ${{ inputs.dry_run == true }}
         run: |
           if [ -z "$OKPAD_KEEPER_PRIVATE_KEY" ] && [ "$DRY_RUN" != "true" ]; then

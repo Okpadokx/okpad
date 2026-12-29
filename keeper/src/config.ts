@@ -75,8 +75,8 @@ export interface KeeperConfig {
   gasLimitBufferBps: bigint;
   /** Skip a run when gas price exceeds this (wei). */
   maxGasPriceWei: bigint;
-  /** Warn / refuse live sends when the keeper balance is above this (low-balance hot key). */
-  maxKeeperBalanceWei: bigint;
+  /** Optional balance ceiling (wei); null means unlimited (default). Set KEEPER_MAX_BALANCE_WEI > 0 to enforce a cap. */
+  maxKeeperBalanceWei: bigint | null;
   /** Keep at least this much OKB on the keeper for future runs. */
   minKeeperBalanceWei: bigint;
   intervalSeconds: number;
@@ -270,7 +270,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     gasLimitBufferBps: big(env.KEEPER_GAS_LIMIT_BUFFER_BPS, 12_000n, "KEEPER_GAS_LIMIT_BUFFER_BPS"),
     maxGasPriceWei: big(env.KEEPER_MAX_GAS_PRICE_WEI, 5_000_000_000n, "KEEPER_MAX_GAS_PRICE_WEI"),
     // Sized for a 0.01 OKB hot keeper wallet: max 0.02 OKB cap, 0.0005 OKB reserve.
-    maxKeeperBalanceWei: big(env.KEEPER_MAX_BALANCE_WEI, 20_000_000_000_000_000n, "KEEPER_MAX_BALANCE_WEI"),
+    maxKeeperBalanceWei: (() => {
+      const raw = env.KEEPER_MAX_BALANCE_WEI?.trim();
+      if (!raw || raw === "0") return null;
+      const v = big(raw, 0n, "KEEPER_MAX_BALANCE_WEI");
+      return v > 0n ? v : null;
+    })(),
     minKeeperBalanceWei: big(env.KEEPER_MIN_BALANCE_WEI, 500_000_000_000_000n, "KEEPER_MIN_BALANCE_WEI"),
     intervalSeconds: int(env.KEEPER_INTERVAL_SECONDS, 180, "KEEPER_INTERVAL_SECONDS"),
     txTimeoutMs: int(env.KEEPER_TX_TIMEOUT_MS, 120_000, "KEEPER_TX_TIMEOUT_MS"),
