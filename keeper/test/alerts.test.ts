@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Alerter, loadAlertConfig } from "../src/alerts.js";
+import { loadState, saveState } from "../src/state.js";
 
 function setup(env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "alerts-"));
@@ -68,4 +69,43 @@ test("alert defaults: two failures, webhook optional", () => {
   assert.equal(c.afterFailures, 2);
   assert.equal(c.webhookUrl, undefined);
   assert.equal(c.heartbeatPath, "keeper-data/heartbeat.json");
+});
+
+test("two-failure alert fires across separate one-shot runs via state.json", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "alerts-oneshot-"));
+  const statePath = join(dir, "state.json");
+  const factory = "0x1111111111111111111111111111111111111111";
+  const cfg = loadAlertConfig({ KEEPER_ALERT_WEBHOOK_URL: "https://hooks.example/oneshot" }, statePath);
+  const posts: { url: string; body: any }[] = [];
+  const mockFetch = async (url: string, init: RequestInit) => {
+    posts.push({ url, body: JSON.parse(String(init.body)) });
+    return new Response("ok", { status: 200 });
+  };
+
+  // Run 1: fails once -> persisted count = 1, no repeated_failure alert yet
+  const st1 = loadState(statePath, 196, factory);
+  const a1 = new Alerter(cfg, () => {}, mockFetch, () => 1_000_000, st1.alerts);
+  await a1.onTick({ ...ok, failed: true, failureReason: "rpc timeout 1" });
+  st1.alerts = a1.snapshot();
+  saveState(statePath, st1);
+  assert.equal(a1.sent.filter((a) => a.kind === "repeated_failure").length, 0);
+
+  // Run 2 (fresh process / Alerter instance): fails again -> persisted count = 2, fires repeated_failure
+  const st2 = loadState(statePath, 196, factory);
+  const a2 = new Alerter(cfg, () => {}, mockFetch, () => 1_900_000, st2.alerts);
+  await a2.onTick({ ...ok, failed: true, failureReason: "rpc timeout 2" });
+  st2.alerts = a2.snapshot();
+  saveState(statePath, st2);
+  assert.equal(a2.sent.filter((a) => a.kind === "repeated_failure").length, 1);
+  assert.equal(posts.length, 1);
+  assert.match(posts[0]!.body.text, /2 keeper runs failed in a row/);
+
+  // Run 3 (fresh process): succeeds -> resets count to 0 and sends recovered alert
+  const st3 = loadState(statePath, 196, factory);
+  const a3 = new Alerter(cfg, () => {}, mockFetch, () => 2_800_000, st3.alerts);
+  await a3.onTick(ok);
+  st3.alerts = a3.snapshot();
+  saveState(statePath, st3);
+  assert.equal(st3.alerts.consecutiveFailures, 0);
+  assert.ok(a3.sent.some((a) => a.kind === "recovered" && a.message.startsWith("repeated_failure")));
 });

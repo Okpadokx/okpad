@@ -36,6 +36,11 @@ export interface AlertConfig {
   timeoutMs: number;
 }
 
+export interface AlertStateSnapshot {
+  consecutiveFailures: number;
+  active: Record<string, number>;
+}
+
 export interface TickSummary {
   failed: boolean;
   dryRun: boolean;
@@ -74,7 +79,27 @@ export class Alerter {
     private readonly log: (m: string) => void = () => {},
     private readonly fetchFn: FetchLike = (u, i) => fetch(u, i),
     private readonly now: () => number = () => Date.now(),
-  ) {}
+    initialState?: AlertStateSnapshot,
+  ) {
+    if (initialState) {
+      if (Number.isFinite(initialState.consecutiveFailures) && initialState.consecutiveFailures > 0) {
+        this.consecutiveFailures = Math.floor(initialState.consecutiveFailures);
+      }
+      if (initialState.active && typeof initialState.active === "object") {
+        for (const [k, v] of Object.entries(initialState.active)) {
+          if (typeof v === "number" && Number.isFinite(v)) {
+            this.active.set(k as AlertKind, v);
+          }
+        }
+      }
+    }
+  }
+
+  snapshot(): AlertStateSnapshot {
+    const active: Record<string, number> = {};
+    for (const [k, v] of this.active.entries()) active[k] = v;
+    return { consecutiveFailures: this.consecutiveFailures, active };
+  }
 
   private async post(url: string, body: unknown): Promise<void> {
     const ctrl = new AbortController();

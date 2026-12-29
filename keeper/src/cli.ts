@@ -20,6 +20,7 @@ import { RpcClient } from "./rpc.js";
 import { reportHasFailure, runOnce } from "./runner.js";
 import { loadKeeperAccount, TxExecutor } from "./tx.js";
 import { Alerter, loadAlertConfig } from "./alerts.js";
+import { loadState, saveState } from "./state.js";
 import { readFileSync } from "node:fs";
 
 function usage(): never {
@@ -149,7 +150,19 @@ async function main(): Promise<void> {
       stopping = true;
       stopReason = "SIGTERM";
     });
-    const alerter = new Alerter(loadAlertConfig(process.env, config.statePath), (m) => console.error(m));
+    let initialAlerts;
+    try {
+      initialAlerts = loadState(config.statePath, config.chainId, config.addresses.factory).alerts;
+    } catch {
+      initialAlerts = undefined;
+    }
+    const alerter = new Alerter(
+      loadAlertConfig(process.env, config.statePath),
+      (m) => console.error(m),
+      undefined,
+      undefined,
+      initialAlerts,
+    );
 
     do {
       let aborted = false;
@@ -182,6 +195,13 @@ async function main(): Promise<void> {
         failureReason,
         parkedWarnings,
       });
+      try {
+        const persisted = loadState(config.statePath, config.chainId, config.addresses.factory);
+        persisted.alerts = alerter.snapshot();
+        saveState(config.statePath, persisted);
+      } catch (e) {
+        console.error("failed to persist alert state: " + (e instanceof Error ? e.message : String(e)));
+      }
 
       if (onTickCmd) {
         const r = spawnSync("bash", ["-lc", onTickCmd], { stdio: "inherit" });
