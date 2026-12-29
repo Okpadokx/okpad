@@ -70,15 +70,15 @@ const ALL_ABI = [
   ...v3PoolOracleAbi,
 ] as const;
 
-test("defaults support a 0.01 OKB hot keeper wallet and batch size of 50", () => {
+test("defaults leave maxKeeperBalanceWei unlimited and keep optional cap when configured", () => {
   const cfg = loadConfig({}, {});
   assert.equal(cfg.batchSize, 50);
   assert.equal(cfg.minKeeperBalanceWei, 500_000_000_000_000n); // 0.0005 OKB
-  assert.equal(cfg.maxKeeperBalanceWei, 20_000_000_000_000_000n); // 0.02 OKB
-  const bal = 10_000_000_000_000_000n; // 0.01 OKB
-  assert.ok(bal >= cfg.minKeeperBalanceWei && bal <= cfg.maxKeeperBalanceWei);
-  // 0.05 OKB exceeds the lowered default low-balance cap
-  assert.ok(50_000_000_000_000_000n > cfg.maxKeeperBalanceWei);
+  assert.equal(cfg.maxKeeperBalanceWei, null); // unlimited by default
+  const zeroCap = loadConfig({ KEEPER_MAX_BALANCE_WEI: "0" }, {});
+  assert.equal(zeroCap.maxKeeperBalanceWei, null);
+  const capped = loadConfig({ KEEPER_MAX_BALANCE_WEI: "50000000000000000" }, {});
+  assert.equal(capped.maxKeeperBalanceWei, 50_000_000_000_000_000n);
 });
 
 test("config loads addresses and startBlock from KEEPER_DEPLOYMENT_PATH with env overrides", () => {

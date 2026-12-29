@@ -75,8 +75,8 @@ export interface KeeperConfig {
   gasLimitBufferBps: bigint;
   /** Skip a run when gas price exceeds this (wei). */
   maxGasPriceWei: bigint;
-  /** Warn / refuse live sends when the keeper balance is above this (low-balance hot key). */
-  maxKeeperBalanceWei: bigint;
+  /** Optional balance ceiling (wei); null means unlimited (default). Set KEEPER_MAX_BALANCE_WEI > 0 to enforce a cap. */
+  maxKeeperBalanceWei: bigint | null;
   /** Keep at least this much OKB on the keeper for future runs. */
   minKeeperBalanceWei: bigint;
   intervalSeconds: number;
@@ -95,6 +95,16 @@ export interface KeeperConfig {
   rpcMaxRetries: number;
   excludedHolders: Address[];
   verifyBalances: boolean;
+  /** Grow pool observation cardinality (review item 3). */
+  growPoolOracles: boolean;
+  /** Clear parked pendingTokenFees once the TWAP is available. */
+  clearParkedFees: boolean;
+  /** Target observation cardinality for launch pools. */
+  oracleCardinalityTarget: number;
+  /** Max oracle-growth transactions per run (each ~6M gas for 32 -> 300). */
+  maxOracleGrowsPerRun: number;
+  /** Extra token addresses to skip in oracle growth / parked-fee clearing. */
+  skipTokens: Address[];
 }
 
 function addr(value: string | undefined, fallback: Address, name: string): Address {
@@ -197,7 +207,8 @@ export interface CliFlags {
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env, flags: CliFlags = {}): KeeperConfig {
-  const rpcUrls = (env.KEEPER_RPC_URLS ?? env.XLAYER_RPC_URLS ?? DEFAULT_RPC_URLS.join(","))
+  const rpcEnv = [env.KEEPER_RPC_URLS, env.XLAYER_RPC_URLS].find((v) => v !== undefined && v.trim() !== "");
+  const rpcUrls = (rpcEnv ?? DEFAULT_RPC_URLS.join(","))
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -258,8 +269,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     maxTxGas: big(env.KEEPER_MAX_TX_GAS, 12_000_000n, "KEEPER_MAX_TX_GAS"),
     gasLimitBufferBps: big(env.KEEPER_GAS_LIMIT_BUFFER_BPS, 12_000n, "KEEPER_GAS_LIMIT_BUFFER_BPS"),
     maxGasPriceWei: big(env.KEEPER_MAX_GAS_PRICE_WEI, 5_000_000_000n, "KEEPER_MAX_GAS_PRICE_WEI"),
-    // Sized for a 0.01 OKB hot keeper wallet: max 0.02 OKB cap, 0.0005 OKB reserve.
-    maxKeeperBalanceWei: big(env.KEEPER_MAX_BALANCE_WEI, 20_000_000_000_000_000n, "KEEPER_MAX_BALANCE_WEI"),
+    // Optional balance ceiling (unlimited by default) and 0.0005 OKB minimum reserve.
+    maxKeeperBalanceWei: (() => {
+      const raw = env.KEEPER_MAX_BALANCE_WEI?.trim();
+      if (!raw || raw === "0") return null;
+      const v = big(raw, 0n, "KEEPER_MAX_BALANCE_WEI");
+      return v > 0n ? v : null;
+    })(),
     minKeeperBalanceWei: big(env.KEEPER_MIN_BALANCE_WEI, 500_000_000_000_000n, "KEEPER_MIN_BALANCE_WEI"),
     intervalSeconds: int(env.KEEPER_INTERVAL_SECONDS, 180, "KEEPER_INTERVAL_SECONDS"),
     txTimeoutMs: int(env.KEEPER_TX_TIMEOUT_MS, 120_000, "KEEPER_TX_TIMEOUT_MS"),
@@ -277,5 +293,17 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     roundCloseOverrides: parseMinPayouts(env.KEEPER_ROUND_CLOSE_THRESHOLD),
     thresholdScaleBps: big(env.KEEPER_THRESHOLD_SCALE_BPS, 10_000n, "KEEPER_THRESHOLD_SCALE_BPS"),
     verifyBalances: bool(env.KEEPER_VERIFY_BALANCES, true),
+    growPoolOracles: bool(env.KEEPER_GROW_POOL_ORACLES, true),
+    clearParkedFees: bool(env.KEEPER_CLEAR_PARKED_FEES, true),
+    oracleCardinalityTarget: int(env.KEEPER_ORACLE_CARDINALITY_TARGET, 300, "KEEPER_ORACLE_CARDINALITY_TARGET"),
+    maxOracleGrowsPerRun: int(env.KEEPER_MAX_ORACLE_GROWS_PER_RUN, 1, "KEEPER_MAX_ORACLE_GROWS_PER_RUN"),
+    skipTokens: (env.KEEPER_SKIP_TOKENS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((a) => {
+        if (!isAddress(a)) throw new Error(`Invalid KEEPER_SKIP_TOKENS entry: ${a}`);
+        return getAddress(a);
+      }),
   };
 }

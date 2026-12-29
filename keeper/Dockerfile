@@ -21,4 +21,8 @@ COPY deployments/xlayer-196.json /app/deployments/xlayer-196.json
 RUN mkdir -p /data && chown -R node:node /app /data
 USER node
 VOLUME ["/data"]
+# Long-running mode: one tick every KEEPER_INTERVAL_SECONDS, restart on crash via the host's restart policy.
+# Unhealthy when no tick finished within 3 intervals (see "health" command).
+HEALTHCHECK --interval=60s --timeout=10s --start-period=300s --retries=3 CMD ["node", "dist/cli.js", "health"]
+STOPSIGNAL SIGTERM
 CMD ["node", "dist/cli.js", "run", "--daemon", "--execute"]
