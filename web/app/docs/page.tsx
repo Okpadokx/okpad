@@ -560,7 +560,7 @@ export default function DocsPage() {
             <SectionCard
               id="sdk-cli-mcp"
               title="SDK / CLI / MCP"
-              subtitle="Build integrations, read live X Layer state, or connect AI agents with unsigned calldata builders."
+              subtitle="Build integrations, read live X Layer state, or connect AI agents. @okpad/sdk, @okpad/cli, and @okpad/mcp are not on npm — build from source."
             >
               <CodeBlock title="@okpad/sdk — TypeScript SDK" language="ts" code={SDK_SNIPPET} />
               <CodeBlock title="@okpad/cli — Read-Only Developer CLI" language="bash" code={CLI_SNIPPET} />
@@ -574,8 +574,12 @@ export default function DocsPage() {
               subtitle="Non-custodial architecture backed by automated CI checks, static analysis, and daily live Mainnet 196 verification."
             >
               <div className="space-y-6">
+                <Callout title="Audit Status">
+                  There has been no independent third-party audit yet. Contract reviews in this repository are internal engineering reviews and automated tests.
+                </Callout>
+
                 <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Non-Custodial Guarantees</h3>
+                  <h3 className="font-display text-base font-semibold text-ink">Contract Properties</h3>
                   <ul className="mt-2 list-disc space-y-1.5 pl-4 text-sm leading-6 text-mute">
                     <li>Zero wallet custody — every trade, launch, and claim is signed by your wallet.</li>
                     <li>LP NFTs are locked permanently in <code className="text-ink">LpLocker</code> with no rescue or withdraw path.</li>

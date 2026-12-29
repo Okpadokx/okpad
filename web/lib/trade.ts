@@ -7,6 +7,31 @@ import { quoteByAddress } from "./quotes";
 import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { waitForSuccessfulReceipt } from "./receipts";
+import {
+  applyBuyTaxToInput,
+  applySellTaxToOutput,
+  computeMinAmountOut,
+  computePriceImpactBps,
+  HIGH_PRICE_IMPACT_BPS,
+  isTaxedHopBlocked,
+  MAX_SLIPPAGE_PCT,
+  MIN_SLIPPAGE_PCT,
+  parseSlippageBps,
+  taxedHopBlockedMessage,
+} from "./tradeMath";
+
+export {
+  applyBuyTaxToInput,
+  applySellTaxToOutput,
+  computeMinAmountOut,
+  computePriceImpactBps,
+  HIGH_PRICE_IMPACT_BPS,
+  isTaxedHopBlocked,
+  MAX_SLIPPAGE_PCT,
+  MIN_SLIPPAGE_PCT,
+  parseSlippageBps,
+  taxedHopBlockedMessage,
+};
 
 const ADDRESS_THIS = "0x0000000000000000000000000000000000000002" as const;
 
@@ -35,6 +60,7 @@ export async function quoteTrade(opts: {
   chainKey: ChainKey;
   token: Address;
   quote: Address;
+  extraTaxBps?: number;
   side: "buy" | "sell";
   payWithOkb: boolean;
   amountIn: bigint;
@@ -42,15 +68,31 @@ export async function quoteTrade(opts: {
   const chain = CHAINS[opts.chainKey];
   if (!chain.quoterV2 || opts.amountIn <= 0n) return 0n;
   const asset = quoteByAddress(opts.quote);
+  const extraTaxBps = opts.extraTaxBps ?? 0;
+  const taxed = extraTaxBps > 0 && Boolean(TAX_ROUTER_ADDRESS);
+  const quoteIsOkb = asset?.kind === "okb";
+  if (
+    isTaxedHopBlocked({
+      extraTaxBps,
+      hasTaxRouter: Boolean(TAX_ROUTER_ADDRESS),
+      payWithOkb: opts.payWithOkb,
+      quoteIsOkb,
+    })
+  ) {
+    throw new Error(taxedHopBlockedMessage(asset?.symbol ?? "quote", extraTaxBps));
+  }
   const useHop = Boolean(opts.payWithOkb && asset && asset.kind !== "okb");
   if (!useHop) {
-    const tokenIn = opts.side === "buy" ? opts.quote : opts.token;
-    const tokenOut = opts.side === "buy" ? opts.token : opts.quote;
-    if (asset?.kind === "okb") {
-      const wokb = chain.wokb!;
-      return quoteSwap(opts.chainKey, opts.side === "buy" ? wokb : opts.token, opts.side === "buy" ? opts.token : wokb, opts.amountIn);
+    const tokenIn = opts.side === "buy" ? (quoteIsOkb ? chain.wokb! : opts.quote) : opts.token;
+    const tokenOut = opts.side === "buy" ? opts.token : (quoteIsOkb ? chain.wokb! : opts.quote);
+    if (opts.side === "buy") {
+      const { swapIn } = taxed ? applyBuyTaxToInput(opts.amountIn, extraTaxBps) : { swapIn: opts.amountIn };
+      if (swapIn <= 0n) return 0n;
+      return quoteSwap(opts.chainKey, tokenIn, tokenOut, swapIn);
     }
-    return quoteSwap(opts.chainKey, tokenIn, tokenOut, opts.amountIn);
+    const rawOut = await quoteSwap(opts.chainKey, tokenIn, tokenOut, opts.amountIn);
+    if (!taxed) return rawOut;
+    return applySellTaxToOutput(rawOut, extraTaxBps).netOut;
   }
   const path = hopPath(opts.quote, opts.token, opts.side === "buy");
   if (!path) return 0n;
@@ -82,10 +124,24 @@ export async function executeTrade(opts: {
   const client = getPublicClient(opts.chainKey);
   const asset = quoteByAddress(opts.quote);
   const taxed = opts.extraTaxBps > 0 && Boolean(TAX_ROUTER_ADDRESS);
+  const quoteIsOkb = asset?.kind === "okb";
+  if (
+    isTaxedHopBlocked({
+      extraTaxBps: opts.extraTaxBps,
+      hasTaxRouter: Boolean(TAX_ROUTER_ADDRESS),
+      payWithOkb: opts.payWithOkb,
+      quoteIsOkb,
+    })
+  ) {
+    throw new Error(taxedHopBlockedMessage(asset?.symbol ?? "quote", opts.extraTaxBps));
+  }
   const useHop = Boolean(opts.payWithOkb && asset && asset.kind !== "okb");
-  const minAmountOut = opts.minOut > 0n ? opts.minOut : 1n;
+  if (opts.minOut <= 0n) {
+    throw new Error("Live quote unavailable. Cannot submit trade without slippage protection.");
+  }
+  const minAmountOut = opts.minOut;
 
-  if (taxed && !useHop) {
+  if (taxed) {
     if (opts.side === "buy" && asset?.kind === "okb") {
       opts.onProgress?.("Checking OKB balance…");
       const balance = await client.getBalance({ address: opts.account });
