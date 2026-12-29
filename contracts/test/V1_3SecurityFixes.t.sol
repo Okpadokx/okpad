@@ -216,10 +216,12 @@ contract V1_3SecurityFixesTest is Test {
 
         // Valid 2-hop chunked buyback (10_000_000 of 20_000_000)
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
         uint256 burned = feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, validTwoHop, 1_000, 10_000_000);
         assertEq(burned, 10_000_000);
         assertEq(feeRouter.pendingBuybackQuote(address(quote)), 10_000_000);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
         vm.stopPrank();
     }
 

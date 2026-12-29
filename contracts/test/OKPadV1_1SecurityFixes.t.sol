@@ -125,6 +125,7 @@ contract OKPadV1_1SecurityFixesTest is Test {
         assertEq(feeRouter.pendingBuybackQuote(address(quote)), 10_000_000);
 
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
         // MockSwapRouter: 10_000_000 quote -> 1_000 WOKB -> unwrapped to 1_000 wei OKB -> re-wrapped -> 10_000_000 mainToken
         bytes memory path = abi.encodePacked(address(quote), uint24(500), address(wokb));
         vm.prank(owner);
@@ -134,7 +135,8 @@ contract OKPadV1_1SecurityFixesTest is Test {
         assertEq(feeRouter.pendingBuybackQuote(address(quote)), 0);
         assertEq(feeRouter.totalOkbSpentOnBuybacks(), 1_000);
         assertEq(feeRouter.totalMainTokenBurned(), burned);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
     }
 
     // -------------------------------------------------------------------------

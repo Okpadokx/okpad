@@ -43,6 +43,7 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 - Accepts fees strictly from `LpLocker` and `TaxRouter` (one-shot locked via `wiringLocked = true` and `taxRouterLocked = true`).
 - Splits every routed fee into exact `70% / 10% / 20%` buckets (pull-based claims for creator and treasury; on-contract reserve for buyback & burn).
 - Holds `mainToken` unset (`address(0)`, `mainTokenLocked = false`) until the owner executes the one-shot `setAndLockMainToken(address)` pointing to a factory-launched token.
+- Exposes permissionless `pokeBuyback()` and `convertQuoteToBuyback(address)` triggers guarded by pool TWAP and `sqrtPriceLimitX96` partial fills; bought `mainToken` is transferred to `0x000000000000000000000000000000000000dEaD` (`totalSupply` stays `1,000,000,000`). Buyback schedule, caller reward, TWAP guard, and quote conversion routes are owner-adjustable within hard on-chain bounds.
 
 ### 5. `TaxRouter.sol`
 - Stateless swap router for tokens launched with an optional immutable `extraTaxBps` (`0..500` bps).
@@ -56,6 +57,11 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 | `FeeRouter.setWiring` | Owner | One-shot locked on mainnet (`wiringLocked = true`) |
 | `FeeRouter.setTaxRouter` | Owner | One-shot locked on mainnet (`taxRouterLocked = true`) |
 | `FeeRouter.setAndLockMainToken` | Owner | One-shot irreversible lock (currently unset) |
+| `FeeRouter.setBuybackSchedule` | Owner | Bounded: cooldown `1m..1d`, pacing `1h..30d`, min/max `0.001..500 OKB` |
+| `FeeRouter.setBuybackCallerReward` | Owner | Bounded: flat `<= 0.01 OKB`, share `<= 2%` of executed buy |
+| `FeeRouter.setBuybackPriceGuard` | Owner | Bounded: TWAP `5m..2h`, max deviation `1%..10%` |
+| `FeeRouter.setQuoteConversionRoute` | Owner | Direct `quote/WOKB` V3 pool fee & clip bounds (or `0` to disable) |
+| `FeeRouter.setBuybackExecutor` | Owner | Fallback executor for `executeBuybackAndBurn*` |
 | `DirectLaunchFactory.setQuote` | Owner | Quote whitelist & starting MC presets |
 | `DirectLaunchFactory.setLaunchFeeOKB` | Owner | Launch fee configuration (currently `0.01 OKB`) |
 | LP NFT withdrawal | Nobody | Not implemented in bytecode |
