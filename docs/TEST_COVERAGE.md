@@ -1,5 +1,7 @@
 # OKPad Foundry Test Coverage
 
+> **Point-in-Time Coverage Snapshot:** Line/branch percentages below were measured on `develop` at `173` tests (`20` suites). The current V1.1 baseline is **197 non-fork Foundry tests across 23 suites** (+ **19 Mainnet `196` fork tests** across **5** suites); see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+
 Verified locally with Foundry 1.10.1 against the `develop` branch plus the adversarial edge-case suite in
 [`contracts/test/EdgeCaseAdversarial.t.sol`](../contracts/test/EdgeCaseAdversarial.t.sol). All runs are local:
 no fork tests, no broadcasts, and no deployed contracts are touched.

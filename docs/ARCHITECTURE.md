@@ -91,7 +91,7 @@ After pool creation the factory checks that `v3Factory.getPool(...)` returns the
 
 ### 2.5 Quote allowlist
 
-The factory constructor allowlists WOKB with presets 32 / 100 / 200 OKB. The owner can add, reconfigure, or disable quotes with `setQuote`. `allowedQuotes` only grows: disabling a quote sets `allowed = false` but does not remove it from the array, so `allowedQuoteCount()` counts every quote that has ever been enabled. Live Mainnet 196 currently reports `allowedQuoteCount() == 32`, and all 32 entries in [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json) match on-chain `quoteConfig` (allowed flag, decimals, and three presets) and the `allowedQuotes` order.
+The factory constructor allowlists WOKB with presets 32 / 100 / 200 OKB. The owner can add, reconfigure, or disable quotes with `setQuote`. `allowedQuotes` only grows: disabling a quote sets `allowed = false` but does not remove it from the array, so `allowedQuoteCount()` counts every quote that has ever been enabled. Live Mainnet 196 (V1.1) reports `allowedQuoteCount() == 29`, and all 29 entries in [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json) match on-chain `quoteConfig` (allowed flag, decimals, and three presets) and the `allowedQuotes` order. Three thin xStock pools (`wHOODx`, `wCOINx`, `wAMZNx`) present in historical V1 were excluded in V1.1.
 
 ## 3. Fee math
 

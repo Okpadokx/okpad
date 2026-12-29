@@ -3,7 +3,7 @@
 - **Date:** December 28, 2026
 - **Branch:** `fix/v1-1-feerouter-and-slippage`
 - **Target Network:** X Layer Mainnet (Chain ID `196`)
-- **Live Deployment Status:** Code verified via Foundry unit tests, live Mainnet `196` fork tests, Slither `0.11.6`, and dry-run simulation. **Not yet broadcast to Mainnet `196`** — live `deployments/xlayer-196*.json` manifests remain pinned to the currently deployed V1 suite until V1.1 is broadcast.
+- **Live Deployment Status:** **Deployed and verified on X Layer Mainnet `196` (block `79,733,501`, PR #68).** All 6 V1.1 contracts are **Sourcify exact-match** verified, and `deployments/xlayer-196.json` / `deployments/xlayer-196-quotes.json` point to the live V1.1 suite (`29` quotes). See [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md) for the formal 10-section audit readiness report.
 
 ---
 
