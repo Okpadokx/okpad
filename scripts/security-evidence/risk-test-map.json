@@ -409,7 +409,7 @@
           "name": "test_Fork_V1_3_BuybacksOkbAndErc20QuotesAndBug1Bug2AttacksFail"
         }
       ],
-      "note": "V1.3 restricts executeBuybackAndBurn and executeBuybackAndBurnQuote to the owner-set buybackExecutor and requires nonzero minimums (minTokensOut, and minWokbOut on the quote-to-WOKB leg). The mapped tests check executor access, ZeroMinOut, and path validation. The executor still has to choose realistic minimums off-chain."
+      "note": "V1.5 removes the manual buybackExecutor and executeBuybackAndBurn* entrypoints in favor of permissionless TWAP-guarded pokeBuyback() and convertQuoteToBuyback(address). Both enforce dual-window TWAP checks (long TWAP + 3-minute short anchor), sqrtPriceLimitX96 partial-fill bounds, minimum-fill guards, linear pacing, and locked/48h-timelocked quote conversion routes. The mapped tests verify TWAP rejection, route/parameter access control, and quote route validation."
     },
     {
       "id": "F-05",
@@ -434,7 +434,7 @@
           "name": "test_V13_QuoteConversionRouteValidation"
         }
       ],
-      "note": "FeeRouter has receive() that accepts only WOKB, and executeBuybackAndBurnQuote swaps along an explicit validated V3 path with a caller-supplied minWokbOut. The mapped tests exercise the ERC-20 quote buyback and the V1.3 path validation. Live bytecode parity is covered by the source-parity check."
+      "note": "FeeRouter has receive() that accepts only WOKB, and V1.5 convertQuoteToBuyback(address) swaps along owner-configured 1-hop or 2-hop V3 routes guarded by per-route TWAP deviation bounds, locked post-deploy pools (lockQuoteConversionRoutes), and a 48h timelock for adding new routes. The mapped tests exercise ERC-20 quote conversion/buyback and route validation. Live bytecode parity is covered by the source-parity check."
     },
     {
       "id": "F-06",
@@ -637,7 +637,7 @@
     {
       "id": "V13-01",
       "section": "V1.3 Security Hardening",
-      "item": "Executor-only buybacks with explicit validated V3 path and nonzero minimums on both legs",
+      "item": "TWAP-guarded automatic buybacks with validated/locked V3 conversion routes (superseding V1.3 executor-only buybacks)",
       "coverage": "covered",
       "tests": [
         {
@@ -653,7 +653,7 @@
           "name": "test_Fork_V1_3_BuybacksOkbAndErc20QuotesAndBug1Bug2AttacksFail"
         }
       ],
-      "note": "Closes rigged-pool ERC-20 buyback hijack and permissionless OKB buyback sandwiching."
+      "note": "V1.5 replaces V1.3's manual buybackExecutor with permissionless TWAP-guarded pokeBuyback() and convertQuoteToBuyback(address) over locked 1-hop/2-hop V3 routes (48h timelock for new routes), closing rigged-pool ERC-20 buyback hijacks, unguarded executor bypass, and OKB buyback sandwiching."
     },
     {
       "id": "V13-02",
