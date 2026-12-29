@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "./DividendFeeRouting.t.sol";
+import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {LpLocker} from "../src/LpLocker.sol";
+import {ISwapRouter02} from "../src/interfaces/uniswap/IUniswapV3.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+
+/// @notice Partial-fill mock router simulating Uniswap V3 hitting sqrtPriceLimitX96 mid-swap.
+contract PartialFillSwapRouter is ISwapRouter02 {
+    address public immutable wokb;
+    uint256 public fillBps = 4000; // 40% fill when sqrtPriceLimitX96 != 0
+    uint160 public lastSqrtPriceLimitX96;
+
+    constructor(address wokb_) {
+        wokb = wokb_;
+    }
+
+    function setFillBps(uint256 bps) external {
+        fillBps = bps;
+    }
+
+    function exactInputSingle(ExactInputSingleParams calldata params)
+        external
+        payable
+        override
+        returns (uint256 amountOut)
+    {
+        lastSqrtPriceLimitX96 = params.sqrtPriceLimitX96;
+        uint256 toSpend = params.sqrtPriceLimitX96 != 0
+            ? (params.amountIn * fillBps) / 10_000
+            : params.amountIn;
+        IERC20(params.tokenIn).transferFrom(msg.sender, address(this), toSpend);
+        // Same 1e-4 quote/token rate as MockSwapRouter
+        amountOut = toSpend / 10_000;
+        require(amountOut >= params.amountOutMinimum, "Too little received");
+        IERC20(params.tokenOut).transfer(params.recipient, amountOut);
+    }
+
+    function exactInput(ExactInputParams calldata) external payable override returns (uint256) {
+        revert("unused");
+    }
+}
+
+/// @notice Regression tests for V1.6 items (6), (7), (8) and review scenarios test_B & test_C.
+contract V1_6ParkedFeeRegressionsTest is DividendFeeRoutingTest {
+    address internal loyal = address(0x1001);
+    address internal whale = address(0x1002);
+
+    function _accrue(address tk, uint256 p, uint256 tokenFees, uint256 okb) internal {
+        (,, address t0,,,,,,,,,) = npm.positions(p);
+        if (okb > 0) {
+            wokb.deposit{value: okb}();
+            wokb.transfer(address(npm), okb);
+        }
+        if (tokenFees > 0) {
+            deal(tk, address(npm), IERC20(tk).balanceOf(address(npm)) + tokenFees);
+        }
+        if (t0 == tk) {
+            npm.accrueFees(p, uint128(tokenFees), uint128(okb));
+        } else {
+            npm.accrueFees(p, uint128(okb), uint128(tokenFees));
+        }
+    }
+
+    function _pool(address tk) internal view returns (MockV3Pool) {
+        return MockV3Pool(v3Factory.getPool(tk, address(wokb), 10_000));
+    }
+
+    /// @notice Regression for review test_B: 7 days of parked token fees auto-swapped during syncRewards()
+    ///         enter the 24-hour streamedReserve instead of paying out in one 5-minute round.
+    function test_B_ParkedFeeSnipe_Regression() public {
+        vm.warp(1e6);
+        vm.deal(address(this), 1000 ether);
+        (address tk, uint256 p, address dp) = _launchDividendWokb(0, bytes32("reg-b"));
+        HolderDividendPool d = HolderDividendPool(payable(dp));
+        address v = d.v3Pool();
+        npm.seedRouter(tk, v, 700_000_000 ether);
+        wokb.deposit{value: 100 ether}();
+        wokb.transfer(address(swapRouter), 100 ether);
+
+        vm.prank(v);
+        IERC20(tk).transfer(loyal, 1_000_000 ether);
+
+        int24 tick = tk < address(wokb) ? int24(-92_103) : int24(92_103); // mock spot 1e-4
+        uint256 t = 1e6;
+        for (uint256 i; i < 7; i++) {
+            t += 1 days;
+            vm.warp(t);
+            _accrue(tk, p, 14_000 ether, 0.1 ether);
+            _pool(tk).setTwapWithAge(tick, 31); // <60s -> token fees park
+            d.syncRewards();
+        }
+        assertEq(locker.pendingTokenFees(tk), 98_000 ether, "parked while busy");
+        uint256 beforeLoyal = d.pendingRewards(loyal);
+
+        // Whale buys 90% of supply right before TWAP recovers, waits 5 minutes, triggers syncRewards()
+        vm.prank(v);
+        IERC20(tk).transfer(whale, 9_000_000 ether);
+        t += 300;
+        vm.warp(t);
+        _pool(tk).setTwapWithAge(tick, 61);
+        d.syncRewards();
+
+        // Backlog was swapped cleanly into OKB and queued into the 24h stream (not dumped into the 5m round)
+        assertEq(locker.pendingTokenFees(tk), 0, "parked backlog swapped");
+        assertEq(d.streamedReserve(), 6.86 ether, "70% of 9.8 OKB parked pot enters 24h stream");
+        assertEq(d.pendingRewards(whale), 0, "whale gets 0 in the immediate 5m round");
+
+        // Even if whale holds another 5 minutes and triggers another round, capture is <= 0.35% of the pot
+        t += 300;
+        vm.warp(t);
+        d.syncRewards();
+        uint256 whaleGot = d.pendingRewards(whale);
+        assertLt(whaleGot, 0.025 ether, "whale 5m capture is tiny (<0.36% of 6.86 OKB pot)");
+
+        // Whale exits; loyal holds for 24h and receives the rest of the stream with zero stuck dust
+        vm.prank(whale);
+        IERC20(tk).transfer(v, 9_000_000 ether);
+        t += 24 hours;
+        vm.warp(t);
+        d.syncRewards();
+
+        assertEq(d.streamedReserve(), 0, "stream fully flushed with zero dust");
+        uint256 loyalDelta = d.pendingRewards(loyal) - beforeLoyal;
+        assertGt(loyalDelta, 6.83 ether, "loyal receives >99.5% of released pot");
+        assertLe(whaleGot + loyalDelta, 6.86 ether, "strict solvency preserved");
+    }
+
+    /// @notice Regression for review test_C + item (8): creator can clear parked fees on a dividend token
+    ///         when TWAP is available (with proceeds streamed over 24h), while no-TWAP stays owner-only.
+    function test_C_CreatorClearsParkedWithTwap_NoTwapOwnerOnly_Regression() public {
+        vm.warp(1e6);
+        vm.deal(address(this), 100 ether);
+        wokb.deposit{value: 50 ether}();
+        wokb.transfer(address(swapRouter), 50 ether);
+
+        (address tk, uint256 p, address dp) = _launchDividendWokb(0, bytes32("reg-c"));
+        HolderDividendPool d = HolderDividendPool(payable(dp));
+        _accrue(tk, p, 10_000 ether, 0);
+        d.syncRewards();
+        assertEq(locker.pendingTokenFees(tk), 10_000 ether);
+
+        // No TWAP -> creator reverts TwapUnavailable (NOT OnlyAuthorizedCollector), no-TWAP stays owner-only
+        vm.prank(creator);
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.swapPendingTokenFees(tk, 4_000 ether, 1);
+
+        // Owner CAN recover without TWAP (item 8)
+        vm.prank(owner);
+        uint256 ownerOut = locker.swapPendingTokenFees(tk, 2_000 ether, 0.2 ether);
+        assertEq(ownerOut, 0.2 ether);
+        assertEq(locker.pendingTokenFees(tk), 8_000 ether);
+
+        // Once TWAP is available, creator CAN clear remaining parked fees in chunks
+        int24 tick = tk < address(wokb) ? int24(-92_103) : int24(92_103);
+        _pool(tk).setTwapWithAge(tick, 61);
+
+        vm.prank(creator);
+        uint256 cOut = locker.swapPendingTokenFees(tk, 8_000 ether, 1);
+        assertEq(cOut, 0.8 ether);
+        assertEq(locker.pendingTokenFees(tk), 0);
+
+        // Both releases notified HolderDividendPool -> enter streamedReserve on syncRewards()
+        assertEq(d.pendingParkedNotification(), 0.7 ether, "70% of 1.0 OKB total parked swaps tagged");
+        d.syncRewards();
+        assertEq(d.pendingParkedNotification(), 0);
+        assertEq(d.streamedReserve(), 0.7 ether, "parked swap proceeds streamed over 24h");
+    }
+
+    /// @notice Item (6): LpLocker passes sqrtPriceLimitX96 and parks unspent remainder on partial fills.
+    function test_V1_6_PartialFillViaSqrtPriceLimitParksRemainder() public {
+        vm.warp(1e6);
+        vm.deal(address(this), 200 ether);
+
+        PartialFillSwapRouter partialRouter = new PartialFillSwapRouter(address(wokb));
+        wokb.deposit{value: 100 ether}();
+        wokb.transfer(address(partialRouter), 100 ether);
+
+        // Wire a fresh locker/factory using PartialFillSwapRouter
+        FeeRouter fr = new FeeRouter(owner, treasury, address(wokb), address(partialRouter), address(v3Factory));
+        LpLocker pl = new LpLocker(owner, address(npm), address(wokb), address(partialRouter), address(fr));
+        LaunchpadTokenDeployer td = new LaunchpadTokenDeployer(owner);
+        DirectLaunchFactory fac = new DirectLaunchFactory(
+            owner, address(fr), address(pl), address(npm), address(v3Factory), address(partialRouter), address(wokb), address(td)
+        );
+        vm.startPrank(owner);
+        td.setFactory(address(fac));
+        pl.setFactory(address(fac));
+        fr.setWiring(address(fac), address(pl));
+        vm.stopPrank();
+
+        vm.prank(creator);
+        (address tk, uint256 posId,) = fac.launch{value: 0.01 ether}("Part", "PRT", "ipfs://p", creator, 0, bytes32("p1"), 0);
+
+        // Accrue 100,000 token fees and enable TWAP
+        deal(tk, address(npm), 100_000 ether);
+        (,, address t0,,,,,,,,,) = npm.positions(posId);
+        if (t0 == tk) npm.accrueFees(posId, 100_000 ether, 0);
+        else npm.accrueFees(posId, 0, 100_000 ether);
+
+        int24 tick = tk < address(wokb) ? int24(-92_103) : int24(92_103);
+        _pool(tk).setTwapWithAge(tick, 180);
+
+        // collectFees fills 40% (40,000 tokens -> 4 OKB) and parks remaining 60% (60,000 tokens)
+        uint256 routed = pl.collectFees(posId);
+        assertTrue(partialRouter.lastSqrtPriceLimitX96() != 0, "sqrtPriceLimitX96 passed to SwapRouter");
+        assertEq(routed, 4 ether, "40% partial fill routed immediately");
+        assertEq(pl.pendingTokenFees(tk), 60_000 ether, "60% remainder parked cleanly");
+        assertEq(pl.totalTokenFeesSwapped(), 40_000 ether);
+
+        // swapPendingTokenFees on 50,000 tokens fills 40% (20,000 -> 2 OKB) and leaves 40,000 parked
+        vm.prank(creator);
+        uint256 out2 = pl.swapPendingTokenFees(tk, 50_000 ether, 1);
+        assertEq(out2, 2 ether);
+        assertEq(pl.pendingTokenFees(tk), 40_000 ether, "only spent amount deducted from pending");
+        assertEq(pl.totalTokenFeesSwapped(), 60_000 ether);
+
+        // Direct external call to executeGuardedSwap must revert OnlySelf
+        vm.expectRevert(LpLocker.OnlySelf.selector);
+        pl.executeGuardedSwap(tk, address(wokb), 1, 1, 0, 0);
+    }
+
+    /// @notice Access guard on HolderDividendPool.notifyParkedRelease: only canonical LpLocker may call.
+    function test_V1_6_NotifyParkedRelease_OnlyLpLocker() public {
+        (,, address dp) = _launchDividendWokb(0, bytes32("guard-1"));
+        HolderDividendPool d = HolderDividendPool(payable(dp));
+
+        vm.prank(creator);
+        vm.expectRevert(HolderDividendPool.OnlyLpLocker.selector);
+        d.notifyParkedRelease(1 ether);
+
+        vm.prank(owner);
+        vm.expectRevert(HolderDividendPool.OnlyLpLocker.selector);
+        d.notifyParkedRelease(1 ether);
+    }
+}
