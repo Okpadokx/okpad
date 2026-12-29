@@ -171,7 +171,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     name: "okpad_build_dividend_tx",
     description:
-      "Build unsigned calldata for an automatic HolderDividendPool action: claim (fallback pull by the holder), claimFor (permissionless push to one holder), batchClaimFor (permissionless push to many holders), or syncRewards (close the payout round). Holders earn automatically by holding; there is no staking. Provide the pool address, or a token address to resolve its pool. Never signs or sends.",
+      "Build unsigned calldata for an automatic HolderDividendPool action: claim (fallback pull by the holder), claimFor (permissionless push to one holder), batchClaimFor (permissionless push to many holders), or syncRewards (collect LP fees, pull from FeeRouter, and close the payout round when the 5-minute minimum window has elapsed). For dividend tokens, only the pool may collect LP fees, so always use syncRewards instead of LpLocker.collectFeesForToken. Holders earn automatically by holding; there is no staking. Never signs or sends.",
     inputSchema: {
       type: "object",
       properties: {
@@ -718,7 +718,7 @@ async function buildDividendTx(args: Args) {
     tx: { to: pool, data, value: 0n, valueHex: "0x0", chainId: XLAYER_MAINNET_CHAIN_ID },
     note:
       action === "syncRewards"
-        ? "Permissionless: closes the current payout round when allowed and credits holders."
+        ? "Permissionless: collects LP fees, pulls from FeeRouter, and closes the current payout round once the 5-minute minimum window has elapsed (calling earlier still syncs fees without closing the round). For dividend tokens, only the pool may collect LP fees."
         : "Holders earn automatically. claim is the fallback pull; claimFor and batchClaimFor push payouts to the holders themselves.",
   };
 }
@@ -866,10 +866,14 @@ async function getDividendPool(args: Args) {
     feeSharing: "automatic: holders earn by holding; paid in rounds based on how much and how long they hold; no staking",
     rewardAsset: state.rewardAsset,
     roundsPaid: state.roundsPaid,
-    lastRoundAmount: state.stream?.lastRoundAmount ?? 0n,
-    waitingForNextRound: state.undistributed,
-    roundStart: state.stream?.roundStart ?? 0n,
-    earliestClose: state.stream?.earliestClose ?? 0n,
+    lastRoundAmount: state.currentRound?.lastRoundAmount ?? state.stream?.lastRoundAmount ?? 0n,
+    waitingForNextRound: state.undistributed + state.uncollectedFeeRouter,
+    uncollectedFeeRouter: state.uncollectedFeeRouter,
+    roundStart: state.currentRound?.roundStart ?? state.stream?.roundStart ?? 0n,
+    earliestClose: state.currentRound?.earliestClose ?? state.stream?.earliestClose ?? 0n,
+    currentRound: state.currentRound,
+    roundWeight: state.roundWeight,
+    failedPayout: state.failedPayout,
     totalEligibleSupply: state.totalEligibleSupply,
     eligibleBalance: state.eligibleBalance,
     accountExcluded: state.accountExcluded,
@@ -939,3 +943,4 @@ export async function callTool(name: string, rawArgs: unknown): Promise<unknown>
 export function jsonReplacer(_key: string, value: unknown): unknown {
   return typeof value === "bigint" ? value.toString() : value;
 }
+

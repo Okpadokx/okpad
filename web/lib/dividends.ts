@@ -1,22 +1,60 @@
-import { type Address, type PublicClient } from "viem";
-import { erc20Abi, holderDividendFactoryAbi, holderDividendPoolAbi, launchpadAbi } from "./abi";
-import { HOLDER_DIVIDEND_FACTORY_ADDRESS, LAUNCHPAD_ADDRESS, ZERO_ADDRESS, holderDividendFactoryReady } from "./config";
-import type { ChainKey } from "./chains";
+import { type Address, type PublicClient, type WalletClient } from "viem";
+import {
+  erc20Abi,
+  feeRouterAbi,
+  holderDividendFactoryAbi,
+  holderDividendPoolAbi,
+  launchpadAbi,
+  lpLockerAbi,
+  nonfungiblePositionManagerAbi,
+} from "./abi";
+import {
+  FEE_ROUTER_ADDRESS,
+  HOLDER_DIVIDEND_FACTORY_ADDRESS,
+  LAUNCHPAD_ADDRESS,
+  LP_LOCKER_ADDRESS,
+  NONFUNGIBLE_POSITION_MANAGER_ADDRESS,
+  ZERO_ADDRESS,
+  holderDividendFactoryReady,
+} from "./config";
+import { viemChainFor, type ChainKey } from "./chains";
+import { preflightContract } from "./preflight";
 import { getPublicClient } from "./rpc";
 import type { TokenRow } from "./rpc";
 
 export const DIVIDEND_NATIVE_ASSET = ZERO_ADDRESS;
 
-/** Round view mapped from streamInfo() (see CHANGES.md, 1:31 PM): backward-looking rounds, no streaming.
- * lastRoundAmount = streamTotal (= streamDistributed), roundStart = streamStart,
- * earliestClose = periodFinish (short on-chain anti-gaming minimum, not shown as a fixed interval). */
+/** Minimum gas to pass to HolderDividendPool.syncRewards() so MIN_COLLECT_GAS (600k) is satisfied. */
+const SYNC_REWARDS_MIN_GAS = 850_000n;
+const MAX_UINT128 = (1n << 128n) - 1n;
+
 export type DividendRoundState = {
+  /** Current active round id (1-indexed), or null if currentRoundInfo() is unavailable. */
+  roundId: bigint | null;
   lastRoundAmount: bigint;
+  lastRoundClosedAt: bigint | null;
   roundStart: bigint;
   earliestClose: bigint;
+  /** Undistributed fees already sitting inside HolderDividendPool. */
   undistributed: bigint;
+  /** Pool fees already routed to FeeRouter waiting to be pulled by syncRewards(). */
+  uncollectedFeeRouter: bigint;
+  /** Estimated 70% quote-side LP fees still uncollected in Uniswap V3 (best-effort). */
+  uncollectedLpShare: bigint;
+  /** Total waiting for the next round (undistributed + uncollectedFeeRouter + uncollectedLpShare). */
+  waitingRewards: bigint;
   totalReceived: bigint;
   totalClaimed: bigint;
+};
+
+export type DividendRoundWeight = {
+  userWeight: bigint;
+  totalWeight: bigint;
+};
+
+export type DividendFailedPayout = {
+  amount: bigint;
+  failedAt: bigint;
 };
 
 export type DividendPoolState = {
@@ -34,8 +72,20 @@ export type DividendPoolState = {
   pending: bigint;
   totalEligibleSupply: bigint;
   round: DividendRoundState | null;
-  /** Number of closed payout rounds, or null when the pool does not expose roundCount(). */
+  /** Number of closed payout rounds from roundCount(), or null when unavailable. */
   roundsPaid: bigint | null;
+  /** Connected wallet's active-round weight and pool total weight from roundWeight(user). */
+  roundWeight: DividendRoundWeight | null;
+  /** Connected wallet's isolated failed push payout from failedPayoutOf(user). */
+  failedPayout: DividendFailedPayout | null;
+};
+
+export type SyncDividendResult = {
+  txHash: `0x${string}` | null;
+  roundClosed: boolean;
+  tooEarly: boolean;
+  earliestClose: bigint | null;
+  message: string;
 };
 
 function sameAddress(a?: string | null, b?: string | null): boolean {
@@ -127,6 +177,63 @@ export async function resolveDividendPool(
   return { enabled: true, pool, deployed: Boolean(code && code !== "0x") };
 }
 
+/**
+ * Best-effort estimate of the 70% holder share of uncollected quote-side Uniswap V3 LP fees.
+ * Uses a read-only collect simulation as LpLocker so live accrued fees are included.
+ */
+async function readUncollectedLpQuoteShare(
+  client: PublicClient,
+  tokenAddress: Address,
+  quoteAddress: Address,
+): Promise<bigint> {
+  if (!LP_LOCKER_ADDRESS || !NONFUNGIBLE_POSITION_MANAGER_ADDRESS) return 0n;
+  try {
+    const positionId = (await client.readContract({
+      address: LP_LOCKER_ADDRESS as Address,
+      abi: lpLockerAbi,
+      functionName: "positionOf",
+      args: [tokenAddress],
+    })) as bigint;
+    if (!positionId || positionId === 0n) return 0n;
+
+    const [pos, sim] = await Promise.all([
+      client.readContract({
+        address: NONFUNGIBLE_POSITION_MANAGER_ADDRESS as Address,
+        abi: nonfungiblePositionManagerAbi,
+        functionName: "positions",
+        args: [positionId],
+      }),
+      client.simulateContract({
+        account: LP_LOCKER_ADDRESS as Address,
+        address: NONFUNGIBLE_POSITION_MANAGER_ADDRESS as Address,
+        abi: nonfungiblePositionManagerAbi,
+        functionName: "collect",
+        args: [
+          {
+            tokenId: positionId,
+            recipient: LP_LOCKER_ADDRESS as Address,
+            amount0Max: MAX_UINT128,
+            amount1Max: MAX_UINT128,
+          },
+        ],
+      }),
+    ]);
+
+    const token0 = pos[2];
+    const token1 = pos[3];
+    const [amount0, amount1] = sim.result;
+    let quoteFees = 0n;
+    if (sameAddress(token0, quoteAddress)) {
+      quoteFees = amount0;
+    } else if (sameAddress(token1, quoteAddress)) {
+      quoteFees = amount1;
+    }
+    return (quoteFees * 7000n) / 10_000n;
+  } catch {
+    return 0n;
+  }
+}
+
 export async function readDividendState(
   chainKey: ChainKey,
   token: Pick<TokenRow, "address" | "feeRecipient" | "quote" | "quoteSymbol">,
@@ -144,6 +251,8 @@ export async function readDividendState(
     totalEligibleSupply: 0n,
     round: null,
     roundsPaid: null,
+    roundWeight: null,
+    failedPayout: null,
   };
   const resolved = await resolveDividendPool(chainKey, token);
   if (!resolved.enabled || !resolved.pool) return empty;
@@ -151,11 +260,28 @@ export async function readDividendState(
 
   const client = getPublicClient(chainKey);
   const pool = resolved.pool;
-  const roundsPaidPromise: Promise<bigint | null> = (
-    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "roundCount" }) as Promise<bigint>
-  ).catch(() => null);
-  const [roundsPaid, rewardAsset, totalEligibleSupply, streamTuple, yourBalance, eligibleBalance, excluded, pending] = await Promise.all([
-    roundsPaidPromise,
+  const [
+    roundsPaid,
+    currentRoundTuple,
+    rewardAsset,
+    totalEligibleSupply,
+    streamTuple,
+    yourBalance,
+    eligibleBalance,
+    excluded,
+    pending,
+    roundWeightTuple,
+    failedPayoutTuple,
+    uncollectedLpShare,
+  ] = await Promise.all([
+    (client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "roundCount" }) as Promise<bigint>).catch(
+      () => null,
+    ),
+    (
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" }) as Promise<
+        readonly [bigint, number | bigint, number | bigint, bigint, bigint, bigint, number | bigint]
+      >
+    ).catch(() => null),
     client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "rewardAsset" }) as Promise<Address>,
     client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "totalEligibleSupply" }) as Promise<bigint>,
     client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "streamInfo" }) as Promise<
@@ -193,9 +319,74 @@ export async function readDividendState(
           args: [user],
         }) as Promise<bigint>)
       : Promise.resolve(0n),
+    user
+      ? (
+          client.readContract({
+            address: pool,
+            abi: holderDividendPoolAbi,
+            functionName: "roundWeight",
+            args: [user],
+          }) as Promise<readonly [bigint, bigint]>
+        ).catch(() => null)
+      : Promise.resolve(null),
+    user
+      ? (
+          client.readContract({
+            address: pool,
+            abi: holderDividendPoolAbi,
+            functionName: "failedPayoutOf",
+            args: [user],
+          }) as Promise<readonly [bigint, number | bigint]>
+        ).catch(() => null)
+      : Promise.resolve(null),
+    readUncollectedLpQuoteShare(client, token.address, token.quote),
   ]);
 
-  const [, , lastRoundAmount, , roundStart, earliestClose, undistributed, totalReceived, totalClaimed] = streamTuple;
+  const [uncollectedFeeRouter, lastRoundSnapshot] = await Promise.all([
+    FEE_ROUTER_ADDRESS
+      ? (sameAddress(rewardAsset, ZERO_ADDRESS)
+          ? (client.readContract({
+              address: FEE_ROUTER_ADDRESS as Address,
+              abi: feeRouterAbi,
+              functionName: "creatorFees",
+              args: [pool],
+            }) as Promise<bigint>)
+          : (client.readContract({
+              address: FEE_ROUTER_ADDRESS as Address,
+              abi: feeRouterAbi,
+              functionName: "creatorFeesQuote",
+              args: [pool, rewardAsset],
+            }) as Promise<bigint>)
+        ).catch(() => 0n)
+      : Promise.resolve(0n),
+    roundsPaid && roundsPaid > 0n
+      ? (
+          client.readContract({
+            address: pool,
+            abi: holderDividendPoolAbi,
+            functionName: "roundInfo",
+            args: [roundsPaid],
+          }) as Promise<readonly [bigint, bigint, number | bigint, number | bigint, bigint, bigint]>
+        ).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const [, , streamLastRound, , streamStart, streamEarliestClose, streamUndistributed, totalReceived, totalClaimed] =
+    streamTuple;
+
+  const roundStart = currentRoundTuple ? BigInt(currentRoundTuple[1]) : BigInt(streamStart);
+  const earliestClose = currentRoundTuple ? BigInt(currentRoundTuple[2]) : BigInt(streamEarliestClose);
+  const undistributed = currentRoundTuple ? currentRoundTuple[4] : streamUndistributed;
+  const lastRoundAmount = lastRoundSnapshot
+    ? lastRoundSnapshot[5]
+    : currentRoundTuple
+      ? currentRoundTuple[5]
+      : streamLastRound;
+  const lastRoundClosedAt = lastRoundSnapshot
+    ? BigInt(lastRoundSnapshot[3])
+    : currentRoundTuple && BigInt(currentRoundTuple[6]) > 0n
+      ? BigInt(currentRoundTuple[6])
+      : null;
 
   return {
     enabled: true,
@@ -208,13 +399,128 @@ export async function readDividendState(
     pending,
     totalEligibleSupply,
     roundsPaid,
+    roundWeight: roundWeightTuple ? { userWeight: roundWeightTuple[0], totalWeight: roundWeightTuple[1] } : null,
+    failedPayout: failedPayoutTuple ? { amount: failedPayoutTuple[0], failedAt: BigInt(failedPayoutTuple[1]) } : null,
     round: {
+      roundId: currentRoundTuple ? currentRoundTuple[0] : null,
       lastRoundAmount,
-      roundStart: BigInt(roundStart),
-      earliestClose: BigInt(earliestClose),
+      lastRoundClosedAt,
+      roundStart,
+      earliestClose,
       undistributed,
+      uncollectedFeeRouter,
+      uncollectedLpShare,
+      waitingRewards: undistributed + uncollectedFeeRouter + uncollectedLpShare,
       totalReceived,
       totalClaimed,
     },
+  };
+}
+
+function formatWaitRemaining(earliestClose: bigint, nowSec: bigint): string {
+  const diff = earliestClose > nowSec ? Number(earliestClose - nowSec) : 0;
+  if (diff <= 0) return "shortly";
+  const mins = Math.floor(diff / 60);
+  const secs = diff % 60;
+  if (mins === 0) return `in ${secs}s`;
+  return secs > 0 ? `in ${mins}m ${secs}s` : `in ${mins}m`;
+}
+
+function isRoundTooEarlyError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /round.?too.?early|RoundTooEarly|minimum.?round|5.?min/i.test(msg);
+}
+
+/**
+ * Collect LP fees and sync rewards for a dividend token via HolderDividendPool.syncRewards().
+ * For dividend tokens, only the pool may collect LP fees from LpLocker.
+ * Handles "round too early" (before the 5-minute minimum window) gracefully without throwing.
+ */
+export async function syncDividendPoolRewards({
+  chainKey,
+  walletClient,
+  account,
+  pool,
+}: {
+  chainKey: ChainKey;
+  walletClient: WalletClient;
+  account: Address;
+  pool: Address;
+}): Promise<SyncDividendResult> {
+  const client = getPublicClient(chainKey);
+  const before = await (
+    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" }) as Promise<
+      readonly [bigint, number | bigint, number | bigint, bigint, bigint, bigint, number | bigint]
+    >
+  ).catch(() => null);
+  const beforeRoundId = before ? before[0] : null;
+  const earliestClose = before ? BigInt(before[2]) : null;
+  const nowSec = BigInt(Math.floor(Date.now() / 1000));
+
+  try {
+    await preflightContract(client, {
+      account,
+      address: pool,
+      abi: holderDividendPoolAbi,
+      functionName: "syncRewards",
+    });
+  } catch (err) {
+    if (isRoundTooEarlyError(err)) {
+      const when = earliestClose ? formatWaitRemaining(earliestClose, nowSec) : "after the 5-minute minimum window";
+      return {
+        txHash: null,
+        roundClosed: false,
+        tooEarly: true,
+        earliestClose,
+        message: `Round is not ready to close yet. Try again ${when}.`,
+      };
+    }
+    throw err;
+  }
+
+  let gas = SYNC_REWARDS_MIN_GAS;
+  try {
+    const est = await client.estimateContractGas({
+      account,
+      address: pool,
+      abi: holderDividendPoolAbi,
+      functionName: "syncRewards",
+    });
+    const buffered = (est * 125n) / 100n;
+    if (buffered > gas) gas = buffered;
+  } catch {
+    /* keep SYNC_REWARDS_MIN_GAS */
+  }
+
+  const hash = await walletClient.writeContract({
+    account,
+    chain: viemChainFor(chainKey),
+    address: pool,
+    abi: holderDividendPoolAbi,
+    functionName: "syncRewards",
+    gas,
+  });
+  await client.waitForTransactionReceipt({ hash });
+
+  const after = await (
+    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" }) as Promise<
+      readonly [bigint, number | bigint, number | bigint, bigint, bigint, bigint, number | bigint]
+    >
+  ).catch(() => null);
+  const roundClosed = Boolean(beforeRoundId !== null && after && after[0] > beforeRoundId);
+  const nextEarliest = after ? BigInt(after[2]) : earliestClose;
+  const afterNow = BigInt(Math.floor(Date.now() / 1000));
+  const tooEarly = !roundClosed && Boolean(nextEarliest && afterNow < nextEarliest);
+
+  return {
+    txHash: hash,
+    roundClosed,
+    tooEarly,
+    earliestClose: nextEarliest,
+    message: roundClosed
+      ? "Fees collected and dividend round closed."
+      : tooEarly && nextEarliest
+        ? `Fees synced into the dividend pool. The current round can close ${formatWaitRemaining(nextEarliest, afterNow)}.`
+        : "Fees synced into the dividend pool.",
   };
 }

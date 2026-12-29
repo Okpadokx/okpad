@@ -303,7 +303,7 @@ test("computeLaunchTokenInitCodeHash is keccak256(creationCode ++ abi.encode(nam
     sdk.computeLaunchTokenInitCodeHash("Vanity2", "VAN", A.DirectLaunchFactory),
     sdk.computeLaunchTokenInitCodeHash("Vanity", "VAN", A.DirectLaunchFactory),
   );
-  assert.match(sdk.LAUNCHPAD_TOKEN_CREATION_CODE, /^0x6080604052/);
+  assert.match(sdk.LAUNCHPAD_TOKEN_CREATION_CODE, /^0x60(?:80|a080)604052/);
 });
 
 test("mined vanity salts predict the same address through deploy-salt transform and CREATE2", () => {
@@ -429,3 +429,4 @@ test("protocol constants: 70/10/20 split, 1% pool fee, 500 bps tax cap, 1B suppl
   assert.equal(sdk.DIVIDEND_ACC_PRECISION, 10n ** 36n);
   assert.equal(sdk.DIVIDEND_NATIVE_ASSET, ZERO_ADDRESS);
 });
+

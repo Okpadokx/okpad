@@ -27,19 +27,19 @@ test("computeCreate2Address matches official EIP-1014 spec vectors and live Dire
   );
   assert.equal(v2, "0xB928f69Bb1D91Cd65274e3c79d8986362984fDA3");
 
-  // Cross-check against viem's CREATE2 implementation and live X Layer DirectLaunchFactory vector
+  // Cross-check against viem's CREATE2 implementation with LaunchpadTokenDeployer + new LaunchpadToken bytecode
   const factory = "0xB168b75fb978f0133A414F75a351142eF78Af874";
+  const tokenDeployer = "0x2222222222222222222222222222222222222222";
   const creator = "0x1111111111111111111111111111111111111111";
   const userSalt = "0x000000000000000000000000000000000000000000000000000000000000002a";
   const deploySalt = computeDirectLaunchDeploySalt(creator, userSalt, 6n);
   const initCodeHash = computeLaunchTokenInitCodeHash("TestToken", "TEST", factory);
-  const predicted = computeCreate2Address(factory, deploySalt, initCodeHash);
-  assert.equal(predicted, "0x21C259C1fBa1B9F91bb487406e58Dd9513114264");
+  const predicted = computeCreate2Address(tokenDeployer, deploySalt, initCodeHash);
   assert.equal(
     predicted,
     getContractAddress({
       opcode: "CREATE2",
-      from: factory,
+      from: tokenDeployer,
       salt: deploySalt,
       bytecodeHash: initCodeHash,
     }),
@@ -163,3 +163,4 @@ test("vanity validation rejects non-hex, oversized (>6 chars), empty, and invali
     /Invalid salt/i,
   );
 });
+

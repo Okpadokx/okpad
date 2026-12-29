@@ -12,6 +12,8 @@ export const XLAYER_MAINNET_ADDRESSES = {
   chainId: XLAYER_MAINNET_CHAIN_ID,
   deployBlock: 79_791_453n,
   DirectLaunchFactory: "0xB168b75fb978f0133A414F75a351142eF78Af874" as Address,
+  /** Dedicated CREATE2 deployer for LaunchpadToken (swapped to the deployed LaunchpadTokenDeployer on V1.5 release). */
+  LaunchpadTokenDeployer: "0xB168b75fb978f0133A414F75a351142eF78Af874" as Address,
   FeeRouter: "0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8" as Address,
   LpLocker: "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb" as Address,
   TaxRouter: "0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E" as Address,

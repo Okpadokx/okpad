@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { getContractAddress } from "viem";
 import {
   XBTC_QUOTE_ADDRESS,
   findXbtcSafeLaunchSalt,
   isTokenBelowQuote,
   isXbtcQuote,
+  computeDirectLaunchDeploySalt,
+  computeLaunchTokenInitCodeHash,
   predictLaunchTokenAddress,
 } from "../dist/index.js";
 
@@ -16,7 +19,11 @@ const below = (a) => BigInt(a.toLowerCase()) < BigInt(XBTC_QUOTE_ADDRESS.toLower
 
 test("predictLaunchTokenAddress matches the live DirectLaunchFactory CREATE2 vector", () => {
   const salt = "0x000000000000000000000000000000000000000000000000000000000000002a";
-  assert.equal(predictLaunchTokenAddress(factory, creator, "TestToken", "TEST", salt, 6n), "0x21C259C1fBa1B9F91bb487406e58Dd9513114264");
+  const tokenDeployer = "0x2222222222222222222222222222222222222222";
+  const deploySalt = computeDirectLaunchDeploySalt(creator, salt, 6n);
+  const initCodeHash = computeLaunchTokenInitCodeHash("TestToken", "TEST", factory);
+  const expected = getContractAddress({ opcode: "CREATE2", from: tokenDeployer, salt: deploySalt, bytecodeHash: initCodeHash });
+  assert.equal(predictLaunchTokenAddress(factory, creator, "TestToken", "TEST", salt, 6n, tokenDeployer), expected);
   assert.equal(isXbtcQuote(XBTC_QUOTE_ADDRESS.toUpperCase().replace("0X", "0x")), true);
   assert.equal(isXbtcQuote("0xe538905cf8410324e03A5A23C1c177a474D59b2b"), false);
 });
@@ -76,3 +83,4 @@ test("xBTC salt guard rejects malformed input", () => {
     findXbtcSafeLaunchSalt({ factory, creator, name: "A", symbol: "A", launchNonce: 0n, salt: "0x1234", quote: XBTC_QUOTE_ADDRESS }),
   );
 });
+

@@ -7,6 +7,7 @@ import {
   type PublicClient,
 } from "viem";
 import { XLAYER_MAINNET_ADDRESSES, ZERO_ADDRESS } from "./addresses.js";
+import { feeRouterAbi } from "./abis.js";
 import { createOkpadPublicClient } from "./client.js";
 
 /** Native OKB sentinel reward asset inside HolderDividendPool. */
@@ -15,14 +16,29 @@ export const DIVIDEND_NATIVE_ASSET: Address = ZERO_ADDRESS;
 /** Precision scaling factor used by the automatic HolderDividendPool accumulator (1e36). */
 export const DIVIDEND_ACC_PRECISION = 10n ** 36n;
 
-/** STREAM_DURATION() on the round-based pool: short on-chain minimum round length (anti-gaming guard), in seconds. */
-export const DIVIDEND_STREAM_DURATION = 900n;
+/** STREAM_DURATION() on the round-based pool: short on-chain minimum round length (anti-gaming guard), in seconds (5 minutes). */
+export const DIVIDEND_STREAM_DURATION = 300n;
 
-/** Minimum payout round length used by the round-based pool, in seconds. */
-export const DIVIDEND_MIN_ROUND_LENGTH = 900n;
+/** MIN_ROUND_DURATION() on HolderDividendPool: minimum payout round length in seconds (5 minutes). */
+export const DIVIDEND_MIN_ROUND_LENGTH = 300n;
 
-/** Gas cap used by batchClaimFor for each native OKB push. */
-export const DIVIDEND_PUSH_GAS_LIMIT = 30_000n;
+/** Gas cap used by batchClaimFor for each native OKB push (smart-wallet / multisig safe). */
+export const DIVIDEND_PUSH_GAS_LIMIT = 50_000n;
+
+/** Gas cap used by batchClaimFor for each ERC-20 reward push. */
+export const DIVIDEND_PUSH_ERC20_GAS_LIMIT = 150_000n;
+
+/** Minimum gasleft() required by syncRewards() before attempting atomic LpLocker collection. */
+export const DIVIDEND_MIN_COLLECT_GAS = 600_000n;
+
+/** Gas stipend forwarded to LpLocker.collectFeesForToken inside syncRewards(). */
+export const DIVIDEND_COLLECT_STIPEND_GAS = 500_000n;
+
+/** Duration (90 days in seconds) before an undeliverable failed payout may be reclaimed to the pot. */
+export const DIVIDEND_EXPIRY_DURATION = 7_776_000n;
+
+/** Burn address 0x...0001 permanently excluded from HolderDividendPool. */
+export const DIVIDEND_BURN_ADDRESS_ONE: Address = "0x0000000000000000000000000000000000000001";
 
 export const holderDividendFactoryAbi = [
   {
@@ -350,28 +366,137 @@ export const holderDividendPoolAbi = [
       { name: "amounts", type: "uint256[]" },
     ],
   },
-  // Additive round views (CHANGES.md). Callers should tolerate these reverting on pools without them.
+  // Additive constants & round views from HolderDividendPool.sol (CHANGES.md).
+  {
+    type: "function",
+    name: "BURN_ADDRESS_ONE",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "MIN_ROUND_DURATION",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "PUSH_ERC20_GAS_LIMIT",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "MIN_COLLECT_GAS",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "COLLECT_STIPEND_GAS",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "EXPIRY_DURATION",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
   {
     type: "function",
     name: "roundCount",
     stateMutability: "view",
     inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "roundInfo",
+    stateMutability: "view",
+    inputs: [{ name: "roundId", type: "uint256" }],
     outputs: [
-      { name: "", type: "uint256" },
+      { name: "rewardPerWeight", type: "uint256" },
+      { name: "accAtEnd", type: "uint256" },
+      { name: "startTime", type: "uint64" },
+      { name: "endTime", type: "uint64" },
+      { name: "totalWeight", type: "uint256" },
+      { name: "distributed", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "currentRoundInfo",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "roundId", type: "uint256" },
+      { name: "roundStart", type: "uint64" },
+      { name: "earliestClose", type: "uint64" },
+      { name: "liveTotalWeight", type: "uint256" },
+      { name: "waitingRewards", type: "uint256" },
+      { name: "lastRoundAmount", type: "uint256" },
+      { name: "lastClosedAt", type: "uint64" },
     ],
   },
   {
     type: "function",
     name: "roundWeight",
     stateMutability: "view",
-    inputs: [
-      { name: "round", type: "uint256" },
-      { name: "user", type: "address" },
-    ],
+    inputs: [{ name: "user", type: "address" }],
     outputs: [
-      { name: "", type: "uint256" },
+      { name: "userWeight", type: "uint256" },
+      { name: "totalWeight", type: "uint256" },
     ],
   },
+  {
+    type: "function",
+    name: "failedPayoutOf",
+    stateMutability: "view",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [
+      { name: "amount", type: "uint256" },
+      { name: "failedAt", type: "uint64" },
+    ],
+  },
+  {
+    type: "function",
+    name: "reclaimExpired",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [{ name: "reclaimed", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "batchReclaimExpired",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "users", type: "address[]" }],
+    outputs: [
+      { name: "reclaimedCount", type: "uint256" },
+      { name: "totalReclaimed", type: "uint256" },
+    ],
+  },
+  {
+    type: "event",
+    name: "ExpiredPayoutReclaimed",
+    anonymous: false,
+    inputs: [
+      { name: "user", type: "address", indexed: true },
+      { name: "rewardAsset", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  { type: "error", name: "ExclusionManagementDisabled", inputs: [] },
+  { type: "error", name: "PayoutNotExpired", inputs: [] },
+  { type: "error", name: "NativeNotAccepted", inputs: [] },
+  { type: "error", name: "InsufficientGasForCollection", inputs: [] },
+  { type: "error", name: "CollectionFailed", inputs: [] },
   {
     type: "function",
     name: "streamInfo",
@@ -563,6 +688,40 @@ export interface DividendStreamInfo {
   readonly secondsUntilEarliestClose: bigint;
 }
 
+/** Historical snapshot for a completed round (1-indexed), from HolderDividendPool.roundInfo(roundId). */
+export interface DividendRoundSnapshot {
+  readonly roundId: bigint;
+  readonly rewardPerWeight: bigint;
+  readonly accAtEnd: bigint;
+  readonly startTime: bigint;
+  readonly endTime: bigint;
+  readonly totalWeight: bigint;
+  readonly distributed: bigint;
+}
+
+/** Active-round and last-round summary from HolderDividendPool.currentRoundInfo(). */
+export interface DividendCurrentRoundInfo {
+  readonly roundId: bigint;
+  readonly roundStart: bigint;
+  readonly earliestClose: bigint;
+  readonly liveTotalWeight: bigint;
+  readonly waitingRewards: bigint;
+  readonly lastRoundAmount: bigint;
+  readonly lastClosedAt: bigint;
+}
+
+/** Live active-round time-weight for a holder and the pool total, from HolderDividendPool.roundWeight(user). */
+export interface DividendRoundWeight {
+  readonly userWeight: bigint;
+  readonly totalWeight: bigint;
+}
+
+/** Isolated failed push payout waiting to be claimed or expired after 90 days, from failedPayoutOf(user). */
+export interface DividendFailedPayout {
+  readonly amount: bigint;
+  readonly failedAt: bigint;
+}
+
 export interface DividendPoolState {
   readonly pool: Address;
   readonly deployed: boolean;
@@ -581,6 +740,14 @@ export interface DividendPoolState {
   readonly stream: DividendStreamInfo | null;
   /** Closed payout rounds (roundCount), or null if the pool does not expose it. */
   readonly roundsPaid: bigint | null;
+  /** Active-round summary from currentRoundInfo(), or null if the pool does not expose it. */
+  readonly currentRound: DividendCurrentRoundInfo | null;
+  /** Holder's live active-round weight from roundWeight(account), or null if no account or unavailable. */
+  readonly roundWeight: DividendRoundWeight | null;
+  /** Holder's isolated failed push payout from failedPayoutOf(account), or null if no account or unavailable. */
+  readonly failedPayout: DividendFailedPayout | null;
+  /** Fees already sitting in FeeRouter for this pool waiting to be pulled by syncRewards(). */
+  readonly uncollectedFeeRouter: bigint;
   readonly totalReceived: bigint;
   readonly totalClaimed: bigint;
   readonly undistributed: bigint;
@@ -756,6 +923,10 @@ export async function getDividendPoolState(
       pendingDividends: 0n,
       stream: null,
       roundsPaid: null,
+      currentRound: null,
+      roundWeight: null,
+      failedPayout: null,
+      uncollectedFeeRouter: 0n,
       totalReceived: 0n,
       totalClaimed: 0n,
       undistributed: 0n,
@@ -796,12 +967,72 @@ export async function getDividendPoolState(
         : Promise.resolve(0n),
     ]);
 
-  const roundsPaid = await client
-    .readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "roundCount" })
-    .catch(() => null);
+  const [roundsPaid, currentRoundTuple, roundWeightTuple, failedPayoutTuple, uncollectedFeeRouter] = await Promise.all([
+    client
+      .readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "roundCount" })
+      .catch(() => null),
+    client
+      .readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" })
+      .catch(() => null),
+    normalizedAccount
+      ? client
+          .readContract({
+            address: normalizedPool,
+            abi: holderDividendPoolAbi,
+            functionName: "roundWeight",
+            args: [normalizedAccount],
+          })
+          .catch(() => null)
+      : Promise.resolve(null),
+    normalizedAccount
+      ? client
+          .readContract({
+            address: normalizedPool,
+            abi: holderDividendPoolAbi,
+            functionName: "failedPayoutOf",
+            args: [normalizedAccount],
+          })
+          .catch(() => null)
+      : Promise.resolve(null),
+    (rewardAsset.toLowerCase() === ZERO_ADDRESS.toLowerCase()
+      ? client.readContract({
+          address: feeRouter,
+          abi: feeRouterAbi,
+          functionName: "creatorFees",
+          args: [normalizedPool],
+        })
+      : client.readContract({
+          address: feeRouter,
+          abi: feeRouterAbi,
+          functionName: "creatorFeesQuote",
+          args: [normalizedPool, rewardAsset],
+        })
+    ).catch(() => 0n),
+  ]);
+
   const nowSec = options?.nowSec ?? BigInt(Math.floor(Date.now() / 1000));
   const stream = streamFromTuple(normalizedPool, streamTuple, nowSec);
   const [eligibleBalance, accountExcluded] = accountReads;
+
+  const currentRound: DividendCurrentRoundInfo | null = currentRoundTuple
+    ? {
+        roundId: currentRoundTuple[0],
+        roundStart: BigInt(currentRoundTuple[1]),
+        earliestClose: BigInt(currentRoundTuple[2]),
+        liveTotalWeight: currentRoundTuple[3],
+        waitingRewards: currentRoundTuple[4],
+        lastRoundAmount: currentRoundTuple[5],
+        lastClosedAt: BigInt(currentRoundTuple[6]),
+      }
+    : null;
+
+  const roundWeight: DividendRoundWeight | null = roundWeightTuple
+    ? { userWeight: roundWeightTuple[0], totalWeight: roundWeightTuple[1] }
+    : null;
+
+  const failedPayout: DividendFailedPayout | null = failedPayoutTuple
+    ? { amount: failedPayoutTuple[0], failedAt: BigInt(failedPayoutTuple[1]) }
+    : null;
 
   return {
     pool: normalizedPool,
@@ -816,6 +1047,10 @@ export async function getDividendPoolState(
     pendingDividends,
     stream,
     roundsPaid,
+    currentRound,
+    roundWeight,
+    failedPayout,
+    uncollectedFeeRouter,
     totalReceived: stream.totalReceived,
     totalClaimed: stream.totalClaimed,
     undistributed: stream.undistributed,
@@ -955,27 +1190,139 @@ export async function getDividendRoundCount(
 }
 
 /**
- * Read a holder's time-weighted balance (balance x seconds held) for a closed round (roundWeight).
- * Returns null when the pool does not expose roundWeight().
+ * Read a completed round's historical snapshot (1-indexed) from HolderDividendPool.roundInfo(roundId).
+ * Returns null when the pool does not expose roundInfo().
  */
-export async function getDividendRoundWeight(
+export async function getDividendRoundInfo(
   pool: Address,
-  round: bigint,
-  account: Address,
+  roundId: bigint,
   options?: DividendPoolStateOptions,
-): Promise<bigint | null> {
+): Promise<DividendRoundSnapshot | null> {
   const normalizedPool = normalizeAddress(pool, "pool");
-  const normalizedAccount = normalizeAddress(account, "account");
-  if (round < 0n) throw new RangeError("round must be >= 0");
+  if (roundId < 1n) throw new RangeError("roundId must be >= 1");
   const client = resolveClient(options);
   try {
-    return await client.readContract({
-      address: normalizedPool,
-      abi: holderDividendPoolAbi,
-      functionName: "roundWeight",
-      args: [round, normalizedAccount],
-    });
+    const [rewardPerWeight, accAtEnd, startTime, endTime, totalWeight, distributed] =
+      await client.readContract({
+        address: normalizedPool,
+        abi: holderDividendPoolAbi,
+        functionName: "roundInfo",
+        args: [roundId],
+      });
+    return {
+      roundId,
+      rewardPerWeight,
+      accAtEnd,
+      startTime: BigInt(startTime),
+      endTime: BigInt(endTime),
+      totalWeight,
+      distributed,
+    };
   } catch {
     return null;
   }
 }
+
+/**
+ * Read the active-round and last-round summary from HolderDividendPool.currentRoundInfo().
+ * Returns null when the pool does not expose currentRoundInfo().
+ */
+export async function getDividendCurrentRoundInfo(
+  pool: Address,
+  options?: DividendPoolStateOptions,
+): Promise<DividendCurrentRoundInfo | null> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const client = resolveClient(options);
+  try {
+    const [roundId, roundStart, earliestClose, liveTotalWeight, waitingRewards, lastRoundAmount, lastClosedAt] =
+      await client.readContract({
+        address: normalizedPool,
+        abi: holderDividendPoolAbi,
+        functionName: "currentRoundInfo",
+      });
+    return {
+      roundId,
+      roundStart: BigInt(roundStart),
+      earliestClose: BigInt(earliestClose),
+      liveTotalWeight,
+      waitingRewards,
+      lastRoundAmount,
+      lastClosedAt: BigInt(lastClosedAt),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read a holder's live time-weight (balance x seconds held) in the active round and the active round's
+ * live total weight from HolderDividendPool.roundWeight(user).
+ * Returns null when the pool does not expose roundWeight().
+ */
+export async function getDividendRoundWeight(
+  pool: Address,
+  account: Address,
+  options?: DividendPoolStateOptions,
+): Promise<DividendRoundWeight | null> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const normalizedAccount = normalizeAddress(account, "account");
+  const client = resolveClient(options);
+  try {
+    const [userWeight, totalWeight] = await client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "roundWeight",
+      args: [normalizedAccount],
+    });
+    return { userWeight, totalWeight };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read isolated failed push payout amount and failure timestamp for a user from failedPayoutOf(user).
+ * Returns null when the pool does not expose failedPayoutOf().
+ */
+export async function getDividendFailedPayout(
+  pool: Address,
+  account: Address,
+  options?: DividendPoolStateOptions,
+): Promise<DividendFailedPayout | null> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const normalizedAccount = normalizeAddress(account, "account");
+  const client = resolveClient(options);
+  try {
+    const [amount, failedAt] = await client.readContract({
+      address: normalizedPool,
+      abi: holderDividendPoolAbi,
+      functionName: "failedPayoutOf",
+      args: [normalizedAccount],
+    });
+    return { amount, failedAt: BigInt(failedAt) };
+  } catch {
+    return null;
+  }
+}
+
+/** Encode HolderDividendPool.reclaimExpired(user) calldata. */
+export function encodeReclaimExpiredDividends(user: Address): Hex {
+  return encodeFunctionData({
+    abi: holderDividendPoolAbi,
+    functionName: "reclaimExpired",
+    args: [normalizeAddress(user, "user")],
+  });
+}
+
+/** Encode HolderDividendPool.batchReclaimExpired(users) calldata. */
+export function encodeBatchReclaimExpiredDividends(users: readonly Address[]): Hex {
+  if (!Array.isArray(users) || users.length === 0) {
+    throw new RangeError("users must be a non-empty array");
+  }
+  return encodeFunctionData({
+    abi: holderDividendPoolAbi,
+    functionName: "batchReclaimExpired",
+    args: [users.map((u, i) => normalizeAddress(u, "users[" + i + "]"))],
+  });
+}
+

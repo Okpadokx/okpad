@@ -2,6 +2,13 @@ export const launchpadAbi = [
   { type: "function", name: "tokenCount", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   {
     type: "function",
+    name: "tokenDeployer",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "address" }],
+  },
+  {
+    type: "function",
     name: "predictToken",
     stateMutability: "view",
     inputs: [
@@ -119,6 +126,7 @@ export const feeRouterAbi = [
   { type: "function", name: "totalMainTokenBurned", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "treasuryFees", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "creatorFees", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "creatorFeesQuote", stateMutability: "view", inputs: [{ name: "creator", type: "address" }, { name: "quote", type: "address" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "claimCreatorFees", stateMutability: "nonpayable", inputs: [], outputs: [] },
   { type: "function", name: "claimTreasuryFees", stateMutability: "nonpayable", inputs: [], outputs: [] },
   { type: "function", name: "buybackExecutor", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
@@ -395,10 +403,67 @@ export const holderDividendPoolAbi = [
       { name: "eligibleSupply", type: "uint256" },
     ],
   },
-  // Additive round views (CHANGES.md). Read best-effort: if the deployed pool lacks them, the UI shows "Unavailable".
+  // Real round views and actions from HolderDividendPool.sol (CHANGES.md).
+  { type: "function", name: "MIN_ROUND_DURATION", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "EXPIRY_DURATION", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "roundCount", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  {
+    type: "function",
+    name: "roundInfo",
+    stateMutability: "view",
+    inputs: [{ name: "roundId", type: "uint256" }],
+    outputs: [
+      { name: "rewardPerWeight", type: "uint256" },
+      { name: "accAtEnd", type: "uint256" },
+      { name: "startTime", type: "uint64" },
+      { name: "endTime", type: "uint64" },
+      { name: "totalWeight", type: "uint256" },
+      { name: "distributed", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "currentRoundInfo",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "roundId", type: "uint256" },
+      { name: "roundStart", type: "uint64" },
+      { name: "earliestClose", type: "uint64" },
+      { name: "liveTotalWeight", type: "uint256" },
+      { name: "waitingRewards", type: "uint256" },
+      { name: "lastRoundAmount", type: "uint256" },
+      { name: "lastClosedAt", type: "uint64" },
+    ],
+  },
+  {
+    type: "function",
+    name: "roundWeight",
+    stateMutability: "view",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [
+      { name: "userWeight", type: "uint256" },
+      { name: "totalWeight", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "failedPayoutOf",
+    stateMutability: "view",
+    inputs: [{ name: "user", type: "address" }],
+    outputs: [
+      { name: "amount", type: "uint256" },
+      { name: "failedAt", type: "uint64" },
+    ],
+  },
   { type: "function", name: "claim", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "amount", type: "uint256" }] },
   { type: "function", name: "syncRewards", stateMutability: "nonpayable", inputs: [], outputs: [{ name: "newlyArrived", type: "uint256" }] },
+  { type: "function", name: "reclaimExpired", stateMutability: "nonpayable", inputs: [{ name: "user", type: "address" }], outputs: [{ name: "reclaimed", type: "uint256" }] },
+  { type: "error", name: "ExclusionManagementDisabled", inputs: [] },
+  { type: "error", name: "PayoutNotExpired", inputs: [] },
+  { type: "error", name: "NativeNotAccepted", inputs: [] },
+  { type: "error", name: "InsufficientGasForCollection", inputs: [] },
+  { type: "error", name: "CollectionFailed", inputs: [] },
 ] as const;
 
 export const multicall3Abi = [
@@ -429,3 +494,48 @@ export const multicall3Abi = [
     ],
   },
 ] as const;
+
+export const nonfungiblePositionManagerAbi = [
+  {
+    type: "function",
+    name: "positions",
+    stateMutability: "view",
+    inputs: [{ name: "tokenId", type: "uint256" }],
+    outputs: [
+      { name: "nonce", type: "uint96" },
+      { name: "operator", type: "address" },
+      { name: "token0", type: "address" },
+      { name: "token1", type: "address" },
+      { name: "fee", type: "uint24" },
+      { name: "tickLower", type: "int24" },
+      { name: "tickUpper", type: "int24" },
+      { name: "liquidity", type: "uint128" },
+      { name: "feeGrowthInside0LastX128", type: "uint256" },
+      { name: "feeGrowthInside1LastX128", type: "uint256" },
+      { name: "tokensOwed0", type: "uint128" },
+      { name: "tokensOwed1", type: "uint128" },
+    ],
+  },
+  {
+    type: "function",
+    name: "collect",
+    stateMutability: "payable",
+    inputs: [
+      {
+        name: "params",
+        type: "tuple",
+        components: [
+          { name: "tokenId", type: "uint256" },
+          { name: "recipient", type: "address" },
+          { name: "amount0Max", type: "uint128" },
+          { name: "amount1Max", type: "uint128" },
+        ],
+      },
+    ],
+    outputs: [
+      { name: "amount0", type: "uint256" },
+      { name: "amount1", type: "uint256" },
+    ],
+  },
+] as const;
+

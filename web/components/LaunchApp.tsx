@@ -37,7 +37,7 @@ import {
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
-import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
+import { predictLaunchDividendPool, resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb,
   parseQuoteUnits, shortAddr } from "@/lib/format";
@@ -1806,8 +1806,20 @@ function EarnView({
       if (targets.length === 0) throw new Error("Launch a token before collecting fees.");
       const client = getPublicClient(chainKey);
       let collected = 0;
+      let syncedEarlyMessage: string | null = null;
       let lastRevert = "No pool fees to collect yet.";
       for (const token of targets) {
+        const div = await resolveDividendPool(chainKey, token).catch(() => ({ enabled: false, pool: null, deployed: false }));
+        if (div.enabled && div.deployed && div.pool) {
+          try {
+            const res = await syncDividendPoolRewards({ chainKey, walletClient, account, pool: div.pool });
+            if (res.txHash) collected += 1;
+            if (res.tooEarly) syncedEarlyMessage = res.message;
+          } catch (err) {
+            lastRevert = err instanceof Error ? err.message : lastRevert;
+          }
+          continue;
+        }
         try {
           await preflightContract(client, {
             account,
@@ -1831,7 +1843,14 @@ function EarnView({
         await client.waitForTransactionReceipt({ hash });
         collected += 1;
       }
-      if (collected === 0) throw new Error(lastRevert);
+      if (collected === 0) {
+        if (syncedEarlyMessage) {
+          setStatus(syncedEarlyMessage);
+          onDone();
+          return;
+        }
+        throw new Error(lastRevert);
+      }
       let parkedCount = 0;
       for (const token of targets) {
         try {
@@ -1847,7 +1866,7 @@ function EarnView({
       setStatus(
         parkedCount > 0
           ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) are parked until the 60s pool TWAP window is available (or chunked under TWAP protection)."
-          : "Pool fees collected.",
+          : syncedEarlyMessage ?? "Pool fees collected.",
       );
       onDone();
     } catch (err) {
@@ -2176,3 +2195,4 @@ function BurnView({
     </div>
   );
 }
+
