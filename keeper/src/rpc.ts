@@ -293,7 +293,7 @@ export class RpcClient {
       address: filter.address,
     };
     if (filter.topics) params.topics = filter.topics;
-    return this.request<RpcLog[]>("eth_getLogs", [params], (e) => isRangeLimitError(e) || isExecutionError(e));
+    return this.request<RpcLog[]>("eth_getLogs", [params], (e) => isRangeLimitError(e) || isExecutionError(e) || e.code === -32602);
   }
 }
 

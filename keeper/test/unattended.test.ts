@@ -747,5 +747,234 @@ test("M1: pending tx halts all further sends for the rest of the run", async () 
   assert.equal(uniqueRawTxs.size, 1, "must NOT sign/send a second tx after the first timed out as pending");
   assert.equal(report.treasuryOutcomes.length, 1);
   assert.ok(report.deferred.some((d) => d.reason.includes("paused after pending tx")));
-  assert.equal(reportHasFailure(report), true);
+  assert.equal(reportHasFailure(report), false, "pending tx must NOT fail the job");
+});
+
+test("B1: one failing token out of two backs off and warns without failing the job", async () => {
+  const { reportHasFailure } = await import("../src/runner.js");
+  const BAD_POOL = A(0xbad1);
+  const GOOD_POOL = A(0x600d);
+  const T_BAD = A(0x7001);
+  const T_GOOD = A(0x7002);
+  const enc = (name: string, result: unknown) => {
+    const item = ALL_ABI.find((x) => x.type === "function" && x.name === name)!;
+    return encodeFunctionResult({ abi: [item], functionName: name, result } as never);
+  };
+
+  let badRewardCalls = 0;
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      const { method, params } = body;
+      if (method === "eth_chainId") return new Response(JSON.stringify({ result: "0xc4" }), { status: 200 });
+      if (method === "eth_blockNumber") return new Response(JSON.stringify({ result: "0x10" }), { status: 200 });
+      if (method === "eth_gasPrice") return new Response(JSON.stringify({ result: "0x1312d01" }), { status: 200 });
+      if (method === "eth_getBalance") return new Response(JSON.stringify({ result: "0x" + (10_000_000_000_000_000n).toString(16) }), { status: 200 });
+      if (method === "eth_getCode") return new Response(JSON.stringify({ result: "0x6080" }), { status: 200 });
+      if (method === "eth_getBlockByNumber") return new Response(JSON.stringify({ result: { hash: "0x" + "dd".repeat(32), timestamp: "0x100" } }), { status: 200 });
+      if (method === "eth_getLogs") return new Response(JSON.stringify({ result: [] }), { status: 200 });
+      if (method === "eth_estimateGas") return new Response(JSON.stringify({ result: "0x186a0" }), { status: 200 });
+      if (method === "eth_call") {
+        const tx = params[0] as { to: string; data: Hex };
+        const d = decodeFunctionData({ abi: ALL_ABI, data: tx.data });
+        const to = tx.to.toLowerCase();
+        if (to === BAD_POOL.toLowerCase() && d.functionName === "rewardAsset") {
+          badRewardCalls++;
+          return new Response(JSON.stringify({ error: { code: 3, message: "execution reverted: broken pool" } }), { status: 200 });
+        }
+        switch (d.functionName) {
+          case "poolCount": return new Response(JSON.stringify({ result: enc("poolCount", 2n) }), { status: 200 });
+          case "poolAt": return new Response(JSON.stringify({ result: enc("poolAt", BigInt(d.args![0] as bigint) === 0n ? BAD_POOL : GOOD_POOL) }), { status: 200 });
+          case "launchToken": return new Response(JSON.stringify({ result: enc("launchToken", to === BAD_POOL.toLowerCase() ? T_BAD : T_GOOD) }), { status: 200 });
+          case "v3Pool": return new Response(JSON.stringify({ result: enc("v3Pool", V3) }), { status: 200 });
+          case "rewardAsset": return new Response(JSON.stringify({ result: enc("rewardAsset", A(0)) }), { status: 200 });
+          case "creatorFees": return new Response(JSON.stringify({ result: enc("creatorFees", 0n) }), { status: 200 });
+          case "currentRoundInfo": return new Response(JSON.stringify({ result: enc("currentRoundInfo", [1n, 0n, 0n, 1000n, 0n, 0n, 0n]) }), { status: 200 });
+          case "streamInfo": return new Response(JSON.stringify({ result: enc("streamInfo", [A(0), 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 100n]) }), { status: 200 });
+          case "batchPendingRewards": return new Response(JSON.stringify({ result: enc("batchPendingRewards", []) }), { status: 200 });
+          case "mainToken": return new Response(JSON.stringify({ result: enc("mainToken", A(0)) }), { status: 200 });
+          default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
+        }
+      }
+      throw new Error("unexpected " + method);
+    },
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "keeper-b1-"));
+  const cfg = loadConfig(
+    {
+      KEEPER_FACTORY: FACTORY,
+      KEEPER_DIVIDEND_FACTORY: DF,
+      KEEPER_LP_LOCKER: LOCKER,
+      KEEPER_FEE_ROUTER: FEEROUTER,
+      KEEPER_START_BLOCK: "1",
+      KEEPER_STATE_PATH: join(dir, "state.json"),
+      KEEPER_VERIFY_BALANCES: "false",
+      KEEPER_LIVE_PRICES: "false",
+    },
+    { execute: false },
+  );
+  const adapter = new AutoDividendAdapter(cfg);
+  const executor = new TxExecutor({
+    rpc,
+    chainId: 196,
+    dryRun: true,
+    simulationSender: A(0x4ee9e7),
+    gasLimitBufferBps: cfg.gasLimitBufferBps,
+    txTimeoutMs: 1000,
+    maxAttempts: 1,
+    sleep: async () => {},
+  });
+
+  // Tick 1: T_BAD fails & is backed off; T_GOOD succeeds -> NOT a run-wide failure
+  const r1 = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(reportHasFailure(r1), false, "one failing token out of two must NOT fail the job");
+  assert.ok(r1.tokens[0]!.error);
+  assert.equal(r1.tokens[1]!.error, undefined);
+  assert.equal(badRewardCalls, 1);
+
+  // Tick 2: T_BAD is skipped due to backoff (no RPC call to bad pool's rewardAsset)
+  const r2 = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(reportHasFailure(r2), false);
+  assert.equal(badRewardCalls, 1, "backed-off token must not be retried before nextRetryAt");
+  assert.ok(r2.tokens[0]!.notes.some((n) => n.includes("backed off")));
+});
+
+test("multi-address getLogs splits address list automatically when RPC rejects too many addresses", async () => {
+  const { scanMultiAddressLogs, applyTransfers } = await import("../src/holders.js");
+  const addrs = [A(0x101), A(0x102), A(0x103), A(0x104)];
+  const batchSizes: number[] = [];
+
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    maxRetries: 2,
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      if (body.method === "eth_getCode") return new Response(JSON.stringify({ result: "0x6080" }), { status: 200 });
+      if (body.method === "eth_getBlockByNumber") return new Response(JSON.stringify({ result: { hash: "0x" + "ee".repeat(32) } }), { status: 200 });
+      if (body.method === "eth_getLogs") {
+        const a = body.params[0].address;
+        const len = Array.isArray(a) ? a.length : 1;
+        batchSizes.push(len);
+        if (len > 2) {
+          return new Response(
+            JSON.stringify({ code: -32602, message: "too many addresses in filter" }),
+            { status: 400 },
+          );
+        }
+        return new Response(JSON.stringify({ result: [] }), { status: 200 });
+      }
+      throw new Error("unexpected " + body.method);
+    },
+  });
+
+  const targets = addrs.map((address) => ({
+    address,
+    state: emptyScanState(),
+    resetState: () => emptyScanState(),
+    applyLogs: (s: ReturnType<typeof emptyScanState>, logs: any[]) => applyTransfers(s.balances, logs, s.seen),
+  }));
+
+  const res = await scanMultiAddressLogs({
+    rpc,
+    targets,
+    topic0: TRANSFER_TOPIC,
+    startBlock: 1n,
+    toBlock: 50n,
+    chunkSize: 100n,
+  });
+  assert.deepEqual(batchSizes, [4, 2, 2], "should try 4, split into 2 + 2");
+  for (const a of addrs) assert.equal(res.complete.get(a.toLowerCase()), true);
+});
+
+test("buyback phase no-ops when mainToken is 0x0, and simulates pokeBuyback + convertQuoteToBuyback when locked", async () => {
+  const MAIN = A(0x9999);
+  const enc = (name: string, result: unknown) => {
+    const item = ALL_ABI.find((x) => x.type === "function" && x.name === name)!;
+    return encodeFunctionResult({ abi: [item], functionName: name, result } as never);
+  };
+
+  let lockedMain: Address = A(0);
+  let pokeRevertsCooldown = false;
+
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      const { method, params } = body;
+      if (method === "eth_chainId") return new Response(JSON.stringify({ result: "0xc4" }), { status: 200 });
+      if (method === "eth_blockNumber") return new Response(JSON.stringify({ result: "0x10" }), { status: 200 });
+      if (method === "eth_gasPrice") return new Response(JSON.stringify({ result: "0x1312d01" }), { status: 200 });
+      if (method === "eth_getBalance") return new Response(JSON.stringify({ result: "0x" + (10_000_000_000_000_000n).toString(16) }), { status: 200 });
+      if (method === "eth_estimateGas") return new Response(JSON.stringify({ result: "0x186a0" }), { status: 200 });
+      if (method === "eth_call") {
+        const d = decodeFunctionData({ abi: ALL_ABI, data: params[0].data });
+        switch (d.functionName) {
+          case "poolCount": return new Response(JSON.stringify({ result: enc("poolCount", 0n) }), { status: 200 });
+          case "mainToken": return new Response(JSON.stringify({ result: enc("mainToken", lockedMain) }), { status: 200 });
+          case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 1n) }), { status: 200 });
+          case "allowedQuotes": return new Response(JSON.stringify({ result: enc("allowedQuotes", USDC) }), { status: 200 });
+          case "pendingBuybackQuote": return new Response(JSON.stringify({ result: enc("pendingBuybackQuote", 2_000_000n) }), { status: 200 });
+          case "quoteConversionRoutes": return new Response(JSON.stringify({ result: enc("quoteConversionRoutes", [500, 1_000_000n, 100_000_000n, 0n]) }), { status: 200 });
+          case "convertQuoteToBuyback": return new Response(JSON.stringify({ result: enc("convertQuoteToBuyback", [2_000_000n, 10n ** 16n, 0n]) }), { status: 200 });
+          case "canPokeBuyback": return new Response(JSON.stringify({ result: enc("canPokeBuyback", [true, 5n * 10n ** 16n, 0n]) }), { status: 200 });
+          case "pokeBuyback":
+            if (pokeRevertsCooldown) {
+              return new Response(JSON.stringify({ error: { code: 3, message: "execution reverted: CooldownNotElapsed()" } }), { status: 200 });
+            }
+            return new Response(JSON.stringify({ result: enc("pokeBuyback", [5n * 10n ** 16n, 1000n, 0n]) }), { status: 200 });
+          default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
+        }
+      }
+      throw new Error("unexpected " + method);
+    },
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "keeper-bb-"));
+  const cfg = loadConfig(
+    {
+      KEEPER_FACTORY: FACTORY,
+      KEEPER_DIVIDEND_FACTORY: DF,
+      KEEPER_LP_LOCKER: LOCKER,
+      KEEPER_FEE_ROUTER: FEEROUTER,
+      KEEPER_START_BLOCK: "1",
+      KEEPER_STATE_PATH: join(dir, "state.json"),
+      KEEPER_LIVE_PRICES: "false",
+      KEEPER_SWEEP_TREASURY: "false",
+      KEEPER_COLLECT_STANDARD_TOKENS: "false",
+    },
+    { execute: false },
+  );
+  const adapter = new AutoDividendAdapter(cfg);
+  const executor = new TxExecutor({
+    rpc,
+    chainId: 196,
+    dryRun: true,
+    simulationSender: A(0x4ee9e7),
+    gasLimitBufferBps: cfg.gasLimitBufferBps,
+    txTimeoutMs: 1000,
+    maxAttempts: 1,
+    sleep: async () => {},
+  });
+
+  // 1. mainToken == 0x0 -> clean no-op
+  const r0 = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(r0.buybackOutcomes.length, 0);
+
+  // 2. mainToken locked -> simulates convertQuoteToBuyback + pokeBuyback
+  lockedMain = MAIN;
+  const r1 = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(r1.buybackOutcomes.length, 2);
+  assert.equal(r1.buybackOutcomes[0]!.status, "simulated");
+  assert.equal(r1.buybackOutcomes[1]!.status, "simulated");
+
+  // 3. CooldownNotElapsed revert is treated as a benign skip
+  pokeRevertsCooldown = true;
+  const r2 = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  const poke = r2.buybackOutcomes.find((o) => o.label.startsWith("pokeBuyback"));
+  assert.equal(poke!.status, "skipped");
 });
