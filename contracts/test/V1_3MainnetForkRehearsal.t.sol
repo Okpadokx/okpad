@@ -287,11 +287,13 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
 
         // Executor executes OKB buyback cleanly
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
         vm.prank(owner);
         uint256 burnedOkb = feeRouter.executeBuybackAndBurn(pendingOkb, 1);
         assertGt(burnedOkb, 0);
         assertEq(feeRouter.pendingBuybackOKB(), 0);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burnedOkb);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burnedOkb);
 
         // 2. Bug 1 attack: Attacker creates a rigged 500-bps xBTC/WOKB pool on live X Layer V3!
         assertEq(IUniswapV3Factory(V3_FACTORY).getPool(XBTC, WOKB, 500), address(0), "500bps xBTC/WOKB should not exist yet");
@@ -350,11 +352,13 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         bytes memory realXbtcPath = abi.encodePacked(XBTC, uint24(500), USDT0, uint24(500), WOKB);
 
         uint256 supplyBeforeXbtc = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBeforeXbtc = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
         vm.prank(owner);
         uint256 burnedXbtc = feeRouter.executeBuybackAndBurnQuote(XBTC, pendingXbtc, realXbtcPath, 1e14, 1);
         assertGt(burnedXbtc, 0);
         assertEq(feeRouter.pendingBuybackQuote(XBTC), 0);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBeforeXbtc - burnedXbtc);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBeforeXbtc);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBeforeXbtc + burnedXbtc);
 
         // Also test USDC quote buyback over USDC -(500)-> WOKB
         vm.prank(creator);

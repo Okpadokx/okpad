@@ -136,13 +136,15 @@ contract OKPadV1_1MainnetForkTest is Test {
         // 8. Execute real ERC-20 quote buyback on live Mainnet 196 Uniswap V3:
         //    USDC -> WOKB -> IWOKB.withdraw() -> FeeRouter.receive() -> WOKB -> mainToken -> burn()
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
         vm.prank(owner);
         uint256 burned = feeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdcBuyback, abi.encodePacked(USDC, uint24(500), WOKB), 1, 1);
         assertGt(burned, 0);
         assertEq(feeRouter.pendingBuybackQuote(USDC), 0);
         assertGt(feeRouter.totalOkbSpentOnBuybacks(), 0);
         assertEq(feeRouter.totalMainTokenBurned(), burned);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
 
         // 9. Verify the 3 excluded ultra-thin xStocks are not enabled
         (bool hoodAllowed,,,,) = factory.quoteConfig(WHOODX);

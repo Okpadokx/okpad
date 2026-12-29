@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 /// @title IFeeRouter
-/// @notice External surface of the deployed OKPad V1 FeeRouter on X Layer Mainnet (196).
+/// @notice External surface of the OKPad FeeRouter on X Layer Mainnet (196).
 /// @dev `routeFee`, `routeFeeToken`, `mainToken`, `mainTokenLocked`, and `platformTreasury`
 ///      are the calls used by LpLocker, TaxRouter, and DirectLaunchFactory.
 interface IFeeRouter {
@@ -17,6 +17,8 @@ interface IFeeRouter {
     function platformTreasury() external view returns (address);
 
     function v3Factory() external view returns (address);
+
+    function BURN_ADDRESS() external view returns (address);
 
     function CREATOR_BPS() external view returns (uint256);
 
@@ -50,6 +52,51 @@ interface IFeeRouter {
 
     function totalFeesCollected() external view returns (uint256);
 
+    function totalOkbSpentOnBuybacks() external view returns (uint256);
+
+    function totalMainTokenBurned() external view returns (uint256);
+
+    function totalBuybackCallerRewardsPaid() external view returns (uint256);
+
+    function totalQuoteOkbConverted() external view returns (uint256);
+
+    function buybackCooldown() external view returns (uint32);
+
+    function buybackPacingWindow() external view returns (uint32);
+
+    function minBuybackOkb() external view returns (uint256);
+
+    function maxBuybackOkb() external view returns (uint256);
+
+    function buybackCallerReward() external view returns (uint256);
+
+    function buybackCallerRewardMaxBps() external view returns (uint16);
+
+    function buybackTwapWindow() external view returns (uint32);
+
+    function buybackMinTwapWindow() external view returns (uint32);
+
+    function buybackMaxDeviationBps() external view returns (uint16);
+
+    function lastBuybackTime() external view returns (uint64);
+
+    function quoteConversionRoutes(address quote)
+        external
+        view
+        returns (uint24 poolFee, uint256 minQuoteAmount, uint256 maxQuoteAmount, uint64 lastConvertTime);
+
+    function nextBuybackAmount() external view returns (uint256);
+
+    function canPokeBuyback() external view returns (bool ready, uint256 clipAmount, uint256 nextEligibleTime);
+
+    function pokeBuyback() external returns (uint256 okbSpent, uint256 tokensBurned, uint256 callerReward);
+
+    function convertQuoteToBuyback(address quote)
+        external
+        returns (uint256 quoteSpent, uint256 okbAdded, uint256 callerReward);
+
+    function growMainPoolOracle(uint16 targetCardinality) external;
+
     function previewSplit(uint256 feeAmount)
         external
         pure
@@ -73,7 +120,27 @@ interface IFeeRouter {
 
     function setBuybackExecutor(address executor_) external;
 
+    function setBuybackSchedule(
+        uint32 cooldown_,
+        uint32 pacingWindow_,
+        uint256 minBuybackOkb_,
+        uint256 maxBuybackOkb_
+    ) external;
+
+    function setBuybackCallerReward(uint256 callerRewardOkb_, uint16 callerRewardMaxBps_) external;
+
+    function setBuybackPriceGuard(uint32 twapWindow_, uint32 minTwapWindow_, uint16 maxDeviationBps_) external;
+
+    function setQuoteConversionRoute(address quote, uint24 poolFee, uint256 minQuoteAmount, uint256 maxQuoteAmount)
+        external;
+
     function executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut) external returns (uint256 tokensBurned);
 
-    function executeBuybackAndBurnQuote(address quote, uint256 amountIn, bytes calldata path, uint256 minWokbOut, uint256 minTokensOut) external returns (uint256 tokensBurned);
+    function executeBuybackAndBurnQuote(
+        address quote,
+        uint256 amountIn,
+        bytes calldata path,
+        uint256 minWokbOut,
+        uint256 minTokensOut
+    ) external returns (uint256 tokensBurned);
 }

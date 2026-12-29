@@ -272,9 +272,11 @@ contract XLayerMainnetForkTest is Test {
         locker.collectFees(tokenId);
 
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
         uint256 burned = feeRouter.executeBuybackAndBurn(feeRouter.pendingBuybackOKB(), 1);
         assertGt(burned, 0);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
         console2.log("mainToken", mainToken);
         console2.log("tokensBurned", burned);
     }

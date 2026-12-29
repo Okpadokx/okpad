@@ -279,13 +279,15 @@ contract V1_1LiveForkVerification is Test {
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
         freshFeeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdc, usdcPath, 1, 0);
 
-        // Execute live USDC -> WOKB -> withdraw() -> receive() -> mainToken -> burn()
+        // Execute live USDC -> WOKB -> withdraw() -> receive() -> mainToken -> dEaD
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(freshFeeRouter.BURN_ADDRESS());
         vm.prank(freshOwner);
         uint256 burned = freshFeeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdc, usdcPath, 1, 1);
         assertGt(burned, 0);
         assertEq(freshFeeRouter.pendingBuybackQuote(USDC), 0);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(freshFeeRouter.BURN_ADDRESS()), deadBefore + burned);
     }
 
     function test_LiveV1_1_HolderDividendsMultiActorAndDustSlotCap() public onlyMainnetFork {
