@@ -679,7 +679,7 @@ export function TokenView({
                     </div>
                   ))
                 ) : tape.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-white/10 bg-white/[0.015] px-3 py-5 text-center text-sm text-zinc-400">{marketLoading ? "Loading trades…" : "No trades recorded yet."}</p>
+                  <p className="rounded-lg border border-dashed border-white/10 bg-white/[0.015] px-3 py-5 text-center text-sm text-zinc-400">{marketLoading ? "Loading trades…" : "No recent trades."}</p>
                 ) : (
                   tape.slice(0, 12).map((item) => (
                     <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
