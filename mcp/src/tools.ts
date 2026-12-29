@@ -22,6 +22,7 @@ import {
   encodeClaimForDividends,
   encodeSyncDividendRewards,
   getProtocolSnapshot,
+  getProtocolOwnership,
   holderDividendFactoryAbi,
   getDividendPoolForToken,
   getDividendPoolState,
@@ -403,9 +404,11 @@ async function protocolState() {
       client.getBlockNumber(),
       client.getCode({ address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory }),
     ]);
-    return { snapshot, blockNumber, dividendDeployed: !!dividendCode && dividendCode !== "0x" };
+    const ownership = await getProtocolOwnership({ client }).catch(() => []);
+    return { snapshot, blockNumber, dividendDeployed: !!dividendCode && dividendCode !== "0x", ownership };
   });
   const s = result.snapshot;
+  const ownership = result.ownership;
   return {
     chainId: XLAYER_MAINNET_CHAIN_ID,
     rpcUrl,
@@ -427,6 +430,15 @@ async function protocolState() {
     treasuryFees: s.treasuryFees,
     mainToken: s.mainToken,
     mainTokenLocked: s.mainTokenLocked,
+    /** Two-step ownership (Ownable2Step) per ownable contract; twoStep is false for single-step V1.5 contracts. */
+    ownership: ownership.map((o) => ({
+      contract: o.contract,
+      address: o.address,
+      owner: o.owner,
+      twoStep: o.twoStep,
+      pendingOwner: o.pendingOwner,
+      transferPending: o.transferPending,
+    })),
   };
 }
 
@@ -867,7 +879,8 @@ async function getDividendPool(args: Args) {
     rewardAsset: state.rewardAsset,
     roundsPaid: state.roundsPaid,
     lastRoundAmount: state.currentRound?.lastRoundAmount ?? state.stream?.lastRoundAmount ?? 0n,
-    waitingForNextRound: state.undistributed + state.uncollectedFeeRouter,
+    // V1.6: include the part of the parked-release stream that has vested since the last syncRewards().
+    waitingForNextRound: state.undistributed + state.uncollectedFeeRouter + (state.parkedStream?.vestedNotSynced ?? 0n),
     minRoundReward: state.minRoundReward,
     uncollectedFeeRouter: state.uncollectedFeeRouter,
     roundStart: state.currentRound?.roundStart ?? state.stream?.roundStart ?? 0n,
@@ -883,6 +896,19 @@ async function getDividendPool(args: Args) {
     totalReceived: state.totalReceived,
     totalClaimed: state.totalClaimed,
     undistributed: state.undistributed,
+    /** V1.6 parked token-fee proceeds streaming into the rounds over 24 hours (null on pre-V1.6 pools). Amounts are decimal strings. */
+    parkedReleaseStream: state.parkedStream
+      ? {
+          active: state.parkedStream.active,
+          remaining: state.parkedStream.remaining,
+          vestedNotSynced: state.parkedStream.vestedNotSynced,
+          pendingNotification: state.parkedStream.pendingNotification,
+          storedReserve: state.parkedStream.storedReserve,
+          streamEnd: state.parkedStream.streamEnd,
+          secondsRemaining: state.parkedStream.secondsRemaining,
+          durationSeconds: state.parkedStream.duration,
+        }
+      : null,
   };
 }
 

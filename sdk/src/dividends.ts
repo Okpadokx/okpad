@@ -640,6 +640,21 @@ export const holderDividendPoolAbi = [
       { name: "excluded", type: "bool", indexed: false },
     ],
   },
+  // V1.6: 24-hour gradual release of parked token-fee proceeds (absent on V1.5 pools).
+  { type: "function", name: "PARKED_STREAM_DURATION", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
+  { type: "function", name: "pendingParkedNotification", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
+  { type: "function", name: "streamedReserve", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
+  { type: "function", name: "lastStreamUpdate", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint64" }] },
+  { type: "function", name: "streamEnd", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint64" }] },
+  {
+    type: "event",
+    name: "ParkedReleaseQueued",
+    inputs: [
+      { name: "amount", type: "uint256", indexed: false },
+      { name: "streamedReserve", type: "uint256", indexed: false },
+      { name: "streamEnd", type: "uint64", indexed: false },
+    ],
+  },
 ] as const;
 
 export interface DividendModeResolution {
@@ -772,6 +787,11 @@ export interface DividendPoolState {
   readonly undistributed: bigint;
   /** Amount paid in the last closed round (streamInfo.streamDistributed). */
   readonly totalDistributed: bigint;
+  /**
+   * V1.6: parked token-fee proceeds released into this pool and streaming linearly into undistributed
+   * over 24 hours. Null when the pool predates V1.6 (no streamedReserve()).
+   */
+  readonly parkedStream: ParkedReleaseStream | null;
 }
 
 function normalizeAddress(addr: string, label: string): Address {
@@ -951,6 +971,7 @@ export async function getDividendPoolState(
       totalClaimed: 0n,
       undistributed: 0n,
       totalDistributed: 0n,
+      parkedStream: null,
     };
   }
 
@@ -1032,6 +1053,7 @@ export async function getDividendPoolState(
       .readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "minRoundReward" })
       .catch(() => 0n),
   ]);
+  const parkedStreamReads = await readParkedStreamRaw(client, normalizedPool);
 
   const nowSec = options?.nowSec ?? BigInt(Math.floor(Date.now() / 1000));
   const stream = streamFromTuple(normalizedPool, streamTuple, nowSec);
@@ -1079,6 +1101,7 @@ export async function getDividendPoolState(
     totalClaimed: stream.totalClaimed,
     undistributed: stream.undistributed,
     totalDistributed: stream.streamDistributed,
+    parkedStream: parkedStreamReads ? computeParkedReleaseStream(parkedStreamReads, nowSec) : null,
   };
 }
 
@@ -1351,3 +1374,112 @@ export function encodeBatchReclaimExpiredDividends(users: readonly Address[]): H
 }
 
 
+
+// ── V1.6 parked-fee release stream ─────────────────────────────────────
+
+/** PARKED_STREAM_DURATION on V1.6 HolderDividendPool clones: released parked token fees vest linearly over 24 hours. */
+export const PARKED_STREAM_DURATION_SECONDS = 86_400n;
+
+/** Raw V1.6 parked-release storage of a HolderDividendPool, as stored at the last syncRewards(). */
+export interface ParkedReleaseStreamRaw {
+  readonly streamedReserve: bigint;
+  readonly lastStreamUpdate: bigint;
+  readonly streamEnd: bigint;
+  readonly pendingParkedNotification: bigint;
+  readonly duration: bigint;
+}
+
+/**
+ * V1.6 parked-fee release stream of a HolderDividendPool, evaluated at `asOf`.
+ * Released parked token-fee proceeds are held in streamedReserve and drip linearly into undistributed
+ * over 24 hours, so a late buyer cannot take a whole backlog in one round. The stored streamedReserve
+ * only shrinks when syncRewards() runs, so remaining/vested are interpolated to `asOf` the same way
+ * the contract does (floor division).
+ */
+export interface ParkedReleaseStream {
+  /** streamedReserve() as stored at the last syncRewards(). */
+  readonly storedReserve: bigint;
+  readonly lastStreamUpdate: bigint;
+  readonly streamEnd: bigint;
+  /** pendingParkedNotification(): released proceeds tagged by LpLocker but not yet queued into the stream (queued by the next syncRewards()). */
+  readonly pendingNotification: bigint;
+  /** Reserve still waiting to vest at `asOf`. */
+  readonly remaining: bigint;
+  /** Part of storedReserve that has vested by `asOf` but is credited to undistributed only at the next syncRewards(). */
+  readonly vestedNotSynced: bigint;
+  /** Seconds until streamEnd at `asOf` (0 when finished or idle). */
+  readonly secondsRemaining: bigint;
+  /** Stream length in seconds (PARKED_STREAM_DURATION, 86400). */
+  readonly duration: bigint;
+  readonly asOf: bigint;
+  /** True when anything is still streaming or waiting to be queued. */
+  readonly active: boolean;
+}
+
+/** Interpolate the V1.6 parked-release stream to `nowSec` (pure). */
+export function computeParkedReleaseStream(raw: ParkedReleaseStreamRaw, nowSec: bigint): ParkedReleaseStream {
+  const reserve = raw.streamedReserve;
+  const last = raw.lastStreamUpdate;
+  const end = raw.streamEnd;
+  let remaining = reserve;
+  if (reserve > 0n) {
+    if (nowSec <= last) remaining = reserve;
+    else if (nowSec >= end) remaining = 0n;
+    else {
+      const drip = (reserve * (nowSec - last)) / (end - last);
+      remaining = drip > 0n ? reserve - drip : reserve;
+    }
+  }
+  const vestedNotSynced = reserve - remaining;
+  const secondsRemaining = reserve > 0n && end > nowSec ? end - nowSec : 0n;
+  return {
+    storedReserve: reserve,
+    lastStreamUpdate: last,
+    streamEnd: end,
+    pendingNotification: raw.pendingParkedNotification,
+    remaining,
+    vestedNotSynced,
+    secondsRemaining,
+    duration: raw.duration > 0n ? raw.duration : PARKED_STREAM_DURATION_SECONDS,
+    asOf: nowSec,
+    active: remaining > 0n || raw.pendingParkedNotification > 0n,
+  };
+}
+
+async function readParkedStreamRaw(client: PublicClient, pool: Address): Promise<ParkedReleaseStreamRaw | null> {
+  try {
+    const [streamedReserve, lastStreamUpdate, streamEnd, pendingParkedNotification] = await Promise.all([
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "streamedReserve" }),
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "lastStreamUpdate" }),
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "streamEnd" }),
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "pendingParkedNotification" }),
+    ]);
+    const duration = await client
+      .readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "PARKED_STREAM_DURATION" })
+      .catch(() => PARKED_STREAM_DURATION_SECONDS);
+    return {
+      streamedReserve,
+      lastStreamUpdate: BigInt(lastStreamUpdate),
+      streamEnd: BigInt(streamEnd),
+      pendingParkedNotification,
+      duration,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read the V1.6 parked-fee release stream of a HolderDividendPool.
+ * Returns null for pools deployed before V1.6 (the getters revert or return no data).
+ */
+export async function getParkedReleaseStream(
+  pool: Address,
+  options?: DividendPoolStateOptions & { nowSec?: bigint },
+): Promise<ParkedReleaseStream | null> {
+  const normalizedPool = normalizeAddress(pool, "pool");
+  const client = resolveClient(options);
+  const raw = await readParkedStreamRaw(client, normalizedPool);
+  if (!raw) return null;
+  return computeParkedReleaseStream(raw, options?.nowSec ?? BigInt(Math.floor(Date.now() / 1000)));
+}
