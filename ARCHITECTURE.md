@@ -1,6 +1,6 @@
 # Architecture
 
-OKPad V1 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain ID `196`). This document describes the deployed V1 system. Items marked Planned are not live.
+OKPad V1.1 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain ID `196`). This document describes the deployed V1.1 system. Items marked Planned are not live.
 
 ## Contracts
 
@@ -10,6 +10,8 @@ OKPad V1 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain 
 | `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` |
 | `FeeRouter` | Splits collected fees and holds claimable balances | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` |
 | `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` |
+| `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` |
+| `HolderDividendPool` (implementation) | Template for per-token staking and dividend claim contracts | `0x0d640057570704Df3258E54C72049e12C2CACe59` |
 | Platform Treasury | Receives the 10% treasury share and the launch fee | `0x3679a78B588e75877017875Da74ea62ea966239A` |
 
 See [`deployments/xlayer-196.json`](deployments/xlayer-196.json) for deployment transactions.
@@ -25,7 +27,7 @@ See [`deployments/xlayer-196.json`](deployments/xlayer-196.json) for deployment 
 
 ## Quote assets
 
-15 quote assets are allowed on mainnet (`allowedQuoteCount() == 15`): OKB (via WOKB), USDC, and 13 Backed xStock wrappers (wNVDAx, wTSLAx, wSPCXx, wAAPLx, wSPYx, wCOINx, wMSTRx, wMETAx, wGOOGLx, wAMZNx, wMSFTx, wHOODx, wCRCLx). Each quote has three starting market-cap presets. USDG and USDT0 are routing hops only.
+29 quote assets are allowed on mainnet (`allowedQuoteCount() == 29`): OKB (via WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. Each quote has three starting market-cap presets. See [`docs/QUOTES.md`](./docs/QUOTES.md) for the full list.
 
 ## Fee flow
 

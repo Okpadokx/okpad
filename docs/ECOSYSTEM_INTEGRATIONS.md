@@ -11,7 +11,7 @@ Integration guide for DEX aggregators, price trackers, wallets, indexers, and AI
 | Public RPC | `https://rpc.xlayer.tech` (fallback `https://xlayerrpc.okx.com`) |
 | Explorer | [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer) |
 | Native gas token | OKB (18 decimals) |
-| Factory deploy block | `79646597` |
+| Factory deploy block | `79733501` |
 
 ## OKPad contracts
 
@@ -47,6 +47,15 @@ Read from `GET https://okpad.family/api/snapshot?chain=mainnet`. New launches ap
 
 | Token | Token address | Pool | Quote |
 | --- | --- | --- | --- |
+| V11TEST | `0x744fa9A12B62393Af0557af5CC71821B78Cd066a` | `0x53D60f23dF994fb46a6Be4795c395384384d0F4f` | WOKB |
+| V11DIV | `0x10393dE19F9964a47C320EC6A208574e43611603` | `0xeF9B3EF38401e31CCA5B0F429FB9a0e24ec3dCDE` | WOKB |
+
+### Historical V1 pools
+
+These pools were created by the superseded V1 `DirectLaunchFactory` (`0x404d34F44eE7774d87b2de1F67553b3B94b756bc`), which can be indexed from block `79646597`.
+
+| Token | Token address | Pool | Quote |
+| --- | --- | --- | --- |
 | OKTEST | `0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F` | `0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596` | WOKB |
 | OKTEST2 | `0xfBe8A51CB0E69461F220350CA68895a4B94a1A76` | `0x013ef8274D5cf651DaA182a9951170c5b43cB89A` | WOKB |
 | OKTAX1 | `0xa16212393AA7C060fb468999bafF4f9fF3d8EC78` | `0x5eC0d8C2E1BcC07830ee96e8DdDDC1b53cd8635C` | WOKB |
@@ -70,7 +79,7 @@ Note: the OKB quote entry uses the WOKB ERC-20 address, because pools hold wrapp
 
 ## Discovering launches on-chain
 
-Index `DirectLaunchFactory` (`0x6312F9f362d13fc18b1CD38ADECf451175b55b74`) from block `79646597`:
+Index `DirectLaunchFactory` (`0x6312F9f362d13fc18b1CD38ADECf451175b55b74`) from block `79733501`:
 
 ```solidity
 event TokenLaunched(

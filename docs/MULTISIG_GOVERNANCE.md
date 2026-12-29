@@ -8,7 +8,7 @@ This document defines the recommended Safe `{Wallet}` multisig + OpenZeppelin `T
 
 - **Network:** X Layer Mainnet (Chain ID `196`, RPC `https://rpc.xlayer.tech`)
 - **Current Deployer / Owner EOA:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A`
-- **Immutable Platform Treasury:** `0x404237F19dC0159283B2877087C7E328b25cB1F8` (hardcoded `immutable` in `FeeRouter`; cannot be changed by `owner`)
+- **Immutable Platform Treasury:** `0x3679a78B588e75877017875Da74ea62ea966239A` (hardcoded `immutable` in `FeeRouter`; cannot be changed by `owner`)
 
 Of the **6** deployed V1.1 core contracts, **3** inherit OpenZeppelin `Ownable` and **3** are completely ownerless and immutable:
 

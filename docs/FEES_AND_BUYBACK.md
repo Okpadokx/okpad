@@ -3,7 +3,7 @@
 ## 1. Launch Fee
 - **Amount:** `0.01 OKB` (`10_000_000_000_000_000` wei) per launch.
 - **Destination:** Forwarded directly to `platformTreasury` (`0x3679a78B588e75877017875Da74ea62ea966239A`) during `launch()` / `launchQuoted()`.
-- **Verified Mainnet Proof:** Across 6 live launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`), `platformTreasury` received exactly `0.06 OKB`.
+- **Historical V1 Mainnet Proof:** Across 6 live launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`), `platformTreasury` received exactly `0.06 OKB`.
 
 ## 2. Uniswap V3 Pool Fee (1%) — 70 / 10 / 20 Split
 Every pool is created on the `10_000` (1%) Uniswap V3 fee tier. Anyone can trigger `LpLocker.collectFeesForToken(token)` to harvest accumulated LP fees and route them to `FeeRouter`.
@@ -28,7 +28,9 @@ At launch time, a creator may configure `extraTaxBps` between `0` and `500` bps 
 - Routed into `FeeRouter` with the exact same `70% / 10% / 20%` split.
 - Note: Launch-time initial buys execute atomically inside `DirectLaunchFactory` and do not incur `extraTaxBps`.
 
-### Live Mainnet `196` Verified Split Proof (`OKTAX3`, 300 bps)
+Current V1.1 fee-split and dividend proofs are recorded in [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md).
+
+### Historical V1 Mainnet `196` Verified Split Proof (`OKTAX3`, 300 bps)
 - **50% Sell via `TaxRouter.sellForQuote`** (`0xc0bb093d25572e5102e3438f21e85bdd00a9ba8956df1b38ab4e7c9e7d2edb86`):
   - Gross WOKB out: `2,450,280,450,033,647` wei
   - 3% tax routed: `73,508,413,501,009` wei

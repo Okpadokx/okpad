@@ -20,7 +20,7 @@ feature/* (or fix/*, docs/*, chore/*) ──▶ develop ──▶ main (tagged r
 ```
 
 - Always branch off the latest `develop` (never commit directly to `main`).
-- Open pull requests targeting `develop`.
+- Open pull requests targeting `develop`. Automated Dependabot pull requests also target `develop` (see [`.github/dependabot.yml`](./.github/dependabot.yml)).
 - Releases merge `develop` into `main` via a reviewed pull request and are tagged with semantic versions (`vX.Y.Z`).
 - `main` is protected against force-pushes and deletions and requires the 4 `CI` status checks below to pass.
 
@@ -91,7 +91,7 @@ The [`Makefile`](./Makefile) wraps the common checks (`make test`, `make build-w
 - Fill in the pull request template, including the verification checklist.
 - Add user-facing changes to the **Unreleased** section of [`CHANGELOG.md`](./CHANGELOG.md).
 - Never commit private keys, `.env` files, secrets, or unverified contract addresses.
-- Do not modify deployed V1 contract source files unless explicitly coordinating a new deployment.
+- Do not modify deployed V1 or V1.1 contract source files unless explicitly coordinating a new deployment. Deployed contracts are immutable; changes to contract source apply on-chain only after a new deployment.
 - Make sure every CI and Security check is green before requesting review.
 
 ## Commit Sign-off
