@@ -8,7 +8,7 @@
 - **Source revision documented:** `develop` at `45cb298` (includes PR #64 through PR #77). Section 1 was re-executed on this commit. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
-- **V1.2 deployment status:** [#68](https://github.com/Okpadokx/okpad/pull/68) records the V1.1 Mainnet `196` deployment and updates the repository address manifests. This documentation change does not re-verify those new addresses on-chain. Upgrade notes: [`docs/V1_1_UPGRADE_NOTES.md`](./V1_1_UPGRADE_NOTES.md).
+- **V1.2 deployment status:** [#92](https://github.com/Okpadokx/okpad/pull/92) deployed OKPad V1.2 to X Layer Mainnet `196` (`e92a7ca`) with 6/6 Sourcify v2 `exact_match` and verified runtime + CBOR bytecode parity against `contracts/src/`. Live verification receipts: [`docs/V1_2_MAINNET_VERIFICATION.md`](./V1_2_MAINNET_VERIFICATION.md).
 - **Prior internal review:** [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) covers the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
@@ -22,12 +22,12 @@ forge test --summary
 forge test --no-match-path "*Fork*" --summary
 ```
 
-**Result: `forge test --summary` = 235 passed, 0 failed, 0 skipped, across 30 test suites. `forge test --no-match-path "*Fork*" --summary` (the CI command) = 212 passed, 0 failed, 0 skipped, across 24 test suites.**
+**Result: `forge test --summary` = 248 passed, 0 failed, 0 skipped, across 33 test suites. `forge test --no-match-path "*Fork*" --summary` (the CI command) = 221 passed, 0 failed, 0 skipped, across 25 test suites.**
 
 | Layer | Verified result |
 | --- | --- |
-| Foundry, all suites including live forks | **235 passed, 0 failed, 0 skipped** in **30** suites |
-| Foundry, non-fork (CI `Contracts (Foundry)`) | **212 passed, 0 failed, 0 skipped** in **24** suites |
+| Foundry, all suites including live forks | **248 passed, 0 failed, 0 skipped** in **33** suites |
+| Foundry, non-fork (CI `Contracts (Foundry)`) | **221 passed, 0 failed, 0 skipped** in **25** suites |
 | Unit / scenario / gas tests (non-fork) | **187** |
 | Stateless fuzz tests | **18** fuzz tests x **1,000** runs each (`foundry.toml` `[profile.default.fuzz] runs = 1000`) = **18,000** fuzz inputs, 0 failures |
 | Stateful invariant suites | **7** suites, **23** invariant properties. Six ran **128** runs x **64** depth = **8,192** calls each. `InvariantProtocolTest` ran **256** runs = **16,384** calls. Total **65,536** invariant calls. All 7 suites passed. |
@@ -75,7 +75,10 @@ Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), r
 | `OKPadV2HookTest` | `test/v2/OKPadV2Hook.t.sol` | 10 | 0 | unit / fuzz |
 | `OKPadV2InvariantTest` | `test/v2/OKPadV2Invariant.t.sol` | 1 | 0 | invariant |
 | `OKPadV2SecurityFixesTest` | `test/v2/OKPadV2SecurityFixes.t.sol` | 4 | 0 | unit / regression |
-| **Total** | **30 suites** | **235** | **0** | 24 non-fork suites = 212; 6 fork suites = 23 |
+| `V1_2SecurityHardeningPassTest` | `contracts/test/V1_2SecurityHardeningPass.t.sol` | 9 | 0 | V1.2 fuzz & adversarial regression pass (4,000 fuzz runs) |
+| `V1_2LiveForkVerificationTest` | `contracts/test/V1_2LiveForkVerification.t.sol` | 2 | 0 | Live V1.2 xBTC dual-ordering & PR #77 fork proofs |
+| `V1_2AllQuotesForkMatrixTest` | `contracts/test/V1_2AllQuotesForkMatrix.t.sol` | 2 | 0 | Live V1.2 29-quote × 2-ordering + 3-preset fork matrix (88 launches) |
+| **Total** | **33 suites** | **248** | **0** | 25 non-fork suites = 221; 8 fork suites = 27 |
 
 ### CI checks
 
