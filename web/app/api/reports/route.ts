@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const limiter = new SlidingWindowIpRateLimiter(5, 10 * 60_000, 2_000);
+const perTokenLimiter = new SlidingWindowIpRateLimiter(1, 10 * 60_000, 4_000);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 /** Public status so the Report button can say when reports cannot be stored. */
@@ -41,6 +42,12 @@ export async function POST(request: NextRequest) {
     const report = buildReport(body as { tokenAddress: unknown; reason: unknown });
     if (isHiddenExploreToken(report.tokenAddress)) {
       return NextResponse.json({ error: "Token not found" }, { status: 404, headers: HEADERS });
+    }
+    if (!perTokenLimiter.allow(`${ip}:${report.tokenAddress.toLowerCase()}`).allowed) {
+      return NextResponse.json(
+        { error: "You already reported this token recently. Try again later." },
+        { status: 429, headers: HEADERS },
+      );
     }
     await store.addReport(report);
     return NextResponse.json({ ok: true, id: report.id }, { status: 201, headers: HEADERS });

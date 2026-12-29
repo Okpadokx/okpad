@@ -1,8 +1,9 @@
 /**
  * Token reports and owner-only hiding (plan item 23).
  *
- * Reports are stored in the same Upstash / Vercel KV REST store the comments use, when
- * KV_REST_API_URL + KV_REST_API_TOKEN (or the UPSTASH_REDIS_* pair) are configured.
+ * Reports and hidden-token lists are stored in either:
+ *  - Upstash / Vercel KV REST (KV_REST_API_URL + KV_REST_API_TOKEN or UPSTASH_REDIS_REST_*), or
+ *  - a private Vercel Blob store (BLOB_READ_WRITE_TOKEN, access: "private").
  * Without that store, reports and hides are refused with a clear error instead of being
  * kept in memory, because in-memory data on serverless hosting is lost between requests.
  *
@@ -108,6 +109,148 @@ export class UpstashModerationStore implements ModerationStore {
   }
 }
 
+export interface BlobSdkLike {
+  put(
+    pathname: string,
+    body: string,
+    options: {
+      access: "private";
+      addRandomSuffix: boolean;
+      allowOverwrite: boolean;
+      contentType?: string;
+      token: string;
+    },
+  ): Promise<{ url: string; pathname: string }>;
+  get(
+    pathname: string,
+    options: { access: "private"; token: string },
+  ): Promise<{ stream: ReadableStream<Uint8Array>; statusCode?: number } | null>;
+  list(options: {
+    prefix?: string;
+    limit?: number;
+    token: string;
+  }): Promise<{ blobs: Array<{ url: string; pathname: string }> }>;
+  del(urlOrPathname: string | string[], options: { token: string }): Promise<void>;
+}
+
+const BLOB_REPORTS_PREFIX = "moderation/reports/";
+const BLOB_HIDDEN_PREFIX = "moderation/hidden/";
+const BLOB_NONCE_PREFIX = "moderation/nonces/";
+const INVERTED_TS_BASE = 9_999_999_999_999;
+
+/**
+ * Durable private storage backed by Vercel Blob (access: "private").
+ * Every report, hidden-token marker, and replay-protection nonce is stored as its own
+ * private blob so concurrent writes never clobber each other and reports are never publicly readable.
+ */
+export class VercelBlobModerationStore implements ModerationStore {
+  private readonly token: string;
+  private readonly sdkLoader: () => Promise<BlobSdkLike>;
+
+  constructor(token: string, sdk?: BlobSdkLike) {
+    this.token = token;
+    this.sdkLoader = sdk
+      ? async () => sdk
+      : async () => (await import("@vercel/blob")) as unknown as BlobSdkLike;
+  }
+
+  async addReport(report: TokenReport): Promise<void> {
+    const sdk = await this.sdkLoader();
+    const inv = String(Math.max(0, INVERTED_TS_BASE - report.createdAt)).padStart(13, "0");
+    const safeId = report.id.replace(/[^a-zA-Z0-9_-]/g, "");
+    const pathname = `${BLOB_REPORTS_PREFIX}${inv}-${safeId}.json`;
+    await sdk.put(pathname, JSON.stringify(report), {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: false,
+      contentType: "application/json",
+      token: this.token,
+    });
+  }
+
+  async listReports(limit: number): Promise<TokenReport[]> {
+    const sdk = await this.sdkLoader();
+    const cap = Math.max(1, Math.min(limit, MAX_REPORTS_STORED));
+    const { blobs } = await sdk.list({ prefix: BLOB_REPORTS_PREFIX, limit: cap, token: this.token });
+    const out: TokenReport[] = [];
+    const batchSize = 8;
+    for (let i = 0; i < blobs.length; i += batchSize) {
+      const slice = blobs.slice(i, i + batchSize);
+      const loaded = await Promise.all(
+        slice.map(async (b) => {
+          try {
+            const res = await sdk.get(b.pathname, { access: "private", token: this.token });
+            if (!res || !res.stream) return null;
+            const text = await new Response(res.stream).text();
+            return JSON.parse(text) as TokenReport;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const item of loaded) if (item) out.push(item);
+    }
+    out.sort((a, b) => b.createdAt - a.createdAt);
+    return out.slice(0, cap);
+  }
+
+  async listHidden(): Promise<Address[]> {
+    const sdk = await this.sdkLoader();
+    const { blobs } = await sdk.list({ prefix: BLOB_HIDDEN_PREFIX, limit: 1000, token: this.token });
+    const out: Address[] = [];
+    for (const b of blobs) {
+      const name = b.pathname.slice(BLOB_HIDDEN_PREFIX.length).replace(/\.json$/i, "");
+      if (isAddress(name)) out.push(getAddress(name));
+    }
+    return out;
+  }
+
+  async setHidden(token: Address, hidden: boolean): Promise<void> {
+    const sdk = await this.sdkLoader();
+    const addr = getAddress(token);
+    const pathname = `${BLOB_HIDDEN_PREFIX}${addr}.json`;
+    if (hidden) {
+      await sdk.put(pathname, JSON.stringify({ address: addr, hiddenAt: Date.now() }), {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "application/json",
+        token: this.token,
+      });
+    } else {
+      try {
+        await sdk.del(pathname, { token: this.token });
+      } catch {
+        // Already absent.
+      }
+    }
+  }
+
+  async consumeNonce(nonce: string, ttlMs: number): Promise<boolean> {
+    const sdk = await this.sdkLoader();
+    const safeNonce = nonce.replace(/[^a-zA-Z0-9_-]/g, "");
+    const pathname = `${BLOB_NONCE_PREFIX}${safeNonce}.json`;
+    try {
+      await sdk.put(
+        pathname,
+        JSON.stringify({ usedAt: Date.now(), expiresAt: Date.now() + ttlMs }),
+        {
+          access: "private",
+          addRandomSuffix: false,
+          allowOverwrite: false,
+          contentType: "application/json",
+          token: this.token,
+        },
+      );
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/already exists|conflict|409|overwrite/i.test(msg)) return false;
+      throw err;
+    }
+  }
+}
+
 /** In-memory store for tests only. Never used in production because it is not durable. */
 export class MemoryModerationStore implements ModerationStore {
   reports: TokenReport[] = [];
@@ -141,12 +284,14 @@ export function setModerationStoreForTests(store: ModerationStore | null | undef
   overrideStore = store;
 }
 
-/** Returns the durable store, or null when no KV storage is configured. */
+/** Returns the durable store, or null when neither KV nor private Vercel Blob storage is configured. */
 export function getModerationStore(): ModerationStore | null {
   if (overrideStore !== undefined) return overrideStore;
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   if (url && token) return new UpstashModerationStore(url, token);
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  if (blobToken) return new VercelBlobModerationStore(blobToken);
   return null;
 }
 
@@ -266,4 +411,15 @@ export async function readOwnerHiddenTokens(): Promise<Set<string>> {
 
 export function clearOwnerHiddenCache() {
   hiddenCache = null;
+}
+
+/** Filters out any token whose address is in the hidden set (case-insensitive). */
+export function filterModeratedTokens<T extends { address: string }>(
+  tokens: readonly T[],
+  hiddenAddresses: Iterable<string>,
+): T[] {
+  const hidden = new Set<string>();
+  for (const addr of hiddenAddresses) hidden.add(addr.toLowerCase());
+  if (hidden.size === 0) return [...tokens];
+  return tokens.filter((t) => !hidden.has(t.address.toLowerCase()));
 }
