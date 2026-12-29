@@ -28,7 +28,7 @@ At launch time, a creator may configure `extraTaxBps` between `0` and `500` bps 
 - Routed into `FeeRouter` with the exact same `70% / 10% / 20%` split.
 - Note: Launch-time initial buys execute atomically inside `DirectLaunchFactory` and do not incur `extraTaxBps`.
 
-Current V1.4 fee-split proofs are recorded in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md). Earlier V1.3 proofs are in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
+Current V1.5 fee-split proofs are recorded in [`docs/V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md). Historical proofs for the superseded V1.4 are in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md). Earlier V1.3 proofs are in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
 
 ### Historical V1 Mainnet `196` Verified Split Proof (`OKTAX3`, 300 bps)
 - **50% Sell via `TaxRouter.sellForQuote`** (`0xc0bb093d25572e5102e3438f21e85bdd00a9ba8956df1b38ab4e7c9e7d2edb86`):
@@ -42,10 +42,12 @@ Current V1.4 fee-split proofs are recorded in [`docs/V1_4_MAINNET_VERIFICATION.m
 ## 4. Buyback & Burn Reserve
 - The 20% buyback share accumulates in `FeeRouter.pendingBuybackOKB` (or `pendingBuybackQuote[quote]` for non-OKB quotes).
 - While `mainTokenLocked == false`, the V1.5 buyback calls `pokeBuyback()` and `convertQuoteToBuyback(address quote)` revert with `MainTokenNotLocked()` and funds remain safely segregated on `FeeRouter`.
-- Once the platform main token is locked via one-shot `setAndLockMainToken(address)`, anyone can trigger paced buybacks with `pokeBuyback()` and convert quote reserves to OKB with `convertQuoteToBuyback(address quote)`. On V1.4 (live today), buybacks were executor-only `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` calls; V1.5 removes that executor path. See "V1.5 Automatic Buyback & Burn" below.
+- Once the platform main token is locked via one-shot `setAndLockMainToken(address)`, anyone can trigger paced buybacks with `pokeBuyback()` and convert quote reserves to OKB with `convertQuoteToBuyback(address quote)`. On the superseded V1.4, buybacks were executor-only `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` calls; V1.5 removes that executor path. See "V1.5 Automatic Buyback & Burn" below.
 - **V1.5 treasury sweeps:** `FeeRouter.claimTreasuryFees()` and `claimTreasuryFeesQuote(address quote)` can be called by anyone. They always send the accrued treasury share to the immutable `platformTreasury`, so the payout bot can forward treasury fees without holding any treasury authority.
 
 ### V1.5 Automatic Buyback & Burn
+
+**Live verification:** On Dec 29, 2026, all 24 automatic buyback checks passed on a separate X Layer Mainnet test deployment built from the same source as V1.5. The live V1.5 `FeeRouter` had no main token set after that test. See [`V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md#5-live-automatic-buyback-verification).
 
 <!-- BUYBACK-PARAMS:START. Values below are taken from `contracts/src/FeeRouter.sol`. To change a value, edit only the rows between BUYBACK-PARAMS:START and BUYBACK-PARAMS:END and the matching rows in docs/CONTRACTS.md. -->
 

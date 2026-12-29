@@ -1,4 +1,6 @@
-# OKPad V1.4 Live Mainnet Verification & QA (X Layer Mainnet 196)
+# OKPad V1.4 Mainnet Verification & QA (X Layer Mainnet 196)
+
+> **Historical:** V1.4 is superseded by V1.5. The V1.4 contracts are immutable and remain on-chain for tokens launched on them; this report records the verification performed when V1.4 was deployed. See [`V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md) for the live V1.5 deployment.
 
 - **Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **Deployed:** December 29, 2026 (blocks `79,791,453`–`79,791,529`)

@@ -11,11 +11,11 @@ Integration guide for DEX aggregators, price trackers, wallets, indexers, and AI
 | Public RPC | `https://rpc.xlayer.tech` (fallback `https://xlayerrpc.okx.com`) |
 | Explorer | [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer) |
 | Native gas token | OKB (18 decimals) |
-| Deployment start block | `79809137` (V1.4 `FeeRouter`; `DirectLaunchFactory` was created in block `79791458`) |
+| Deployment start block | `79809137` (V1.5 `FeeRouter`; `DirectLaunchFactory` was created in block `79809145`) |
 
-## OKPad contracts
+## OKPad contracts (live V1.5)
 
-All addresses below are taken from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`web/lib/config.ts`](../web/lib/config.ts). Each contract is verified on Sourcify with an exact creation and runtime match (checked Dec 28, 2026).
+All addresses below are taken from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`web/lib/config.ts`](../web/lib/config.ts). All six contracts have an exact runtime match on Sourcify; the directly deployed contracts also have an exact creation match (checked Dec 29, 2026). V1.4 is superseded; see [`V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for its addresses when indexing older tokens.
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ These pools were created by the superseded V1 `DirectLaunchFactory` (`0x404d34F4
 
 ## Quote assets and token list
 
-OKPad V1.4 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
+OKPad V1.5 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
 
 A Uniswap Token Lists formatted file is published at [`tokenlists/xlayer-196.tokenlist.json`](../tokenlists/xlayer-196.tokenlist.json). Validate it with:
 

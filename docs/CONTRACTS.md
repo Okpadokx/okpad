@@ -1,17 +1,17 @@
-# OKPad Smart Contract Architecture (V1.4)
+# OKPad Smart Contract Architecture (V1.5)
 
-OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainnet (Chain ID 196)**. Every launched token mints a fixed supply directly into a single-sided 1% fee-tier Uniswap V3 pool with its LP NFT permanently locked in `LpLocker`.
+OKPad V1.5 is a direct-to-Uniswap V3 token launchpad live on **X Layer Mainnet (Chain ID 196)**. V1.5 supersedes V1.4. Every launched token mints a fixed supply directly into a single-sided 1% fee-tier Uniswap V3 pool with its LP NFT permanently locked in `LpLocker`.
 
-## Live Mainnet (196) Contracts
+## Live V1.5 Mainnet (196) Contracts
 
 | Contract | Address | Bytecode | Explorer |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | 24,119 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529) |
-| `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | 9,369 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a) |
-| `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | 13,048 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060) |
-| `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | 5,036 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
-| `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | 1,489 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x874383527c3d2a4284F0CeC661631B8ef2452661) |
-| `HolderDividendPool` (impl) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | 7,989 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) |
+| `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | 15,922 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529) |
+| `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | 24,175 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a) |
+| `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | 13,608 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060) |
+| `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | 5,011 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
+| `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | 2,997 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x874383527c3d2a4284F0CeC661631B8ef2452661) |
+| `HolderDividendPool` (impl) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | 11,580 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Receiver | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 ## Contract Responsibilities
@@ -82,5 +82,6 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 
 | Scope | Contracts | Mainnet 196 Status |
 | --- | --- | --- |
-| **Live Production (V1.4)** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl) | **Deployed & Sourcify v2 `exact_match`** (byte-for-byte parity with `contracts/src/` at the V1.4 commit `2d3f7ad` verified by `scripts/verify-live-mainnet.mjs`) |
+| **Live Production (V1.5)** | `DirectLaunchFactory`, `LaunchpadTokenDeployer`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl) | **Deployed & Sourcify v2 `exact_match`** (byte-for-byte parity with `contracts/src/` at the V1.5 commit `87aaa47`; see [`V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md)) |
+| **Superseded (V1.4)** | Previous V1.4 deployment | **Superseded by V1.5**; existing tokens remain on these immutable contracts (see [V1.4 addresses](./V1_4_MAINNET_VERIFICATION.md)) |
 | **Undeployed / Reference Only** | `contracts/src/v2/*` (`OKPadV2Hook`, `OKPadV2Factory`), `contracts/src/ReferralVault.sol` | **Not deployed on Mainnet 196** (tested in Foundry only) |

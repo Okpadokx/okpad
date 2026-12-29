@@ -1,11 +1,11 @@
 # OKPad V1.1 Upgrade Notes — Security Fixes & Redeploy Checklist
 
-> **Historical:** V1.1 (block `79,733,501`) has been superseded by the live V1.4 deployment (block `79,791,453`). Current addresses are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
+> **Historical:** V1.1 (block `79,733,501`) has been superseded by later deployments, including V1.4 (block `79,791,453`), which V1.5 superseded. Live V1.5 addresses are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md).
 
 - **Date:** December 28, 2026
 - **Branch:** `fix/v1-1-feerouter-and-slippage`
 - **Target Network:** X Layer Mainnet (Chain ID `196`)
-- **Live Deployment Status:** **Deployed and verified on X Layer Mainnet `196` (block `79,733,501`, PR #68).** All 6 V1.1 contracts are **Sourcify exact-match** verified, and `deployments/xlayer-196.json` / `deployments/xlayer-196-quotes.json` point to the live V1.1 suite (`29` quotes). See [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md) for the formal 10-section audit readiness report.
+- **Historical Deployment Status:** **Deployed and verified on X Layer Mainnet `196` (block `79,733,501`, PR #68).** All 6 V1.1 contracts are **Sourcify exact-match** verified, and `deployments/xlayer-196.json` / `deployments/xlayer-196-quotes.json` point to the live V1.1 suite (`29` quotes). See [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md) for the formal 10-section audit readiness report.
 
 ---
 

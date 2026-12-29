@@ -1,4 +1,4 @@
-> **Historical record:** Superseded by OKPad V1.4 on December 29, 2026 (blocks `79,791,453`–`79,791,529`). See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the live production deployment.
+> **Historical record:** Superseded by OKPad V1.4 on December 29, 2026 (blocks `79,791,453`–`79,791,529`). V1.4 is also superseded. See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the V1.4 record and [`docs/V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md) for the live V1.5 deployment.
 
 # OKPad V1.3 Mainnet Verification Report (X Layer 196)
 

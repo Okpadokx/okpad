@@ -1,6 +1,6 @@
 # OKPad V2 Technical Specification — Planned (V2)
 
-> **Status: Planned (V2).** None of the contracts or mechanics in this document are deployed or live in V1.4. All currently live X Layer Mainnet `196` contracts are documented in [`docs/CONTRACTS.md`](./CONTRACTS.md).
+> **Status: Planned (V2).** None of the contracts or mechanics in this document are deployed or live in V1.5. V1.4 is superseded. All currently live V1.5 X Layer Mainnet `196` contracts are documented in [`docs/CONTRACTS.md`](./CONTRACTS.md).
 
 ## Overview
 

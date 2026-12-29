@@ -2,9 +2,10 @@
 
 Technical specification of the OKPad protocol on X Layer. Every constant, formula, and address in this document was read from `contracts/src/` on the `develop` branch and, where noted, cross-checked against live X Layer Mainnet (`196`) state with read-only `eth_call`s.
 
-OKPad has two generations:
+OKPad V1 is live as V1.5; V2 is not deployed:
 
-- **V1.4 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Six core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).
+- **V1.5 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Seven core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md) and [`V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md)).
+- **V1.4 (superseded):** the previous direct-to-Uniswap V3 deployment. Its contracts remain on-chain for existing tokens (see [`V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md)).
 - **V2 (in the repository, not deployed):** a Uniswap V4 hook design (`contracts/src/v2/`). Nothing in V2 holds mainnet funds today.
 
 ## 1. Components
@@ -17,12 +18,12 @@ OKPad has two generations:
 | `FeeRouter` | `contracts/src/FeeRouter.sol` | Splits collected fees 70 / 10 / 20, holds claimable balances, runs buyback-and-burn once a main token is locked | Yes |
 | `TaxRouter` | `contracts/src/TaxRouter.sol` | Optional launch-time extra tax (0–5%) on swaps routed through it | Yes |
 | `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | Deploys deterministic EIP-1167 `HolderDividendPool` clones with CREATE2 | Yes |
-| `LaunchpadTokenDeployer` *(V1.5)* | `contracts/src/LaunchpadTokenDeployer.sol` | Extracted CREATE2 deployer for `LaunchpadToken` (one-shot `setFactory`, `predict`, `deploy`) keeping `DirectLaunchFactory` under EIP-170 | Pre-deploy (V1.5) |
-| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token dividend pool (V1.4 live: staking vault; V1.5: automatic on-chain time-weighted rounds with wallet push payouts and `claim()` fallback) | Yes (V1.4 impl; V1.5 pre-deploy) |
+| `LaunchpadTokenDeployer` *(V1.5)* | `contracts/src/LaunchpadTokenDeployer.sol` | Extracted CREATE2 deployer for `LaunchpadToken` (one-shot `setFactory`, `predict`, `deploy`) keeping `DirectLaunchFactory` under EIP-170 | Yes (V1.5) |
+| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token dividend pool (superseded V1.4: staking vault; V1.5: automatic on-chain time-weighted rounds with wallet push payouts and `claim()` fallback) | Yes (V1.5 impl; V1.4 impl superseded) |
 | `LaunchMath` | `contracts/src/libraries/LaunchMath.sol` | Fixed-point tick and sqrt-price helpers for non-WOKB quote ranges | Library (linked into the factory) |
 | `OKPadV2Factory` | `contracts/src/v2/OKPadV2Factory.sol` | Registers and initializes V4 pools through `OKPadV2Hook` | No |
 | `OKPadV2Hook` | `contracts/src/v2/OKPadV2Hook.sol` | V4 hook: LP removal lock, anti-snipe fee decay, modules, fee accounting | No |
-| `ReferralVault` | `contracts/src/ReferralVault.sol` | Pull-based referral registry and fee-sharing vault for add-on routers and V2 hooks; referral share capped at `MAX_REFERRAL_BPS = 2500` (25%) | No |
+| `ReferralVault` | `contracts/src/ReferralVault.sol` | Undeployed referral registry. Referrals currently pay no fees or rewards; `FeeRouter` pays no referral share | No |
 
 ## 2. V1 launch flow
 
@@ -128,7 +129,7 @@ The 20% share accumulates in `pendingBuybackOKB` or `pendingBuybackQuote[quote]`
 - `pokeBuyback()` (permissionless): spends a linearly paced clip of `pendingBuybackOKB`, wraps it into WOKB, swaps WOKB → `mainToken` on the 1% pool under a dual-window TWAP guard (30-minute and 3-minute TWAPs, one-sided check), and sends the bought tokens to `0x000000000000000000000000000000000000dEaD`. The caller receives a small OKB reward.
 - `convertQuoteToBuyback(address quote)` (permissionless): converts a paced clip of `pendingBuybackQuote[quote]` to OKB along the owner-configured 1-hop or 2-hop V3 route for that quote, under the same TWAP guard, and adds the OKB (minus the caller reward) to `pendingBuybackOKB`.
 
-Parameters, bounds, and route details are in [`FEES_AND_BUYBACK.md`](./FEES_AND_BUYBACK.md). On V1.4, buybacks used the executor-only functions above. Live state: `mainToken == address(0)` and `mainTokenLocked == false`, so no buyback has executed.
+Parameters, bounds, and route details are in [`FEES_AND_BUYBACK.md`](./FEES_AND_BUYBACK.md). On V1.4, buybacks used the executor-only functions above. V1.5 state when deployment was verified: `mainToken == address(0)` and `mainTokenLocked == false`, so no buyback had executed on the live V1.5 `FeeRouter`. The automatic buyback was tested on a separate mainnet deployment (see [`V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md#5-live-automatic-buyback-verification)).
 
 Historical limitation of the initial V1 `FeeRouter`, fixed in V1.1: `executeBuybackAndBurnQuote` calls `IWOKB.withdraw`, which sends native OKB to `FeeRouter`, but `FeeRouter` has no `receive()` or payable `fallback()`. The unwrap therefore reverts, and the quote buyback path cannot complete until a new `FeeRouter` is deployed. The deployed contracts are immutable, so this is documented rather than patched in place.
 
@@ -155,7 +156,7 @@ Collected tax is forwarded to `FeeRouter` and split 70 / 10 / 20 like LP fees. T
 > - A permissionless keeper closes rounds around ~$1.50 accrued and pushes payouts directly to wallets (carrying over per-holder shares under ~$0.15; both configurable keeper settings), while any holder can call `claim()` directly on-chain as a fallback. Failed automatic pushes are isolated per holder and stay claimable for `EXPIRY_DURATION` = 90 days before anyone can return them to the pot with `reclaimExpired` / `batchReclaimExpired`. Push payouts are capped at `PUSH_GAS_LIMIT` = 100,000 gas (native OKB) and `PUSH_ERC20_GAS_LIMIT` = 150,000 gas (ERC-20).
 > - Views: `roundInfo`, `roundWeight`, `roundCount`, `currentRoundInfo`, `failedPayoutOf`, plus `streamInfo()` compatibility view returning `streamStart = current round start` and `streamTotal = streamDistributed = last completed round amount`. See [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md).
 
-#### V1.4 live behavior (staking pools)
+#### Superseded V1.4 behavior (staking pools)
 
 A creator who wants holder dividends sets the token's `feeRecipient` to the token's deterministic `HolderDividendPool`. Then 100% of the 70% creator share flows to that pool. There is no partial split: the fee recipient is a single address.
 
