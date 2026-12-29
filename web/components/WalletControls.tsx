@@ -27,8 +27,8 @@ export function WalletControls() {
           className="rounded-full border border-line bg-card px-2.5 py-1.5 text-xs tabular text-ink sm:text-sm"
           onClick={() => setPopover((open) => !open)}
         >
-          <span className="sm:hidden">{pillAddr(wallet.account)}</span>
-          <span className="hidden sm:inline">
+          <span className="md:hidden">{pillAddr(wallet.account)}</span>
+          <span className="hidden md:inline">
             {formatOkb(wallet.balance)} OKB · {pillAddr(wallet.account)}
           </span>
         </button>
