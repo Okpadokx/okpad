@@ -1,3 +1,6 @@
+import type { QuoteAsset } from "./quotes.ts";
+type Address = `0x${string}`;
+
 export const BPS_DENOMINATOR = 10_000n;
 export const MIN_SLIPPAGE_PCT = 0.01;
 export const MAX_SLIPPAGE_PCT = 50;
@@ -79,10 +82,60 @@ export function taxedHopBlockedMessage(quoteSymbol: string, extraTaxBps: number)
   return `Taxed ${quoteSymbol} pairs must be traded in ${quoteSymbol} so the ${pct}% launch tax applies.`;
 }
 
+const WOKB_FOR_HOPS: Address = "0xe538905cf8410324e03A5A23C1c177a474D59b2b";
+/**
+ * Pools between WOKB and `quote` on the OKB multi-hop route, in WOKB -> quote order.
+ * Mirrors hopPath: USDC/USDG/USDT0 use WOKB -(500)-> quote; other quotes use
+ * WOKB -(hop.feeIn)-> hop.token -(hop.feeOut)-> quote.
+ */
+export function hopConversionLegs(asset: QuoteAsset | undefined): { tokenIn: Address; tokenOut: Address; fee: number }[] | null {
+  if (!asset || asset.kind === "okb") return null;
+  if (asset.kind === "usdc") return [{ tokenIn: WOKB_FOR_HOPS, tokenOut: asset.address, fee: 500 }];
+  if (!asset.hop) return null;
+  const legs = [{ tokenIn: WOKB_FOR_HOPS, tokenOut: asset.hop.token, fee: asset.hop.feeIn }];
+  if (asset.hop.token.toLowerCase() !== asset.address.toLowerCase()) {
+    legs.push({ tokenIn: asset.hop.token, tokenOut: asset.address, fee: asset.hop.feeOut });
+  }
+  return legs;
+}
+
+export const ONE_OKB = 10n ** 18n;
+
+/**
+ * Converts an amount through one Uniswap V3 pool at its current spot price (slot0 sqrtPriceX96), before fees.
+ * sqrtPriceX96 encodes sqrt(token1/token0) in raw units, so no decimal adjustment is needed.
+ */
+export function spotConvertThroughPool(amountIn: bigint, sqrtPriceX96: bigint, tokenInIsToken0: boolean): bigint {
+  if (amountIn <= 0n || sqrtPriceX96 <= 0n) return 0n;
+  const priceX192 = sqrtPriceX96 * sqrtPriceX96;
+  const q192 = 2n ** 192n;
+  return tokenInIsToken0 ? (amountIn * priceX192) / q192 : (amountIn * q192) / priceX192;
+}
+
+/**
+ * Spot rate of the OKB conversion leg(s) of a multi-hop route: quote smallest-units per 1 OKB (1e18 wei),
+ * before fees. `legs` are the pools between WOKB and the quote asset, in WOKB -> quote order.
+ */
+export function hopSpotQuotePerOkb(
+  legs: { sqrtPriceX96: bigint; tokenInIsToken0: boolean }[],
+): bigint | null {
+  if (legs.length === 0) return null;
+  let amount = ONE_OKB;
+  for (const leg of legs) {
+    amount = spotConvertThroughPool(amount, leg.sqrtPriceX96, leg.tokenInIsToken0);
+    if (amount <= 0n) return null;
+  }
+  return amount;
+}
+
 /**
  * Computes pool price impact in basis points using spotPrice (quote smallest-units per 1 whole token).
  * Accounts for buy/sell tax so tax itself is not misreported as price impact.
- * Returns null for multi-hop OKB routes where amountIn is in OKB while spotPrice is in another quote asset.
+ *
+ * Multi-hop OKB routes (useHop): amountIn (buy) or quoteOut (sell) is in OKB while spotPrice is in the
+ * quote asset. Pass hopQuotePerOkb, the spot rate of the OKB <-> quote leg(s) in quote smallest-units per
+ * 1 OKB. The OKB side is converted at that spot rate, so the result is the impact against the combined
+ * spot price of the whole route. Returns null when that rate is missing.
  */
 export function computePriceImpactBps(opts: {
   side: "buy" | "sell";
@@ -92,24 +145,39 @@ export function computePriceImpactBps(opts: {
   tokenDecimals?: number;
   extraTaxBps?: number;
   useHop?: boolean;
+  hopQuotePerOkb?: bigint | null;
 }): number | null {
-  if (opts.useHop) return null;
   if (opts.spotPrice <= 0n || opts.quoteOut <= 0n || opts.amountIn <= 0n) return null;
   const tokenScale = 10n ** BigInt(opts.tokenDecimals ?? 18);
   const taxBps = opts.extraTaxBps ?? 0;
+  let amountIn = opts.amountIn;
+  let quoteOut = opts.quoteOut;
+
+  if (opts.useHop) {
+    const rate = opts.hopQuotePerOkb ?? 0n;
+    if (rate <= 0n) return null;
+    if (opts.side === "buy") {
+      // OKB in -> equivalent quote in at the spot OKB/quote rate.
+      amountIn = (opts.amountIn * rate) / ONE_OKB;
+    } else {
+      // OKB out -> equivalent quote out at the spot OKB/quote rate.
+      quoteOut = (opts.quoteOut * rate) / ONE_OKB;
+    }
+    if (amountIn <= 0n || quoteOut <= 0n) return null;
+  }
 
   let expectedAtSpot = 0n;
   if (opts.side === "buy") {
-    const { swapIn } = applyBuyTaxToInput(opts.amountIn, taxBps);
+    const { swapIn } = applyBuyTaxToInput(amountIn, taxBps);
     if (swapIn <= 0n) return null;
     expectedAtSpot = (swapIn * tokenScale) / opts.spotPrice;
   } else {
-    const spotRawOut = (opts.amountIn * opts.spotPrice) / tokenScale;
+    const spotRawOut = (amountIn * opts.spotPrice) / tokenScale;
     expectedAtSpot = applySellTaxToOutput(spotRawOut, taxBps).netOut;
   }
 
   if (expectedAtSpot <= 0n) return null;
-  const diff = expectedAtSpot > opts.quoteOut ? expectedAtSpot - opts.quoteOut : 0n;
+  const diff = expectedAtSpot > quoteOut ? expectedAtSpot - quoteOut : 0n;
   const bps = Number((diff * BPS_DENOMINATOR) / expectedAtSpot);
   return Number.isFinite(bps) ? bps : null;
 }
