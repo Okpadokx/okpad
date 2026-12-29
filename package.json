@@ -9,6 +9,8 @@
     "build:web": "make build-web",
     "verify:manifests": "make verify-manifests",
     "verify:mainnet": "make verify-mainnet",
-    "check:rpc": "make check-rpc"
+    "check:rpc": "make check-rpc",
+    "sync:addresses": "node scripts/sync-addresses.mjs --write",
+    "verify:docs": "node scripts/sync-addresses.mjs --check && node scripts/check-docs-links.mjs"
   }
 }
