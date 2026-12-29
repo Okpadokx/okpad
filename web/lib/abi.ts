@@ -112,6 +112,14 @@ export const launchpadAbi = [
       { name: "metadataURI", type: "string", indexed: false },
     ],
   },
+  { type: "function", name: "MAX_LAUNCH_FEE_OKB", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "LAUNCH_OBSERVATION_CARDINALITY", stateMutability: "view", inputs: [], outputs: [{ type: "uint16" }] },
+  { type: "error", name: "LaunchFeeTooHigh", inputs: [] },
+  { type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "pendingOwner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "transferOwnership", stateMutability: "nonpayable", inputs: [{ name: "newOwner", type: "address" }], outputs: [] },
+  { type: "function", name: "acceptOwnership", stateMutability: "nonpayable", inputs: [], outputs: [] },
+  { type: "event", name: "OwnershipTransferStarted", inputs: [{ name: "previousOwner", type: "address", indexed: true }, { name: "newOwner", type: "address", indexed: true }] },
 ] as const;
 
 export const feeRouterAbi = [
@@ -150,6 +158,11 @@ export const feeRouterAbi = [
       { name: "tokensBurned", type: "uint256", indexed: false },
     ],
   },
+  { type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "pendingOwner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "transferOwnership", stateMutability: "nonpayable", inputs: [{ name: "newOwner", type: "address" }], outputs: [] },
+  { type: "function", name: "acceptOwnership", stateMutability: "nonpayable", inputs: [], outputs: [] },
+  { type: "event", name: "OwnershipTransferStarted", inputs: [{ name: "previousOwner", type: "address", indexed: true }, { name: "newOwner", type: "address", indexed: true }] },
 ] as const;
 
 export const lpLockerAbi = [
@@ -185,6 +198,11 @@ export const lpLockerAbi = [
     inputs: [{ name: "", type: "address" }],
     outputs: [{ type: "uint256" }],
   },
+  { type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "pendingOwner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "transferOwnership", stateMutability: "nonpayable", inputs: [{ name: "newOwner", type: "address" }], outputs: [] },
+  { type: "function", name: "acceptOwnership", stateMutability: "nonpayable", inputs: [], outputs: [] },
+  { type: "event", name: "OwnershipTransferStarted", inputs: [{ name: "previousOwner", type: "address", indexed: true }, { name: "newOwner", type: "address", indexed: true }] },
 ] as const;
 
 export const erc20Abi = [
@@ -499,6 +517,12 @@ export const holderDividendPoolAbi = [
     ],
   },
   { type: "error", name: "CollectionFailed", inputs: [] },
+  { type: "function", name: "PARKED_STREAM_DURATION", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "pendingParkedNotification", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "streamedReserve", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "lastStreamUpdate", stateMutability: "view", inputs: [], outputs: [{ type: "uint64" }] },
+  { type: "function", name: "streamEnd", stateMutability: "view", inputs: [], outputs: [{ type: "uint64" }] },
+  { type: "event", name: "ParkedReleaseQueued", inputs: [{ name: "amount", type: "uint256", indexed: false }, { name: "streamedReserve", type: "uint256", indexed: false }, { name: "streamEnd", type: "uint64", indexed: false }] },
 ] as const;
 
 export const multicall3Abi = [

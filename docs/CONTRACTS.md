@@ -39,7 +39,7 @@ OKPad V1.5 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 - Accepts Uniswap V3 LP NFTs strictly from `DirectLaunchFactory`.
 - Exposes **no** `withdraw`, `transfer`, `decreaseLiquidity`, or `burn` entrypoints — LP NFTs are permanently non-withdrawable.
 - Exposes permissionless `collectFees(uint256 tokenId)` and `collectFeesForToken(address token)`: collects accrued 1% LP fees, swaps token-side fees into the pool's quote asset, and routes proceeds to `FeeRouter`.
-- **V1.5:** for tokens with Holder Dividends enabled, `collectFees` and `collectFeesForToken` revert with `OnlyAuthorizedCollector()` unless the caller is the token's `HolderDividendPool` (which calls them from `syncRewards()`). `swapPendingTokenFees` on a dividend token accepts only the pool or the owner.
+- **V1.5 / V1.6:** for tokens with Holder Dividends enabled, `collectFees` and `collectFeesForToken` revert with `OnlyAuthorizedCollector()` unless the caller is the token's `HolderDividendPool` (which calls them from `syncRewards()`). In V1.6, `LpLocker` passes a TWAP-derived `sqrtPriceLimitX96` (5% max slippage) so partial fills swap what fits and park any remainder; `swapPendingTokenFees` on a dividend token accepts the pool, the owner, or the token creator (creator always enforces the TWAP floor; no-TWAP recovery remains owner-only); and released parked-fee proceeds notify `HolderDividendPool` to stream linearly over `PARKED_STREAM_DURATION` (24 hours).
 
 ### 4. `FeeRouter.sol`
 - Accepts fees strictly from `LpLocker` and `TaxRouter` (one-shot locked via `wiringLocked = true` and `taxRouterLocked = true`).
@@ -74,7 +74,8 @@ OKPad V1.5 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 | `FeeRouter.proposeQuoteConversionRoute` / `executeQuoteConversionRoute` / `cancelQuoteConversionRoute` | Owner (V1.5) | Adds a route for a quote that has none. Execution is possible only after `QUOTE_ROUTE_DELAY` (48 hours) from the proposal; the proposal is public in `pendingQuoteRoutes(quote)` and can be cancelled before execution |
 | Buyback reserve withdrawal / unguarded executor | Nobody | Removed; funds can only flow through TWAP-guarded `pokeBuyback()` / `convertQuoteToBuyback()` |
 | `DirectLaunchFactory.setQuote` | Owner | Quote whitelist & starting MC presets |
-| `DirectLaunchFactory.setLaunchFeeOKB` | Owner | Launch fee configuration (currently `0.01 OKB`) |
+| `DirectLaunchFactory.setLaunchFeeOKB` | Owner | Launch fee configuration (default `0.01 OKB`, hard-capped at `MAX_LAUNCH_FEE_OKB = 1 OKB` in V1.6) |
+| `transferOwnership` / `acceptOwnership` (V1.6) | Owner -> Pending Owner | Two-step `Ownable2Step` on every ownable contract (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `LaunchpadTokenDeployer`, `HolderDividendFactory`, `ReferralVault`) |
 | LP NFT withdrawal | Nobody | Not implemented in bytecode |
 | Token minting / freezing | Nobody | Not implemented in `LaunchpadToken` |
 
