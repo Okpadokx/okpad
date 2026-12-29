@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test, console2} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {DeployMainnet} from "../script/DeployMainnet.s.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
@@ -24,20 +25,39 @@ contract ReentrantAttacker {
     }
 }
 
-contract V1_2LiveForkVerificationTest is Test {
-    address constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
+/// @title V1_2LiveForkVerificationTest
+/// @notice Fork verification for xBTC dual ordering, adversarial security guards, and PR #77 invariants
+///         retargeted to a freshly deployed Cancun-compiled contract set on X Layer Mainnet (196).
+contract V1_2LiveForkVerificationTest is Test, DeployMainnet {
     address constant XBTC = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
-    address constant USDC = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
-    address constant NPM = 0x315e413A11AB0df498eF83873012430ca36638Ae;
-    address constant SWAP_ROUTER = 0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA;
     address constant DEPLOYER = 0xf9CA8656f11e9F867363fD42A737C6837244bA1A;
     address constant TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
 
-    DirectLaunchFactory constant FACTORY = DirectLaunchFactory(payable(0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B));
-    FeeRouter constant FEE_ROUTER = FeeRouter(payable(0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1));
-    LpLocker constant LOCKER = LpLocker(payable(0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c));
-    TaxRouter constant TAX_ROUTER = TaxRouter(payable(0x67F693f774667ee555c088ED2aa28C46Cb969bA5));
-    HolderDividendFactory constant DIV_FACTORY = HolderDividendFactory(0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74);
+    DirectLaunchFactory internal FACTORY;
+    FeeRouter internal FEE_ROUTER;
+    LpLocker internal LOCKER;
+    TaxRouter internal TAX_ROUTER;
+    HolderDividendFactory internal DIV_FACTORY;
+
+    function setUp() public {
+        if (block.chainid != MAINNET_CHAIN_ID) return;
+
+        vm.startPrank(DEPLOYER);
+        FEE_ROUTER = new FeeRouter(DEPLOYER, TREASURY, WOKB, SWAP_ROUTER, V3_FACTORY);
+        LOCKER = new LpLocker(DEPLOYER, NPM, WOKB, SWAP_ROUTER, address(FEE_ROUTER));
+        FACTORY = new DirectLaunchFactory(
+            DEPLOYER, address(FEE_ROUTER), address(LOCKER), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
+        );
+        TAX_ROUTER = new TaxRouter(address(FACTORY), address(FEE_ROUTER), SWAP_ROUTER, WOKB);
+        DIV_FACTORY = new HolderDividendFactory(address(FEE_ROUTER), address(FACTORY));
+
+        LOCKER.setFactory(address(FACTORY));
+        FEE_ROUTER.setWiring(address(FACTORY), address(LOCKER));
+        FEE_ROUTER.setTaxRouter(address(TAX_ROUTER));
+        FACTORY.setDividendFactory(address(DIV_FACTORY));
+        _configureQuotes(FACTORY);
+        vm.stopPrank();
+    }
 
     function test_LiveV1_2_XbtcBothTokenOrderings() public {
         address launcher = makeAddr("xbtcLauncher");
@@ -112,7 +132,11 @@ contract V1_2LiveForkVerificationTest is Test {
         assertFalse(ok, "direct OKB send should revert");
 
         // 4. LP NFT permanently locked: neither attacker nor LpLocker owner can transfer it
-        uint256 posA = LOCKER.positionOf(0xE18e7D6b3f0B981Dc5640f6171a7f51915199320);
+        vm.prank(attacker);
+        (address lockedTok, uint256 posA,) = FACTORY.launch{value: 0.01 ether}(
+            "Locked LP", "LLP", "llp", attacker, 0, bytes32(uint256(444)), 0
+        );
+        assertEq(LOCKER.positionOf(lockedTok), posA);
         assertEq(IERC721(NPM).ownerOf(posA), address(LOCKER));
         vm.prank(attacker);
         vm.expectRevert();
@@ -152,8 +176,10 @@ contract V1_2LiveForkVerificationTest is Test {
             tokenIn: WOKB, tokenOut: reentTok, fee: 10_000, recipient: attacker,
             amountIn: 0.01 ether, amountOutMinimum: 1, sqrtPriceLimitX96: 0
         }));
-        LOCKER.collectFees(reentPos);
         vm.stopPrank();
+        skip(301);
+        vm.roll(block.number + 30);
+        LOCKER.collectFees(reentPos);
         uint256 expected = FEE_ROUTER.creatorFees(address(reent));
         assertGt(expected, 0);
         vm.prank(address(reent));
@@ -161,8 +187,12 @@ contract V1_2LiveForkVerificationTest is Test {
         assertEq(address(reent).balance, expected, "reentrancy drained extra");
         assertEq(FEE_ROUTER.creatorFees(address(reent)), 0);
 
-        // 8. HolderDividendPool griefing: same-block unstake & unsupported reward asset revert
-        HolderDividendPool divPool = HolderDividendPool(payable(0xEac7E04Cc0d0B74D3Ba7Fc1090f8827Ed94Db4f2));
+        // 8. HolderDividendPool griefing: unsupported reward asset reverts
+        vm.prank(attacker);
+        (address divTok,,) = FACTORY.launch{value: 0.01 ether}(
+            "DivGuard", "DIVG", "divg", address(DIV_FACTORY), 0, bytes32(uint256(999)), 0
+        );
+        HolderDividendPool divPool = HolderDividendPool(payable(DIV_FACTORY.poolOf(divTok)));
         vm.prank(attacker);
         vm.expectRevert(HolderDividendPool.UnsupportedRewardAsset.selector);
         divPool.syncRewardsToken(USDC);

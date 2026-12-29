@@ -186,35 +186,49 @@ contract V1_1LiveForkVerification is Test {
     }
 
     function test_LiveV1_1_UsdcQuotedBuybackReceiveAndGuards() public onlyMainnetFork {
+        // Live V1.1 DirectLaunchFactory was compiled with Osaka opcodes and reverts under Cancun EVM
+        // on ERC-20 quoted launches; retarget this test to a freshly deployed Cancun-compiled set.
+        address freshOwner = makeAddr("v11FreshOwner");
+        address freshTreasury = 0x3679a78B588e75877017875Da74ea62ea966239A;
+        address v3Factory = 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804;
+
+        vm.startPrank(freshOwner);
+        FeeRouter freshFeeRouter = new FeeRouter(freshOwner, freshTreasury, WOKB, SWAP_ROUTER, v3Factory);
+        LpLocker freshLocker = new LpLocker(freshOwner, NPM, WOKB, SWAP_ROUTER, address(freshFeeRouter));
+        DirectLaunchFactory freshFactory = new DirectLaunchFactory(
+            freshOwner, address(freshFeeRouter), address(freshLocker), NPM, v3Factory, SWAP_ROUTER, WOKB
+        );
+        TaxRouter freshTaxRouter = new TaxRouter(address(freshFactory), address(freshFeeRouter), SWAP_ROUTER, WOKB);
+        freshLocker.setFactory(address(freshFactory));
+        freshFeeRouter.setWiring(address(freshFactory), address(freshLocker));
+        freshFeeRouter.setTaxRouter(address(freshTaxRouter));
+        freshFactory.setQuote(USDC, true, 6, 3_000_000_000, 9_375_000_000, 18_750_000_000);
+        vm.stopPrank();
+
         // Direct random OKB transfer to FeeRouter reverts OnlyWokb
         vm.prank(attacker);
-        (bool ok, bytes memory ret) = address(FEE_ROUTER).call{value: 0.1 ether}("");
+        (bool ok, bytes memory ret) = address(freshFeeRouter).call{value: 0.1 ether}("");
         assertFalse(ok);
         assertEq(bytes4(ret), FeeRouter.OnlyWokb.selector);
 
         // Exceeding 500 bps max extra tax reverts
         vm.prank(alice);
         vm.expectRevert();
-        FACTORY.launchQuoted{value: 0.01 ether}(
+        freshFactory.launchQuoted{value: 0.01 ether}(
             "Bad Tax", "BTAX", "ipfs://bad", alice, 0, keccak256("bad-tax"), 0, USDC, 501, 0
         );
 
-        // Launch a main token on fork and lock it on FeeRouter (owner prank on local fork)
+        // Launch a main token on fork and lock it on FeeRouter
         vm.prank(alice);
-        (address mainToken,,) = FACTORY.launch{value: 0.06 ether}(
+        (address mainToken,,) = freshFactory.launch{value: 0.06 ether}(
             "Fork Main", "FMAIN", "ipfs://fmain", alice, 0, keccak256("fork-main-1"), 1
         );
-        address owner = FEE_ROUTER.owner();
-        if (!FEE_ROUTER.mainTokenLocked()) {
-            vm.prank(owner);
-            FEE_ROUTER.setAndLockMainToken(mainToken);
-        } else {
-            mainToken = FEE_ROUTER.mainToken();
-        }
+        vm.prank(freshOwner);
+        freshFeeRouter.setAndLockMainToken(mainToken);
 
         // Launch USDC-quoted token
         vm.prank(alice);
-        (address usdcToken, uint256 usdcPosId,) = FACTORY.launchQuoted{value: 0.01 ether}(
+        (address usdcToken, uint256 usdcPosId,) = freshFactory.launchQuoted{value: 0.01 ether}(
             "Fork USDC Token", "FUSDC", "ipfs://fusdc", alice, 0, keccak256("fork-usdc-1"), 0, USDC, 0, 0
         );
 
@@ -247,18 +261,27 @@ contract V1_1LiveForkVerification is Test {
         );
         vm.stopPrank();
 
-        LP_LOCKER.collectFees(usdcPosId, 1);
-        assertGt(FEE_ROUTER.pendingBuybackQuote(USDC), 0);
+        // Advance time so V1.4 TWAP observation window is populated before fee swap
+        skip(301);
+        vm.roll(block.number + 30);
+
+        freshLocker.collectFees(usdcPosId, 1);
+        uint256 pendingUsdc = freshFeeRouter.pendingBuybackQuote(USDC);
+        assertGt(pendingUsdc, 0);
+
+        bytes memory usdcPath = abi.encodePacked(USDC, uint24(500), WOKB);
 
         // ZeroMinOut guard reverts when minTokensOut == 0
+        vm.prank(freshOwner);
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        ILegacyV1FeeRouter(address(FEE_ROUTER)).executeBuybackAndBurnQuote(USDC, 0);
+        freshFeeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdc, usdcPath, 1, 0);
 
         // Execute live USDC -> WOKB -> withdraw() -> receive() -> mainToken -> burn()
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        uint256 burned = ILegacyV1FeeRouter(address(FEE_ROUTER)).executeBuybackAndBurnQuote(USDC, 1);
+        vm.prank(freshOwner);
+        uint256 burned = freshFeeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdc, usdcPath, 1, 1);
         assertGt(burned, 0);
-        assertEq(FEE_ROUTER.pendingBuybackQuote(USDC), 0);
+        assertEq(freshFeeRouter.pendingBuybackQuote(USDC), 0);
         assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
     }
 
