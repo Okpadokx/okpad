@@ -190,17 +190,19 @@ contract PlatformFeeCaptureTest is Test {
         assertEq(feeRouter.creatorFees(creator), expectedCreator, "exact 70% creator");
         assertEq(locker.pendingTokenFees(token), 0, "no parked token fees");
 
-        // Prove keeper/owner cannot sweep treasury fees today (pull-only OnlyTreasury gate)
-        vm.prank(keeper);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
-        feeRouter.claimTreasuryFees();
-
-        // Treasury claims and receives exact 10%
+        // Keeper (any caller) can sweep treasury fees; funds go strictly to immutable PLATFORM_TREASURY
+        uint256 keeperBefore = keeper.balance;
         uint256 treasuryBefore = PLATFORM_TREASURY.balance;
-        vm.prank(PLATFORM_TREASURY);
+        vm.prank(keeper);
         feeRouter.claimTreasuryFees();
+        assertEq(keeper.balance, keeperBefore, "caller must receive nothing");
         assertEq(PLATFORM_TREASURY.balance - treasuryBefore, expectedTreasury, "treasury received exact 10%");
         assertEq(feeRouter.treasuryFees(), 0);
+
+        // Second sweep reverts NothingToClaim
+        vm.prank(PLATFORM_TREASURY);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
+        feeRouter.claimTreasuryFees();
     }
 
     // -------------------------------------------------------------------------
@@ -230,17 +232,19 @@ contract PlatformFeeCaptureTest is Test {
             assertEq(feeRouter.pendingBuybackQuote(q), expectedBuyback, "exact 20% quote buyback");
             assertEq(feeRouter.creatorFeesQuote(creator, q), expectedCreator, "exact 70% quote creator");
 
-            // Non-treasury cannot claim
-            vm.prank(keeper);
-            vm.expectRevert(FeeRouter.OnlyTreasury.selector);
-            feeRouter.claimTreasuryFeesQuote(q);
-
-            // Treasury claims exact ERC-20 balance
+            // Keeper (any caller) can sweep ERC-20 quote treasury fees strictly to PLATFORM_TREASURY
+            uint256 keeperBalBefore = IERC20(q).balanceOf(keeper);
             uint256 beforeBal = IERC20(q).balanceOf(PLATFORM_TREASURY);
-            vm.prank(PLATFORM_TREASURY);
+            vm.prank(keeper);
             feeRouter.claimTreasuryFeesQuote(q);
+            assertEq(IERC20(q).balanceOf(keeper), keeperBalBefore, "caller must receive no quote tokens");
             assertEq(IERC20(q).balanceOf(PLATFORM_TREASURY) - beforeBal, expectedTreasury);
             assertEq(feeRouter.treasuryFeesQuote(q), 0);
+
+            // Empty follow-up sweep reverts NothingToClaim
+            vm.prank(PLATFORM_TREASURY);
+            vm.expectRevert(FeeRouter.NothingToClaim.selector);
+            feeRouter.claimTreasuryFeesQuote(q);
         }
     }
 
@@ -514,5 +518,72 @@ contract PlatformFeeCaptureTest is Test {
         assertEq(feeRouter.pendingBuybackOKB(), 0);
         assertEq(feeRouter.totalOkbSpentOnBuybacks(), 1 ether);
         assertEq(feeRouter.totalMainTokenBurned(), burned);
+    }
+
+    // -------------------------------------------------------------------------
+    // Permissionless Treasury Sweep — Any Caller Can Trigger, Only Treasury Paid
+    // -------------------------------------------------------------------------
+
+    function test_TreasurySweep_PermissionlessNativeAndQuote_OnlyTreasuryReceivesFunds() public {
+        address randomStranger = makeAddr("randomStranger");
+        assertEq(feeRouter.platformTreasury(), PLATFORM_TREASURY, "platformTreasury immutable target");
+
+        // 1) Native OKB fees: random stranger sweeps -> funds go only to PLATFORM_TREASURY
+        vm.prank(creator);
+        (address nativeToken, uint256 nativePosId,) = factory.launch{value: LAUNCH_FEE}(
+            "Sweep OKB", "SWOKB", "ipfs://swokb", creator, 0, bytes32("sweep-okb"), 0
+        );
+        _accrueLpFees(nativePosId, nativeToken, address(wokb), 4 ether, 0);
+        vm.prank(keeper);
+        locker.collectFeesForToken(nativeToken);
+
+        uint256 expectedOkb = (4 ether * 1000) / 10_000;
+        uint256 strangerOkbBefore = randomStranger.balance;
+        uint256 ownerOkbBefore = owner.balance;
+        uint256 treasuryOkbBefore = PLATFORM_TREASURY.balance;
+
+        vm.expectEmit(true, false, false, true, address(feeRouter));
+        emit FeeRouter.TreasuryFeesClaimed(PLATFORM_TREASURY, expectedOkb);
+        vm.prank(randomStranger);
+        feeRouter.claimTreasuryFees();
+
+        assertEq(randomStranger.balance, strangerOkbBefore, "stranger gets 0 OKB");
+        assertEq(owner.balance, ownerOkbBefore, "owner gets 0 OKB");
+        assertEq(PLATFORM_TREASURY.balance - treasuryOkbBefore, expectedOkb, "treasury gets exact 10% OKB");
+        assertEq(feeRouter.treasuryFees(), 0);
+
+        // 2) Owner sweeping native OKB also pays strictly PLATFORM_TREASURY (never owner)
+        _accrueLpFees(nativePosId, nativeToken, address(wokb), 1 ether, 0);
+        vm.prank(keeper);
+        locker.collectFeesForToken(nativeToken);
+        uint256 expectedOkb2 = (1 ether * 1000) / 10_000;
+        uint256 ownerBeforeSecondSweep = owner.balance;
+        treasuryOkbBefore = PLATFORM_TREASURY.balance;
+        vm.prank(owner);
+        feeRouter.claimTreasuryFees();
+        assertEq(owner.balance, ownerBeforeSecondSweep, "owner gets 0 OKB on sweep");
+        assertEq(PLATFORM_TREASURY.balance - treasuryOkbBefore, expectedOkb2, "treasury gets 100% of owner-triggered sweep");
+
+        // 3) ERC-20 quote fees (USDC): random stranger sweeps -> funds go only to PLATFORM_TREASURY
+        vm.prank(creator);
+        (address usdcToken, uint256 usdcPosId,) = factory.launchQuoted{value: LAUNCH_FEE}(
+            "Sweep USDC", "SWUSDC", "ipfs://swusdc", creator, 0, bytes32("sweep-usdc"), 0, address(usdc), 0, 0
+        );
+        _accrueLpFees(usdcPosId, usdcToken, address(usdc), 2_500e6, 0);
+        vm.prank(keeper);
+        locker.collectFeesForToken(usdcToken);
+
+        uint256 expectedUsdc = (2_500e6 * 1000) / 10_000;
+        uint256 strangerUsdcBefore = usdc.balanceOf(randomStranger);
+        uint256 treasuryUsdcBefore = usdc.balanceOf(PLATFORM_TREASURY);
+
+        vm.expectEmit(true, true, false, true, address(feeRouter));
+        emit FeeRouter.TreasuryQuoteFeesClaimed(PLATFORM_TREASURY, address(usdc), expectedUsdc);
+        vm.prank(randomStranger);
+        feeRouter.claimTreasuryFeesQuote(address(usdc));
+
+        assertEq(usdc.balanceOf(randomStranger), strangerUsdcBefore, "stranger gets 0 USDC");
+        assertEq(usdc.balanceOf(PLATFORM_TREASURY) - treasuryUsdcBefore, expectedUsdc, "treasury gets exact 10% USDC");
+        assertEq(feeRouter.treasuryFeesQuote(address(usdc)), 0);
     }
 }

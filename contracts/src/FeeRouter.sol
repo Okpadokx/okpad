@@ -50,7 +50,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
 
     error ZeroAddress();
     error OnlyFeeSource();
-    error OnlyTreasury();
     error OnlyBuybackExecutor();
     error WiringAlreadyLocked();
     error WiringIncomplete();
@@ -202,8 +201,8 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         IERC20(quote).safeTransfer(msg.sender, amount);
     }
 
+    /// @notice Permissionless sweep of accrued native OKB treasury fees strictly to the immutable platformTreasury.
     function claimTreasuryFees() external nonReentrant {
-        if (msg.sender != platformTreasury) revert OnlyTreasury();
         uint256 amount = treasuryFees;
         if (amount == 0) revert NothingToClaim();
         treasuryFees = 0;
@@ -212,8 +211,8 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (!ok) revert ClaimFailed();
     }
 
+    /// @notice Permissionless sweep of accrued ERC-20 quote treasury fees strictly to the immutable platformTreasury.
     function claimTreasuryFeesQuote(address quote) external nonReentrant {
-        if (msg.sender != platformTreasury) revert OnlyTreasury();
         uint256 amount = treasuryFeesQuote[quote];
         if (amount == 0) revert NothingToClaim();
         treasuryFeesQuote[quote] = 0;

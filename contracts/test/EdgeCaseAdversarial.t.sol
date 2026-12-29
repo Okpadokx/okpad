@@ -809,9 +809,9 @@ contract EdgeCaseAdversarialTest is Test {
         vm.expectRevert(FeeRouter.OnlyFeeSource.selector);
         feeRouter.routeFeeToken(token6, creator, address(usdc6), 1);
 
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFeesQuote(address(usdc6));
 
         // Non-recipient "creator" claim: nothing accrued for the stranger.

@@ -1084,11 +1084,6 @@
   },
   {
     "type": "error",
-    "name": "OnlyTreasury",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "OnlyWokb",
     "inputs": []
   },

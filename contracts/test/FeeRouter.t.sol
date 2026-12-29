@@ -190,7 +190,7 @@ contract FeeRouterTest is Test {
         vm.prank(creator);
         vm.expectRevert();
         router.setAndLockMainToken(token);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         router.claimTreasuryFees();
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
         router.executeBuybackAndBurn(1, 1);
@@ -216,5 +216,54 @@ contract FeeRouterTest is Test {
         (uint256 cB,,) = router.previewSplit(2 ether);
         assertEq(router.creatorFees(creator), cA);
         assertEq(router.creatorFees(creatorB), cB);
+    }
+
+    function test_AnyCallerCanSweepTreasuryFeesStrictlyToImmutableTreasury() public {
+        address stranger = address(0x57AA);
+        vm.prank(locker);
+        router.routeFee{value: 5 ether}(token, creator);
+
+        uint256 expectedTreasury = router.treasuryFees();
+        assertEq(expectedTreasury, 0.5 ether);
+
+        uint256 strangerBefore = stranger.balance;
+        uint256 treasuryBefore = treasury.balance;
+
+        vm.prank(stranger);
+        router.claimTreasuryFees();
+
+        assertEq(stranger.balance, strangerBefore, "stranger receives no OKB");
+        assertEq(treasury.balance - treasuryBefore, expectedTreasury, "treasury receives full 10%");
+        assertEq(router.treasuryFees(), 0);
+
+        vm.prank(treasury);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
+        router.claimTreasuryFees();
+    }
+
+    function test_AnyCallerCanSweepQuoteTreasuryFeesStrictlyToImmutableTreasury() public {
+        address stranger = address(0x57AA);
+        LaunchpadToken quote = new LaunchpadToken("MockUSDC", "mUSDC", locker);
+        factory.setQuoteOf(token, address(quote));
+        uint256 feeAmount = 1_000 ether;
+
+        vm.startPrank(locker);
+        quote.approve(address(router), feeAmount);
+        router.routeFeeToken(token, creator, address(quote), feeAmount);
+        vm.stopPrank();
+
+        uint256 expectedTreasury = router.treasuryFeesQuote(address(quote));
+        assertEq(expectedTreasury, 100 ether);
+
+        vm.prank(stranger);
+        router.claimTreasuryFeesQuote(address(quote));
+
+        assertEq(quote.balanceOf(stranger), 0, "stranger receives no quote tokens");
+        assertEq(quote.balanceOf(treasury), expectedTreasury, "treasury receives full 10% quote");
+        assertEq(router.treasuryFeesQuote(address(quote)), 0);
+
+        vm.prank(stranger);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
+        router.claimTreasuryFeesQuote(address(quote));
     }
 }

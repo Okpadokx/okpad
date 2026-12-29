@@ -214,11 +214,11 @@ contract AuditEconomicHardeningTest is Test {
         vm.expectRevert();
         feeRouter.setAndLockMainToken(attacker);
 
-        // Non-treasury (including owner/attacker) cannot claim treasury fees
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        // Permissionless treasury sweep reverts NothingToClaim when nothing is accrued
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
 
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFeesQuote(address(wokb));
 
         // Direct ETH send to FeeRouter reverts (OnlyWokb)
@@ -238,9 +238,9 @@ contract AuditEconomicHardeningTest is Test {
         lpLocker.onERC721Received(attacker, attacker, 1, "");
         vm.stopPrank();
 
-        // Owner also cannot claim treasury fees
+        // Owner calling claimTreasuryFees when balance is zero reverts NothingToClaim (and can never redirect funds)
         vm.prank(owner);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
     }
 
