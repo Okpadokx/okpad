@@ -10,7 +10,7 @@
  * its Uniswap V3 pool, the LP locker, the fee router, the launch factory, the
  * dividend distributor, and any operator-configured exclusions.
  */
-import { getAddress, type Address } from "viem";
+import { getAddress, toEventSelector, type Address } from "viem";
 import { erc20Abi, TRANSFER_TOPIC } from "./abis.js";
 import { readContract } from "./chain.js";
 import { isRangeLimitError, RpcError, type RpcClient, type RpcLog } from "./rpc.js";
@@ -107,6 +107,111 @@ export async function fetchTransferLogs(
   return out;
 }
 
+export const PAYOUT_FAILED_TOPIC = toEventSelector("event PayoutFailed(address indexed user, address indexed rewardAsset, uint256 amount)");
+
+/**
+ * Find the earliest block in [minBlock, maxBlock] where contract `target` has code.
+ * Uses binary search over eth_getCode (<= ~22 RPC calls even over millions of blocks).
+ * Falls back cleanly to `minBlock` if the RPC does not serve historical state.
+ */
+export async function findDeploymentBlock(
+  rpc: RpcClient,
+  target: Address,
+  minBlock: bigint,
+  maxBlock: bigint,
+): Promise<bigint> {
+  if (minBlock >= maxBlock) return minBlock;
+  if (typeof rpc.getCode !== "function") return minBlock;
+  const hasCode = (code: string | null | undefined) => Boolean(code && code !== "0x" && code !== "0x0");
+  try {
+    if (hasCode(await rpc.getCode(target, minBlock))) return minBlock;
+    if (!hasCode(await rpc.getCode(target, maxBlock))) return minBlock;
+    let lo = minBlock + 1n;
+    let hi = maxBlock;
+    while (lo < hi) {
+      const mid = lo + (hi - lo) / 2n;
+      if (hasCode(await rpc.getCode(target, mid))) hi = mid;
+      else lo = mid + 1n;
+    }
+    return lo;
+  } catch {
+    return minBlock;
+  }
+}
+
+/** Fetch logs for one contract + topic0 over [fromBlock, toBlock], halving on range limit errors. */
+export async function fetchTopicLogs(
+  rpc: RpcClient,
+  address: Address,
+  topic0: string,
+  fromBlock: bigint,
+  toBlock: bigint,
+  chunkSize: bigint,
+): Promise<RpcLog[]> {
+  const out: RpcLog[] = [];
+  let chunk = chunkSize < 1n ? 1n : chunkSize;
+  let from = fromBlock;
+  while (from <= toBlock) {
+    const to = from + chunk - 1n > toBlock ? toBlock : from + chunk - 1n;
+    try {
+      const logs = await rpc.getLogs({ fromBlock: from, toBlock: to, address, topics: [topic0] });
+      out.push(...logs);
+      from = to + 1n;
+    } catch (error) {
+      if (error instanceof RpcError && isRangeLimitError(error) && to > from) {
+        chunk = (to - from + 1n) / 2n || 1n;
+        continue;
+      }
+      throw error;
+    }
+  }
+  return out;
+}
+
+export interface FailedPayoutScanParams {
+  rpc: RpcClient;
+  pool: Address;
+  startBlock: bigint;
+  toBlock: bigint;
+  chunkSize: bigint;
+  maxBlocksPerRun?: bigint;
+  state: { lastBlock: string | null; lastBlockHash: string | null; users: Record<string, 1> };
+}
+
+/** Incrementally scan PayoutFailed(indexed user, ...) logs on a dividend pool. */
+export async function scanFailedPayoutUsers(p: FailedPayoutScanParams): Promise<{
+  state: { lastBlock: string | null; lastBlockHash: string | null; users: Record<string, 1> };
+  complete: boolean;
+}> {
+  let state = p.state;
+  if (state.lastBlock !== null) {
+    const last = BigInt(state.lastBlock);
+    const hash = await p.rpc.getBlockHash(last);
+    if (last > p.toBlock || !hash || !state.lastBlockHash || hash.toLowerCase() !== state.lastBlockHash.toLowerCase()) {
+      state = { lastBlock: null, lastBlockHash: null, users: {} };
+    }
+  }
+  const from =
+    state.lastBlock === null
+      ? await findDeploymentBlock(p.rpc, p.pool, p.startBlock, p.toBlock)
+      : BigInt(state.lastBlock) + 1n;
+  let scanTo = p.toBlock;
+  if (from <= p.toBlock) {
+    if (p.maxBlocksPerRun && p.maxBlocksPerRun > 0n && p.toBlock - from + 1n > p.maxBlocksPerRun) {
+      scanTo = from + p.maxBlocksPerRun - 1n;
+    }
+    const logs = await fetchTopicLogs(p.rpc, p.pool, PAYOUT_FAILED_TOPIC, from, scanTo, p.chunkSize);
+    for (const log of logs.filter((l) => !l.removed)) {
+      if (log.topics[0]?.toLowerCase() !== PAYOUT_FAILED_TOPIC.toLowerCase() || log.topics.length < 2) continue;
+      const user = topicAddress(log.topics[1]!);
+      if (user !== ZERO) state.users[user] = 1;
+    }
+    state.lastBlock = scanTo.toString();
+    state.lastBlockHash = await p.rpc.getBlockHash(scanTo);
+  }
+  return { state, complete: scanTo >= p.toBlock };
+}
+
 export interface ScanHoldersParams {
   rpc: RpcClient;
   token: Address;
@@ -114,6 +219,8 @@ export interface ScanHoldersParams {
   /** Snapshot block (inclusive), normally head - confirmations. */
   toBlock: bigint;
   chunkSize: bigint;
+  /** Optional cap on blocks scanned in one run (keeps cold starts bounded). */
+  maxBlocksPerRun?: bigint;
   state: HolderScanState;
 }
 
@@ -121,6 +228,8 @@ export interface ScanHoldersResult {
   state: HolderScanState;
   rescanned: boolean;
   logsApplied: number;
+  /** True when the scan reached toBlock; false if capped by maxBlocksPerRun. */
+  complete: boolean;
 }
 
 export async function scanHolders(p: ScanHoldersParams): Promise<ScanHoldersResult> {
@@ -134,22 +243,29 @@ export async function scanHolders(p: ScanHoldersParams): Promise<ScanHoldersResu
       rescanned = true;
     }
   }
-  const from = state.lastBlock === null ? p.startBlock : BigInt(state.lastBlock) + 1n;
+  const from =
+    state.lastBlock === null
+      ? await findDeploymentBlock(p.rpc, p.token, p.startBlock, p.toBlock)
+      : BigInt(state.lastBlock) + 1n;
   let logsApplied = 0;
+  let scanTo = p.toBlock;
   if (from <= p.toBlock) {
-    const logs = await fetchTransferLogs(p.rpc, p.token, from, p.toBlock, p.chunkSize);
+    if (p.maxBlocksPerRun && p.maxBlocksPerRun > 0n && p.toBlock - from + 1n > p.maxBlocksPerRun) {
+      scanTo = from + p.maxBlocksPerRun - 1n;
+    }
+    const logs = await fetchTransferLogs(p.rpc, p.token, from, scanTo, p.chunkSize);
     logsApplied = logs.length;
     state.seen ??= {};
     applyTransfers(state.balances, logs, state.seen);
-    state.lastBlock = p.toBlock.toString();
-    state.lastBlockHash = await p.rpc.getBlockHash(p.toBlock);
+    state.lastBlock = scanTo.toString();
+    state.lastBlockHash = await p.rpc.getBlockHash(scanTo);
   }
   if (!state.seen || Object.keys(state.seen).length === 0) {
     // Older state files without "seen": seed from current balances.
     state.seen = { ...(state.seen ?? {}) };
     for (const a of Object.keys(state.balances)) state.seen[a] = 1;
   }
-  return { state, rescanned, logsApplied };
+  return { state, rescanned, logsApplied, complete: scanTo >= p.toBlock };
 }
 
 export function excludedSet(addresses: (string | undefined | null)[]): Set<string> {

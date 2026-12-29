@@ -18,6 +18,7 @@ export interface TxRequest {
   to: Address;
   data: Hex;
   label: string;
+  minGasLimit?: bigint;
 }
 
 export interface TxOutcome {
@@ -137,7 +138,8 @@ export class TxExecutor {
     const account = this.o.account!;
     const nonce = await this.nextNonce(account);
     const gasPrice = await this.o.rpc.getGasPrice();
-    const gas = (gasEstimate * this.o.gasLimitBufferBps + 9_999n) / 10_000n;
+    const buffered = (gasEstimate * this.o.gasLimitBufferBps + 9_999n) / 10_000n;
+    const gas = tx.minGasLimit && tx.minGasLimit > buffered ? tx.minGasLimit : buffered;
     const raw = await account.signTransaction({
       chainId: this.o.chainId,
       type: "legacy",

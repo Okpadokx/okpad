@@ -226,6 +226,10 @@ export class RpcClient {
     return BigInt(await this.request<string>("eth_getBalance", [address, block === "latest" ? "latest" : toHex(block)]));
   }
 
+  async getCode(address: string, block: bigint | "latest" = "latest"): Promise<string> {
+    return this.request<string>("eth_getCode", [address, block === "latest" ? "latest" : toHex(block)]);
+  }
+
   async getGasPrice(): Promise<bigint> {
     return BigInt(await this.request<string>("eth_gasPrice", []));
   }

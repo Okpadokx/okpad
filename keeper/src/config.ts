@@ -1,16 +1,20 @@
 /**
- * Keeper configuration, built from environment variables and CLI flags.
+ * Keeper configuration, built from deployments/xlayer-196.json, environment
+ * variables, and CLI flags.
  *
  * The keeper key is read ONLY from OKPAD_KEEPER_PRIVATE_KEY. The deployer key
  * variable is never read. Dry-run is the default; broadcasting requires the
  * explicit --execute flag (or KEEPER_EXECUTE=true).
  */
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
 
 export const CHAIN_ID = 196;
 export const DEFAULT_RPC_URLS = ["https://xlayerrpc.okx.com", "https://rpc.xlayer.tech"];
 
-/** Current live V1.4 deployment (deployments/xlayer-196.json). Override for a new deployment. */
+/** Fallback V1.4 deployment (deployments/xlayer-196.json). Overridden by deployment file or env vars. */
 export const DEFAULT_ADDRESSES = {
   factory: "0xB168b75fb978f0133A414F75a351142eF78Af874" as Address,
   lpLocker: "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb" as Address,
@@ -19,6 +23,7 @@ export const DEFAULT_ADDRESSES = {
 };
 export const DEFAULT_START_BLOCK = 79_791_453n;
 export const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
+export const DEFAULT_QUOTER_V2 = "0xD1b797D92d87B688193A2B976eFc8D577D204343" as Address;
 /** Deployer/owner address. The keeper refuses to run with a key for this address. */
 export const DEPLOYER_ADDRESS = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A" as Address;
 
@@ -29,6 +34,11 @@ export interface KeeperAddresses {
   dividendFactory: Address;
 }
 
+export interface DeploymentDefaults {
+  addresses: KeeperAddresses;
+  startBlock: bigint;
+}
+
 export interface KeeperConfig {
   chainId: number;
   rpcUrls: string[];
@@ -36,6 +46,8 @@ export interface KeeperConfig {
   startBlock: bigint;
   confirmations: bigint;
   chunkSize: bigint;
+  /** Max blocks scanned per token per run on cold start so runs stay bounded. */
+  maxScanBlocksPerRun: bigint;
   statePath: string;
   adapter: string;
   adapterConfigPath?: string;
@@ -60,6 +72,10 @@ export interface KeeperConfig {
   minKeeperBalanceWei: bigint;
   intervalSeconds: number;
   positionManager: Address;
+  quoterV2: Address;
+  livePriceRefresh: boolean;
+  sweepTreasury: boolean;
+  collectStandardTokens: boolean;
   thresholdsPath?: string;
   roundCloseOverrides: Record<string, bigint>;
   thresholdScaleBps: bigint;
@@ -98,6 +114,54 @@ function int(value: string | undefined, fallback: number, name: string): number 
 function bool(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined || value === "") return fallback;
   return /^(1|true|yes)$/i.test(value);
+}
+
+function defaultDeploymentPath(): string | undefined {
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [
+    resolve(here, "..", "..", "deployments", "xlayer-196.json"),
+    resolve(here, "..", "..", "..", "deployments", "xlayer-196.json"),
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+export function loadDeploymentDefaults(explicitPath?: string): DeploymentDefaults {
+  const path = explicitPath?.trim() || defaultDeploymentPath();
+  if (!path) {
+    return { addresses: { ...DEFAULT_ADDRESSES }, startBlock: DEFAULT_START_BLOCK };
+  }
+  if (!existsSync(path)) {
+    if (explicitPath?.trim()) throw new Error(`Deployment file not found: ${path}`);
+    return { addresses: { ...DEFAULT_ADDRESSES }, startBlock: DEFAULT_START_BLOCK };
+  }
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as {
+    deploymentBlock?: number | string;
+    contracts?: {
+      DirectLaunchFactory?: string;
+      LpLocker?: string;
+      FeeRouter?: string;
+      HolderDividendFactory?: string;
+    };
+  };
+  const c = parsed.contracts ?? {};
+  return {
+    addresses: {
+      factory: addr(c.DirectLaunchFactory, DEFAULT_ADDRESSES.factory, "deployment.contracts.DirectLaunchFactory"),
+      lpLocker: addr(c.LpLocker, DEFAULT_ADDRESSES.lpLocker, "deployment.contracts.LpLocker"),
+      feeRouter: addr(c.FeeRouter, DEFAULT_ADDRESSES.feeRouter, "deployment.contracts.FeeRouter"),
+      dividendFactory: addr(
+        c.HolderDividendFactory,
+        DEFAULT_ADDRESSES.dividendFactory,
+        "deployment.contracts.HolderDividendFactory",
+      ),
+    },
+    startBlock:
+      parsed.deploymentBlock !== undefined
+        ? big(String(parsed.deploymentBlock), DEFAULT_START_BLOCK, "deployment.deploymentBlock")
+        : DEFAULT_START_BLOCK,
+  };
 }
 
 /** Parse "native:1000,0xQuote:5" into a map. */
@@ -147,18 +211,21 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       return getAddress(a);
     });
 
+  const deployment = loadDeploymentDefaults(env.KEEPER_DEPLOYMENT_PATH);
+
   return {
     chainId: CHAIN_ID,
     rpcUrls,
     addresses: {
-      factory: addr(env.KEEPER_FACTORY, DEFAULT_ADDRESSES.factory, "KEEPER_FACTORY"),
-      lpLocker: addr(env.KEEPER_LP_LOCKER, DEFAULT_ADDRESSES.lpLocker, "KEEPER_LP_LOCKER"),
-      feeRouter: addr(env.KEEPER_FEE_ROUTER, DEFAULT_ADDRESSES.feeRouter, "KEEPER_FEE_ROUTER"),
-      dividendFactory: addr(env.KEEPER_DIVIDEND_FACTORY, DEFAULT_ADDRESSES.dividendFactory, "KEEPER_DIVIDEND_FACTORY"),
+      factory: addr(env.KEEPER_FACTORY, deployment.addresses.factory, "KEEPER_FACTORY"),
+      lpLocker: addr(env.KEEPER_LP_LOCKER, deployment.addresses.lpLocker, "KEEPER_LP_LOCKER"),
+      feeRouter: addr(env.KEEPER_FEE_ROUTER, deployment.addresses.feeRouter, "KEEPER_FEE_ROUTER"),
+      dividendFactory: addr(env.KEEPER_DIVIDEND_FACTORY, deployment.addresses.dividendFactory, "KEEPER_DIVIDEND_FACTORY"),
     },
-    startBlock: big(env.KEEPER_START_BLOCK, DEFAULT_START_BLOCK, "KEEPER_START_BLOCK"),
+    startBlock: big(env.KEEPER_START_BLOCK, deployment.startBlock, "KEEPER_START_BLOCK"),
     confirmations: big(env.KEEPER_CONFIRMATIONS, 5n, "KEEPER_CONFIRMATIONS"),
     chunkSize: big(env.KEEPER_CHUNK_SIZE, 2_000n, "KEEPER_CHUNK_SIZE"),
+    maxScanBlocksPerRun: big(env.KEEPER_MAX_SCAN_BLOCKS, 200_000n, "KEEPER_MAX_SCAN_BLOCKS"),
     statePath: flags.statePath ?? env.KEEPER_STATE_PATH ?? "keeper-data/state.json",
     adapter: flags.adapter ?? env.KEEPER_ADAPTER ?? "auto-dividend",
     adapterConfigPath: env.KEEPER_ADAPTER_CONFIG,
@@ -166,13 +233,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     privateKey,
     minPayout: parseMinPayouts(env.KEEPER_MIN_PAYOUT),
     defaultMinPayout: big(env.KEEPER_DEFAULT_MIN_PAYOUT, 0n, "KEEPER_DEFAULT_MIN_PAYOUT"),
-    batchSize: int(env.KEEPER_BATCH_SIZE, 100, "KEEPER_BATCH_SIZE"),
+    batchSize: int(env.KEEPER_BATCH_SIZE, 50, "KEEPER_BATCH_SIZE"),
     runGasBudget: big(env.KEEPER_RUN_GAS_BUDGET, 30_000_000n, "KEEPER_RUN_GAS_BUDGET"),
     maxTxGas: big(env.KEEPER_MAX_TX_GAS, 12_000_000n, "KEEPER_MAX_TX_GAS"),
     gasLimitBufferBps: big(env.KEEPER_GAS_LIMIT_BUFFER_BPS, 12_000n, "KEEPER_GAS_LIMIT_BUFFER_BPS"),
     maxGasPriceWei: big(env.KEEPER_MAX_GAS_PRICE_WEI, 5_000_000_000n, "KEEPER_MAX_GAS_PRICE_WEI"),
-    maxKeeperBalanceWei: big(env.KEEPER_MAX_BALANCE_WEI, 50_000_000_000_000_000n, "KEEPER_MAX_BALANCE_WEI"),
-    minKeeperBalanceWei: big(env.KEEPER_MIN_BALANCE_WEI, 1_000_000_000_000_000n, "KEEPER_MIN_BALANCE_WEI"),
+    // Sized for a 0.01 OKB hot keeper wallet: max 0.02 OKB cap, 0.0005 OKB reserve.
+    maxKeeperBalanceWei: big(env.KEEPER_MAX_BALANCE_WEI, 20_000_000_000_000_000n, "KEEPER_MAX_BALANCE_WEI"),
+    minKeeperBalanceWei: big(env.KEEPER_MIN_BALANCE_WEI, 500_000_000_000_000n, "KEEPER_MIN_BALANCE_WEI"),
     intervalSeconds: int(env.KEEPER_INTERVAL_SECONDS, 180, "KEEPER_INTERVAL_SECONDS"),
     txTimeoutMs: int(env.KEEPER_TX_TIMEOUT_MS, 120_000, "KEEPER_TX_TIMEOUT_MS"),
     maxTxAttempts: int(env.KEEPER_MAX_TX_ATTEMPTS, 3, "KEEPER_MAX_TX_ATTEMPTS"),
@@ -180,6 +248,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rpcMaxRetries: int(env.KEEPER_RPC_MAX_RETRIES, 5, "KEEPER_RPC_MAX_RETRIES"),
     excludedHolders: excluded,
     positionManager: addr(env.KEEPER_POSITION_MANAGER, "0x315e413A11AB0df498eF83873012430ca36638Ae", "KEEPER_POSITION_MANAGER"),
+    quoterV2: addr(env.KEEPER_QUOTER_V2, DEFAULT_QUOTER_V2, "KEEPER_QUOTER_V2"),
+    livePriceRefresh: bool(env.KEEPER_LIVE_PRICES, true),
+    sweepTreasury: bool(env.KEEPER_SWEEP_TREASURY, true),
+    collectStandardTokens: bool(env.KEEPER_COLLECT_STANDARD_TOKENS, true),
     thresholdsPath: env.KEEPER_THRESHOLDS_PATH,
     roundCloseOverrides: parseMinPayouts(env.KEEPER_ROUND_CLOSE_THRESHOLD),
     thresholdScaleBps: big(env.KEEPER_THRESHOLD_SCALE_BPS, 10_000n, "KEEPER_THRESHOLD_SCALE_BPS"),
