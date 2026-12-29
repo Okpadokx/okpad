@@ -1,5 +1,7 @@
 # OKPad Protocol — Security Hardening & Audit Readiness Report
 
+> **Audit status:** There has been **no independent third-party audit yet**. This document records internal security review and testing by the OKPad team.
+
 - **Repository:** `Okpadokx/okpad`
 - **Branch / Baseline:** `main` at v1.7.0 (OKPad V1.4 contracts). Test counts below were executed on this revision.
 - **Target Network:** X Layer Mainnet (Chain ID `196`, V1.4 deployed at block `79,809,137`)

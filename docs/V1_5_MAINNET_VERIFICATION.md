@@ -1,6 +1,6 @@
 # OKPad V1.5 Live Mainnet Verification & QA (X Layer Mainnet 196)
 
-> Deployment and live end-to-end verification are complete. Live automatic buyback results are recorded separately and are added below when that run finishes. Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
+> Deployment and live end-to-end verification are complete. The separate live automatic buyback test is recorded in section 5. V1.5 is live on X Layer Mainnet and supersedes V1.4. Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
 
 - **Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **Deployed:** Dec 29, 2026, 4:02 PM ET (start block) to 4:05 PM ET (final route-lock block); blocks `79,809,137`–`79,809,277`. All 66 deployment and setup transactions succeeded.
@@ -97,4 +97,58 @@ There was no untaxed plain OKB launch in this run. The OKB-quoted launches were 
 
 ## 5. Live Automatic Buyback Verification
 
-Pending. The live automatic buyback run had not finished when this document was prepared, so its results are not recorded here yet.
+Run on X Layer Mainnet (`196`) on Dec 29, 2026, 4:19–4:30 PM ET, from source `fa2421353a1b41e32373d41b9c57fb63b47608d9`. Contract bytecode was built from `87aaa47`, the same source as the V1.5 deployment in section 1. Result: **24/24 checks passed**. A separate read-only review of the on-chain receipts confirmed the results.
+
+This test used a **separate test deployment**, so that a test token could be locked as the main token. No buyback was executed on the V1.5 `FeeRouter` in section 1. After this test, that `FeeRouter` (`0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a`) still had `mainToken` unset and `mainTokenLocked == false`. The four test contracts match the `87aaa47` build and the corresponding V1.5 contracts when immutable values are masked. The test `FeeRouter`'s treasury was the deployer.
+
+| Contract | Separate buyback test deployment | V1.5 deployment (section 1) |
+| --- | --- | --- |
+| `FeeRouter` | `0x6AFE586475f981D9fbC84e8ec1e95bA929240f7a` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` |
+| `LpLocker` | `0xc3dEC0b79822fD1f02A71334729037E885bFa485` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` |
+| `LaunchpadTokenDeployer` | `0xAa83A3a0683656Ea689CdcA0557A49429ea2de89` | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` |
+| `DirectLaunchFactory` | `0x113864c80b951AE9741380f886605f7753d502F2` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` |
+
+The test main token was BBTEST (`0x36e2E621588ef406DE4B22BC20EC5b818fae0067`), locked only on the test `FeeRouter` in tx [`0x063473f3…bb4e`](https://www.oklink.com/xlayer/tx/0x063473f3d188e10bc63903b51205dae10ccbcf41a81c0eaa4480e0c52eecbb4e). It is not an official OKPad token.
+
+### Buyback, burn and conversions
+
+- **Buyback and burn:** [`0x6e6340e9…4a3a`](https://www.oklink.com/xlayer/tx/0x6e6340e9e8c9d6978bd6996d6f4c9b055bb7aa587b13fe9e5554b21e55354a3a) (block `79,810,782`), sent by the non-owner test keeper `0x7cc8017895789308FAe179ed4964795609D84355`. `pokeBuyback()` swapped `0.00099` WOKB and sent `24973.507197225186747626` BBTEST to `0x000000000000000000000000000000000000dEaD`. The burn address balance, `totalMainTokenBurned`, and the transferred amount matched. `totalSupply` was unchanged because the burn is a transfer to that address. The caller received a `0.0000099` OKB reward; the transaction used `328,097` gas (`0.000006561940328097` OKB).
+- **One-hop conversion:** [`0xc7ee1e61…d55b`](https://www.oklink.com/xlayer/tx/0xc7ee1e615beaed03260f6283f80188aed1a7b63fd3e2e960ab455a3347edd55b) converted USDC to `0.000001146522091721` WOKB and added `0.000001135056870804` OKB to the buyback reserve after the caller reward.
+- **Two-hop conversion:** [`0x3cdce9ae…99c3`](https://www.oklink.com/xlayer/tx/0x3cdce9ae286da12273f1c458aa8c109c3cb278019b3d9ec7ee41e9592f2099c3) converted xETH → USDG → WOKB and added `0.000001742740783914` OKB to the buyback reserve.
+
+### Checks
+
+| Check | Scenario | Result | Detail |
+| --- | --- | --- | --- |
+| `schedule_cooldownTooLow` | Set buyback cooldown below the minimum | Pass | Reverted with `InvalidParameter` |
+| `schedule_pacingBelow1h` | Set pacing window below 1 hour | Pass | Reverted with `InvalidParameter` |
+| `schedule_pacingLessThan10xCooldown` | Set pacing window below 10 times the cooldown | Pass | Reverted with `InvalidParameter` |
+| `schedule_minBelowFloor` | Set minimum buyback below the floor | Pass | Reverted with `InvalidParameter` |
+| `reward_aboveMaxBound` | Set caller reward above the allowed maximum | Pass | Reverted with `InvalidParameter` |
+| `reward_bpsAboveMaxBound` | Set caller reward share above the allowed maximum | Pass | Reverted with `InvalidParameter` |
+| `priceGuard_minTwapBelow5m` | Set minimum TWAP window below 5 minutes | Pass | Reverted with `InvalidParameter` |
+| `priceGuard_devAbove10pct` | Set price deviation above 10% | Pass | Reverted with `InvalidParameter` |
+| `nonOwner_setBuybackSchedule` | Non-owner changes the buyback schedule | Pass | Reverted with `OwnableUnauthorizedAccount` |
+| `ownerSettingsInBounds` | Owner sets buyback settings within bounds | Pass | Succeeded |
+| `pokeBeforeLock` | Buyback before the main token is locked | Pass | Reverted with `MainTokenNotLocked` |
+| `pokeBelowThreshold` | Buyback below the minimum reserve | Pass | Reverted with `BelowBuybackThreshold` |
+| `routeLock_repointFeeTier` | Repoint a locked route to another fee tier | Pass | Reverted with `QuoteRouteLocked` |
+| `routeLock_repointIntermediate` | Repoint a locked route to another intermediate token | Pass | Reverted with `QuoteRouteLocked` |
+| `routeLock_zeroMaxQuote` | Set a locked route's maximum quote amount to zero | Pass | Reverted with `InvalidParameter` |
+| `routeLock_repointWhilePaused` | Repoint a locked route while it is paused | Pass | Reverted with `QuoteRouteLocked` |
+| `routeLockAndPauseResume` | Pause and resume a locked route | Pass | Succeeded |
+| `pokeBeforeTwap` | Buyback before TWAP history is available | Pass | Reverted with `TwapUnavailable` |
+| `convertPausedReverts` | Convert a quote through a paused route | Pass | Reverted with `QuoteRoutePaused` |
+| `oneHopConvertUsdc` | One-hop conversion, USDC → WOKB | Pass | +0.000001135056870804 OKB |
+| `twoHopConvertXeth` | Two-hop conversion, xETH → USDG → WOKB | Pass | +0.000001742740783914 OKB |
+| `priceGuard_PriceOutOfRange` | Conversion rejected when price is outside the allowed range | Pass | Reverted with `PriceOutOfRange` |
+| `pokeBuyback` | Permissionless buyback and burn | Pass | burned=24973.507197225186747626 to 0x...dEaD, reward=0.0000099 OKB |
+| `cooldown_CooldownNotElapsed` | Second buyback before the cooldown ends | Pass | Reverted with `CooldownNotElapsed` |
+
+### Interrupted steps and recovery
+
+- One test buy, [`0x203b3428…95cf`](https://www.oklink.com/xlayer/tx/0x203b3428491e1d9f6081e477ae664c9aa8a3e81b04d77ab07c285a01ddf195cf) (block `79,810,239`), reverted because the test script set a gas limit of `129,676`, below the estimated `135,645` gas. The script's gas margin was increased and the buy succeeded when retried.
+- The first price-guard attempt did not move the guard pool's price far enough to exceed the route's 1% limit, because an outside swap had already changed that pool. A larger test swap moved the price by about −3.46%, after which the conversion reverted with the expected `PriceOutOfRange()`.
+- Neither retry changed the expected results of the checks.
+
+All 98 recorded transactions in the completed run's final record succeeded. Recoverable creator and treasury fees and test leftovers were returned to the deployer, the temporary guard-pool liquidity was removed, and the test keeper was emptied. The launch LP positions remain locked. The buyback reserve has no withdrawal path, so `0.008128799298761778` OKB remained as `pendingBuybackOKB` on the test `FeeRouter`, along with small quote-reserve and fee remainders. Outside wallets also traded the test tokens during the run; the deployer held `0.132883208689850607` OKB afterwards, compared with `0.111713038865227591` OKB before.

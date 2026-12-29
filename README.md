@@ -9,6 +9,8 @@ Test, Slither, and live Mainnet 196 on-chain verification results are published 
 
 Token launchpad on X Layer Mainnet (Chain ID 196).
 
+**Deployment status:** OKPad **V1.5** is live on X Layer Mainnet. V1.4 is superseded; its immutable contracts remain on-chain for tokens launched on V1.4. See [`docs/V1_5_MAINNET_VERIFICATION.md`](./docs/V1_5_MAINNET_VERIFICATION.md).
+
 **Core protocol contracts:** [`DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) · [`LaunchpadTokenDeployer.sol`](./contracts/src/LaunchpadTokenDeployer.sol) *(V1.5)* · [`FeeRouter.sol`](./contracts/src/FeeRouter.sol) · [`LpLocker.sol`](./contracts/src/LpLocker.sol) · [`LaunchpadToken.sol`](./contracts/src/LaunchpadToken.sol) · [`HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol)
 
 Every token launches with a fixed `1,000,000,000` supply directly into a single-sided 1% Uniswap V3 pool, permanently locks its LP NFT in `LpLocker`, and routes all trading and optional tax fees through `FeeRouter` on an exact **70% creator / 10% treasury / 20% buyback & burn** split — with a binary **Holder Dividends** option that routes 100% of the 70% creator share to token holders (on V1.5: automatic no-staking time-weighted rounds computed on-chain with wallet push payouts and a `claim()` fallback; on V1.4: staking pools).
@@ -19,8 +21,8 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
 - **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)
 - **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
-- **V1.4 Live Mainnet Verification & QA (currently deployed):** [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md)
-- **V1.5 Mainnet Verification & QA (draft, pre-deploy):** [`docs/V1_5_MAINNET_VERIFICATION.md`](./docs/V1_5_MAINNET_VERIFICATION.md)
+- **V1.5 Mainnet Verification & QA (live on X Layer Mainnet):** [`docs/V1_5_MAINNET_VERIFICATION.md`](./docs/V1_5_MAINNET_VERIFICATION.md)
+- **V1.4 Mainnet Verification & QA (historical, superseded):** [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md)
 - **Internal Security Review History (V1.1 → V1.5 + App):** [`docs/INTERNAL_REVIEW_HISTORY.md`](./docs/INTERNAL_REVIEW_HISTORY.md)
 - **Risk-to-Test Map (internal verification):** [`docs/RISK_TO_TEST_MAP.md`](./docs/RISK_TO_TEST_MAP.md), regenerated with `make security-evidence`
 
@@ -58,7 +60,7 @@ flowchart LR
 
 Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directly inspectable below:
 
-### V1.4 Core Contracts (Live on X Layer Mainnet `196`)
+### V1 Core Contracts
 
 Line counts in this table are for the V1.4 sources at commit [`2d3f7ad`](https://github.com/Okpadokx/okpad/commit/2d3f7ad). The current `contracts/src/` files are the V1.5 sources and have different line counts.
 
@@ -70,7 +72,7 @@ Line counts in this table are for the V1.4 sources at commit [`2d3f7ad`](https:/
 | `FeeRouter` | [`contracts/src/FeeRouter.sol`](./contracts/src/FeeRouter.sol) | 356 | Exact `70 / 10 / 20` native OKB and ERC-20 quote fee splitting (`routeFee`, `routeFeeToken`), pull-based `nonReentrant` claims (`claimCreatorFees*`, `claimTreasuryFees*`; V1.5: `claimTreasuryFees*` are permissionless sweeps that always pay `platformTreasury`), one-shot `setWiring` / `setTaxRouter` / `setAndLockMainToken`, and executor-only `executeBuybackAndBurn*` (V1.4). V1.5 removes the executor path; anyone can trigger paced buybacks with `pokeBuyback()` and convert quote reserves with `convertQuoteToBuyback(address quote)`, and `claimTreasuryFees*` are permissionless treasury sweeps |
 | `TaxRouter` | [`contracts/src/TaxRouter.sol`](./contracts/src/TaxRouter.sol) | 152 | Optional immutable `0–5%` launch-tax swap router (`buyWithOkb`, `buyWithQuote`, `sellForQuote`) reading `extraTaxBpsOf` from `DirectLaunchFactory` and forwarding taxes to `FeeRouter` |
 | `HolderDividendFactory` | [`contracts/src/HolderDividendFactory.sol`](./contracts/src/HolderDividendFactory.sol) | 73 | Deterministic CREATE2 `Clones` factory (`predictPool`, `deployPool`, `ensurePool` on V1.4; on V1.5 only `deployPoolForLaunch`, callable by the launch factory) deploying per-token `HolderDividendPool` vaults so 100% of the 70% creator share can be routed to holders before launch |
-| `HolderDividendPool` | [`contracts/src/HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol) | 408 | V1.4 live: per-token staking & multi-asset dividend distributor. **V1.5:** rewritten for automatic no-staking on-chain time-weighted rounds (`onTokenTransfer`, `syncRewards`, `batchClaimFor`, `claim`, `roundInfo`/`roundWeight`/`roundCount`), full-exit forfeiture, and 90-day expiry on undeliverable payouts |
+| `HolderDividendPool` | [`contracts/src/HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol) | 408 | V1.4 (superseded): per-token staking & multi-asset dividend distributor. **V1.5:** rewritten for automatic no-staking on-chain time-weighted rounds (`onTokenTransfer`, `syncRewards`, `batchClaimFor`, `claim`, `roundInfo`/`roundWeight`/`roundCount`), full-exit forfeiture, and 90-day expiry on undeliverable payouts |
 | `LaunchpadTokenDeployer` *(V1.5)* | `contracts/src/LaunchpadTokenDeployer.sol` | 47 | Extracted CREATE2 deployer (`setFactory`, `predict`, `deploy`) moving `LaunchpadToken` creation bytecode out of `DirectLaunchFactory` for EIP-170 size headroom |
 | `LaunchMath` | [`contracts/src/libraries/LaunchMath.sol`](./contracts/src/libraries/LaunchMath.sol) | 123 | Pure Uniswap V3 `sqrtPriceX96`, tick-spacing alignment, and `singleSidedRange` math for arbitrary quote decimals and starting market-cap presets |
 
@@ -83,18 +85,19 @@ Line counts in this table are for the V1.4 sources at commit [`2d3f7ad`](https:/
 
 ### Interfaces
 
-- V1.4 interfaces: [`contracts/src/interfaces/`](./contracts/src/interfaces/) (`IDirectLaunchFactory`, `IFeeRouter`, `ILpLocker`, `ITaxRouter`, `IHolderDividendFactory`, `IHolderDividendPool`, `uniswap/IUniswapV3.sol`)
+- V1 interfaces: [`contracts/src/interfaces/`](./contracts/src/interfaces/) (`IDirectLaunchFactory`, `IFeeRouter`, `ILpLocker`, `ITaxRouter`, `IHolderDividendFactory`, `IHolderDividendPool`, `uniswap/IUniswapV3.sol`)
 - V2 interfaces: [`contracts/src/v2/interfaces/`](./contracts/src/v2/interfaces/) (`IOKPadV2Factory`, `IOKPadV2Hook`, `IV4PoolManagerMinimal`)
 
 ---
 
-## Live Mainnet (196) Verified Contracts
+## Live V1.5 Mainnet (196) Verified Contracts
 
-All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
+All 7 V1.5 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`). All have an exact match for creation and runtime bytecode, except the `HolderDividendPool` implementation, which was created inside the `HolderDividendFactory` constructor and has an exact runtime match. V1.4 is superseded; its addresses are recorded in [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md).
 
 | Contract | Address | Sourcify Verification | Explorer |
 | --- | --- | --- | --- |
 | `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | [Exact Match](https://repo.sourcify.dev/196/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529) |
+| `LaunchpadTokenDeployer` | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` | [Exact Match](https://repo.sourcify.dev/196/0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189) |
 | `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | [Exact Match](https://repo.sourcify.dev/196/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a) |
 | `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | [Exact Match](https://repo.sourcify.dev/196/0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060) |
 | `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | [Exact Match](https://repo.sourcify.dev/196/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
@@ -116,21 +119,21 @@ All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified on X La
 | Directory / File | Description |
 | --- | --- |
 | `contracts/` | Solidity V1 & V2 contracts, Foundry unit/fuzz/invariant/fork suites, git submodules (`forge-std`, `openzeppelin-contracts`), and `.gas-snapshot` |
-| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.4 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
+| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.5 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
 | `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 9 tools for live X Layer Mainnet `196` reads, V2 fee/config checks, and unsigned transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, Holder Dividends UI, ABI sync check, and Playwright E2E scripts |
-| `deployments/` | Machine-readable Mainnet `196` V1.4 deployment manifest, 29-quote registry, and live on-chain verification receipts |
+| `deployments/` | Machine-readable Mainnet `196` V1.5 deployment manifest, 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
-| `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
+| `docs/` | Protocol specs and internal security reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
 | `keeper/` | Off-chain keeper for V1.5 automatic holder dividends, standard-token LP fee collection, and treasury fee sweeps (see [`keeper/README.md`](./keeper/README.md)) |
-| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.4 deployment block `79809137`, and log handlers |
-| `abis/` | Full JSON ABIs exported from compiled V1.4 contracts |
+| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.5 deployment block `79809137`, and log handlers |
+| `abis/` | Full JSON ABIs exported from compiled V1.5 contracts |
 
 ---
 
 ## Live Mainnet (196) Verified Test Launches
 
-### V1.4
+### Historical V1.4 (superseded)
 
 | Symbol | Token Address | Pool | LP NFT |
 | --- | --- | --- | --- |
@@ -220,6 +223,8 @@ V2 contracts live in [`contracts/src/v2/`](./contracts/src/v2/) and are **not de
 
 ## Security, Audits & Adversarial Testing
 
+OKPad has had **no independent third-party audit yet**. The security reviews and reports in this repository are internal.
+
 Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
 
 | Area | Verified result | Where to check |
@@ -234,6 +239,8 @@ Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
 | Wallet approvals | `Multicall3` is used only for `readContract` reads; ERC-20 approvals go to `SwapRouter02`, `TaxRouter`, `DirectLaunchFactory`, or `HolderDividendPool` | [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) |
 
 ## Security, Contributing & License
+
+OKPad has had **no independent third-party audit yet**.
 
 - Security & coverage report: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
 - Internal security review & V2 remediations: [`docs/SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md)

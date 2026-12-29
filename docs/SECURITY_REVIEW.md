@@ -1,5 +1,7 @@
 # OKPad Protocol Security Review & Threat Model
 
+> **Audit status:** There has been **no independent third-party audit yet**. This document records internal security review and testing by the OKPad team.
+
 > **Historical snapshot:** Descriptions of staking, `lastStakeBlock`, the 8-asset cap, and ownerless dividend contracts below describe earlier contracts, including V1.4.
 
 > **Point-in-Time Snapshot:** This document records an earlier V2/edge-case review snapshot (`12` suites / `80` tests). For the current audit readiness report and verified v1.7.0 baseline (`237` non-fork Foundry tests across `28` suites + `32` X Layer fork tests across `9` suites + `239` JS/TS tests passed, `1` optional live CLI test skipped), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).

@@ -1,5 +1,7 @@
 # OKPad Threat Model
 
+> **Audit status:** There has been **no independent third-party audit yet**. This document records internal security review and testing by the OKPad team.
+
 This threat model describes what the deployed OKPad V1.4 contracts on X Layer Mainnet (`196`) do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
 
 V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limitations are listed in section 8 and in [`ARCHITECTURE.md`](./ARCHITECTURE.md#67-known-v2-limitations-on-develop).

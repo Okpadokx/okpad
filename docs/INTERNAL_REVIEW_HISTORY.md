@@ -1,5 +1,7 @@
 # OKPad Internal Security Review History
 
+> **Audit status:** There has been **no independent third-party audit yet**. This document records internal security review and testing by the OKPad team.
+
 This page records the successive internal engineering security reviews conducted on OKPad prior to public launch, summarizing what each round found, how each finding was fixed, and which automated regression tests verify the fix.
 
 > **Scope note:** Every round below is an **internal engineering security review** performed by the OKPad team using Foundry unit/fuzz/invariant suites, live X Layer Mainnet fork simulations, Slither static analysis, and manual code review. Full risk-to-test traceability is maintained in [`docs/RISK_TO_TEST_MAP.md`](./RISK_TO_TEST_MAP.md) and reproduced with `make security-evidence`.
