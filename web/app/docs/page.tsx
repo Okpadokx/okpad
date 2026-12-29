@@ -143,7 +143,6 @@ const ABI_SIGNATURES = [
   "claimCreatorFees()",
   "claimTreasuryFees()",
   "setAndLockMainToken(address mainToken)",
-  "executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut)",
 ].join("\n");
 
 export default function DocsPage() {
@@ -428,7 +427,7 @@ export default function DocsPage() {
                   <div className="tabular text-sm font-semibold leading-6 text-ink">20%</div>
                   <div className="text-sm font-semibold leading-6 text-ink">Buyback Reserve</div>
                   <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Accumulates in <code className="text-ink">pendingBuybackOKB</code> for the designated buyback executor to buy back
+                    Accumulates in <code className="text-ink">pendingBuybackOKB</code> to automatically buy back
                     and burn the Main Platform Token once deployed and locked on-chain.
                   </p>
                 </div>
@@ -436,7 +435,7 @@ export default function DocsPage() {
 
               <Callout title="Main Platform Token Status: Unset">
                 {mainTokenUnset(MAIN_TOKEN_ADDRESS)
-                  ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and executeBuybackAndBurn remains closed."
+                  ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and automatic buyback and burn activates once locked."
                   : "Main Platform Token locked at " + MAIN_TOKEN_ADDRESS + "."}
               </Callout>
             </SectionCard>

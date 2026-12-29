@@ -484,10 +484,10 @@ export async function cmdFeeRouter(opts: GlobalOptions): Promise<CommandResult> 
       pendingBuybackOKB,
       pendingBuybackOKBFormatted: formatUnits(pendingBuybackOKB, 18),
       quoteReserves,
-      executable: mainTokenLocked,
+      automatic: mainTokenLocked,
       status: mainTokenLocked
-        ? "mainToken is locked; pending buyback reserves can be spent on buyback-and-burn"
-        : "mainToken is not locked; buyback reserves accumulate and cannot be spent until setAndLockMainToken()",
+        ? "mainToken is locked; buyback reserves automatically buy back and burn the main token"
+        : "mainToken is not locked; buyback reserves accumulate and will automatically buy back and burn once setAndLockMainToken() is called",
     },
     mainToken: {
       address: mainTokenSet ? mainToken : null,

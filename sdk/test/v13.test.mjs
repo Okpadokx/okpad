@@ -6,8 +6,6 @@ import {
   buildPartnerLaunchPlan,
   computeDirectLaunchDeploySalt,
   directLaunchFactoryAbi,
-  encodeBuybackAndBurnCall,
-  encodeBuybackAndBurnQuoteCall,
   encodeSwapPendingTokenFeesCall,
   encodeV3Path,
   feeRouterAbi,
@@ -30,36 +28,23 @@ test("deploy salt still encodes keccak256(abi.encode(creator, salt, nonce)) with
   assert.notEqual(computeDirectLaunchDeploySalt(CREATOR, salt, 6n), computeDirectLaunchDeploySalt(CREATOR, salt, 7n));
 });
 
-test("executeBuybackAndBurn(amountIn, minTokensOut) encodes the V1.3 selector", () => {
-  const call = encodeBuybackAndBurnCall(5n, 1n);
-  assert.equal(call.to, A.FeeRouter);
-  assert.equal(call.value, 0n);
-  assert.equal(call.data.slice(0, 10), toFunctionSelector("executeBuybackAndBurn(uint256,uint256)"));
-  const d = decodeFunctionData({ abi: feeRouterAbi, data: call.data });
-  assert.deepEqual(d.args, [5n, 1n]);
-  assert.throws(() => encodeBuybackAndBurnCall(0n, 1n), /amountIn/);
-  assert.throws(() => encodeBuybackAndBurnCall(1n, 0n), /minTokensOut/);
+test("feeRouterAbi omits removed executor buyback functions (buybacks are automatic)", () => {
+  const names = feeRouterAbi.filter((e) => e.type === "function").map((e) => e.name);
+  for (const removed of ["buybackExecutor", "setBuybackExecutor", "executeBuybackAndBurn", "executeBuybackAndBurnQuote"]) {
+    assert.ok(!names.includes(removed), `expected ${removed} to be removed`);
+  }
 });
 
-test("executeBuybackAndBurnQuote encodes quote, amountIn, path and both minimums", () => {
+test("encodeV3Path and validateQuoteToWokbPath validate canonical 1-3 hop routes", () => {
   const path = encodeV3Path([A.USDC, A.WOKB], [500]);
   assert.equal((path.length - 2) / 2, 43);
   validateQuoteToWokbPath(A.USDC, path);
-  const call = encodeBuybackAndBurnQuoteCall(A.USDC, 1000n, path, 10n, 20n);
-  assert.equal(call.data.slice(0, 10), toFunctionSelector("executeBuybackAndBurnQuote(address,uint256,bytes,uint256,uint256)"));
-  const d = decodeFunctionData({ abi: feeRouterAbi, data: call.data });
-  assert.equal(d.args[1], 1000n);
-  assert.equal(d.args[2].toLowerCase(), path.toLowerCase());
-  assert.equal(d.args[3], 10n);
-  assert.equal(d.args[4], 20n);
 
   const twoHop = encodeV3Path([A.USDG, A.USDC, A.WOKB], [100, 500]);
   validateQuoteToWokbPath(A.USDG, twoHop);
   assert.throws(() => validateQuoteToWokbPath(A.USDG, path), /start with the quote/);
   assert.throws(() => validateQuoteToWokbPath(A.USDC, encodeV3Path([A.USDC, A.USDG], [500])), /end with WOKB/);
   assert.throws(() => validateQuoteToWokbPath(A.USDC, encodeV3Path([A.USDC, A.WOKB], [0])), /fee/);
-  assert.throws(() => encodeBuybackAndBurnQuoteCall(A.WOKB, 1n, path, 1n, 1n), /QuoteMismatch/);
-  assert.throws(() => encodeBuybackAndBurnQuoteCall(A.USDC, 1n, path, 0n, 1n), /minWokbOut/);
 });
 
 test("swapPendingTokenFees(token, amountIn, minQuoteOut) encodes the LpLocker call", () => {

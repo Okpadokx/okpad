@@ -31,6 +31,7 @@ import {
   getPublicClient,
   readCreatorFeeShares,
   readCreatorFees,
+  readCreatorQuoteFees,
   readLaunchpadState,
   readOkbBalance,
   readTokenBalance,
@@ -46,16 +47,6 @@ type Tab = "created" | "holdings" | "fees" | "activity";
 
 
 /** ERC-20 quote assets that can hold creator fees (everything except native OKB / WOKB). */
-function quoteFeeAssets() {
-  const seen = new Set<string>();
-  return QUOTE_ASSETS.filter((asset) => {
-    if (asset.kind === "okb") return false;
-    const key = asset.address.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const wallet = useWalletSession();
@@ -188,22 +179,8 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
       setClaimableQuotes([]);
       return;
     }
-    const client = getPublicClient(wallet.chainKey);
-    const rows: { symbol: string; decimals: number; amount: bigint }[] = [];
-    for (const quote of quoteFeeAssets()) {
-      try {
-        const amount = (await client.readContract({
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "creatorFeesQuote",
-          args: [address, quote.address],
-        })) as bigint;
-        if (amount > 0n) rows.push({ symbol: quote.symbol, decimals: quote.decimals, amount });
-      } catch {
-        /* quote fee lookup is best effort */
-      }
-    }
-    setClaimableQuotes(rows);
+    const { rows } = await readCreatorQuoteFees(wallet.chainKey, address);
+    setClaimableQuotes(rows.map((r) => ({ symbol: r.symbol, decimals: r.decimals, amount: r.amount })));
   }, [address, wallet.chainKey]);
 
   useEffect(() => {
@@ -298,23 +275,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         await waitForSuccessfulReceipt(client, claimHash, "Claim");
         claimed += 1;
       }
-      // Tokens paired with an ERC-20 quote accrue creator fees in that quote token.
-      let quoteReadFailed = false;
-      for (const quote of quoteFeeAssets()) {
-        let quoteClaimable = 0n;
-        try {
-          quoteClaimable = (await client.readContract({
-            address: FEE_ROUTER_ADDRESS as Address,
-            abi: feeRouterAbi,
-            functionName: "creatorFeesQuote",
-            args: [wallet.account, quote.address],
-          })) as bigint;
-        } catch {
-          // One unreadable quote balance must not hide a collect or claim that already succeeded.
-          quoteReadFailed = true;
-          continue;
-        }
-        if (quoteClaimable === 0n) continue;
+      // Tokens paired with an ERC-20 quote accrue creator fees in that quote token (batched in one multicall).
+      const { rows: quoteRows, failed: quoteReadFailed } = await readCreatorQuoteFees(wallet.chainKey, wallet.account);
+      for (const quote of quoteRows) {
         await preflightContract(client, {
           account: wallet.account,
           address: FEE_ROUTER_ADDRESS as Address,
@@ -335,21 +298,31 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         await waitForSuccessfulReceipt(client, quoteClaimHash, "Claim");
         claimed += 1;
       }
-      await refreshClaimableQuotes();
-      const okbAfter = (await client.readContract({
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "creatorFees",
-        args: [wallet.account],
-      })) as bigint;
-      setClaimable(okbAfter);
       setStatus(
         quoteReadFailed
-          ? "Pool fees collected, but some quote-token fee balances could not be read. Try claiming again in a moment."
+          ? claimed > 0
+            ? "Creator fees claimed, but some quote-token fee balances could not be read. Try claiming again in a moment."
+            : "Pool fees collected, but some quote-token fee balances could not be read. Try claiming again in a moment."
           : claimed > 0
             ? "Creator fees collected and claimed."
             : "Pool fees collected. No creator fees are claimable yet.",
       );
+      try {
+        await refreshClaimableQuotes();
+      } catch {
+        /* best-effort post-claim UI refresh */
+      }
+      try {
+        const okbAfter = (await client.readContract({
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "creatorFees",
+          args: [wallet.account],
+        })) as bigint;
+        setClaimable(okbAfter);
+      } catch {
+        /* best-effort post-claim UI refresh */
+      }
     } catch (err) {
       setStatus(walletErrorMessage(err, "Could not claim creator fees."));
     }

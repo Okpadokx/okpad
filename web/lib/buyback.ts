@@ -4,33 +4,21 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 export const DEFAULT_BUYBACK_SLIPPAGE_BPS = 100n; // 1.00%
 const BPS_DENOMINATOR = 10_000n;
 
-export function isBuybackExecutor(
-  account: Address | null | undefined,
-  buybackExecutor: Address | null | undefined,
-): boolean {
-  if (!account || !buybackExecutor) return false;
-  if (buybackExecutor.toLowerCase() === ZERO_ADDRESS) return false;
-  return account.toLowerCase() === buybackExecutor.toLowerCase();
-}
-
-export function canExecuteBuyback(params: {
+/** True when automatic buyback and burn is active for a locked main platform token. */
+export function isAutomaticBuybackActive(params: {
   deployed: boolean;
-  account: Address | null | undefined;
-  buybackExecutor: Address | null | undefined;
   mainTokenLocked: boolean;
   mainToken: Address | null | undefined;
-  pendingBuybackOKB: bigint;
 }): boolean {
   if (!params.deployed) return false;
   if (!params.mainTokenLocked) return false;
   if (!params.mainToken || params.mainToken.toLowerCase() === ZERO_ADDRESS) return false;
-  if (params.pendingBuybackOKB <= 0n) return false;
-  return isBuybackExecutor(params.account, params.buybackExecutor);
+  return true;
 }
 
 /**
  * Computes a non-trivial slippage floor (minTokensOut) from a live QuoterV2 quote.
- * Rejects zero or dust quotes so the UI never submits a 1-wei minTokensOut buyback.
+ * Rejects zero or dust quotes so callers never submit a 1-wei minTokensOut buyback.
  */
 export function computeBuybackMinOut(
   quotedOut: bigint,
