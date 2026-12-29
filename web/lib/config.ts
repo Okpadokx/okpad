@@ -28,16 +28,16 @@ export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as cons
 /** Verified X Layer Mainnet 196 deployment. Env vars override these defaults. */
 export const MAINNET_DEPLOYMENT = {
   chainId: 196,
-  launchpad: "0xB168b75fb978f0133A414F75a351142eF78Af874",
-  feeRouter: "0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8",
-  lpLocker: "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb",
-  taxRouter: "0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E",
+  launchpad: "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
+  feeRouter: "0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a",
+  lpLocker: "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060",
+  taxRouter: "0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621",
   platformTreasury: "0x3679a78B588e75877017875Da74ea62ea966239A",
   mainToken: ZERO_ADDRESS,
   testToken: "0x345a50c1178CCc90A9F484f56B153f0651C5B0D0",
   testPool: "0x3559fC86e291266E366Cc342384Fb283cb42bd31",
   testLpNftId: 99742n,
-  deployBlock: 79791453n,
+  deployBlock: 79809137n,
 } as const;
 
 function envAddress(value: string | undefined, fallback: string): `0x${string}` {
@@ -48,7 +48,7 @@ function envAddress(value: string | undefined, fallback: string): `0x${string}` 
 export const LAUNCHPAD_TOKEN_DEPLOYER_ADDRESS =
   process.env.NEXT_PUBLIC_LAUNCHPAD_TOKEN_DEPLOYER ||
   process.env.NEXT_PUBLIC_LAUNCHPAD_ADDRESS ||
-  "0xB168b75fb978f0133A414F75a351142eF78Af874";
+  "0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189";
 
 export const NONFUNGIBLE_POSITION_MANAGER_ADDRESS =
   process.env.NEXT_PUBLIC_POSITION_MANAGER_ADDRESS || "0x315e413A11AB0df498eF83873012430ca36638Ae";
@@ -66,9 +66,9 @@ export const PLATFORM_TREASURY_ADDRESS = envAddress(
 );
 export const MAIN_TOKEN_ADDRESS = envAddress(process.env.NEXT_PUBLIC_MAIN_TOKEN_ADDRESS, MAINNET_DEPLOYMENT.mainToken);
 export const HOLDER_DIVIDEND_FACTORY_ADDRESS = (
-  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca"
+  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x874383527c3d2a4284F0CeC661631B8ef2452661"
 ).trim();
-export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E";
+export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0xFA7d22B5df7Da9250552715D381dcBd3F4710a33";
 export const TEST_TOKEN_ADDRESS = MAINNET_DEPLOYMENT.testToken;
 export const TEST_POOL_ADDRESS = MAINNET_DEPLOYMENT.testPool;
 export const TEST_LP_NFT_ID = MAINNET_DEPLOYMENT.testLpNftId;
@@ -107,6 +107,9 @@ export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
   "0x3e548e0dad82fb54a339095b9bc0600cbba0a550", // V14TTAX (V1.4 live E2E 2% taxed launch)
   "0xe18e7d6b3f0b981dc5640f6171a7f51915199320", // V12TEST (V1.2 pre-launch E2E proof)
   "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8", // V12DIV (V1.2 pre-launch dividend E2E proof)
+  "0xf23b54765beb6cf53ce9d58d7e2a4e3e0eb0d723", // V15USD (V1.5 live E2E erc20_usdc_quote)
+  "0x1c3bc7a3557321b1a1b154ac811610e21cb86be1", // V15DIV (V1.5 live E2E holder_dividend_auto_okb)
+  "0x9b3a9c20c583b1f050088fa073cbb634a507badc", // V15TAX (V1.5 live E2E taxed_okb)
 ]);
 
 /**

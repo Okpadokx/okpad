@@ -398,7 +398,7 @@ test("X Layer 196 constants: chain id, RPC URLs, explorer, and checksummed disti
   assert.match(XLAYER_MAINNET_EXPLORER_URL, /^https:\/\//);
   assert.equal(sdk.xlayerMainnet.id, 196);
   assert.equal(sdk.xlayerMainnet.nativeCurrency.symbol, "OKB");
-  assert.equal(A.deployBlock, 79_791_453n);
+  assert.equal(A.deployBlock, 79_809_137n);
 
   const protocol = ["DirectLaunchFactory", "FeeRouter", "LpLocker", "TaxRouter", "HolderDividendFactory", "HolderDividendPoolImplementation"];
   const seen = new Set();

@@ -85,7 +85,7 @@ function launched(token: string, symbol: string, block: number, logIndex = 1): I
 test("indexer config targets X Layer 196 and defaults to the 100-block public RPC chunk", () => {
   assert.equal(CHAIN_ID, 196);
   assert.equal(DEFAULT_CHUNK_SIZE, 100n);
-  assert.equal(START_BLOCK, 79_791_453n);
+  assert.equal(START_BLOCK, 79_809_137n);
   assert.equal(Object.keys(CONTRACTS).length, 5);
   for (const [name, address] of Object.entries(CONTRACTS)) {
     assert.equal(CONTRACT_BY_ADDRESS.get(address), name);

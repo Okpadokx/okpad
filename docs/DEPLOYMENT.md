@@ -28,7 +28,7 @@ For the full operational runbook (including Sourcify verification and live deplo
 | `NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS` | Optional | `HolderDividendFactory` address |
 | `NEXT_PUBLIC_PLATFORM_TREASURY_ADDRESS` | Optional | Platform treasury address |
 | `NEXT_PUBLIC_MAIN_TOKEN_ADDRESS` | Optional | Main platform token (`0x0` while unset) |
-| `NEXT_PUBLIC_DEPLOY_BLOCK` | Optional | Indexing start block (`79791453` for V1.4) |
+| `NEXT_PUBLIC_DEPLOY_BLOCK` | Optional | Indexing start block (`79809137` for V1.5) |
 | `NEXT_PUBLIC_XLAYER_RPC_URL` / `NEXT_PUBLIC_MAINNET_RPC_URL` | Optional | Primary X Layer Mainnet `196` RPC override |
 | `NEXT_PUBLIC_PRIVY_APP_ID` | Optional | Wallet onboarding provider ID |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Optional | Persistent KV backing for `/api/comments` and `/api/referrals/codes` (falls back to ephemeral in-memory store when unset) |

@@ -6,7 +6,7 @@ import { holderDividendFactoryEvents, legacyHolderDividendFactoryEvents } from "
 import { applyEvents, createEmptyState } from "../src/state.js";
 import type { RpcLog } from "../src/rpc.js";
 
-const FACTORY = "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca";
+const FACTORY = "0x874383527c3d2a4284F0CeC661631B8ef2452661";
 const TOKEN = "0x00000000000000000000000000000000000000a1";
 const POOL = "0x00000000000000000000000000000000000000d4";
 const V3 = "0x00000000000000000000000000000000000000e5";

@@ -146,7 +146,7 @@ test("okpad_build_launch_tx builds unsigned launch calldata offline", async () =
     5,
   );
   const a = structured(res[0]);
-  assert.equal(a.tx.to, "0xB168b75fb978f0133A414F75a351142eF78Af874");
+  assert.equal(a.tx.to, "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529");
   assert.equal(a.tx.chainId, 196);
   assert.equal(a.tx.value, "10000000000000000");
   assert.equal(decodeFunctionData({ abi: directLaunchFactoryAbi, data: a.tx.data }).functionName, "launch");
@@ -157,7 +157,7 @@ test("okpad_build_launch_tx builds unsigned launch calldata offline", async () =
   assert.equal(decodedB.args[8], 200);
 
   const d = structured(res[2]);
-  assert.equal(d.feeRecipient.toLowerCase(), "0x0c4635d1e3af24586bd7bee1bc1fde0f1d1705ca"); // V1.3: HolderDividendFactory
+  assert.equal(d.feeRecipient.toLowerCase(), "0x874383527c3d2a4284f0cec661631b8ef2452661"); // V1.3: HolderDividendFactory
   assert.equal(d.predictedDividendPool.toLowerCase(), "0x4444444444444444444444444444444444444444");
   assert.equal(d.creatorShareRouting.holderDividendBps, 7000);
   assert.equal(d.creatorShareRouting.creatorWalletBps, 0);
@@ -208,7 +208,7 @@ test("live X Layer 196: protocol state, token info, dividend pool prediction, di
   assert.equal(state.chainId, 196);
   assert.equal(state.allowedQuoteCount, "29");
   assert.equal(state.launchFeeOKB, "10000000000000000");
-  assert.equal(state.contracts.HolderDividendFactory, "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca");
+  assert.equal(state.contracts.HolderDividendFactory, "0x874383527c3d2a4284F0CeC661631B8ef2452661");
   assert.equal(state.holderDividendFactoryDeployed, true);
   assert.ok(BigInt(state.tokenCount) >= 0n);
 
@@ -221,7 +221,7 @@ test("live X Layer 196: protocol state, token info, dividend pool prediction, di
 
   const launch = structured(res[3]);
   assert.equal(launch.predictionSource, "live-xlayer-196");
-  assert.equal(launch.feeRecipient.toLowerCase(), "0x0c4635d1e3af24586bd7bee1bc1fde0f1d1705ca"); // V1.3: HolderDividendFactory
+  assert.equal(launch.feeRecipient.toLowerCase(), "0x874383527c3d2a4284f0cec661631b8ef2452661"); // V1.3: HolderDividendFactory
   assert.equal(launch.holderDividendsEnabled, true);
 
   assert.equal(structured(res[4]).pool, pred.predictedPool);
@@ -331,8 +331,8 @@ test("okpad_get_dividend_pool reads live X Layer 196 dividend state and validate
   assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
   const div = structured(res[0]);
   assert.equal(div.chainId, 196);
-  assert.equal(div.factory, "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca");
-  assert.equal(div.poolImplementation, "0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E");
+  assert.equal(div.factory, "0x874383527c3d2a4284F0CeC661631B8ef2452661");
+  assert.equal(div.poolImplementation, "0xFA7d22B5df7Da9250552715D381dcBd3F4710a33");
   assert.equal(div.token, OKTEST);
   assert.match(div.pool, /^0x[0-9a-fA-F]{40}$/);
   assert.match(div.predictedPool, /^0x[0-9a-fA-F]{40}$/);
