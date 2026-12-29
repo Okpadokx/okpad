@@ -33,18 +33,20 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 - Minimal OpenZeppelin `ERC20` + `ERC20Burnable`.
 - Fixed `MAX_SUPPLY = 1_000_000_000 ether` minted once to `DirectLaunchFactory` in the constructor.
 - Zero owner, zero mint function, zero pause/blacklist/transfer-tax hooks.
-- **V1.5 (TODO-VERIFY):** `LaunchpadTokenDeployer` is extracted as a dedicated CREATE2 deployer (`setFactory`, `predict`, `deploy`) so `DirectLaunchFactory` stays well below EIP-170. `LaunchpadToken` adds a one-shot `setDividendPool(address)` setter and an `_update` hook that notifies `HolderDividendPool.onTokenTransfer` only when Holder Dividends are enabled (no-op on standard launches).
+- **V1.5:** `LaunchpadTokenDeployer` is extracted as a dedicated CREATE2 deployer (`setFactory`, `predict`, `deploy`) so `DirectLaunchFactory` stays well below EIP-170. `LaunchpadToken` adds a one-shot `setDividendPool(address)` setter and an `_update` hook that notifies `HolderDividendPool.onTokenTransfer` only when Holder Dividends are enabled (no-op on standard launches).
 
 ### 3. `LpLocker.sol`
 - Accepts Uniswap V3 LP NFTs strictly from `DirectLaunchFactory`.
 - Exposes **no** `withdraw`, `transfer`, `decreaseLiquidity`, or `burn` entrypoints — LP NFTs are permanently non-withdrawable.
 - Exposes permissionless `collectFees(uint256 tokenId)` and `collectFeesForToken(address token)`: collects accrued 1% LP fees, swaps token-side fees into the pool's quote asset, and routes proceeds to `FeeRouter`.
+- **V1.5:** for tokens with Holder Dividends enabled, `collectFees` and `collectFeesForToken` revert with `OnlyAuthorizedCollector()` unless the caller is the token's `HolderDividendPool` (which calls them from `syncRewards()`). `swapPendingTokenFees` on a dividend token accepts only the pool or the owner.
 
 ### 4. `FeeRouter.sol`
 - Accepts fees strictly from `LpLocker` and `TaxRouter` (one-shot locked via `wiringLocked = true` and `taxRouterLocked = true`).
-- Splits every routed fee into exact `70% / 10% / 20%` buckets (pull-based claims for creator and treasury; on-contract reserve for buyback & burn).
+- Splits every routed fee into exact `70% / 10% / 20%` buckets (pull-based claims for creator fees; on-contract reserve for buyback & burn).
+- **V1.5:** `claimTreasuryFees()` and `claimTreasuryFeesQuote(address quote)` are permissionless. Anyone can trigger them, and the accrued treasury share is always sent to the immutable `platformTreasury`.
 - Holds `mainToken` unset (`address(0)`, `mainTokenLocked = false`) until the owner executes the one-shot `setAndLockMainToken(address)` pointing to a factory-launched token.
-- Exposes permissionless `pokeBuyback()` and `convertQuoteToBuyback(address)` triggers guarded by pool TWAP and `sqrtPriceLimitX96` partial fills; bought `mainToken` is transferred to `0x000000000000000000000000000000000000dEaD` (`totalSupply` stays `1,000,000,000`). Buyback schedule, caller reward, TWAP guard, and quote conversion routes are owner-adjustable within hard on-chain bounds.
+- **V1.5 automatic buyback:** after `mainToken` is locked, anyone can call `pokeBuyback()` to buy the main token with a paced clip of `pendingBuybackOKB`, or `convertQuoteToBuyback(address quote)` to convert a paced clip of a quote reserve to OKB. Both are guarded by the pool TWAP and a `sqrtPriceLimitX96` price band. Bought `mainToken` is transferred to `0x000000000000000000000000000000000000dEaD`, so `totalSupply` stays `1,000,000,000`. The buyback schedule, caller reward, TWAP guard, and quote conversion routes are set by the owner within fixed on-chain bounds. Defaults and behavior are listed in [`FEES_AND_BUYBACK.md`](./FEES_AND_BUYBACK.md).
 
 ### 5. `TaxRouter.sol`
 - Stateless swap router for tokens launched with an optional immutable `extraTaxBps` (`0..500` bps).
@@ -58,11 +60,16 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 | `FeeRouter.setWiring` | Owner | One-shot locked on mainnet (`wiringLocked = true`) |
 | `FeeRouter.setTaxRouter` | Owner | One-shot locked on mainnet (`taxRouterLocked = true`) |
 | `FeeRouter.setAndLockMainToken` | Owner | One-shot irreversible lock (currently unset) |
-| `FeeRouter.setBuybackSchedule` | Owner | Bounded: cooldown `1m..1d`, pacing `1h..30d`, min/max `0.001..500 OKB` |
-| `FeeRouter.setBuybackCallerReward` | Owner | Bounded: flat `<= 0.01 OKB`, share `<= 2%` of executed buy |
-| `FeeRouter.setBuybackPriceGuard` | Owner | Bounded: TWAP `5m..2h`, max deviation `1%..10%` |
-| `FeeRouter.setQuoteConversionRoute` | Owner | Direct `quote/WOKB` V3 pool fee & clip bounds (or `0` to disable) |
-| `FeeRouter.setBuybackExecutor` | Owner | Fallback executor for `executeBuybackAndBurn*` |
+| `FeeRouter.claimTreasuryFees` / `claimTreasuryFeesQuote` | Anyone (V1.5) | Funds can only go to the immutable `platformTreasury` |
+| `LaunchpadTokenDeployer.setFactory` | Owner | One-shot (`factoryLocked`) |
+| `DirectLaunchFactory.setDividendFactory` | Owner | One-shot (`dividendFactoryLocked`) |
+| `HolderDividendFactory.setTaxRouter` | Owner | One-shot; required before any dividend pool can be deployed |
+| `HolderDividendPool.setExcludedContract` / `excludeV3Pool` | Nobody | Always revert `ExclusionManagementDisabled()` (V1.5) |
+| `FeeRouter.setBuybackSchedule` | Owner (V1.5) | Bounded: cooldown 1 minute to 1 day; pacing window 1 hour to 30 days and at least the cooldown; `minBuybackOkb` at least 0.001 OKB; `maxBuybackOkb` at most 500 OKB; min at most max |
+| `FeeRouter.setBuybackCallerReward` | Owner (V1.5) | Bounded: flat reward at most 0.01 OKB; share at most 2% of the executed buy |
+| `FeeRouter.setBuybackPriceGuard` | Owner (V1.5) | Bounded: `buybackMinTwapWindow` at least 5 minutes; `buybackTwapWindow` at most 2 hours and at least the minimum window; max deviation 1% to 10% |
+| `FeeRouter.setQuoteConversionRoute` | Owner (V1.5) | Direct `quote/WOKB` V3 pool fee tier and clip bounds; `poolFee = 0` disables permissionless conversion for that quote |
+| `FeeRouter.setBuybackExecutor` | Owner | Sets the executor for the `executeBuybackAndBurn*` fallback |
 | `DirectLaunchFactory.setQuote` | Owner | Quote whitelist & starting MC presets |
 | `DirectLaunchFactory.setLaunchFeeOKB` | Owner | Launch fee configuration (currently `0.01 OKB`) |
 | LP NFT withdrawal | Nobody | Not implemented in bytecode |
