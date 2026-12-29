@@ -23,6 +23,7 @@ type ListedToken = {
   imageHash?: string;
   launchIndex?: number;
   createdAt?: string;
+  factory?: string;
 };
 
 const BASE_TARGETS: CopycatTarget[] = [
@@ -50,6 +51,7 @@ function loadTokenTargets(): Promise<CopycatTarget[]> {
           imageHash: t.imageHash,
           launchIndex: typeof t.launchIndex === "number" ? t.launchIndex : undefined,
           createdAt: typeof t.createdAt === "string" ? t.createdAt : undefined,
+          factory: typeof t.factory === "string" ? t.factory : undefined,
         }));
       })
       .catch(() => {

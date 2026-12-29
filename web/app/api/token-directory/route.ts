@@ -38,9 +38,10 @@ export async function GET(request: NextRequest) {
           symbol: t.symbol,
           metadataURI: t.metadataURI,
           imageHash: hashes[i] ?? undefined,
-          // Position in the factory's launch list (launch order), so only later copies are flagged.
+          // Launch order, so only later copies are flagged. The position only breaks ties within one factory.
           launchIndex: i,
           createdAt: t.createdAt,
+          factory: t.factory,
         })),
       },
       { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" } },

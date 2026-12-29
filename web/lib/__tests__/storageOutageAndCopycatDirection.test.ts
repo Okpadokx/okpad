@@ -184,6 +184,22 @@ test("launch time decides direction when the launch position is missing", () => 
   assert.equal(compareLaunchOrder({}, { createdAt: "5" }), null);
 });
 
+test("across two factories launch time decides, and the list position only breaks ties inside one factory", () => {
+  const f1 = "0x00000000000000000000000000000000000000F1";
+  const f2 = "0x00000000000000000000000000000000000000F2";
+  // An older token of the earlier factory listed after a newer token of the current one.
+  const older = { ...ORIGINAL, factory: f1, launchIndex: 9, createdAt: "1000" };
+  const newer = { ...COPY, factory: f2, launchIndex: 0, createdAt: "2000" };
+  assert.equal(findCopycatMatches({ name: older.name, symbol: older.symbol, address: older.address }, [newer, older]).length, 0);
+  assert.ok(findCopycatMatches({ name: newer.name, symbol: newer.symbol, address: newer.address }, [newer, older]).length > 0);
+
+  const at = (factory: string, launchIndex: number, createdAt?: string) => ({ factory, launchIndex, createdAt });
+  assert.equal(compareLaunchOrder(at(f1, 1, "5"), at(f1.toLowerCase(), 2, "5")), -1);
+  assert.equal(compareLaunchOrder(at(f1, 1, "5"), at(f2, 2, "5")), 0);
+  assert.equal(compareLaunchOrder(at(f1, 1), at(f1, 2)), -1);
+  assert.equal(compareLaunchOrder(at(f1, 1), at(f2, 2)), null);
+});
+
 test("an existing token whose launch order is unknown is not labelled a copycat of another OKPad token", () => {
   const a = { ...ORIGINAL, launchIndex: undefined, createdAt: undefined };
   const b = { ...COPY, launchIndex: undefined, createdAt: undefined };
@@ -209,4 +225,5 @@ test("the token directory returns launch order", () => {
   const source = readFileSync(new URL("../../app/api/token-directory/route.ts", import.meta.url), "utf8");
   assert.match(source, /launchIndex: i/);
   assert.match(source, /createdAt: t\.createdAt/);
+  assert.match(source, /factory: t\.factory/);
 });

@@ -25,12 +25,14 @@ export interface CopycatTarget {
   imageHash?: string;
   address?: string;
   /**
-   * Position in the factory launch list (0 = first launch). Used so that only a later
-   * token is flagged as a copy of an earlier one.
+   * Launch time in unix seconds, as a decimal string. Used so that only a later token is
+   * flagged as a copy of an earlier one.
    */
-  launchIndex?: number;
-  /** Launch time in unix seconds, as a decimal string. Used when launchIndex is missing. */
   createdAt?: string;
+  /** Position in the launch list. Only orders tokens of the same factory (see compareLaunchOrder). */
+  launchIndex?: number;
+  /** Factory that launched the token (lib/suites.ts). */
+  factory?: string;
 }
 
 export interface CopycatMatch {
@@ -54,9 +56,11 @@ export interface CopycatCandidate {
   launchIndex?: number;
   /** When checking an existing token, its launch time in unix seconds. */
   createdAt?: string;
+  /** When checking an existing token, the factory that launched it. */
+  factory?: string;
 }
 
-type LaunchOrder = { launchIndex?: number; createdAt?: string };
+type LaunchOrder = { launchIndex?: number; createdAt?: string; factory?: string };
 
 function finiteIndex(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -73,16 +77,19 @@ function seconds(value: unknown): bigint | null {
 
 /**
  * Negative when a launched before b, positive when a launched after b, 0 when they launched
- * together, null when the order is unknown.
+ * together, null when the order is unknown. Launch time decides, because several factories can be
+ * listed together; the list position only breaks ties (or fills in) within one factory.
  */
 export function compareLaunchOrder(a: LaunchOrder, b: LaunchOrder): number | null {
-  const ai = finiteIndex(a.launchIndex);
-  const bi = finiteIndex(b.launchIndex);
-  if (ai !== null && bi !== null) return ai === bi ? 0 : ai < bi ? -1 : 1;
   const at = seconds(a.createdAt);
   const bt = seconds(b.createdAt);
-  if (at !== null && bt !== null) return at === bt ? 0 : at < bt ? -1 : 1;
-  return null;
+  const timed = at !== null && bt !== null;
+  if (timed && at !== bt) return at < bt ? -1 : 1;
+  const ai = finiteIndex(a.launchIndex);
+  const bi = finiteIndex(b.launchIndex);
+  const sameFactory = a.factory?.toLowerCase() === b.factory?.toLowerCase();
+  if (sameFactory && ai !== null && bi !== null) return ai === bi ? 0 : ai < bi ? -1 : 1;
+  return timed ? 0 : null;
 }
 
 /**
@@ -96,7 +103,12 @@ export function withLaunchOrder<T extends CopycatTarget>(targets: readonly T[], 
     if (t.kind !== "okpad-token" || !t.address) return t;
     const row = byAddress.get(t.address.toLowerCase());
     if (!row) return t;
-    return { ...t, launchIndex: row.launchIndex ?? t.launchIndex, createdAt: row.createdAt ?? t.createdAt };
+    return {
+      ...t,
+      launchIndex: row.launchIndex ?? t.launchIndex,
+      createdAt: row.createdAt ?? t.createdAt,
+      factory: row.factory ?? t.factory,
+    };
   });
 }
 
@@ -242,6 +254,7 @@ export function findCopycatMatches(candidate: CopycatCandidate, targets: readonl
     ownOrder = {
       launchIndex: candidate.launchIndex ?? self?.launchIndex,
       createdAt: candidate.createdAt ?? self?.createdAt,
+      factory: candidate.factory ?? self?.factory,
     };
   }
 
