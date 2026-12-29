@@ -482,6 +482,14 @@ export function TokenView({
                 <span>{token.quoteSymbol}</span>
                 <span>·</span>
                 <span>{`Tax: ${token.extraTaxBps / 100}%`}</span>
+                {token.extraTaxBps > 0 ? (
+                  <>
+                    <span>·</span>
+                    <span data-testid="tax-scope-note">
+                      Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+                    </span>
+                  </>
+                ) : null}
                 <span>·</span>
                 <span>Top 10 Holders {top10Pct}%</span>
                 <span>·</span>
