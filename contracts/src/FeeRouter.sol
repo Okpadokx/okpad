@@ -40,6 +40,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     uint16 public constant MAX_DEVIATION_BPS_BOUND = 1000; // 10.00%
     uint16 public constant DEFAULT_ORACLE_CARDINALITY = 600; // 10m at 1s/block (~13M gas, wallet-friendly)
     uint16 public constant TARGET_ORACLE_CARDINALITY = 2000; // 33.3m at 1s/block (full 30m TWAP coverage)
+    uint64 public constant QUOTE_ROUTE_DELAY = 48 hours;
 
     uint160 internal constant MIN_SQRT_RATIO = 4295128739;
     uint160 internal constant MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342;
@@ -50,6 +51,16 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         uint24 secondPoolFee; // Hop 2 fee: intermediate -> WOKB (0 for 1-hop)
         uint16 maxDeviationBps; // Per-route max TWAP deviation per hop (25..1000 bps)
         uint64 lastConvertTime;
+        uint256 minQuoteAmount;
+        uint256 maxQuoteAmount;
+    }
+
+    struct PendingQuoteConversionRoute {
+        address intermediate;
+        uint24 poolFee;
+        uint24 secondPoolFee;
+        uint16 maxDeviationBps;
+        uint64 executeAfter;
         uint256 minQuoteAmount;
         uint256 maxQuoteAmount;
     }
@@ -84,7 +95,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     uint64 public buybackEpochStart;
     uint256 public buybackEpochBudget;
 
+    bool public quoteRoutesLocked;
     mapping(address => QuoteConversionRoute) public quoteConversionRoutes;
+    mapping(address => bool) public quoteRoutePaused;
+    mapping(address => PendingQuoteConversionRoute) public pendingQuoteRoutes;
 
     mapping(address => uint256) public creatorFees;
     uint256 public treasuryFees;
@@ -126,6 +140,12 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     error PriceOutOfRange();
     error InvalidParameter();
     error QuoteRouteNotConfigured();
+    error QuoteRouteLocked();
+    error QuoteRoutesAlreadyLocked();
+    error QuoteRoutePaused();
+    error InvalidIntermediate();
+    error NoPendingQuoteRoute();
+    error QuoteRouteDelayNotElapsed();
 
     event WiringLocked(address indexed factory, address indexed locker);
     event TaxRouterLocked(address indexed taxRouter);
@@ -143,6 +163,19 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         uint256 minQuoteAmount,
         uint256 maxQuoteAmount
     );
+    event QuoteConversionRoutesLocked();
+    event QuoteConversionRoutePaused(address indexed quote, bool paused);
+    event QuoteConversionRouteProposed(
+        address indexed quote,
+        uint24 poolFee,
+        address indexed intermediate,
+        uint24 secondPoolFee,
+        uint16 maxDeviationBps,
+        uint256 minQuoteAmount,
+        uint256 maxQuoteAmount,
+        uint64 executeAfter
+    );
+    event QuoteConversionRouteCancelled(address indexed quote);
     event FeeRouted(
         address indexed token,
         address indexed feeRecipient,
@@ -218,7 +251,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (cooldown_ < MIN_COOLDOWN_BOUND || cooldown_ > MAX_COOLDOWN_BOUND) revert InvalidParameter();
         if (
             pacingWindow_ < MIN_PACING_WINDOW_BOUND || pacingWindow_ > MAX_PACING_WINDOW_BOUND
-                || pacingWindow_ < cooldown_
+                || uint256(pacingWindow_) < uint256(cooldown_) * 10
         ) revert InvalidParameter();
         if (
             minBuybackOkb_ < MIN_BUYBACK_OKB_FLOOR || maxBuybackOkb_ > MAX_BUYBACK_OKB_CEILING
@@ -260,8 +293,29 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit BuybackPriceGuardUpdated(twapWindow_, minTwapWindow_, maxDeviationBps_);
     }
 
-    /// @notice Configure or disable a 1-hop (quote -> WOKB) or 2-hop (quote -> intermediate -> WOKB)
-    ///         TWAP-guarded V3 conversion route. Passing poolFee == 0 disables conversion for the quote.
+    /// @notice One-shot lock closing the deployment window for free quote conversion route configuration.
+    ///         After locking, pool topology (poolFee, intermediate, secondPoolFee) of configured routes is immutable;
+    ///         new routes for unconfigured quotes require a 48-hour public timelock.
+    function lockQuoteConversionRoutes() external onlyOwner {
+        if (quoteRoutesLocked) revert QuoteRoutesAlreadyLocked();
+        quoteRoutesLocked = true;
+        emit QuoteConversionRoutesLocked();
+    }
+
+    /// @notice Pause or resume an already-configured quote conversion route without altering its pools.
+    function setQuoteRoutePaused(address quote, bool paused) external onlyOwner {
+        if (quote == address(0) || quote == wokb) revert QuoteMismatch();
+        if (quoteConversionRoutes[quote].poolFee == 0) revert QuoteRouteNotConfigured();
+        quoteRoutePaused[quote] = paused;
+        emit QuoteConversionRoutePaused(quote, paused);
+    }
+
+    /// @notice Configure or update a 1-hop (quote -> WOKB) or 2-hop (quote -> intermediate -> WOKB)
+    ///         TWAP-guarded V3 conversion route.
+    ///         - Before lockQuoteConversionRoutes(): pools may be set or cleared freely during deployment.
+    ///         - After lockQuoteConversionRoutes(): configured routes keep immutable pools; passing poolFee == 0
+    ///           pauses the route without clearing its pools, and passing matching pools updates bounds and resumes.
+    ///           Adding a new route for an unconfigured quote requires proposeQuoteConversionRoute() + 48h delay.
     function setQuoteConversionRoute(
         address quote,
         uint24 poolFee,
@@ -273,6 +327,34 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     ) external onlyOwner {
         if (quote == address(0) || quote == wokb) revert QuoteMismatch();
         QuoteConversionRoute storage route = quoteConversionRoutes[quote];
+
+        if (quoteRoutesLocked) {
+            if (route.poolFee == 0) revert QuoteRouteLocked();
+            if (poolFee == 0) {
+                quoteRoutePaused[quote] = true;
+                emit QuoteConversionRoutePaused(quote, true);
+                return;
+            }
+            if (
+                poolFee != route.poolFee || intermediate != route.intermediate
+                    || secondPoolFee != route.secondPoolFee
+            ) {
+                revert QuoteRouteLocked();
+            }
+            _validateRouteBounds(maxDeviationBps, minQuoteAmount, maxQuoteAmount);
+            route.maxDeviationBps = maxDeviationBps;
+            route.minQuoteAmount = minQuoteAmount;
+            route.maxQuoteAmount = maxQuoteAmount;
+            if (quoteRoutePaused[quote]) {
+                quoteRoutePaused[quote] = false;
+                emit QuoteConversionRoutePaused(quote, false);
+            }
+            emit QuoteConversionRouteUpdated(
+                quote, poolFee, intermediate, secondPoolFee, maxDeviationBps, minQuoteAmount, maxQuoteAmount
+            );
+            return;
+        }
+
         if (poolFee == 0) {
             route.poolFee = 0;
             route.intermediate = address(0);
@@ -280,29 +362,13 @@ contract FeeRouter is Ownable, ReentrancyGuard {
             route.maxDeviationBps = 0;
             route.minQuoteAmount = 0;
             route.maxQuoteAmount = 0;
+            quoteRoutePaused[quote] = false;
             emit QuoteConversionRouteUpdated(quote, 0, address(0), 0, 0, 0, 0);
             return;
         }
-        if (minQuoteAmount == 0 || (maxQuoteAmount != 0 && maxQuoteAmount < minQuoteAmount)) {
-            revert InvalidParameter();
-        }
-        if (maxDeviationBps < MIN_ROUTE_DEVIATION_BPS_BOUND || maxDeviationBps > MAX_DEVIATION_BPS_BOUND) {
-            revert InvalidParameter();
-        }
 
-        if (intermediate == address(0)) {
-            if (secondPoolFee != 0) revert InvalidParameter();
-            address pool = v3Factory.getPool(quote, wokb, poolFee);
-            if (pool == address(0)) revert NoRoute();
-            _bestEffortGrowOracle(pool, DEFAULT_ORACLE_CARDINALITY);
-        } else {
-            if (intermediate == quote || intermediate == wokb || secondPoolFee == 0) revert InvalidParameter();
-            address pool1 = v3Factory.getPool(quote, intermediate, poolFee);
-            address pool2 = v3Factory.getPool(intermediate, wokb, secondPoolFee);
-            if (pool1 == address(0) || pool2 == address(0)) revert NoRoute();
-            _bestEffortGrowOracle(pool1, DEFAULT_ORACLE_CARDINALITY);
-            _bestEffortGrowOracle(pool2, DEFAULT_ORACLE_CARDINALITY);
-        }
+        _validateRouteBounds(maxDeviationBps, minQuoteAmount, maxQuoteAmount);
+        _validateAndGrowRoutePools(quote, poolFee, intermediate, secondPoolFee, true);
 
         route.poolFee = poolFee;
         route.intermediate = intermediate;
@@ -310,9 +376,114 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         route.maxDeviationBps = maxDeviationBps;
         route.minQuoteAmount = minQuoteAmount;
         route.maxQuoteAmount = maxQuoteAmount;
+        quoteRoutePaused[quote] = false;
         emit QuoteConversionRouteUpdated(
             quote, poolFee, intermediate, secondPoolFee, maxDeviationBps, minQuoteAmount, maxQuoteAmount
         );
+    }
+
+    /// @notice Propose a new conversion route for an unconfigured quote after quoteRoutesLocked.
+    ///         Executable via executeQuoteConversionRoute() after QUOTE_ROUTE_DELAY (48h).
+    function proposeQuoteConversionRoute(
+        address quote,
+        uint24 poolFee,
+        address intermediate,
+        uint24 secondPoolFee,
+        uint16 maxDeviationBps,
+        uint256 minQuoteAmount,
+        uint256 maxQuoteAmount
+    ) external onlyOwner {
+        if (quote == address(0) || quote == wokb) revert QuoteMismatch();
+        if (quoteConversionRoutes[quote].poolFee != 0) revert QuoteRouteLocked();
+        if (poolFee == 0) revert InvalidParameter();
+
+        _validateRouteBounds(maxDeviationBps, minQuoteAmount, maxQuoteAmount);
+        _validateAndGrowRoutePools(quote, poolFee, intermediate, secondPoolFee, false);
+
+        uint64 executeAfter = uint64(block.timestamp) + QUOTE_ROUTE_DELAY;
+        pendingQuoteRoutes[quote] = PendingQuoteConversionRoute({
+            intermediate: intermediate,
+            poolFee: poolFee,
+            secondPoolFee: secondPoolFee,
+            maxDeviationBps: maxDeviationBps,
+            executeAfter: executeAfter,
+            minQuoteAmount: minQuoteAmount,
+            maxQuoteAmount: maxQuoteAmount
+        });
+        emit QuoteConversionRouteProposed(
+            quote, poolFee, intermediate, secondPoolFee, maxDeviationBps, minQuoteAmount, maxQuoteAmount, executeAfter
+        );
+    }
+
+    /// @notice Finalize a proposed quote conversion route after its 48-hour public delay has elapsed.
+    function executeQuoteConversionRoute(address quote) external onlyOwner {
+        if (quoteConversionRoutes[quote].poolFee != 0) revert QuoteRouteLocked();
+        PendingQuoteConversionRoute memory p = pendingQuoteRoutes[quote];
+        if (p.executeAfter == 0) revert NoPendingQuoteRoute();
+        if (block.timestamp < p.executeAfter) revert QuoteRouteDelayNotElapsed();
+
+        delete pendingQuoteRoutes[quote];
+        _validateAndGrowRoutePools(quote, p.poolFee, p.intermediate, p.secondPoolFee, true);
+
+        QuoteConversionRoute storage route = quoteConversionRoutes[quote];
+        route.poolFee = p.poolFee;
+        route.intermediate = p.intermediate;
+        route.secondPoolFee = p.secondPoolFee;
+        route.maxDeviationBps = p.maxDeviationBps;
+        route.minQuoteAmount = p.minQuoteAmount;
+        route.maxQuoteAmount = p.maxQuoteAmount;
+        quoteRoutePaused[quote] = false;
+        emit QuoteConversionRouteUpdated(
+            quote, p.poolFee, p.intermediate, p.secondPoolFee, p.maxDeviationBps, p.minQuoteAmount, p.maxQuoteAmount
+        );
+    }
+
+    /// @notice Cancel a pending quote conversion route proposal.
+    function cancelQuoteConversionRoute(address quote) external onlyOwner {
+        if (pendingQuoteRoutes[quote].executeAfter == 0) revert NoPendingQuoteRoute();
+        delete pendingQuoteRoutes[quote];
+        emit QuoteConversionRouteCancelled(quote);
+    }
+
+    function _validateRouteBounds(uint16 maxDeviationBps, uint256 minQuoteAmount, uint256 maxQuoteAmount)
+        internal
+        pure
+    {
+        if (minQuoteAmount == 0 || maxQuoteAmount < minQuoteAmount) {
+            revert InvalidParameter();
+        }
+        if (maxDeviationBps < MIN_ROUTE_DEVIATION_BPS_BOUND || maxDeviationBps > MAX_DEVIATION_BPS_BOUND) {
+            revert InvalidParameter();
+        }
+    }
+
+    function _validateAndGrowRoutePools(
+        address quote,
+        uint24 poolFee,
+        address intermediate,
+        uint24 secondPoolFee,
+        bool growOracle
+    ) internal {
+        if (intermediate == address(0)) {
+            if (secondPoolFee != 0) revert InvalidParameter();
+            address pool = v3Factory.getPool(quote, wokb, poolFee);
+            if (pool == address(0)) revert NoRoute();
+            if (growOracle) _bestEffortGrowOracle(pool, DEFAULT_ORACLE_CARDINALITY);
+        } else {
+            if (intermediate == quote || intermediate == wokb || secondPoolFee == 0) revert InvalidParameter();
+            QuoteConversionRoute storage interRoute = quoteConversionRoutes[intermediate];
+            if (interRoute.poolFee == 0 || interRoute.intermediate != address(0) || secondPoolFee != interRoute.poolFee)
+            {
+                revert InvalidIntermediate();
+            }
+            address pool1 = v3Factory.getPool(quote, intermediate, poolFee);
+            address pool2 = v3Factory.getPool(intermediate, wokb, secondPoolFee);
+            if (pool1 == address(0) || pool2 == address(0)) revert NoRoute();
+            if (growOracle) {
+                _bestEffortGrowOracle(pool1, DEFAULT_ORACLE_CARDINALITY);
+                _bestEffortGrowOracle(pool2, DEFAULT_ORACLE_CARDINALITY);
+            }
+        }
     }
 
     /// @notice Accrue a collected native OKB fee. 10% treasury, 20% buyback, remainder to `feeRecipient`.
@@ -595,6 +766,8 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         QuoteConversionRoute storage route = quoteConversionRoutes[quote];
         uint24 poolFee = route.poolFee;
         if (poolFee == 0) revert QuoteRouteNotConfigured();
+        if (quoteRoutePaused[quote]) revert QuoteRoutePaused();
+        if (route.intermediate != address(0) && quoteRoutePaused[route.intermediate]) revert QuoteRoutePaused();
         if (
             route.lastConvertTime != 0
                 && block.timestamp < uint256(route.lastConvertTime) + uint256(buybackCooldown)

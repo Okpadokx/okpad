@@ -36,6 +36,12 @@ interface IFeeRouter {
 
     function MIN_ROUTE_DEVIATION_BPS_BOUND() external view returns (uint16);
 
+    function QUOTE_ROUTE_DELAY() external view returns (uint64);
+
+    function quoteRoutesLocked() external view returns (bool);
+
+    function quoteRoutePaused(address quote) external view returns (bool);
+
     function factory() external view returns (address);
 
     function locker() external view returns (address);
@@ -137,6 +143,24 @@ interface IFeeRouter {
         uint256 minQuoteAmount,
         uint256 maxQuoteAmount
     ) external;
+
+    function lockQuoteConversionRoutes() external;
+
+    function setQuoteRoutePaused(address quote, bool paused) external;
+
+    function proposeQuoteConversionRoute(
+        address quote,
+        uint24 poolFee,
+        address intermediate,
+        uint24 secondPoolFee,
+        uint16 maxDeviationBps,
+        uint256 minQuoteAmount,
+        uint256 maxQuoteAmount
+    ) external;
+
+    function executeQuoteConversionRoute(address quote) external;
+
+    function cancelQuoteConversionRoute(address quote) external;
 
     function claimCreatorFees() external;
 

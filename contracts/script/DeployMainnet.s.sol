@@ -58,6 +58,7 @@ contract DeployMainnet is Script {
         factory.setDividendFactory(address(dividendFactory));
         _configureQuotes(factory);
         _configureQuoteConversionRoutes(feeRouter);
+        feeRouter.lockQuoteConversionRoutes();
 
         vm.stopBroadcast();
 
@@ -80,6 +81,7 @@ contract DeployMainnet is Script {
         require(dividendFactory.taxRouter() == address(taxRouter), "DeployMainnet: dividendFactory.taxRouter mismatch");
         require(feeRouter.platformTreasury() == EXPECTED_PLATFORM_TREASURY, "DeployMainnet: platformTreasury mismatch");
         require(factory.allowedQuoteCount() == 29, "DeployMainnet: expected 29 allowlisted quotes");
+        require(feeRouter.quoteRoutesLocked(), "DeployMainnet: quoteRoutesLocked must be true");
 
         console2.log("chainId", block.chainid);
         console2.log("owner", owner);

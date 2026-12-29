@@ -145,7 +145,12 @@ contract V1_3SecurityFixesTest is Test {
         vm.expectRevert(FeeRouter.InvalidParameter.selector);
         feeRouter.setQuoteConversionRoute(address(quote), 3000, address(hopToken), 0, 100, 1e6, 100e6);
 
-        // Valid 2-hop route configures cleanly
+        // Unconfigured intermediate reverts InvalidIntermediate
+        vm.expectRevert(FeeRouter.InvalidIntermediate.selector);
+        feeRouter.setQuoteConversionRoute(address(quote), 3000, address(hopToken), 500, 100, 1e6, 100e6);
+
+        // Configure hopToken as a 1-hop route first, then valid 2-hop route configures cleanly
+        feeRouter.setQuoteConversionRoute(address(hopToken), 500, address(0), 0, 50, 1e6, 100e6);
         feeRouter.setQuoteConversionRoute(address(quote), 3000, address(hopToken), 500, 100, 1e6, 100e6);
         (address inter, uint24 fee1, uint24 fee2, uint16 dev,, uint256 minQ, uint256 maxQ) =
             feeRouter.quoteConversionRoutes(address(quote));
