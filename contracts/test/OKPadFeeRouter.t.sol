@@ -107,14 +107,17 @@ contract OKPadFeeRouterTest is Test {
         assertEq(creator.balance, creatorShare);
         assertEq(router.creatorFees(creator), 0);
 
+        // Permissionless sweep: stranger can trigger, funds go strictly to immutable treasury
+        uint256 strangerBefore = stranger.balance;
         vm.prank(stranger);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
         router.claimTreasuryFees();
-
-        vm.prank(treasury);
-        router.claimTreasuryFees();
+        assertEq(stranger.balance, strangerBefore);
         assertEq(treasury.balance, treasuryShare);
         assertEq(router.treasuryFees(), 0);
+
+        vm.prank(treasury);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
+        router.claimTreasuryFees();
 
         vm.prank(creator);
         vm.expectRevert(FeeRouter.NothingToClaim.selector);

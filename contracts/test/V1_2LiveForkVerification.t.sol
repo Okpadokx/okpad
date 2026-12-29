@@ -119,9 +119,9 @@ contract V1_2LiveForkVerificationTest is Test, DeployMainnet {
         address attacker = makeAddr("attacker");
         vm.deal(attacker, 1 ether);
 
-        // 1. Unauthorized treasury claim reverts
+        // 1. Empty permissionless treasury sweep reverts NothingToClaim
         vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         FEE_ROUTER.claimTreasuryFees();
 
         // 2. Unauthorized zero creator claim reverts

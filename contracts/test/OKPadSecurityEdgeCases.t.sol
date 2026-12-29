@@ -176,10 +176,10 @@ contract OKPadSecurityEdgeCasesTest is Test {
         vm.expectRevert(FeeRouter.OnlyFeeSource.selector);
         feeRouter.routeFeeToken(address(junkToken), creator, address(usdc), 100e6);
 
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
 
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFeesQuote(address(usdc));
 
         vm.stopPrank();

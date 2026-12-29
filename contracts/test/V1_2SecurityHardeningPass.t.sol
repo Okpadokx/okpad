@@ -180,9 +180,9 @@ contract V1_2SecurityHardeningPassTest is Test {
         feeRouter.setTaxRouter(attacker);
         vm.expectRevert();
         feeRouter.setAndLockMainToken(attacker);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFeesQuote(address(usdc));
         vm.stopPrank();
 

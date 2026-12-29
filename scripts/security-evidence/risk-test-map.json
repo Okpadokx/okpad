@@ -620,11 +620,15 @@
           "name": "test_AccessControlAndLockImmutability"
         },
         {
+          "suite": "non-fork",
+          "name": "test_TreasurySweep_PermissionlessNativeAndQuote_OnlyTreasuryReceivesFunds"
+        },
+        {
           "suite": "fork",
           "name": "test_Fork_UnauthorizedAndLpExtractionVectors"
         }
       ],
-      "note": "LP extraction by the owner is tested. That the owner cannot claim creator or treasury balances is only partly tested (test_AccessControlAndLockImmutability checks the owner cannot claim treasury fees)."
+      "note": "LP extraction by the owner is tested. Treasury sweeps (claimTreasuryFees / claimTreasuryFeesQuote) are permissionless and always pay the immutable platformTreasury; test_TreasurySweep_PermissionlessNativeAndQuote_OnlyTreasuryReceivesFunds proves neither owner nor any caller can divert treasury balances."
     },
     {
       "id": "V13-01",
