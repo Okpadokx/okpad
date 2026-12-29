@@ -142,7 +142,7 @@ const textEncoder = new TextEncoder();
  * - metadataURI: 0..2048 UTF-8 bytes
  * - preset: 0 | 1 | 2
  * - extraTaxBps: integer 0..500
- * - quote: one of the 15 allowed X Layer Mainnet 196 quote assets
+ * - quote: one of the 29 allowed X Layer Mainnet 196 quote assets
  */
 export function validateLaunchParams(params: LaunchParamsInput): ValidationResult {
   const errors: string[] = [];
