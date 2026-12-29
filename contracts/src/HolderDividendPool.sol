@@ -10,11 +10,21 @@ import {IHolderDividendFactory} from "./interfaces/IHolderDividendFactory.sol";
 import {IFeeRouter} from "./interfaces/IFeeRouter.sol";
 
 interface ILpLockerCollect {
+    /// @notice Collects liquidity pool trading fees for a launch token and returns the routed OKB.
+    /// @dev Called here by syncRewards(); the implementing locker allows anyone to collect.
+    /// @dev Reverts with NothingToCollect() if there are no fees to collect, or if collection, conversion or routing
+    ///      fails.
     function collectFeesForToken(address token) external returns (uint256 routedOkb);
 }
 
 interface ILaunchFactoryPresets {
+    /// @notice Returns the starting market cap of a native-quoted launch preset.
+    /// @dev Anyone can call.
+    /// @dev Reverts if the default quote asset is not allowed or the preset is invalid.
     function startingMcForPreset(uint8 preset) external view returns (uint256);
+    /// @notice Returns the starting market cap of a launch preset for a given quote asset.
+    /// @dev Anyone can call.
+    /// @dev Reverts if the quote asset is not allowed or the preset is invalid.
     function startingMcForQuotePreset(address quote, uint8 preset) external view returns (uint256);
 }
 
@@ -25,7 +35,8 @@ interface ILaunchFactoryPresets {
 /// @dev Full exits (balance dropping to 0) before a round closes forfeit that round's accumulated weight
 ///      to remaining holders; partial sells retain accumulated weight. Closing a round via syncRewards()
 ///      atomically attempts LP fee collection (protected against low-gas OOG griefing) and FeeRouter pull,
-///      then credits fees in full immediately.
+///      then makes ordinary fees available immediately. Released parked fees become available linearly
+///      over 24 hours.
 contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     using SafeERC20 for IERC20;
 
@@ -49,25 +60,41 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     );
 
     // ── Constants ───────────────────────────────────────────────────────
+    /// @notice Identifier for native OKB as a reward asset, the zero address.
+    /// @dev Anyone can call. Never reverts.
     address public constant NATIVE_ASSET = address(0);
+    /// @notice Burn address 0x1, which is excluded from rewards.
+    /// @dev Anyone can call. Never reverts.
     address public constant BURN_ADDRESS_ONE = address(1);
+    /// @notice Burn address 0xdead, which is excluded from rewards.
+    /// @dev Anyone can call. Never reverts.
     address public constant DEAD_ADDRESS = 0x000000000000000000000000000000000000dEaD;
+    /// @notice Fixed-point scaling factor for rewards per weight, 1e36.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant ACC_PRECISION = 1e36;
-    /// @notice Anti-gaming minimum round length (5 minutes = 300s). Exposed as both MIN_ROUND_DURATION and STREAM_DURATION.
+    /// @notice Minimum length of a reward round, 300 seconds.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant MIN_ROUND_DURATION = 300;
+    /// @notice Alias of MIN_ROUND_DURATION kept for compatibility, 300 seconds.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant STREAM_DURATION = 300;
-    /// @notice Gas cap for native OKB push transfers in batchClaimFor (supports smart wallets/multisigs with cold SSTORE).
+    /// @notice Gas limit for each native OKB payment in batchClaimFor(), 100000.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant PUSH_GAS_LIMIT = 100_000;
-    /// @notice Gas cap for ERC-20 push transfers in batchClaimFor (supports proxy ERC-20s like USDC).
+    /// @notice Gas limit for each ERC-20 payment in batchClaimFor(), 150000.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant PUSH_ERC20_GAS_LIMIT = 150_000;
-    /// @notice Minimum gas required on entry to syncRewards so callers cannot OOG-grief LpLocker.collectFeesForToken.
-    /// @dev Forwarded gas is uncapped so real V3 multi-tick fee swaps (~660k-2M+ gas) always succeed; eth_estimateGas
-    ///      automatically estimates >= MIN_COLLECT_GAS.
+    /// @notice Minimum gas syncRewards() must have remaining before collecting liquidity fees, 1500000.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant MIN_COLLECT_GAS = 1_500_000;
+    /// @notice Time after a failed push payout before it can be reclaimed, 90 days.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant EXPIRY_DURATION = 90 days;
-    /// @notice Linear streaming duration for released parked token fees so late buyers cannot snipe a backlog.
+    /// @notice Linear release duration for released parked fees, 24 hours.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant PARKED_STREAM_DURATION = 24 hours;
-    /// @notice Divisor applied to launchFactory preset-0 starting MC (~$3,000) to derive per-pool minRoundReward (~$0.55-$0.75).
+    /// @notice Divisor applied to the starting market cap of preset 0 to derive minRoundReward.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant MIN_ROUND_REWARD_DIVISOR = 4_000;
     bytes4 private constant NOTHING_TO_COLLECT_SELECTOR = bytes4(keccak256("NothingToCollect()"));
 
@@ -75,18 +102,37 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     bool private _initialized;
 
     // ── Identity ────────────────────────────────────────────────────────
+    /// @notice Launch token whose holders share this pool's rewards.
+    /// @dev Anyone can call. Never reverts.
     address public launchToken;
+    /// @notice Asset paid as rewards; zero means native OKB.
+    /// @dev Anyone can call. Never reverts.
     address public rewardAsset;
+    /// @notice Primary Uniswap V3 pool of the launch token.
+    /// @dev Anyone can call. Never reverts.
     address public v3Pool;
+    /// @notice FeeRouter from which this pool pulls its share of fees.
+    /// @dev Anyone can call. Never reverts.
     address public feeRouter;
+    /// @notice Launch factory for launchToken.
+    /// @dev Anyone can call. Never reverts.
     address public launchFactory;
+    /// @notice Account that initialized this pool, normally HolderDividendFactory.
+    /// @dev Anyone can call. Never reverts.
     address public dividendFactory;
-    /// @notice Minimum undistributed reward required to close a round (derived at init from launchFactory preset 0).
+    /// @notice Minimum undistributed reward required to close a round, derived at initialization.
+    /// @dev Anyone can call. Never reverts.
     uint256 public minRoundReward;
 
     // ── Eligible Supply & Exclusions ────────────────────────────────────
+    /// @notice Total launch tokens held by accounts eligible for rewards.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalEligibleSupply;
+    /// @notice Returns an account's launch token balance that earns rewards.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint256) public eligibleBalance;
+    /// @notice Returns whether an account is excluded from rewards. Exclusions are fixed at initialization.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => bool) public isExcluded;
 
     // ── Time-Weighted Round State ───────────────────────────────────────
@@ -99,18 +145,41 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         uint256 distributed;
     }
 
+    /// @notice Current round number, starting at 1 after initialization.
+    /// @dev Anyone can call. Never reverts.
     uint256 public currentRound;
+    /// @notice Timestamp when the current round started.
+    /// @dev Anyone can call. Never reverts.
     uint64 public currentRoundStart;
+    /// @notice Timestamp when currentRoundTotalWeight was last updated.
+    /// @dev Anyone can call. Never reverts.
     uint64 public lastWeightUpdateTime;
+    /// @notice Timestamp when the last round closed, or zero if none has closed.
+    /// @dev Anyone can call. Never reverts.
     uint64 public lastRoundClosedAt;
 
+    /// @notice Total holder weight accumulated in the current round as of lastWeightUpdateTime.
+    /// @dev Anyone can call. Never reverts.
     uint256 public currentRoundTotalWeight;
+    /// @notice Cumulative reward per token for holders whose balance did not change across rounds.
+    /// @dev Anyone can call. Never reverts.
     uint256 public accRewardPerToken; // cumulative sum of (rewardPerWeight * duration) for passive holders
+    /// @notice Scaled reward remainder carried forward from rounding across rounds.
+    /// @dev Anyone can call. Never reverts.
     uint256 public rewardRemainder;   // exact remainder carried across rounds (strict solvency)
 
+    /// @notice Amount of rewards distributed by the last completed round.
+    /// @dev Anyone can call. Never reverts.
     uint256 public lastRoundDistributed;
+    /// @notice Rewards available to distribute when the next round closes, excluding parked fees that have not yet
+    ///         vested.
+    /// @dev Anyone can call. Never reverts.
     uint256 public undistributed;
+    /// @notice Total rewards recorded by syncRewards().
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalReceived;
+    /// @notice Total rewards successfully paid to holders.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalClaimed;
 
     mapping(uint256 => RoundSnapshot) private _rounds;
@@ -125,18 +194,36 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     mapping(address => uint64) private _failedAt;
 
     // ── Parked-Fee Gradual Release Stream (V1.6) ────────────────────────
+    /// @notice Released parked fees reported by the locker but not yet accounted for by syncRewards().
+    /// @dev Anyone can call. Never reverts.
     uint256 public pendingParkedNotification;
+    /// @notice Recorded released parked fees that have not yet moved into undistributed rewards.
+    /// @dev Anyone can call. Never reverts.
     uint256 public streamedReserve;
+    /// @notice Timestamp of the last parked-fee stream update.
+    /// @dev Anyone can call. Never reverts.
     uint64 public lastStreamUpdate;
+    /// @notice Timestamp when the entire current parked-fee stream will have vested.
+    /// @dev Anyone can call. Never reverts.
     uint64 public streamEnd;
 
-    /// @dev Lock the implementation contract so it cannot be initialized directly.
+    /// @notice Deploys the implementation contract in an initialized state so the implementation itself cannot be
+    ///         initialized.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Does not explicitly revert.
     constructor() {
         _initialized = true;
     }
 
     // ── Initialization ──────────────────────────────────────────────────
 
+    /// @notice Initializes a dividend pool clone once: sets its token and contracts, fixes reward exclusions, derives
+    ///         the minimum round reward and starts round 1. The caller becomes dividendFactory.
+    /// @dev Any caller can initialize an uninitialized pool. HolderDividendFactory deploys and initializes its clones
+    ///      in the same transaction.
+    /// @dev Reverts with AlreadyInitialized if already initialized, including on the implementation contract, or
+    ///      ZeroAddress if launchToken_, v3Pool_, feeRouter_ or launchFactory_ is zero. A zero rewardAsset_ means
+    ///      native OKB. If reading the factory's starting market cap fails, minRoundReward falls back to 1.
     function initialize(
         address launchToken_,
         address rewardAsset_,
@@ -212,9 +299,12 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
 
     // ── Transfer Hook (Never Reverts for Valid Transfers) ───────────────
 
-    /// @notice Called by LaunchpadToken._update on every transfer, mint, or burn.
-    /// @dev Makes ZERO external calls, is NOT gated by nonReentrant, and clamps defensively so valid
-    ///      token transfers can never revert.
+    /// @notice Updates eligible balances and settles holder rewards when launch tokens are transferred, minted or
+    ///         burned. A full exit forfeits the sender's weight in the current round. Ignored when value is zero or
+    ///         sender and recipient are the same.
+    /// @dev Only launchToken can call.
+    /// @dev Reverts with OnlyLaunchToken if the caller is not launchToken. Makes no external calls and can revert on
+    ///      arithmetic overflow in reward accounting.
     function onTokenTransfer(address from, address to, uint256 value) external {
         if (msg.sender != launchToken) revert OnlyLaunchToken();
         if (value == 0 || from == to) return;
@@ -255,11 +345,14 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
 
     // ── Permissionless Sync & Round Close ───────────────────────────────
 
-    /// @notice Atomically attempts LP fee collection and FeeRouter pull, then closes the active round
-    ///         and credits fees in full pro rata to time-weighted holder balances if MIN_ROUND_DURATION
-    ///         has elapsed and both waiting rewards and total weight are non-zero.
-    /// @dev Enforces MIN_COLLECT_GAS and rejects empty-data (OOG) collection reverts so callers cannot
-    ///      under-supply gas to bypass LP fee collection and close a round early.
+    /// @notice Collects liquidity fees and pulls fees from FeeRouter, accounts for newly received rewards and releases
+    ///         vested parked fees. Closes the round if at least MIN_ROUND_DURATION has passed, undistributed rewards
+    ///         reach minRoundReward and total weight is positive. Otherwise rewards keep waiting.
+    /// @dev Anyone can call.
+    /// @dev Reverts with InsufficientGasForCollection if a locker is present and gas left is below MIN_COLLECT_GAS.
+    ///      Reverts with CollectionFailed if the locker fails for any reason other than NothingToCollect().
+    /// @dev Also reverts if factory, FeeRouter or reward token calls fail, on accounting overflow, or with
+    ///      ReentrancyGuardReentrantCall on reentry.
     function syncRewards() external nonReentrant returns (uint256 newlyArrived) {
         // 1. Atomic LP fee collection with anti-OOG-griefing protection (uncapped gas forwarding).
         address locker = IHolderDividendFactory(dividendFactory).lpLocker();
@@ -394,11 +487,12 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         emit RewardsSynced(rewardAsset, newlyArrived, distributedNow, undistributed);
     }
 
-    /// @notice Tags an incoming FeeRouter credit from LpLocker parked-fee swaps for gradual 24-hour streaming.
-    /// @dev Callable only by the canonical LpLocker registered on dividendFactory; reverts OnlyLpLocker() otherwise.
-    ///      Intentionally omits nonReentrant because syncRewards() calls LpLocker.collectFeesForToken() which invokes
-    ///      this hook on the same call stack; it makes no state-changing external calls.
-    /// @param amount Creator/dividend share (70%) of the swapped parked-fee proceeds.
+    /// @notice Marks an amount of incoming fees as released parked fees, which stream over 24 hours once accounted for
+    ///         by a sync. A zero amount does nothing.
+    /// @dev Only the liquidity locker registered on dividendFactory can call.
+    /// @dev Reverts with OnlyLpLocker for other callers, if the dividend factory lookup fails, or if adding to
+    ///      pendingParkedNotification overflows. Intentionally allows reentry because syncRewards() triggers this hook
+    ///      through the locker.
     function notifyParkedRelease(uint256 amount) external {
         if (msg.sender != IHolderDividendFactory(dividendFactory).lpLocker()) revert OnlyLpLocker();
         if (amount == 0) return;
@@ -431,19 +525,32 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
 
     // ── Claims (Pull & Permissionless Push) ─────────────────────────────
 
+    /// @notice Pays the caller all of its claimable rewards from completed rounds, including any failed payouts not yet
+    ///         reclaimed. Does not collect fees or close a round.
+    /// @dev Anyone can call, but only to claim their own rewards.
+    /// @dev Reverts with NothingToClaim if nothing is claimable or the caller is excluded, with TransferFailed or a
+    ///      token error if payment fails, or with ReentrancyGuardReentrantCall on reentry.
     function claim() external nonReentrant returns (uint256 amount) {
         amount = _claimSingle(msg.sender);
     }
 
+    /// @notice Pays user all of its claimable rewards from completed rounds, including any failed payouts not yet
+    ///         reclaimed. Does not collect fees or close a round.
+    /// @dev Anyone can call; payment always goes to user.
+    /// @dev Reverts with ZeroAddress if user is zero, NothingToClaim if nothing is claimable, TransferFailed or a token
+    ///      error if payment fails, or ReentrancyGuardReentrantCall on reentry.
     function claimFor(address user) external nonReentrant returns (uint256 amount) {
         if (user == address(0)) revert ZeroAddress();
         amount = _claimSingle(user);
     }
 
-    /// @notice Permissionless keeper push payout. Gas-bounded and return-bomb safe for both native
-    ///         OKB and ERC-20 reward assets. Failed recipients have their failed amount isolated in
-    ///         _failedPayouts with a non-resetting 90-day pull expiry, without confiscating future
-    ///         fresh rewards or reverting the rest of the batch.
+    /// @notice Sends claimable rewards to each listed user with limited gas and returns the number of successful
+    ///         recipients and total paid. Skips zero addresses, excluded users and users with nothing to claim.
+    /// @dev Anyone can call; payment always goes to the listed users.
+    /// @dev A failed individual payment does not revert: the payout is retained for the user to pull, and the first
+    ///      failed payout starts a 90-day expiry clock.
+    /// @dev Reverts with EmptyBatch if users is empty, on arithmetic overflow, or with ReentrancyGuardReentrantCall on
+    ///      reentry.
     function batchClaimFor(address[] calldata users)
         external
         nonReentrant
@@ -500,7 +607,12 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
 
     // ── 90-Day Undeliverable Payout Expiry ──────────────────────────────
 
-    /// @notice Returns an isolated undeliverable payout to the pot after 90 days if unclaimed.
+    /// @notice Moves a user's expired failed payout back into undistributed rewards for a future round and returns the
+    ///         amount.
+    /// @dev Anyone can call.
+    /// @dev Reverts with PayoutNotExpired if there is no failed payout or fewer than 90 days have passed,
+    ///      NothingToClaim if the expired amount is zero, on arithmetic overflow, or with ReentrancyGuardReentrantCall
+    ///      on reentry.
     function reclaimExpired(address user) external nonReentrant returns (uint256 reclaimed) {
         uint64 failedAt = _failedAt[user];
         if (failedAt == 0 || block.timestamp < uint256(failedAt) + EXPIRY_DURATION) {
@@ -515,6 +627,11 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         emit ExpiredPayoutReclaimed(user, rewardAsset, reclaimed);
     }
 
+    /// @notice Moves expired failed payouts of the listed users back into undistributed rewards and returns the number
+    ///         reclaimed and total amount. Skips users without an expired payout.
+    /// @dev Anyone can call.
+    /// @dev Reverts with EmptyBatch if users is empty, on arithmetic overflow, or with ReentrancyGuardReentrantCall on
+    ///      reentry.
     function batchReclaimExpired(address[] calldata users)
         external
         nonReentrant
@@ -543,24 +660,34 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
 
     // ── Exclusions (Fixed at Initialization) ────────────────────────────
 
-    /// @notice Disabled: only the primary V3 pool, protocol contracts, and burn addresses
-    ///         (0x0, 0x1, 0xdead) are excluded. Other pools, lockers, multisigs, and smart wallets earn.
+    /// @notice Disabled legacy function. Exclusions are fixed at initialization.
+    /// @dev Anyone can call, but the call always reverts.
+    /// @dev Always reverts with ExclusionManagementDisabled().
     function excludeV3Pool(address) external pure {
         revert ExclusionManagementDisabled();
     }
 
-    /// @notice Disabled: core exclusions are immutable and no external address can be excluded.
+    /// @notice Disabled legacy function. Exclusions are fixed at initialization.
+    /// @dev Anyone can call, but the call always reverts.
+    /// @dev Always reverts with ExclusionManagementDisabled().
     function setExcludedContract(address, bool) external pure {
         revert ExclusionManagementDisabled();
     }
 
     // ── Accounting Views ────────────────────────────────────────────────
 
+    /// @notice Returns a user's claimable rewards from completed rounds, including failed payouts not yet reclaimed.
+    ///         Returns zero for excluded users.
+    /// @dev Anyone can call.
+    /// @dev Reverts only on arithmetic overflow or underflow while calculating rewards.
     function pendingRewards(address user) public view returns (uint256) {
         if (isExcluded[user]) return 0;
         return _accruedRewards[user] + _failedPayouts[user] + _unsettledCompletedRounds(user);
     }
 
+    /// @notice Returns pendingRewards() for each listed user, in the same order.
+    /// @dev Anyone can call.
+    /// @dev Reverts if calculating any user's pending rewards underflows or overflows.
     function batchPendingRewards(address[] calldata users) external view returns (uint256[] memory amounts) {
         uint256 len = users.length;
         amounts = new uint256[](len);
@@ -569,14 +696,17 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         }
     }
 
-    /// @notice Returns isolated failed push payout amount and failure timestamp for a user.
+    /// @notice Returns a user's isolated failed push payout amount and the timestamp of its first failure.
+    /// @dev Anyone can call.
+    /// @dev Never reverts.
     function failedPayoutOf(address user) external view returns (uint256 amount, uint64 failedAt) {
         return (_failedPayouts[user], _failedAt[user]);
     }
 
-    /// @notice ABI-compatible summary view mapped to round state:
-    ///         streamStart = current round start, periodFinish = earliest close time,
-    ///         streamTotal = streamDistributed = last completed round payout.
+    /// @notice Returns a summary of the reward asset, cumulative rewards per token, last completed round, current round
+    ///         timing, reward totals and eligible supply.
+    /// @dev Anyone can call.
+    /// @dev Never reverts; stored round timestamps fit in the returned types.
     function streamInfo()
         external
         view
@@ -605,12 +735,17 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         eligibleSupply = totalEligibleSupply;
     }
 
-    /// @notice Number of completed rounds.
+    /// @notice Returns the number of completed rounds, or zero before initialization.
+    /// @dev Anyone can call.
+    /// @dev Never reverts.
     function roundCount() external view returns (uint256) {
         return currentRound > 0 ? currentRound - 1 : 0;
     }
 
-    /// @notice Historical snapshot for a completed round (1-indexed).
+    /// @notice Returns the snapshot of a completed round (1-indexed): reward per weight, cumulative reward per token,
+    ///         timing, total weight and amount distributed. Returns zero values for a round that has not completed.
+    /// @dev Anyone can call.
+    /// @dev Never reverts.
     function roundInfo(uint256 roundId)
         external
         view
@@ -627,7 +762,10 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         return (rs.rewardPerWeight, rs.accAtEnd, rs.startTime, rs.endTime, rs.totalWeight, rs.distributed);
     }
 
-    /// @notice Active-round and last-round summary for keeper and UI.
+    /// @notice Returns the current round, its start and earliest closing time, live total weight, rewards waiting for
+    ///         distribution, and the amount and time of the last completed round.
+    /// @dev Anyone can call.
+    /// @dev Reverts on arithmetic overflow when calculating live total weight.
     function currentRoundInfo()
         external
         view
@@ -650,7 +788,10 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         lastClosedAt = lastRoundClosedAt;
     }
 
-    /// @notice Returns a holder's live time-weight in the active round and the active round's live total weight.
+    /// @notice Returns a holder's live time-weighted balance in the current round and the round's live total weight.
+    ///         Excluded holders have zero weight.
+    /// @dev Anyone can call.
+    /// @dev Reverts on arithmetic overflow when calculating weights.
     function roundWeight(address user) external view returns (uint256 userWeight, uint256 totalWeight) {
         totalWeight = _liveTotalWeight();
         if (isExcluded[user]) return (0, totalWeight);
@@ -789,6 +930,10 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         }
     }
 
+    /// @notice Accepts native OKB when the pool's reward asset is native OKB. Incoming funds are accounted for by the
+    ///         next syncRewards().
+    /// @dev Anyone can call.
+    /// @dev Reverts with NativeNotAccepted if the pool uses an ERC-20 reward asset.
     receive() external payable {
         if (rewardAsset != NATIVE_ASSET) revert NativeNotAccepted();
     }
