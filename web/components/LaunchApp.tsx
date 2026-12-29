@@ -32,6 +32,7 @@ import {
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   holderDividendFactoryReady,
   defaultPublicTradeToken,
+  mergeCollectTokens,
   publicPendingBuybackOkb,
   visibleExploreTape,
   visibleExploreTokens,
@@ -1791,10 +1792,12 @@ function EarnView({
       await assertSelectedChain(provider, chainKey);
       // The public snapshot leaves out internal verification tokens, but collecting still
       // covers them, so the collect targets come from the launchpad's full token list.
-      let pool = tokens;
+      // Merge rather than replace: an incomplete chain read (empty or partial list without an
+      // error) must not drop tokens the page already loaded for this wallet.
+      let pool: TokenRow[] = tokens;
       try {
         const fullState = await readLaunchpadState(chainKey);
-        if (fullState.tokens.length > 0) pool = fullState.tokens;
+        pool = mergeCollectTokens(tokens, fullState.tokens);
       } catch {
         /* fall back to the tokens already loaded */
       }

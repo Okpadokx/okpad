@@ -8,7 +8,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
-import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
+import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady, mergeCollectTokens, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
 import { formatOkb, formatTokens, formatUsdCompact, pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import {
@@ -175,10 +175,15 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
       const client = getPublicClient(wallet.chainKey);
       // Collect from the launchpad's full token list so fees on tokens that are not
       // listed publicly (internal verification tokens) can still be collected here.
+      // Merge rather than replace: an incomplete chain read (empty or partial list without an
+      // error) must not drop fee tokens this profile already loaded.
       let collectTokens = feeTokens;
       try {
         const fullState = await readLaunchpadState(wallet.chainKey);
-        collectTokens = fullState.tokens.filter((token) => token.feeRecipient.toLowerCase() === wallet.account!.toLowerCase());
+        const chainFeeTokens = fullState.tokens.filter(
+          (token) => token.feeRecipient.toLowerCase() === wallet.account!.toLowerCase(),
+        );
+        collectTokens = mergeCollectTokens(feeTokens, chainFeeTokens);
       } catch {
         /* fall back to the tokens already loaded for this profile */
       }
