@@ -1,0 +1,177 @@
+/**
+ * Keeper alerts and heartbeat for always-on hosting.
+ *
+ * Alerts are written to stderr and appended to a local JSONL file, and, when
+ * KEEPER_ALERT_WEBHOOK_URL is set, POSTed as JSON (works with Slack/Discord
+ * incoming webhooks via the "text"/"content" fields, or any JSON endpoint).
+ *
+ * Conditions:
+ *  - low_balance: keeper OKB below KEEPER_LOW_BALANCE_WARN_WEI, or run aborted
+ *    because the balance is below the reserve.
+ *  - repeated_failure: KEEPER_ALERT_AFTER_FAILURES (default 2) failed runs in a row.
+ *  - stopped: the daemon is shutting down (signal or fatal error).
+ *  - parked_fees: token-side fees stayed parked at the end of a run.
+ *  - recovered: a healthy run after an alert condition cleared.
+ *
+ * A process that is killed or a host that dies cannot send "stopped" itself, so
+ * each successful tick also pings KEEPER_HEARTBEAT_URL (a dead-man's-switch such
+ * as a healthchecks.io check). The monitor alerts when pings stop.
+ *
+ * Alerts are de-duplicated: one alert per condition until it clears, and never
+ * more often than KEEPER_ALERT_COOLDOWN_SECONDS (default 3600) for the same condition.
+ * Webhook URLs are never logged.
+ */
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+export type AlertKind = "low_balance" | "repeated_failure" | "stopped" | "parked_fees" | "recovered";
+
+export interface AlertConfig {
+  webhookUrl?: string;
+  heartbeatUrl?: string;
+  alertLogPath: string;
+  heartbeatPath: string;
+  afterFailures: number;
+  cooldownSeconds: number;
+  timeoutMs: number;
+}
+
+export interface TickSummary {
+  failed: boolean;
+  dryRun: boolean;
+  keeperBalanceWei: string | null;
+  lowBalance: boolean;
+  failureReason?: string;
+  parkedWarnings: string[];
+}
+
+type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+export function loadAlertConfig(env: Record<string, string | undefined>, statePath: string): AlertConfig {
+  const int = (v: string | undefined, d: number) => {
+    const n = v === undefined || v === "" ? d : Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : d;
+  };
+  const dir = statePath.includes("/") ? statePath.slice(0, statePath.lastIndexOf("/")) : ".";
+  return {
+    webhookUrl: env.KEEPER_ALERT_WEBHOOK_URL?.trim() || undefined,
+    heartbeatUrl: env.KEEPER_HEARTBEAT_URL?.trim() || undefined,
+    alertLogPath: env.KEEPER_ALERT_LOG_PATH?.trim() || dir + "/alerts.jsonl",
+    heartbeatPath: env.KEEPER_HEARTBEAT_PATH?.trim() || dir + "/heartbeat.json",
+    afterFailures: int(env.KEEPER_ALERT_AFTER_FAILURES, 2),
+    cooldownSeconds: int(env.KEEPER_ALERT_COOLDOWN_SECONDS, 3600),
+    timeoutMs: int(env.KEEPER_ALERT_TIMEOUT_MS, 10_000),
+  };
+}
+
+export class Alerter {
+  consecutiveFailures = 0;
+  private active = new Map<AlertKind, number>();
+  readonly sent: { kind: AlertKind; message: string }[] = [];
+
+  constructor(
+    readonly cfg: AlertConfig,
+    private readonly log: (m: string) => void = () => {},
+    private readonly fetchFn: FetchLike = (u, i) => fetch(u, i),
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  private async post(url: string, body: unknown): Promise<void> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), this.cfg.timeoutMs);
+    try {
+      const res = await this.fetchFn(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) this.log("alert delivery failed: HTTP " + res.status);
+    } catch {
+      this.log("alert delivery failed: network error or timeout");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async alert(kind: AlertKind, message: string, details: Record<string, unknown> = {}): Promise<boolean> {
+    const t = this.now();
+    const last = this.active.get(kind);
+    if (kind !== "stopped" && last !== undefined && t - last < this.cfg.cooldownSeconds * 1000) return false;
+    this.active.set(kind, t);
+    const at = new Date(t).toISOString();
+    const text = "[okpad-keeper] " + kind + ": " + message;
+    this.sent.push({ kind, message });
+    this.log("ALERT " + text);
+    try {
+      mkdirSync(dirname(this.cfg.alertLogPath), { recursive: true });
+      appendFileSync(this.cfg.alertLogPath, JSON.stringify({ at, kind, message, ...details }) + "\n");
+    } catch {
+      // Local alert log is best-effort.
+    }
+    if (this.cfg.webhookUrl) {
+      await this.post(this.cfg.webhookUrl, { text, content: text, source: "okpad-keeper", kind, message, at, ...details });
+    }
+    return true;
+  }
+
+  private async clear(kind: AlertKind): Promise<void> {
+    if (this.active.delete(kind)) {
+      await this.alert("recovered", kind + " cleared", { cleared: kind });
+    }
+  }
+
+  /** Call after every tick (or failed tick). */
+  async onTick(s: TickSummary): Promise<void> {
+    if (s.failed) this.consecutiveFailures++;
+    else this.consecutiveFailures = 0;
+
+    if (s.lowBalance) {
+      await this.alert("low_balance", "keeper wallet OKB is low (" + (s.keeperBalanceWei ?? "unknown") + " wei); refill soon", {
+        keeperBalanceWei: s.keeperBalanceWei,
+      });
+    } else if (s.keeperBalanceWei !== null) {
+      await this.clear("low_balance");
+    }
+
+    if (this.consecutiveFailures >= this.cfg.afterFailures) {
+      await this.alert(
+        "repeated_failure",
+        this.consecutiveFailures + " keeper runs failed in a row" + (s.failureReason ? ": " + s.failureReason : ""),
+        { consecutiveFailures: this.consecutiveFailures },
+      );
+    } else if (!s.failed) {
+      await this.clear("repeated_failure");
+    }
+
+    if (s.parkedWarnings.length > 0) {
+      await this.alert("parked_fees", s.parkedWarnings.length + " token(s) still have parked token-side fees", {
+        warnings: s.parkedWarnings,
+      });
+    } else {
+      await this.clear("parked_fees");
+    }
+
+    const hb = {
+      at: new Date(this.now()).toISOString(),
+      failed: s.failed,
+      dryRun: s.dryRun,
+      consecutiveFailures: this.consecutiveFailures,
+    };
+    try {
+      mkdirSync(dirname(this.cfg.heartbeatPath), { recursive: true });
+      writeFileSync(this.cfg.heartbeatPath, JSON.stringify(hb) + "\n");
+    } catch {
+      // Heartbeat file is best-effort.
+    }
+    if (this.cfg.heartbeatUrl && !s.failed) {
+      await this.post(this.cfg.heartbeatUrl, hb);
+    } else if (this.cfg.heartbeatUrl && s.failed) {
+      await this.post(this.cfg.heartbeatUrl.replace(/\/$/, "") + "/fail", hb);
+    }
+  }
+
+  async onStop(reason: string): Promise<void> {
+    await this.alert("stopped", "keeper daemon stopped: " + reason);
+  }
+}
