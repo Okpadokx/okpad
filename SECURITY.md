@@ -41,10 +41,10 @@ Also in scope (source-only, not yet deployed to Mainnet):
 
 ## Automated Verification
 
-Reproduced on `develop` with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
-- `forge test --no-match-path "*Fork*" --summary`: **197 passed, 0 failed, 0 skipped** across **23** test suites (including 7 stateful invariant suites and 16 stateless fuzz tests at 1,000 runs each).
-- Live X Layer Mainnet `196` fork suites (`*Fork*.t.sol`): **19** fork tests across **5** suites.
-- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **212 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
+Reproduced on `develop` at `45cb298` with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
+- `forge test --no-match-path "*Fork*" --summary`: **212 passed, 0 failed, 0 skipped** across **24** test suites (including 7 stateful invariant suites and 18 stateless fuzz tests at 1,000 runs each). `forge test --summary` including live fork suites: **235 passed, 0 failed, 0 skipped** across **30** suites.
+- Live X Layer Mainnet `196` fork suites (`*Fork*.t.sol`): **23** fork tests across **6** suites.
+- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **216 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
 
 ## Responsible Disclosure
 

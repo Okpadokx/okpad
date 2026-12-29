@@ -5,7 +5,7 @@
 > **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. **No external third-party audit is claimed.** Every command below can be re-run from this repository.
 
 - **Report date:** December 28, 2026
-- **Source revision documented:** `develop` at `68de6ed` (includes [#64](https://github.com/Okpadokx/okpad/pull/64), [#65](https://github.com/Okpadokx/okpad/pull/65), [#66](https://github.com/Okpadokx/okpad/pull/66), [#67](https://github.com/Okpadokx/okpad/pull/67), and [#68](https://github.com/Okpadokx/okpad/pull/68))
+- **Source revision documented:** `develop` at `45cb298` (includes PR #64 through PR #77). Section 1 was re-executed on this commit. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **V1.1 deployment status:** [#68](https://github.com/Okpadokx/okpad/pull/68) records the V1.1 Mainnet `196` deployment and updates the repository address manifests. This documentation change does not re-verify those new addresses on-chain. Upgrade notes: [`docs/V1_1_UPGRADE_NOTES.md`](./V1_1_UPGRADE_NOTES.md).
@@ -15,60 +15,67 @@
 
 ## 1. Test Suite Coverage Summary
 
-Command executed in `contracts/` on `develop` `68de6ed`:
+Executed in `contracts/` on `develop` at `45cb298`:
 
 ```bash
 forge test --summary
+forge test --no-match-path "*Fork*" --summary
 ```
 
-**Result: 217 passed, 0 failed, 0 skipped, across 28 test suites.**
+**Result: `forge test --summary` = 235 passed, 0 failed, 0 skipped, across 30 test suites. `forge test --no-match-path "*Fork*" --summary` (the CI command) = 212 passed, 0 failed, 0 skipped, across 24 test suites.**
 
 | Layer | Verified result |
 | --- | --- |
-| Foundry unit, fuzz, invariant, gas, and fork tests | **217 passed, 0 failed, 0 skipped** in **28** suites |
-| Stateless fuzz tests | **16** fuzz tests × **1,000** runs each (`foundry.toml` `[profile.default.fuzz] runs = 1000`) = **16,000** fuzz inputs, 0 failures |
-| Stateful invariant suites | **7** suites. Six ran **128** runs × **64** depth = **8,192** calls each. `InvariantProtocolTest` ran **256** runs = **16,384** calls. Total **65,536** invariant calls. All 7 suites passed. |
-| Live X Layer Mainnet `196` fork tests | **19** tests in 5 fork suites, all passed: `XLayerMainnetForkTest` (8), `MultiQuoteTaxForkTest` (7), `OKPadV2ForkTest` (2), `OKPadHolderDividendsForkTest` (1), `OKPadV1_1MainnetForkTest` (1) |
+| Foundry, all suites including live forks | **235 passed, 0 failed, 0 skipped** in **30** suites |
+| Foundry, non-fork (CI `Contracts (Foundry)`) | **212 passed, 0 failed, 0 skipped** in **24** suites |
+| Unit / scenario / gas tests (non-fork) | **187** |
+| Stateless fuzz tests | **18** fuzz tests x **1,000** runs each (`foundry.toml` `[profile.default.fuzz] runs = 1000`) = **18,000** fuzz inputs, 0 failures |
+| Stateful invariant suites | **7** suites, **23** invariant properties. Six ran **128** runs x **64** depth = **8,192** calls each. `InvariantProtocolTest` ran **256** runs = **16,384** calls. Total **65,536** invariant calls. All 7 suites passed. |
+| Live X Layer fork tests | **23** tests in **6** fork suites, all passed: `XLayerMainnetForkTest` (8), `MultiQuoteTaxForkTest` (7), `V1_1LiveForkVerification` (4), `OKPadV2ForkTest` (2), `OKPadHolderDividendsForkTest` (1), `OKPadV1_1MainnetForkTest` (1) |
+| JS/TS workspaces | **216 passed, 1 skipped, 0 failed**: SDK 80, CLI 46 (+1 optional live test skipped unless `OKPAD_CLI_LIVE=1`), MCP 30, indexer 35, web 25 |
+| Dependency audit | `npm audit --audit-level=high`: **0** vulnerabilities in `web`, `sdk`, `cli`, `mcp`, `indexer`, `examples`. CI now fails on any High or Critical advisory (no `continue-on-error`). |
 | Slither static analysis | CI job `Slither Static Analysis` (Slither `0.11.6`) fails on any High or Critical finding that is not listed in [`contracts/slither-reviewed.json`](../contracts/slither-reviewed.json). That file lists **2** reviewed High `arbitrary-send-eth` false positives: `TaxRouter.sellForQuote` and `FeeRouter._buyMainAndBurn`. Slither was not re-run for this documentation update. |
 | Read-only Mainnet `196` verifier | CI job `Mainnet 196 On-Chain Verifier` runs `forge script script/VerifyMainnet196.s.sol` with no `--broadcast` and no private key, and requires `VerifyMainnet196 passed` plus at least **41** checks. |
-| Frontend browser E2E | Playwright scripts [`web/scripts/e2e-ui.mjs`](../web/scripts/e2e-ui.mjs) and [`web/scripts/e2e-fork.mjs`](../web/scripts/e2e-fork.mjs) (`npm run test:e2e`). These are not GitHub Actions jobs. |
+| Frontend browser E2E | Playwright scripts [`web/scripts/e2e-ui.mjs`](../web/scripts/e2e-ui.mjs) and [`web/scripts/e2e-fork.mjs`](../web/scripts/e2e-fork.mjs) (`npm run test:e2e`). These are not GitHub Actions jobs. A separate headless Playwright check of the production web build confirmed the Privy Connect dialog opens on desktop and mobile with 0 console errors after the zod override (see [`AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md) section 7.4). |
 | Web unit tests in CI | `node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts`, plus `node scripts/check-abi.mjs` and `npm run build`. |
 
-Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), records a `--fuzz-runs 512` run. The current default in `contracts/foundry.toml` is **1,000** runs, and the run documented here used that default.
+Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), records a `--fuzz-runs 512` run. The current default in `contracts/foundry.toml` is **1,000** runs, and the runs documented here used that default.
 
-### Suite-by-suite results (`forge test --summary`, `68de6ed`)
+### Suite-by-suite results (`forge test --summary`, `develop` at `45cb298`)
 
-| Test suite | File | Passed | Failed |
-| --- | --- | ---: | ---: |
-| `AdversarialDrainAuditTest` | `test/AdversarialDrainAudit.t.sol` | 16 | 0 |
-| `AdversarialProtocolInvariantTest` | `test/AdversarialDrainAudit.t.sol` | 1 | 0 |
-| `EdgeCaseAdversarialTest` | `test/EdgeCaseAdversarial.t.sol` | 30 | 0 |
-| `FeeRouterTest` | `test/FeeRouter.t.sol` | 12 | 0 |
-| `FeeRouterInvariantTest` | `test/FeeRouterInvariant.t.sol` | 1 | 0 |
-| `GasBenchmarks` | `test/GasBenchmarks.t.sol` | 14 | 0 |
-| `GasBenchmarksV2Hook` | `test/GasBenchmarks.t.sol` | 6 | 0 |
-| `InvariantProtocolTest` | `test/InvariantProtocol.t.sol` | 1 | 0 |
-| `MultiQuoteTaxForkTest` | `test/MultiQuoteTaxForkTest.t.sol` | 7 | 0 |
-| `OKPadFeeRouterTest` | `test/OKPadFeeRouter.t.sol` | 8 | 0 |
-| `OKPadHolderDividendsTest` | `test/OKPadHolderDividends.t.sol` | 10 | 0 |
-| `OKPadHolderDividendsForkTest` | `test/OKPadHolderDividendsFork.t.sol` | 1 | 0 |
-| `OKPadHolderDividendsInvariantTest` | `test/OKPadHolderDividendsInvariant.t.sol` | 1 | 0 |
-| `OKPadInvariantTest` | `test/OKPadInvariant.t.sol` | 1 | 0 |
-| `OKPadLpLockerTest` | `test/OKPadLpLocker.t.sol` | 6 | 0 |
-| `OKPadQuoteRegistryTest` | `test/OKPadQuoteRegistry.t.sol` | 6 | 0 |
-| `OKPadReferralVaultTest` | `test/OKPadReferralVault.t.sol` | 26 | 0 |
-| `OKPadReferralVaultInvariantTest` | `test/OKPadReferralVaultInvariant.t.sol` | 1 | 0 |
-| `OKPadSecurityEdgeCasesTest` | `test/OKPadSecurityEdgeCases.t.sol` | 18 | 0 |
-| `OKPadTaxRouterTest` | `test/OKPadTaxRouter.t.sol` | 6 | 0 |
-| `OKPadV1_1MainnetForkTest` | `test/OKPadV1_1MainnetFork.t.sol` | 1 | 0 |
-| `OKPadV1_1SecurityFixesTest` | `test/OKPadV1_1SecurityFixes.t.sol` | 8 | 0 |
-| `XLayerMainnetForkTest` | `test/XLayerMainnetForkTest.t.sol` | 8 | 0 |
-| `OKPadV2AntiSniperTest` | `test/v2/OKPadV2AntiSniper.t.sol` | 11 | 0 |
-| `OKPadV2ForkTest` | `test/v2/OKPadV2Fork.t.sol` | 2 | 0 |
-| `OKPadV2HookTest` | `test/v2/OKPadV2Hook.t.sol` | 10 | 0 |
-| `OKPadV2InvariantTest` | `test/v2/OKPadV2Invariant.t.sol` | 1 | 0 |
-| `OKPadV2SecurityFixesTest` | `test/v2/OKPadV2SecurityFixes.t.sol` | 4 | 0 |
-| **Total** | **28 suites** | **217** | **0** |
+| Test suite | File | Passed | Failed | Kind |
+| --- | --- | ---: | ---: | --- |
+| `AdversarialDrainAuditTest` | `test/AdversarialDrainAudit.t.sol` | 16 | 0 | unit / adversarial |
+| `AdversarialProtocolInvariantTest` | `test/AdversarialDrainAudit.t.sol` | 1 | 0 | invariant |
+| `AuditEconomicHardeningTest` | `test/AuditEconomicHardening.t.sol` | 14 | 0 | unit / fuzz / regression |
+| `EdgeCaseAdversarialTest` | `test/EdgeCaseAdversarial.t.sol` | 30 | 0 | unit / fuzz / adversarial |
+| `FeeRouterTest` | `test/FeeRouter.t.sol` | 12 | 0 | unit / fuzz |
+| `FeeRouterInvariantTest` | `test/FeeRouterInvariant.t.sol` | 1 | 0 | invariant |
+| `GasBenchmarks` | `test/GasBenchmarks.t.sol` | 14 | 0 | gas |
+| `GasBenchmarksV2Hook` | `test/GasBenchmarks.t.sol` | 6 | 0 | gas |
+| `InvariantProtocolTest` | `test/InvariantProtocol.t.sol` | 1 | 0 | invariant |
+| `MultiQuoteTaxForkTest` | `test/MultiQuoteTaxForkTest.t.sol` | 7 | 0 | fork |
+| `OKPadFeeRouterTest` | `test/OKPadFeeRouter.t.sol` | 8 | 0 | unit |
+| `OKPadHolderDividendsTest` | `test/OKPadHolderDividends.t.sol` | 10 | 0 | unit / fuzz |
+| `OKPadHolderDividendsForkTest` | `test/OKPadHolderDividendsFork.t.sol` | 1 | 0 | fork |
+| `OKPadHolderDividendsInvariantTest` | `test/OKPadHolderDividendsInvariant.t.sol` | 1 | 0 | invariant |
+| `OKPadInvariantTest` | `test/OKPadInvariant.t.sol` | 1 | 0 | invariant |
+| `OKPadLpLockerTest` | `test/OKPadLpLocker.t.sol` | 6 | 0 | unit |
+| `OKPadQuoteRegistryTest` | `test/OKPadQuoteRegistry.t.sol` | 6 | 0 | unit |
+| `OKPadReferralVaultTest` | `test/OKPadReferralVault.t.sol` | 26 | 0 | unit / fuzz |
+| `OKPadReferralVaultInvariantTest` | `test/OKPadReferralVaultInvariant.t.sol` | 1 | 0 | invariant |
+| `OKPadSecurityEdgeCasesTest` | `test/OKPadSecurityEdgeCases.t.sol` | 18 | 0 | unit / fuzz |
+| `OKPadTaxRouterTest` | `test/OKPadTaxRouter.t.sol` | 6 | 0 | unit |
+| `OKPadV1_1MainnetForkTest` | `test/OKPadV1_1MainnetFork.t.sol` | 1 | 0 | fork |
+| `OKPadV1_1SecurityFixesTest` | `test/OKPadV1_1SecurityFixes.t.sol` | 8 | 0 | unit / regression |
+| `V1_1LiveForkVerification` | `test/V1_1LiveForkVerification.t.sol` | 4 | 0 | fork |
+| `XLayerMainnetForkTest` | `test/XLayerMainnetForkTest.t.sol` | 8 | 0 | fork |
+| `OKPadV2AntiSniperTest` | `test/v2/OKPadV2AntiSniper.t.sol` | 11 | 0 | unit / fuzz |
+| `OKPadV2ForkTest` | `test/v2/OKPadV2Fork.t.sol` | 2 | 0 | fork |
+| `OKPadV2HookTest` | `test/v2/OKPadV2Hook.t.sol` | 10 | 0 | unit / fuzz |
+| `OKPadV2InvariantTest` | `test/v2/OKPadV2Invariant.t.sol` | 1 | 0 | invariant |
+| `OKPadV2SecurityFixesTest` | `test/v2/OKPadV2SecurityFixes.t.sol` | 4 | 0 | unit / regression |
+| **Total** | **30 suites** | **235** | **0** | 24 non-fork suites = 212; 6 fork suites = 23 |
 
 ### CI checks
 
@@ -81,7 +88,7 @@ Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), r
 | [`.github/workflows/security.yml`](../.github/workflows/security.yml) | Fuzz & Invariant Suite | `forge test --no-match-path "*Fork*" --fuzz-runs 1000 -vv` |
 | [`.github/workflows/security.yml`](../.github/workflows/security.yml) | Contract Sizes (EIP-170) | `forge build --sizes` |
 | [`.github/workflows/security.yml`](../.github/workflows/security.yml) | Static Security Guard | No `tx.origin`, `selfdestruct`, or unguarded secrets in `contracts/src/` |
-| [`.github/workflows/security.yml`](../.github/workflows/security.yml) | Dependency Audit (npm) | `npm audit --audit-level=high` for SDK and web (`continue-on-error: true`) |
+| [`.github/workflows/security.yml`](../.github/workflows/security.yml) | Dependency Audit (npm) | `npm audit --audit-level=high` for `sdk`, `web`, `cli`, `mcp`, `indexer`, and `examples`; any High or Critical advisory fails the job |
 | [`.github/workflows/security.yml`](../.github/workflows/security.yml) | Slither Static Analysis | Slither `0.11.6`, gated by `contracts/slither-reviewed.json` |
 | [`.github/workflows/security.yml`](../.github/workflows/security.yml) | Mainnet 196 On-Chain Verifier | Read-only `VerifyMainnet196.s.sol`, at least 41 checks |
 
@@ -221,7 +228,7 @@ The live fork test `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken
 
 ## Appendix: Earlier Verification Snapshot
 
-The sections below are the previous report text. Its Foundry totals (**97 passed**, **16 suites**, `--fuzz-runs 2000`) are an earlier snapshot and are superseded by Section 1 (**217 passed**, **28 suites**, 1,000 fuzz runs).
+The sections below are the previous report text. Its Foundry totals (**97 passed**, **16 suites**, `--fuzz-runs 2000`) are an earlier snapshot and are superseded by Section 1 (**235 passed** across **30 suites** including forks, **212** non-fork across **24 suites**, 1,000 fuzz runs, on `develop` at `45cb298`).
 
 
 > **Scope & Transparency Notice:** This is an internal, reproducible engineering verification report generated directly from live Foundry test, fuzz, invariant, coverage, and static-analysis runs against `Okpadokx/okpad`. **No external third-party audit is claimed.** All commands and outputs below can be independently reproduced from this repository.

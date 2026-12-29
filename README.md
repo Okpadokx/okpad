@@ -183,10 +183,10 @@ Internal verification only. No external third-party audit is claimed. Full ledge
 
 | Area | Verified result | Where to check |
 | --- | --- | --- |
-| Foundry tests | **197 non-fork passed** across **23** suites + **19 Mainnet `196` fork tests** across **5** suites (**0 failed**) | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
-| Fuzzing | **16** fuzz tests × **1,000** runs = **16,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
+| Foundry tests | **212 non-fork passed** across **24** suites + **23 live X Layer fork tests** across **6** suites (**235** across **30** suites; **0 failed**, **0 skipped**), on `develop` at `45cb298` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
+| Fuzzing | **18** fuzz tests × **1,000** runs = **18,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
 | Stateful invariants | **7** suites, **65,536** randomized calls, all passed | [`contracts/test/`](./contracts/test/) |
-| Live Mainnet `196` fork tests | **19** passed across 5 fork suites | [`contracts/test/OKPadV1_1MainnetFork.t.sol`](./contracts/test/OKPadV1_1MainnetFork.t.sol) |
+| Live Mainnet `196` fork tests | **23** passed across 6 fork suites | [`contracts/test/OKPadV1_1MainnetFork.t.sol`](./contracts/test/OKPadV1_1MainnetFork.t.sol) |
 | Adversarial drain audit | **16** attack tests + **1** invariant suite passed (LP lock escape, reentrancy, malicious recipients, dividend slot exhaustion, factory griefing) | [`contracts/test/AdversarialDrainAudit.t.sol`](./contracts/test/AdversarialDrainAudit.t.sol) |
 | Slither `0.11.6` | **2** reviewed High false positives; any other High or Critical finding fails CI | [`contracts/slither-reviewed.json`](./contracts/slither-reviewed.json) |
 | V1.1 fixes | `FeeRouter` WOKB `receive()`, `LpLocker` TWAP/`minQuoteOut`, buyback `ZeroMinOut()` ([#65](https://github.com/Okpadokx/okpad/pull/65)); `HolderDividendPool` slot reservation ([#66](https://github.com/Okpadokx/okpad/pull/66)) | [`docs/V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md) |
