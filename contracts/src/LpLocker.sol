@@ -160,13 +160,13 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         );
 
         uint256 quoteFees = quote == _token0(tokenId) ? amount0 : amount1;
-        uint256 tokenFees = quote == _token0(tokenId) ? amount1 : amount0;
-        tokenFees += pendingTokenFees[token];
+        uint256 newlyCollectedTokenFees = quote == _token0(tokenId) ? amount1 : amount0;
+        uint256 tokenFees = newlyCollectedTokenFees + pendingTokenFees[token];
         pendingTokenFees[token] = 0;
 
         if (quoteFees == 0 && tokenFees == 0) revert NothingToCollect();
 
-        totalTokenFeesCollected += tokenFees;
+        totalTokenFeesCollected += newlyCollectedTokenFees;
 
         uint256 swapped = 0;
         if (tokenFees > 0) {
