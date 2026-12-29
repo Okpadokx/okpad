@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
+import "./docs.css";
 
 export const metadata: Metadata = {
   title: `Docs | ${APP_NAME}`,

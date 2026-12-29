@@ -1,0 +1,5 @@
+/* Keep the docs header and table of contents sticky while preserving horizontal clipping. */
+html:has([data-docs-page]),
+body:has([data-docs-page]) {
+  overflow-x: clip;
+}
