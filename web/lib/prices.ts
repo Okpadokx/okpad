@@ -83,9 +83,9 @@ const multicallAbi = [
 
 export function formatUsdMc(usd: number): string {
   if (!Number.isFinite(usd) || usd <= 0) return "--";
-  if (usd >= 1_000_000) return `~$${(usd / 1_000_000).toFixed(1)}M MC`;
-  if (usd >= 1000) return `~$${(usd / 1000).toFixed(1)}k MC`;
-  return `~$${Math.round(usd).toLocaleString("en-US")} MC`;
+  if (usd >= 1_000_000) return `~$${(usd / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (usd >= 1000) return `~$${(usd / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `~$${Math.round(usd).toLocaleString("en-US")}`;
 }
 
 export function quoteAmountLabel(asset: QuoteAsset, amount: bigint): string {
@@ -103,11 +103,10 @@ export function quoteAmountLabel(asset: QuoteAsset, amount: bigint): string {
 }
 
 export function startingMcLabel(asset: QuoteAsset, amount: bigint, usdPrice: number): string {
-  const amountLabel = quoteAmountLabel(asset, amount);
   const units = Number(amount) / 10 ** asset.decimals;
   const usd = units * usdPrice;
-  if (!Number.isFinite(usdPrice) || usdPrice <= 0 || !Number.isFinite(usd) || usd <= 0) return amountLabel;
-  return `${formatUsdMc(usd)} · ${amountLabel}`;
+  if (!Number.isFinite(usdPrice) || usdPrice <= 0 || !Number.isFinite(usd) || usd <= 0) return quoteAmountLabel(asset, amount);
+  return formatUsdMc(usd);
 }
 
 export function fallbackUsdPrices(): Record<string, number> {
