@@ -4,7 +4,9 @@ Developer CLI for **OKPad**, the direct-to-Uniswap launchpad on **X Layer Mainne
 
 Every command accepts `--json` for scripts and AI agents. JSON output starts with `"ok": true|false`, and bigints are decimal strings.
 
-## Install & build
+> **Not published on npm:** Build `@okpad/cli` from source in this repository.
+
+## Install & build (from source)
 
 ```bash
 cd cli

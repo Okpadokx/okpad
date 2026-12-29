@@ -135,6 +135,14 @@ jobs:
           node-version: 20
       - name: Verify manifest, SDK, and web address/quote parity
         run: node scripts/check-manifests.mjs
+      - name: Verify generated contract address tables match deployments/xlayer-196.json
+        run: node scripts/sync-addresses.mjs --check
+      - name: Verify documentation links and README constraints
+        run: node scripts/check-docs-links.mjs
+      - name: Verify generated deployment gas table
+        run: node scripts/sync-doc-metrics.mjs --check
+      - name: Verify risk-to-test map references
+        run: node scripts/security-evidence.mjs --check-map
 
   keeper:
     name: Keeper (@okpad/keeper)
