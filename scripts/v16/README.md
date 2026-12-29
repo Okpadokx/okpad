@@ -54,6 +54,29 @@ node scripts/v16/v16-live-e2e.mjs --deployment <v16-deploy.json> --rpc http://12
   --allow-time-travel --require-v16 --out /workspace/okpad-v16-tools/e2e/fork-run
 ~~~
 
+Parked-fee checks and the new behaviour in commit c77c1cc (7e06746):
+
+- swapPendingTokenFees can fill partially: it passes a TWAP-derived sqrtPriceLimitX96 and leaves the
+  unspent remainder parked. The chunk checks now read the spent amount from PendingTokenFeesSwapped and
+  require pendingTokenFees to drop by exactly that amount, with 0 < spent <= requested. The remaining
+  parked fees are cleared in a bounded loop that must reach 0, and every call must make progress.
+- 24 h streaming: after the creator clears parked fees on a dividend token, the checks confirm the
+  dividend pool is tagged (pendingParkedNotification) with exactly the 70% creator share, that
+  notifyParkedRelease from anyone but LpLocker reverts OnlyLpLocker, that the next syncRewards queues
+  that amount into streamedReserve (ParkedReleaseQueued) with streamEnd = now + 24 h and does not add it
+  to undistributed, that about half has streamed after 12 h, and that the reserve is 0 after 24 h.
+- Partial fill: on a local fork with --allow-time-travel, a separate scenario builds a larger parked
+  backlog, pushes spot a few percent below the TWAP, and checks that one creator call fills only part
+  and leaves the rest parked, with the exact split and only the filled part tagged for streaming. It
+  runs inside an anvil snapshot that is reverted afterwards.
+
+deploy-v16.mjs build options: V16_PREBUILT_CONTRACTS=<checkout of the same commit> seeds the temporary
+worktree with existing Foundry artifacts to avoid a full via-IR rebuild; V16_FORGE_THREADS limits
+forge build threads.
+
 ## MULTISIG.md
 
-Steps to move V1.6 ownership to a Safe plus TimelockController. Not executed.
+Steps to move V1.6 ownership to a Safe plus TimelockController. Rehearsed on a local X Layer fork on
+Dec 29, 2026 against commit 7e06746: Safe 1.4.1 created through the canonical factory, timelock
+deployed, transferOwnership on all five contracts, Safe-scheduled acceptOwnership, execution after the
+24 h delay. All five ended owned by the timelock.

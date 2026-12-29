@@ -1,7 +1,7 @@
 # Moving OKPad V1.6 ownership to a Safe multisig + timelock (X Layer, chain 196)
 
 These are the steps for moving ownership of the V1.6 contracts from the deployer wallet to a
-Safe multisig that acts through an OpenZeppelin TimelockController. **Nothing here has been run.**
+Safe multisig that acts through an OpenZeppelin TimelockController. **Nothing here has been run on live X Layer.** The steps were rehearsed on a local X Layer fork on Dec 29, 2026 against V1.6 commit 7e06746 (see the rehearsal note at the end).
 Every transaction below is for the owner to send. This file only prepares the steps.
 
 In V1.6 every ownable contract uses OpenZeppelin Ownable2Step:
@@ -160,3 +160,14 @@ Then run a harmless governance action end to end, for example setLaunchFeeOKB wi
 - Do not renounce ownership. Renouncing is immediate even with Ownable2Step.
 - The V1.5 deployment that is live today still uses one-step Ownable on DirectLaunchFactory,
   FeeRouter, LpLocker and LaunchpadTokenDeployer. These steps are for V1.6.
+
+## Rehearsal note (local fork, Dec 29, 2026)
+
+Run on a local anvil fork of X Layer 196 with the V1.6 deployment from commit 7e06746. No live transaction was sent.
+
+- Safe: a 2-of-3 Safe was created on the fork through SafeProxyFactory 1.4.1 (0x4e1DCf7A...ec67) with SafeL2 1.4.1 (0x29fcB43b...C762) as the singleton. A 0 OKB self-send approved by 2 owners succeeded.
+- TimelockController from contracts/lib/openzeppelin-contracts (v5.7.0) deployed with minDelay 86400, proposers [Safe], executors [address(0)], admin address(0). The Safe had PROPOSER_ROLE and CANCELLER_ROLE; neither the deployer nor the Safe had DEFAULT_ADMIN_ROLE.
+- The deployer called transferOwnership(timelock) on DirectLaunchFactory, FeeRouter, LpLocker, LaunchpadTokenDeployer and HolderDividendFactory. owner() stayed the deployer and pendingOwner() became the timelock on all five.
+- The Safe scheduled acceptOwnership() for each contract. Executing before the delay reverted. After 24 h all five operations were ready and were executed by a third-party account.
+- Result: owner() = timelock and pendingOwner() = 0 on all five. The former owner could no longer call setLaunchFeeOKB. A setLaunchFeeOKB(0.01 OKB) call went through Safe -> schedule -> 24 h -> execute, and setLaunchFeeOKB above 1 OKB still reverted LaunchFeeTooHigh.
+- On the fork, Safe transactions were approved with approveHash by two anvil test owners instead of hardware-wallet signatures.
