@@ -477,6 +477,27 @@ export const holderDividendPoolAbi = [
   { type: "error", name: "PayoutNotExpired", inputs: [] },
   { type: "error", name: "NativeNotAccepted", inputs: [] },
   { type: "error", name: "InsufficientGasForCollection", inputs: [] },
+  {
+    type: "event",
+    name: "RewardsSynced",
+    inputs: [
+      { name: "rewardAsset", type: "address", indexed: true },
+      { name: "newlyArrived", type: "uint256", indexed: false },
+      { name: "streamedNow", type: "uint256", indexed: false },
+      { name: "undistributed", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "RewardStreamUpdated",
+    inputs: [
+      { name: "rewardAsset", type: "address", indexed: true },
+      { name: "streamTotal", type: "uint256", indexed: false },
+      { name: "rewardRate", type: "uint256", indexed: false },
+      { name: "streamStart", type: "uint64", indexed: false },
+      { name: "periodFinish", type: "uint64", indexed: false },
+    ],
+  },
   { type: "error", name: "CollectionFailed", inputs: [] },
 ] as const;
 

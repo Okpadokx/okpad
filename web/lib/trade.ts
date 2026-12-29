@@ -4,6 +4,7 @@ import { POOL_FEE, TAX_ROUTER_ADDRESS } from "./config";
 import { erc20Abi, quoterPathAbi, swapRouterAbi, taxRouterAbi } from "./abi";
 import { getPublicClient, quoteSwap } from "./rpc";
 import { quoteByAddress } from "./quotes";
+import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { waitForSuccessfulReceipt } from "./receipts";
 
@@ -98,6 +99,14 @@ export async function executeTrade(opts: {
         value: opts.amountIn,
       });
       opts.onProgress?.("Confirm buy in wallet…");
+      const gas = await bufferedContractGas(client, {
+        account: opts.account,
+        address: TAX_ROUTER_ADDRESS as Address,
+        abi: taxRouterAbi,
+        functionName: "buyWithOkb",
+        args: [opts.token, minAmountOut],
+        value: opts.amountIn,
+      });
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
@@ -106,6 +115,7 @@ export async function executeTrade(opts: {
         functionName: "buyWithOkb",
         args: [opts.token, minAmountOut],
         value: opts.amountIn,
+        gas,
       });
       opts.onProgress?.("Waiting for X Layer confirmation…");
       await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -122,6 +132,13 @@ export async function executeTrade(opts: {
         args: [opts.token, opts.amountIn, minAmountOut],
       });
       opts.onProgress?.("Confirm buy in wallet…");
+      const gas = await bufferedContractGas(client, {
+        account: opts.account,
+        address: TAX_ROUTER_ADDRESS as Address,
+        abi: taxRouterAbi,
+        functionName: "buyWithQuote",
+        args: [opts.token, opts.amountIn, minAmountOut],
+      });
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
@@ -129,6 +146,7 @@ export async function executeTrade(opts: {
         abi: taxRouterAbi,
         functionName: "buyWithQuote",
         args: [opts.token, opts.amountIn, minAmountOut],
+        gas,
       });
       opts.onProgress?.("Waiting for X Layer confirmation…");
       await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -144,6 +162,13 @@ export async function executeTrade(opts: {
       args: [opts.token, opts.amountIn, minAmountOut],
     });
     opts.onProgress?.("Confirm sell in wallet…");
+    const gas = await bufferedContractGas(client, {
+      account: opts.account,
+      address: TAX_ROUTER_ADDRESS as Address,
+      abi: taxRouterAbi,
+      functionName: "sellForQuote",
+      args: [opts.token, opts.amountIn, minAmountOut],
+    });
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
@@ -151,6 +176,7 @@ export async function executeTrade(opts: {
       abi: taxRouterAbi,
       functionName: "sellForQuote",
       args: [opts.token, opts.amountIn, minAmountOut],
+      gas,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
     await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -175,6 +201,14 @@ export async function executeTrade(opts: {
           value: opts.amountIn,
         });
         opts.onProgress?.("Confirm buy in wallet…");
+        const gas = await bufferedContractGas(client, {
+          account: opts.account,
+          address: chain.swapRouter02,
+          abi: swapRouterAbi,
+          functionName: "exactInput",
+          args: exactInputArgs,
+          value: opts.amountIn,
+        });
         const hash = await opts.walletClient.writeContract({
           account: opts.account,
           chain: viemChainFor(opts.chainKey),
@@ -183,6 +217,7 @@ export async function executeTrade(opts: {
           functionName: "exactInput",
           args: exactInputArgs,
           value: opts.amountIn,
+          gas,
         });
         opts.onProgress?.("Waiting for X Layer confirmation…");
         await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -208,6 +243,14 @@ export async function executeTrade(opts: {
         value: opts.amountIn,
       });
       opts.onProgress?.("Confirm buy in wallet…");
+      const gas = await bufferedContractGas(client, {
+        account: opts.account,
+        address: chain.swapRouter02,
+        abi: swapRouterAbi,
+        functionName: "exactInputSingle",
+        args: buyArgs,
+        value: opts.amountIn,
+      });
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
@@ -216,6 +259,7 @@ export async function executeTrade(opts: {
         functionName: "exactInputSingle",
         args: buyArgs,
         value: opts.amountIn,
+        gas,
       });
       opts.onProgress?.("Waiting for X Layer confirmation…");
       await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -242,6 +286,13 @@ export async function executeTrade(opts: {
       args: quoteBuyArgs,
     });
     opts.onProgress?.("Confirm buy in wallet…");
+    const gas = await bufferedContractGas(client, {
+      account: opts.account,
+      address: chain.swapRouter02,
+      abi: swapRouterAbi,
+      functionName: "exactInputSingle",
+      args: quoteBuyArgs,
+    });
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
@@ -249,6 +300,7 @@ export async function executeTrade(opts: {
       abi: swapRouterAbi,
       functionName: "exactInputSingle",
       args: quoteBuyArgs,
+      gas,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
     await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -269,6 +321,13 @@ export async function executeTrade(opts: {
       args: sellHopArgs,
     });
     opts.onProgress?.("Confirm sell in wallet…");
+    const gas = await bufferedContractGas(client, {
+      account: opts.account,
+      address: chain.swapRouter02,
+      abi: swapRouterAbi,
+      functionName: "exactInput",
+      args: sellHopArgs,
+    });
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
@@ -276,6 +335,7 @@ export async function executeTrade(opts: {
       abi: swapRouterAbi,
       functionName: "exactInput",
       args: sellHopArgs,
+      gas,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
     await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -314,6 +374,13 @@ export async function executeTrade(opts: {
       args: multicallArgs,
     });
     opts.onProgress?.("Confirm sell in wallet…");
+    const gas = await bufferedContractGas(client, {
+      account: opts.account,
+      address: chain.swapRouter02,
+      abi: swapRouterAbi,
+      functionName: "multicall",
+      args: multicallArgs,
+    });
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
@@ -321,6 +388,7 @@ export async function executeTrade(opts: {
       abi: swapRouterAbi,
       functionName: "multicall",
       args: multicallArgs,
+      gas,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
     await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -345,6 +413,13 @@ export async function executeTrade(opts: {
     args: sellQuoteArgs,
   });
   opts.onProgress?.("Confirm sell in wallet…");
+  const gas = await bufferedContractGas(client, {
+    account: opts.account,
+    address: chain.swapRouter02,
+    abi: swapRouterAbi,
+    functionName: "exactInputSingle",
+    args: sellQuoteArgs,
+  });
   const hash = await opts.walletClient.writeContract({
     account: opts.account,
     chain: viemChainFor(opts.chainKey),
@@ -352,6 +427,7 @@ export async function executeTrade(opts: {
     abi: swapRouterAbi,
     functionName: "exactInputSingle",
     args: sellQuoteArgs,
+    gas,
   });
   opts.onProgress?.("Waiting for X Layer confirmation…");
   await waitForSuccessfulReceipt(client, hash, "Trade");
@@ -391,6 +467,13 @@ async function ensureAllowance(
   if (current > 0n) {
     // Reset non-zero allowance to 0 first so USDT-style ERC-20s do not revert on approve(spender, amount).
     opts.onProgress?.("Reset token approval in wallet…");
+    const resetGas = await bufferedContractGas(client, {
+      account: opts.account,
+      address: token,
+      abi: erc20Abi,
+      functionName: "approve",
+      args: [spender, 0n],
+    });
     const resetHash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
@@ -398,11 +481,19 @@ async function ensureAllowance(
       abi: erc20Abi,
       functionName: "approve",
       args: [spender, 0n],
+      gas: resetGas,
     });
     opts.onProgress?.("Waiting for approval reset…");
     await waitForSuccessfulReceipt(client, resetHash, "Approval reset");
   }
   opts.onProgress?.("Approve token in wallet…");
+  const approveGas = await bufferedContractGas(client, {
+    account: opts.account,
+    address: token,
+    abi: erc20Abi,
+    functionName: "approve",
+    args: [spender, amount],
+  });
   const hash = await opts.walletClient.writeContract({
     account: opts.account,
     chain: viemChainFor(opts.chainKey),
@@ -410,6 +501,7 @@ async function ensureAllowance(
     abi: erc20Abi,
     functionName: "approve",
     args: [spender, amount],
+    gas: approveGas,
   });
   opts.onProgress?.("Waiting for approval confirmation…");
   await waitForSuccessfulReceipt(client, hash, "Approval");

@@ -25,6 +25,7 @@ export async function bufferedContractGas(
     abi: Abi | readonly unknown[];
     functionName: string;
     args?: readonly unknown[];
+    value?: bigint;
   },
 ): Promise<bigint | undefined> {
   try {

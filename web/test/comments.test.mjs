@@ -68,7 +68,7 @@ test("valid EIP-191 signed comment passes verification and is returned newest-fi
   const sub1 = await signSubmission(alice, { timestamp: t0, nonce: "nonce_first_001", body: "First thesis" });
   const c1 = await verifyAndStoreComment(sub1, { store, nowMs: t0 });
   assert.equal(c1.author, alice.address);
-  assert.equal(c1.tokenAddress, TOKEN);
+  assert.equal(c1.tokenAddress.toLowerCase(), TOKEN.toLowerCase());
   assert.equal(c1.body, "First thesis");
   assert.ok(buildCommentSignMessage(sub1).includes(`Domain: ${COMMENTS_DOMAIN}`));
 

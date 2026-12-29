@@ -5,6 +5,7 @@ import type { Address } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { useWalletSession } from "@/components/WalletSession";
 import { viemChainFor } from "@/lib/chains";
+import { bufferedContractGas } from "@/lib/gasBuffer";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
 import {
   buildReferralCodeSignMessage,
@@ -323,6 +324,14 @@ export function ReferralsPanel() {
     setError("");
     setTxStatus("Confirm in your wallet...");
     try {
+      const client = getPublicClient(wallet.chainKey);
+      const gas = await bufferedContractGas(client, {
+        account: wallet.account,
+        address: REFERRAL_VAULT_ADDRESS,
+        abi: referralVaultAbi,
+        functionName: "bindReferrer",
+        args: [storedReferrer],
+      });
       const hash = await wallet.walletClient.writeContract({
         address: REFERRAL_VAULT_ADDRESS,
         abi: referralVaultAbi,
@@ -330,6 +339,7 @@ export function ReferralsPanel() {
         args: [storedReferrer],
         account: wallet.account,
         chain: viemChainFor(wallet.chainKey),
+        gas,
       });
       setTxStatus(`Saving (${hash.slice(0, 10)}...)...`);
       await waitForSuccessfulReceipt(getPublicClient(wallet.chainKey), hash, "Referral save");
@@ -351,6 +361,21 @@ export function ReferralsPanel() {
     setError("");
     setTxStatus(`Confirm ${asset.symbol} claim in your wallet...`);
     try {
+      const client = getPublicClient(wallet.chainKey);
+      const gas = asset.isNative
+        ? await bufferedContractGas(client, {
+            account: wallet.account,
+            address: REFERRAL_VAULT_ADDRESS,
+            abi: referralVaultAbi,
+            functionName: "claimNative",
+          })
+        : await bufferedContractGas(client, {
+            account: wallet.account,
+            address: REFERRAL_VAULT_ADDRESS,
+            abi: referralVaultAbi,
+            functionName: "claim",
+            args: [asset.token],
+          });
       const hash = asset.isNative
         ? await wallet.walletClient.writeContract({
             address: REFERRAL_VAULT_ADDRESS,
@@ -358,6 +383,7 @@ export function ReferralsPanel() {
             functionName: "claimNative",
             account: wallet.account,
             chain: viemChainFor(wallet.chainKey),
+            gas,
           })
         : await wallet.walletClient.writeContract({
             address: REFERRAL_VAULT_ADDRESS,
@@ -366,6 +392,7 @@ export function ReferralsPanel() {
             args: [asset.token],
             account: wallet.account,
             chain: viemChainFor(wallet.chainKey),
+            gas,
           });
       setTxStatus(`Claiming ${asset.symbol} (${hash.slice(0, 10)}...)...`);
       await waitForSuccessfulReceipt(getPublicClient(wallet.chainKey), hash, "Referral claim");

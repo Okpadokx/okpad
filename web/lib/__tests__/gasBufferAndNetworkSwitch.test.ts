@@ -32,3 +32,21 @@ test("connect wallet modal renders through a portal on document.body", () => {
   assert.match(src, /createPortal\(/);
   assert.match(src, /document\.body/);
 });
+
+test("all user writeContract calls pass a buffered gas limit", () => {
+  const files = [
+    "../trade.ts",
+    "../../components/LaunchApp.tsx",
+    "../../components/ProfileView.tsx",
+    "../../components/ReferralsPanel.tsx",
+    "../../components/HolderDividendsPanel.tsx",
+  ];
+  for (const file of files) {
+    const src = readFileSync(new URL(file, import.meta.url), "utf8");
+    const writes = src.split("writeContract({").slice(1);
+    assert.ok(writes.length > 0, file);
+    for (const w of writes) {
+      assert.match(w.slice(0, 380), /\n\s+gas(?:[:,\s])/, file);
+    }
+  }
+});

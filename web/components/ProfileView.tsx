@@ -250,6 +250,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         await waitForSuccessfulReceipt(client, hash, "Transaction");
       }
       let claimed = 0;
+      let lastClaimBlock: bigint | undefined;
       const okbClaimable = (await client.readContract({
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
@@ -272,7 +273,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           functionName: "claimCreatorFees",
           gas,
         });
-        await waitForSuccessfulReceipt(client, claimHash, "Claim");
+        const claimReceipt = await waitForSuccessfulReceipt(client, claimHash, "Claim");
+        lastClaimBlock = claimReceipt.blockNumber;
+        setClaimable(0n);
         claimed += 1;
       }
       // Tokens paired with an ERC-20 quote accrue creator fees in that quote token (batched in one multicall).
@@ -295,7 +298,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           args: [quote.address],
           gas,
         });
-        await waitForSuccessfulReceipt(client, quoteClaimHash, "Claim");
+        const quoteReceipt = await waitForSuccessfulReceipt(client, quoteClaimHash, "Claim");
+        lastClaimBlock = quoteReceipt.blockNumber;
+        setClaimableQuotes((prev) => prev.filter((item) => item.symbol !== quote.symbol));
         claimed += 1;
       }
       setStatus(
@@ -318,6 +323,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           abi: feeRouterAbi,
           functionName: "creatorFees",
           args: [wallet.account],
+          ...(lastClaimBlock !== undefined ? { blockNumber: lastClaimBlock } : {}),
         })) as bigint;
         setClaimable(okbAfter);
       } catch {
