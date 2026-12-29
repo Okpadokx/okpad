@@ -122,9 +122,14 @@ contract V1_4InternalReviewRegressionsTest is Test {
         int24 preDumpTick = token < address(wokb) ? int24(-85_172) : int24(85_172);
         pool.setTwapWithAge(preDumpTick, 180);
 
-        // Creator has 0% fee share on a dividend token and cannot call swapPendingTokenFees at all
-        vm.prank(creator);
+        // Unrelated attacker cannot call swapPendingTokenFees on a dividend token
+        vm.prank(attacker);
         vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.swapPendingTokenFees(token, 100_000 ether, 1);
+
+        // V1.6: Creator may clear parked fees on a dividend token, but MUST obey TWAP floor -> reverts Slippage at depressed spot
+        vm.prank(creator);
+        vm.expectRevert(LpLocker.Slippage.selector);
         locker.swapPendingTokenFees(token, 100_000 ether, 1);
 
         // Even the dividend pool itself cannot bypass TWAP at depressed price (full or chunked) -> MUST revert Slippage
@@ -165,7 +170,13 @@ contract V1_4InternalReviewRegressionsTest is Test {
         int24 fairTick = token < address(wokb) ? int24(-92_103) : int24(92_103);
         pool.setTwapWithAge(fairTick, 45);
 
+        // V1.6: Creator cannot bypass missing TWAP on a dividend token -> reverts TwapUnavailable
         vm.prank(creator);
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.swapPendingTokenFees(token, 10_000 ether, 1);
+
+        // Unrelated attacker is still rejected outright
+        vm.prank(attacker);
         vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
         locker.swapPendingTokenFees(token, 10_000 ether, 1);
 

@@ -2,13 +2,14 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {LaunchpadToken} from "./LaunchpadToken.sol";
 import {ILaunchpadTokenDeployer} from "./interfaces/ILaunchpadTokenDeployer.sol";
 
 /// @title LaunchpadTokenDeployer
 /// @notice Dedicated CREATE2 deployer for LaunchpadToken. Extracted from DirectLaunchFactory
 ///         so the factory does not embed LaunchpadToken creation bytecode under EIP-170.
-contract LaunchpadTokenDeployer is Ownable, ILaunchpadTokenDeployer {
+contract LaunchpadTokenDeployer is Ownable2Step, ILaunchpadTokenDeployer {
     address public override factory;
     bool public override factoryLocked;
 
