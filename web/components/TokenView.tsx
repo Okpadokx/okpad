@@ -29,6 +29,8 @@ import {
   MIN_SLIPPAGE_PCT,
   parseSlippageBps,
   quoteTrade,
+  readHopSpotQuotePerOkb,
+  readPoolSpotPrice,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
 import { parseMetadata } from "@/lib/metadata";
@@ -74,6 +76,8 @@ export function TokenView({
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState(0n);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [hopQuotePerOkb, setHopQuotePerOkb] = useState<bigint | null>(null);
+  const [poolSpot, setPoolSpot] = useState<{ sqrtPriceX96: bigint; tokenIsToken0: boolean } | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0n);
   const swapAmountRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
@@ -194,6 +198,52 @@ export function TokenView({
   const hopDisabledForTax = Boolean(token && isNonOkb && token.extraTaxBps > 0);
   const effectivePayWithOkb = hopDisabledForTax ? false : payWithOkb;
   const useHop = Boolean(effectivePayWithOkb && isNonOkb);
+
+  // Full-precision pool spot price (slot0 sqrtPriceX96) for price impact on direct and OKB multi-hop routes.
+  useEffect(() => {
+    if (!token) {
+      setPoolSpot(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () =>
+      readPoolSpotPrice(wallet.chainKey, token.pool, token.address)
+        .then((spot) => {
+          if (!cancelled) setPoolSpot(spot);
+        })
+        .catch(() => {
+          if (!cancelled) setPoolSpot(null);
+        });
+    void refresh();
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [token, wallet.chainKey]);
+
+  // Spot rate of the OKB <-> quote leg(s), so price impact can be shown on the OKB multi-hop route.
+  useEffect(() => {
+    if (!token || !useHop) {
+      setHopQuotePerOkb(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () =>
+      readHopSpotQuotePerOkb(wallet.chainKey, token.quote)
+        .then((rate) => {
+          if (!cancelled) setHopQuotePerOkb(rate);
+        })
+        .catch(() => {
+          if (!cancelled) setHopQuotePerOkb(null);
+        });
+    void refresh();
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [token, useHop, wallet.chainKey]);
 
   useEffect(() => {
     if (hopDisabledForTax && payWithOkb) {
@@ -376,10 +426,10 @@ export function TokenView({
         side,
         amountIn: amountWei,
         quoteOut: quote,
-        spotPrice: token.price,
-        tokenDecimals: token.tokenDecimals ?? 18,
+        poolSpot,
         extraTaxBps: token.extraTaxBps,
         useHop,
+        hopQuotePerOkb,
       });
     }
   } catch {

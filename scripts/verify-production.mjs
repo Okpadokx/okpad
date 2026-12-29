@@ -4,7 +4,8 @@
  *
  * Validates the live site (default https://okpad.family) end to end after a deployment:
  *   - page routes return HTTP 200
- *   - /api/snapshot returns real tokens, 29 quote pairs, plain-decimal USD prices
+ *   - /api/snapshot returns a token array without hidden test tokens (an empty public list is
+ *     allowed), 29 quote pairs, plain-decimal USD prices
  *   - /api/token/<address>/market returns candles, trades, holders
  *   - /api/rpc rejects oversized eth_getLogs ranges and oversized bodies
  *   - /api/comments rejects a forged wallet signature
@@ -26,7 +27,36 @@ const TOKEN = "0x43D04e777669482C51401BF3305a585F4839e4a0";
 const FACTORY = "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529";
 const SEL_ALLOWED_QUOTE_COUNT = "0x5a78a4ff";
 const EXPECTED_QUOTES = 29;
-const MIN_TOKENS = 1;
+// Internal pre-launch verification tokens are hidden from the public site (see
+// HIDDEN_EXPLORE_TOKENS in web/lib/config.ts): they are filtered out of /api/snapshot, and
+// their market API and comments return 404 "Token not found". While every launch on
+// mainnet is one of these, the public token list is legitimately empty.
+const HIDDEN_TEST_TOKENS = new Set(
+  [
+    "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0", // V13STD
+    "0x76e11840be7d1afa94e8cf9a11f868402e989cab", // V13DIV
+    "0x43d04e777669482c51401bf3305a585f4839e4a0", // V14STD
+    "0xfaed1318beda95c48cb07b64d9c3bb84dec51777", // V14TSTD
+    "0xc79b8adb41873935cf4bd37edef933c6e32b437e", // V14TDIV
+    "0x3e548e0dad82fb54a339095b9bc0600cbba0a550", // V14TTAX
+    "0xe18e7d6b3f0b981dc5640f6171a7f51915199320", // V12TEST
+    "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8", // V12DIV
+    "0xf23b54765beb6cf53ce9d58d7e2a4e3e0eb0d723", // V15USD
+    "0x1c3bc7a3557321b1a1b154ac811610e21cb86be1", // V15DIV
+    "0x9b3a9c20c583b1f050088fa073cbb634a507badc", // V15TAX
+  ].map((a) => a.toLowerCase()),
+);
+const isHiddenTestToken = (address) => typeof address === "string" && HIDDEN_TEST_TOKENS.has(address.trim().toLowerCase());
+// A well-formed address that is not a hidden test token, used to probe the comments API
+// when no public token is listed (the forged signature is rejected before any token lookup).
+const NON_HIDDEN_PROBE_TOKEN = "0x000000000000000000000000000000000000dEaD";
+
+/** First publicly listed token address in the snapshot, or null when none is listed. */
+function firstPublicToken(snapshot) {
+  const tokens = Array.isArray(snapshot?.tokens) ? snapshot.tokens : [];
+  const hit = tokens.find((t) => typeof t?.address === "string" && /^0x[0-9a-fA-F]{40}$/.test(t.address) && !isHiddenTestToken(t.address));
+  return hit ? hit.address : null;
+}
 const USER_AGENT = "okpad-production-verify/1.0";
 const REQUEST_TIMEOUT_MS = 25_000;
 const RETRIES = 2;
@@ -251,7 +281,16 @@ async function checkSnapshot(base, homeHtml) {
   const snap = j.value;
 
   const tokens = Array.isArray(snap.tokens) ? snap.tokens : null;
-  record("Snapshot API", `tokens.length >= ${MIN_TOKENS}`, "base", tokens && tokens.length >= MIN_TOKENS, tokens ? `tokens.length = ${tokens.length}` : "tokens is not an array");
+  // An empty public list is valid (every launch so far may be a hidden test token), but
+  // tokens must be an array and must never expose a hidden test token.
+  const leaked = tokens ? tokens.filter((t) => isHiddenTestToken(t?.address)).map((t) => t.address) : [];
+  record(
+    "Snapshot API",
+    "tokens is an array with no hidden test tokens",
+    "base",
+    tokens !== null && leaked.length === 0,
+    !tokens ? "tokens is not an array" : leaked.length ? `hidden test token(s) listed: ${leaked.join(", ")}` : `tokens.length = ${tokens.length}${tokens.length === 0 ? " (no public tokens listed)" : ""}`,
+  );
 
   // Quote pairs: use snapshot.quotes when the API exposes it; otherwise read the factory's
   // allowedQuoteCount() through the site's own read-only RPC proxy and cross-check the homepage.
@@ -297,7 +336,9 @@ async function checkSnapshot(base, homeHtml) {
     record("Snapshot API", "no scientific notation in price strings", "base", sciFields.length === 0 && rawSci.length === 0, sciFields.length || rawSci.length ? [...sciFields, ...rawSci].slice(0, 4).join("; ") : "all price fields are plain decimals");
 
     const withVol = tokens.filter((t) => t && Object.prototype.hasOwnProperty.call(t, "volume24hUsd"));
-    if (withVol.length === 0) {
+    if (tokens.length === 0) {
+      record("Snapshot API", "volume24hUsd present", "v14", true, "no public tokens listed; nothing to check");
+    } else if (withVol.length === 0) {
       record("Snapshot API", "volume24hUsd present", "v14", false, "volume24hUsd not in snapshot (volumeOkb is " + JSON.stringify(tokens[0]?.volumeOkb) + ")");
     } else {
       const badVol = withVol.filter((t) => {
@@ -327,8 +368,10 @@ async function probeExists(base, path, init) {
   }
 }
 
-async function checkMarket(base) {
-  const path = `/api/token/${TOKEN}/market?chain=mainnet&timeframe=1h`;
+async function checkMarket(base, snapshot) {
+  const publicToken = firstPublicToken(snapshot);
+  if (!publicToken) return checkMarketWithoutPublicToken(base);
+  const path = `/api/token/${publicToken}/market?chain=mainnet&timeframe=1h`;
   const res = await probeExists(base, path, { headers: { accept: "application/json" } });
   if (res.error) {
     record("Market API", "GET market?chain=mainnet&timeframe=1h", "v14", false, res.error);
@@ -372,6 +415,36 @@ async function checkMarket(base) {
   return { present: true };
 }
 
+/**
+ * No public token is listed, so the per-token market payload cannot be inspected.
+ * Still prove the market route is deployed (an invalid address gets the route's own JSON 400,
+ * while a missing route returns the HTML 404 page) and that hidden test tokens stay hidden.
+ */
+async function checkMarketWithoutPublicToken(base) {
+  const invalid = await probeExists(base, `/api/token/not-an-address/market?chain=mainnet&timeframe=1h`, { headers: { accept: "application/json" } });
+  const ij = invalid.error ? { ok: false } : parseJson(invalid.text);
+  const deployed = !invalid.error && invalid.status === 400 && (invalid.headers.get("content-type") || "").includes("application/json") && ij.ok && ij.value?.error === "Invalid address";
+  record("Market API", "market route deployed (invalid address rejected with JSON 400)", "v14", deployed, invalid.error || `HTTP ${invalid.status}, ${(invalid.headers.get("content-type") || "no content-type").split(";")[0]}${ij.ok && ij.value?.error ? `, ${ij.value.error}` : ""}`);
+
+  const hidden = await probeExists(base, `/api/token/${TOKEN}/market?chain=mainnet&timeframe=1h`, { headers: { accept: "application/json" } });
+  const hj = hidden.error ? { ok: false } : parseJson(hidden.text);
+  const hiddenCt = hidden.error ? "" : hidden.headers.get("content-type") || "";
+  let ok;
+  let detail;
+  if (!isHiddenTestToken(TOKEN)) {
+    ok = false;
+    detail = `${TOKEN} is not a hidden test token and is not publicly listed`;
+  } else if (hidden.error) {
+    ok = false;
+    detail = hidden.error;
+  } else {
+    ok = hidden.status === 404 && hiddenCt.includes("application/json") && hj.ok && hj.value?.error === "Token not found";
+    detail = `no public tokens listed; hidden test token ${TOKEN} -> HTTP ${hidden.status}${hj.ok && hj.value?.error ? `, ${hj.value.error}` : ""} (expected 404 JSON "Token not found")`;
+  }
+  record("Market API", "hidden test token not served by market API", "v14", ok, detail);
+  return { present: deployed };
+}
+
 async function checkRpcSecurity(base) {
   const url = `${base}/api/rpc?chain=mainnet`;
   const post = (body) =>
@@ -401,9 +474,10 @@ async function checkRpcSecurity(base) {
   void url;
 }
 
-async function checkCommentsSecurity(base) {
+async function checkCommentsSecurity(base, snapshot) {
+  const commentToken = firstPublicToken(snapshot) || (isHiddenTestToken(TOKEN) ? NON_HIDDEN_PROBE_TOKEN : TOKEN);
   const forged = {
-    tokenAddress: TOKEN,
+    tokenAddress: commentToken,
     author: "0x000000000000000000000000000000000000dEaD",
     body: "okpad production verification probe (forged signature, must be rejected)",
     timestamp: Date.now(),
@@ -426,7 +500,7 @@ async function checkCommentsSecurity(base) {
   }
   const j = parseJson(res.text);
   const errMsg = j.ok && j.value?.error ? String(j.value.error) : "";
-  record("Security", "POST /api/comments forged signature rejected", "v14", res.status === 400 || res.status === 401, `HTTP ${res.status}${errMsg ? `, ${errMsg}` : ""}`);
+  record("Security", "POST /api/comments forged signature rejected", "v14", res.status === 400 || res.status === 401, `token ${commentToken}, HTTP ${res.status}${errMsg ? `, ${errMsg}` : ""}`);
   return { present: true };
 }
 
@@ -644,8 +718,9 @@ async function main() {
 
   // Detect v1.4: /referrals page or the market API answering 200.
   const referralsLive = pages["/referrals"]?.status === 200;
-  const marketProbe = await probeExists(base, `/api/token/${TOKEN}/market?chain=mainnet&timeframe=1h`, { headers: { accept: "application/json" } });
-  const marketLive = marketProbe.status === 200;
+  // The market route answers an invalid address with its own JSON 400; a missing route is an HTML 404.
+  const marketProbe = await probeExists(base, `/api/token/not-an-address/market?chain=mainnet&timeframe=1h`, { headers: { accept: "application/json" } });
+  const marketLive = !marketProbe.error && marketProbe.status === 400 && (marketProbe.headers.get("content-type") || "").includes("application/json");
   const v14Detected = referralsLive || marketLive;
 
   let effectiveMode;
@@ -658,10 +733,10 @@ async function main() {
   checkRoutes(pages, V14_ROUTES, referralsRequired ? "base" : "v14");
 
   const home = pages["/"]?.status === 200 ? pages["/"].text : null;
-  await checkSnapshot(base, home);
-  const market = await checkMarket(base);
+  const { snapshot } = await checkSnapshot(base, home);
+  const market = await checkMarket(base, snapshot);
   await checkRpcSecurity(base);
-  const comments = await checkCommentsSecurity(base);
+  const comments = await checkCommentsSecurity(base, snapshot);
   const og = await checkOgImage(base);
 
   const hygieneRoutes = [...BASE_ROUTES, ...(referralsLive ? V14_ROUTES : [])];

@@ -35,7 +35,7 @@ X: https://x.com/okpadfamily
 
 - GET https://okpad.family/api/snapshot?chain=mainnet : protocol state, fee router totals, and every launched token with pool, quote, supply, and price.
 - GET https://okpad.family/api/token/{address}?chain=mainnet : one launched token.
-- API reference: https://github.com/Okpadokx/okpad/blob/main/docs/API_REFERENCE.md
+- API reference: https://github.com/Okpadokx/okpad/blob/main/docs/integrate.md
 
 ## Pages
 
@@ -50,5 +50,5 @@ X: https://x.com/okpadfamily
 - Quote asset token list (29 verified X Layer quote assets): https://github.com/Okpadokx/okpad/blob/main/tokenlists/xlayer-196.tokenlist.json
 - Deployment manifest: https://github.com/Okpadokx/okpad/blob/main/deployments/xlayer-196.json
 - Quote registry: https://github.com/Okpadokx/okpad/blob/main/deployments/xlayer-196-quotes.json
-- Ecosystem integration guide: https://github.com/Okpadokx/okpad/blob/main/docs/ECOSYSTEM_INTEGRATIONS.md
+- Ecosystem integration guide: https://github.com/Okpadokx/okpad/blob/main/docs/integrate.md
 - Sitemap: https://okpad.family/sitemap.xml

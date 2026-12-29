@@ -69,6 +69,8 @@ import {
   MIN_SLIPPAGE_PCT,
   parseSlippageBps,
   quoteTrade,
+  readHopSpotQuotePerOkb,
+  readPoolSpotPrice,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
 import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
@@ -392,12 +394,12 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 glass-bar border-b">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
             <BrandMark size={28} />
             <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
           </div>
-          <nav className="hidden min-w-0 items-center gap-0.5 md:flex" aria-label="App sections">
+          <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label="App sections">
             {TABS.map((item) => (
               <button
                 key={item.id}
@@ -411,15 +413,15 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
-              className={`rounded-lg px-2 py-1.5 text-xs md:hidden ${tab === "burn" ? "text-ink" : "text-mute hover:text-ink"}`}
+              className={`hidden rounded-lg px-2 py-1.5 text-xs sm:inline-flex md:hidden ${tab === "burn" ? "text-ink" : "text-mute hover:text-ink"}`}
               onClick={() => setTab("burn")}
             >
               Burn
             </button>
-            <Link href="/analytics" className="rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink md:text-sm">
+            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm">
               Analytics
             </Link>
-            <Link href="/leaderboard" className="rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink md:text-sm">
+            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm">
               Leaderboard
             </Link>
             <Link
@@ -436,6 +438,24 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           </div>
         </div>
         <CommandJump trigger={false} />
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:hidden" aria-label="Quick links">
+          <button
+            type="button"
+            className={`rounded border border-line px-2 py-1 ${tab === "burn" ? "text-ink" : ""}`}
+            onClick={() => setTab("burn")}
+          >
+            Burn
+          </button>
+          <Link href="/analytics" className="rounded border border-line px-2 py-1">
+            Analytics
+          </Link>
+          <Link href="/leaderboard" className="rounded border border-line px-2 py-1">
+            Leaderboard
+          </Link>
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1">
+            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
+          </Link>
+        </div>
       </header>
 
       <main className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
@@ -1650,6 +1670,8 @@ function TradeView({
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState(0n);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [hopQuotePerOkb, setHopQuotePerOkb] = useState<bigint | null>(null);
+  const [poolSpot, setPoolSpot] = useState<{ sqrtPriceX96: bigint; tokenIsToken0: boolean } | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0n);
   const [holders, setHolders] = useState<{ address: Address; balance: bigint }[]>([]);
   const [payWithOkb, setPayWithOkb] = useState(true);
@@ -1661,6 +1683,52 @@ function TradeView({
   const hopDisabledForTax = Boolean(token && isNonOkb && token.extraTaxBps > 0);
   const effectivePayWithOkb = hopDisabledForTax ? false : payWithOkb;
   const useHop = Boolean(effectivePayWithOkb && isNonOkb);
+
+  // Full-precision pool spot price (slot0 sqrtPriceX96) for price impact on direct and OKB multi-hop routes.
+  useEffect(() => {
+    if (!token) {
+      setPoolSpot(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () =>
+      readPoolSpotPrice(chainKey, token.pool, token.address)
+        .then((spot) => {
+          if (!cancelled) setPoolSpot(spot);
+        })
+        .catch(() => {
+          if (!cancelled) setPoolSpot(null);
+        });
+    void refresh();
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [token, chainKey]);
+
+  // Spot rate of the OKB <-> quote leg(s), so price impact can be shown on the OKB multi-hop route.
+  useEffect(() => {
+    if (!token || !useHop) {
+      setHopQuotePerOkb(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () =>
+      readHopSpotQuotePerOkb(chainKey, token.quote)
+        .then((rate) => {
+          if (!cancelled) setHopQuotePerOkb(rate);
+        })
+        .catch(() => {
+          if (!cancelled) setHopQuotePerOkb(null);
+        });
+    void refresh();
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [token, useHop, chainKey]);
 
   useEffect(() => {
     if (hopDisabledForTax && payWithOkb) {
@@ -1861,10 +1929,10 @@ function TradeView({
         side,
         amountIn: amountWei,
         quoteOut: quote,
-        spotPrice: token.price,
-        tokenDecimals: token.tokenDecimals ?? 18,
+        poolSpot,
         extraTaxBps: token.extraTaxBps,
         useHop,
+        hopQuotePerOkb,
       });
     }
   } catch {

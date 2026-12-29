@@ -35,8 +35,8 @@ All notable changes to OKPad are documented in this file.
 ## [1.6.1] - 2026-12-29
 
 ### Changed
-- **Documentation aligned with live V1.2:** `SECURITY.md`, `ARCHITECTURE.md`, and the `docs/` reports now describe the live X Layer Mainnet `196` system as V1.2 with the V1.2 addresses from [`deployments/xlayer-196.json`](./deployments/xlayer-196.json). The `SECURITY.md` supported-versions row reads "Latest tagged release and `main`". The V1.2 `V12TEST` and `V12DIV` pool addresses in [`docs/ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) and the V1.2 LP NFT IDs in [`docs/TESTING.md`](./docs/TESTING.md) match the live snapshot. The historical V1.1 verification report and upgrade notes now carry a note that V1.2 superseded them. Test baselines in the README, `SECURITY.md`, and docs match the current suites: 221 non-fork Foundry tests across 25 suites, 248 including 27 live fork tests across 33 suites, and 229 JavaScript/TypeScript tests passed (1 optional live CLI test skipped).
-- **Review priorities wording:** Section 10 of [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) is now "Prioritized Security Review Areas", and the matching reference in [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) uses the same neutral wording.
+- **Documentation aligned with live V1.2:** `SECURITY.md`, `ARCHITECTURE.md`, and the `docs/` reports now describe the live X Layer Mainnet `196` system as V1.2 with the V1.2 addresses from [`deployments/xlayer-196.json`](./deployments/xlayer-196.json). The `SECURITY.md` supported-versions row reads "Latest tagged release and `main`". The V1.2 `V12TEST` and `V12DIV` pool addresses in [`docs/ECOSYSTEM_INTEGRATIONS.md`](./docs/integrate.md) and the V1.2 LP NFT IDs in [`docs/TESTING.md`](./docs/testing.md) match the live snapshot. The historical V1.1 verification report and upgrade notes now carry a note that V1.2 superseded them. Test baselines in the README, `SECURITY.md`, and docs match the current suites: 221 non-fork Foundry tests across 25 suites, 248 including 27 live fork tests across 33 suites, and 229 JavaScript/TypeScript tests passed (1 optional live CLI test skipped).
+- **Review priorities wording:** Section 10 of [`docs/AUDIT_READINESS_REPORT.md`](./docs/security/internal-reviews.md) is now "Prioritized Security Review Areas", and the matching reference in [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) uses the same neutral wording.
 - **README tagline:** The README tagline is now "Token launchpad on X Layer Mainnet (Chain ID 196)."
 - **Docs page:** Removed the two V1.2 reference-token tiles (token and pool) from the `/docs` contract addresses list, and removed the outdated Foundry test count from the CI workflow link label.
 
@@ -64,7 +64,7 @@ All notable changes to OKPad are documented in this file.
   - `HolderDividendFactory`: `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74`
   - `HolderDividendPool` (impl): `0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558`
 - **Automated Source-Parity Verification:** Extended `scripts/verify-live-mainnet.mjs` (run in CI) to verify Sourcify v2 `exact_match` and byte-for-byte source parity against `contracts/src/` for all 6 deployed contracts.
-- **V1.2 Verification & Fork Suite:** Added [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md) (21/21 live E2E txs for `V12TEST` and `V12DIV`) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) proving `xBTC` launches in both token orderings and 8 adversarial / PR #77 guards on a live Mainnet `196` fork.
+- **V1.2 Verification & Fork Suite:** Added [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/archive/v1-2-mainnet-verification.md) (21/21 live E2E txs for `V12TEST` and `V12DIV`) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) proving `xBTC` launches in both token orderings and 8 adversarial / PR #77 guards on a live Mainnet `196` fork.
 
 ### Changed
 - **Repository & Web Manifests:** Updated `deployments/xlayer-196.json` (preserving V1.1 under `previousV1_1`), `deployments/xlayer-196-quotes.json`, `web/`, `sdk/`, `cli/`, `mcp/`, `indexer/`, scripts, and docs to V1.2.
@@ -81,7 +81,7 @@ All notable changes to OKPad are documented in this file.
   - The Earn tab "Your fee-earning tokens" list and count omit the verification tokens. Claim and collect actions are unchanged.
   - Leaderboard Top Creators excludes creator fees from the verification tokens.
   - The empty Explore trade tape message now reads "No trades yet. New buys and sells will show up here."
-- Both tokens stay live on X Layer Mainnet `196` and on GitHub, and their direct `/token/<address>` pages, Profile claim flows, `/api/snapshot`, and market APIs are unchanged. See [Explore Feed Visibility](./docs/V1_1_MAINNET_VERIFICATION.md#explore-feed-visibility).
+- Both tokens stay live on X Layer Mainnet `196` and on GitHub, and their direct `/token/<address>` pages, Profile claim flows, `/api/snapshot`, and market APIs are unchanged. See [Explore Feed Visibility](./docs/archive/v1-1-mainnet-verification.md#explore-feed-visibility).
 - **Tests:** Added unit tests for `visibleExploreTape`, `defaultPublicTradeToken`, and `publicPendingBuybackOkb`. Web unit tests: **33 passed**. JavaScript/TypeScript total: **224 passed, 1 optional live test skipped, 0 failed**.
 
 ---
@@ -89,7 +89,7 @@ All notable changes to OKPad are documented in this file.
 ## [1.5.2] - 2026-12-28
 
 ### Changed
-- **Clean Explore and Leaderboard feeds:** The two internal pre-launch E2E verification tokens, `V11TEST` (`0x744fa9A12B62393Af0557af5CC71821B78Cd066a`) and `V11DIV` (`0x10393dE19F9964a47C320EC6A208574e43611603`), are now filtered out of the default Explore feed, its live trade tape and token count, the Leaderboard (Top Markets, Top Creators, and Top Traders), and the jump-search token list, so the public launchpad shows no test entries. They are listed in `HIDDEN_EXPLORE_TOKENS` in [`web/lib/config.ts`](./web/lib/config.ts). Both tokens remain live on X Layer Mainnet `196` and fully accessible through their direct `/token/<address>` pages, and `/api/snapshot` and `/api/token/<address>/market` still return them unchanged. The empty Explore state now reads "No tokens launched yet" with a Launch Token button. See [Explore Feed Visibility](./docs/V1_1_MAINNET_VERIFICATION.md#explore-feed-visibility).
+- **Clean Explore and Leaderboard feeds:** The two internal pre-launch E2E verification tokens, `V11TEST` (`0x744fa9A12B62393Af0557af5CC71821B78Cd066a`) and `V11DIV` (`0x10393dE19F9964a47C320EC6A208574e43611603`), are now filtered out of the default Explore feed, its live trade tape and token count, the Leaderboard (Top Markets, Top Creators, and Top Traders), and the jump-search token list, so the public launchpad shows no test entries. They are listed in `HIDDEN_EXPLORE_TOKENS` in [`web/lib/config.ts`](./web/lib/config.ts). Both tokens remain live on X Layer Mainnet `196` and fully accessible through their direct `/token/<address>` pages, and `/api/snapshot` and `/api/token/<address>/market` still return them unchanged. The empty Explore state now reads "No tokens launched yet" with a Launch Token button. See [Explore Feed Visibility](./docs/archive/v1-1-mainnet-verification.md#explore-feed-visibility).
 
 ---
 
@@ -115,14 +115,14 @@ All notable changes to OKPad are documented in this file.
 **OKPad V1.1 on X Layer Mainnet, Security Hardening & Unified Branding** (Release PR [#79](https://github.com/Okpadokx/okpad/pull/79))
 
 ### Deployment
-- **V1.1 on X Layer Mainnet `196` (PR #68):** Deployed six core contracts, including `DirectLaunchFactory` (`0x6312F9f362d13fc18b1CD38ADECf451175b55b74`), which was deployed at block `79733501`. All six are Sourcify exact-match verified. V1.1 supports 29 quote assets and replaces the earlier V1 deployment for new launches. See the [deployment manifest](./deployments/xlayer-196.json) and [upgrade notes](./docs/V1_1_UPGRADE_NOTES.md).
-- **Live end-to-end verification (PR #71):** Recorded 21 confirmed Mainnet transactions covering standard and Holder Dividends launches, swaps, locked liquidity, fee collection, and claims in [`docs/V1_1_MAINNET_VERIFICATION.md`](./docs/V1_1_MAINNET_VERIFICATION.md).
+- **V1.1 on X Layer Mainnet `196` (PR #68):** Deployed six core contracts, including `DirectLaunchFactory` (`0x6312F9f362d13fc18b1CD38ADECf451175b55b74`), which was deployed at block `79733501`. All six are Sourcify exact-match verified. V1.1 supports 29 quote assets and replaces the earlier V1 deployment for new launches. See the [deployment manifest](./deployments/xlayer-196.json) and [upgrade notes](./docs/archive/v1-1-upgrade-notes.md).
+- **Live end-to-end verification (PR #71):** Recorded 21 confirmed Mainnet transactions covering standard and Holder Dividends launches, swaps, locked liquidity, fee collection, and claims in [`docs/V1_1_MAINNET_VERIFICATION.md`](./docs/archive/v1-1-mainnet-verification.md).
 
 ### Security
 - **V1.1 contract protections (PRs #65, #66):** Added `FeeRouter` handling for WOKB withdrawals, nonzero minimum outputs for buybacks, `LpLocker` slippage protection, and a reserved primary quote slot in `HolderDividendPool`.
 - **Dependencies (PRs #74, #78):** Updated Next.js from `15.5.9` to `15.5.31`, patched other dependency advisories, and resolved the remaining `zod` advisories with a scoped override. As of December 28, 2026, `npm audit` reports **0 vulnerabilities** across all six workspaces (`web`, `sdk`, `cli`, `mcp`, `indexer`, and `examples`).
 - **CI and API hardening (PRs #52, #71, #73, #74, #78):** Strengthened web API and SDK validation, set workflow permissions to read-only, published verification results from CI, and made high and critical `npm audit` advisories fail the Dependency Audit job.
-- **Security documentation (PRs #69, #72, #77):** Published the [security audit report](./docs/SECURITY_AUDIT_REPORT.md), [audit readiness report](./docs/AUDIT_READINESS_REPORT.md), and [multisig governance runbook](./docs/MULTISIG_GOVERNANCE.md). These describe internal verification. The Safe multisig and timelock migration is documented but has not been executed.
+- **Security documentation (PRs #69, #72, #77):** Published the [security audit report](./docs/SECURITY_AUDIT_REPORT.md), [audit readiness report](./docs/security/internal-reviews.md), and [multisig governance runbook](./docs/admin-powers.md). These describe internal verification. The Safe multisig and timelock migration is documented but has not been executed.
 
 ### Added
 - **Documentation and CI proofs (PR #52):** Published a Mermaid architecture diagram, contract map, and Sourcify verification links in `README.md`. The Security workflow uploads Foundry, Slither, and live Mainnet `196` verification results.
@@ -143,7 +143,7 @@ All notable changes to OKPad are documented in this file.
 - **Buy buttons (PR #55):** Buy buttons open wallet connection when disconnected, switch to X Layer Mainnet `196` when needed, and send standard buys as a single native OKB transaction.
 
 ### Tests
-- Baseline on `develop` at `45cb298`: **235/235** Foundry tests passed (**212** non-fork and **23** live Mainnet fork tests), including **18,000** fuzz inputs and **65,536** calls across seven invariant suites. JavaScript/TypeScript tests: **216 passed, 1 optional live test skipped, 0 failed**. See [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md).
+- Baseline on `develop` at `45cb298`: **235/235** Foundry tests passed (**212** non-fork and **23** live Mainnet fork tests), including **18,000** fuzz inputs and **65,536** calls across seven invariant suites. JavaScript/TypeScript tests: **216 passed, 1 optional live test skipped, 0 failed**. See [`docs/AUDIT_READINESS_REPORT.md`](./docs/security/internal-reviews.md).
 
 ---
 

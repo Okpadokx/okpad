@@ -4,7 +4,9 @@ A zero-dependency-bloat [Model Context Protocol](https://modelcontextprotocol.io
 
 The server speaks standard JSON-RPC 2.0 over stdio (`initialize`, `ping`, `tools/list`, `tools/call`). It accepts newline-delimited JSON (the MCP stdio transport) and Content-Length framed messages. It never holds keys, never signs, and never sends transactions.
 
-## Build
+> **Not published on npm:** Build `@okpad/mcp` from source in this repository.
+
+## Build from source
 
 ```bash
 cd mcp

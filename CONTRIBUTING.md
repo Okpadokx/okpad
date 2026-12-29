@@ -21,7 +21,8 @@ feature/* (or fix/*, docs/*, chore/*) ──▶ develop ──▶ main (tagged r
 
 - Always branch off the latest `develop` (never commit directly to `main`).
 - Open pull requests targeting `develop`. Automated Dependabot pull requests also target `develop` (see [`.github/dependabot.yml`](./.github/dependabot.yml)).
-- Releases merge `develop` into `main` via a reviewed pull request and are tagged with semantic versions (`vX.Y.Z`).
+- Publish one release per real milestone (contract deployment or major app/SDK change). Each release note lists what changed, live contract addresses, breaking changes, and known issues.
+- Leave old releases and git history intact. Never backdate releases.
 - `main` is protected against force-pushes and deletions and requires the 4 `CI` status checks below to pass.
 
 ## Required CI Checks
