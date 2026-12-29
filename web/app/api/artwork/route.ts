@@ -7,6 +7,7 @@ import {
   getArtworkStore,
   MAX_UPLOAD_BYTES,
   processArtwork,
+  sharedUploadLimitAllows,
   storeArtwork,
 } from "@/lib/artwork";
 
@@ -57,6 +58,10 @@ export async function POST(request: NextRequest) {
     return json({ error: "Image uploads are busy right now. Try again later, or paste an image link." }, 429, {
       "Retry-After": String(global.retryAfterSec ?? 600),
     });
+  }
+
+  if (!(await sharedUploadLimitAllows(ip))) {
+    return json({ error: "Too many image uploads. Wait a bit and try again, or paste an image link." }, 429, { "Retry-After": "3600" });
   }
 
   const declared = Number(request.headers.get("content-length") ?? "0");

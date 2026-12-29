@@ -52,15 +52,14 @@ export function fileArtworkStore(dir: string): ArtworkStore {
   async function names(): Promise<string[]> {
     const { readdir } = await fs();
     try {
-      return (await readdir(dir)).filter((n) => /^[a-z0-9]{12}\.(webp|gif)$/.test(n));
+      return (await readdir(dir)).filter((n) => /^[a-z0-9]{12}$/.test(n));
     } catch {
       return [];
     }
   }
   return {
-    async find(id) {
-      const hit = (await names()).find((n) => n.startsWith(id + "."));
-      return hit ? { pathname: hit } : null;
+    async exists(id) {
+      return (await names()).includes(id);
     },
     async usage() {
       const { stat } = await fs();
@@ -70,21 +69,38 @@ export function fileArtworkStore(dir: string): ArtworkStore {
       for (const n of all) bytes += (await stat(join(dir, n))).size;
       return { count: all.length, bytes };
     },
-    async save(pathname, data) {
+    async save(pathname, data, contentType) {
       const { mkdir, writeFile } = await fs();
       const { join } = await path();
       await mkdir(dir, { recursive: true });
-      await writeFile(join(dir, pathname.slice(ARTWORK_PREFIX.length)), data);
+      const name = pathname.startsWith(ARTWORK_PREFIX) ? pathname.slice(ARTWORK_PREFIX.length) : pathname.replace("/", "_");
+      await writeFile(join(dir, name), data);
+      if (pathname.startsWith(ARTWORK_PREFIX)) await writeFile(join(dir, name + ".type"), contentType);
     },
     async read(pathname) {
       const { readFile } = await fs();
       const { join } = await path();
       try {
-        const data = await readFile(join(dir, pathname));
-        return {
-          stream: new Blob([new Uint8Array(data)]).stream(),
-          contentType: pathname.endsWith(".gif") ? "image/gif" : "image/webp",
-        };
+        const name = pathname.startsWith(ARTWORK_PREFIX) ? pathname.slice(ARTWORK_PREFIX.length) : pathname.replace("/", "_");
+        const data = await readFile(join(dir, name));
+        let contentType = "application/json";
+        if (pathname.startsWith(ARTWORK_PREFIX)) {
+          try {
+            contentType = (await readFile(join(dir, name + ".type"), "utf8")).trim() || "image/webp";
+          } catch {
+            contentType = "image/webp";
+          }
+        }
+        return { stream: new Blob([new Uint8Array(data)]).stream(), contentType };
+      } catch {
+        return null;
+      }
+    },
+    async readText(pathname) {
+      const { readFile } = await fs();
+      const { join } = await path();
+      try {
+        return await readFile(join(dir, pathname.replace("/", "_")), "utf8");
       } catch {
         return null;
       }
@@ -172,9 +188,15 @@ function finish(data: Buffer, contentType: ProcessedArtwork["contentType"], ext:
   return { id, data, contentType, ext };
 }
 
-export function artworkPath(id: string, ext: "webp" | "gif"): string {
-  return ARTWORK_PREFIX + id + "." + ext;
+/** Images are stored at a fixed path without an extension, so a view needs a single get. */
+export function artworkPath(id: string): string {
+  return ARTWORK_PREFIX + id;
 }
+
+/** Blocked image ids live in one small JSON list in the artwork store: { "ids": ["..."] }. */
+export const BLOCKED_LIST_PATH = "blocked/ids.json";
+const BLOCKED_CACHE_MS = 60_000;
+const USAGE_CACHE_MS = 5 * 60_000;
 
 /** Short public URL stored in token metadata. */
 export function artworkPublicUrl(id: string, origin = "https://okpad.family"): string {
@@ -182,18 +204,32 @@ export function artworkPublicUrl(id: string, origin = "https://okpad.family"): s
 }
 
 export type ArtworkStore = {
-  find(id: string): Promise<{ pathname: string } | null>;
+  exists(id: string): Promise<boolean>;
   usage(): Promise<{ count: number; bytes: number }>;
   save(pathname: string, data: Buffer, contentType: string): Promise<void>;
   read(pathname: string): Promise<{ stream: ReadableStream; contentType: string } | null>;
+  readText(pathname: string): Promise<string | null>;
 };
 
+async function streamText(stream: ReadableStream): Promise<string> {
+  return new Response(stream).text();
+}
+
 export function blobArtworkStore(token: string): ArtworkStore {
+  async function read(pathname: string) {
+    const result = await get(pathname, { access: "public", token });
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    return { stream: result.stream, contentType: result.blob.contentType || "application/octet-stream" };
+  }
   return {
-    async find(id) {
-      const result = await list({ prefix: ARTWORK_PREFIX + id + ".", limit: 5, token });
-      const hit = result.blobs.find((blob) => /^art\/[a-z0-9]{12}\.(webp|gif)$/.test(blob.pathname));
-      return hit ? { pathname: hit.pathname } : null;
+    async exists(id) {
+      try {
+        await head(artworkPath(id), { token });
+        return true;
+      } catch (err) {
+        if (err instanceof Error && /not found/i.test(err.name + " " + err.message)) return false;
+        throw err;
+      }
     },
     async usage() {
       let count = 0;
@@ -201,10 +237,8 @@ export function blobArtworkStore(token: string): ArtworkStore {
       let cursor: string | undefined;
       do {
         const page = await list({ prefix: ARTWORK_PREFIX, limit: 1000, cursor, token });
-        for (const blob of page.blobs) {
-          count += 1;
-          bytes += blob.size;
-        }
+        count += page.blobs.length;
+        for (const blob of page.blobs) bytes += blob.size;
         cursor = page.hasMore ? page.cursor : undefined;
       } while (cursor);
       return { count, bytes };
@@ -216,37 +250,114 @@ export function blobArtworkStore(token: string): ArtworkStore {
         contentType,
         addRandomSuffix: false,
         allowOverwrite: true,
-        cacheControlMaxAge: 60 * 60 * 24 * 365,
+        cacheControlMaxAge: 60 * 60,
       });
     },
-    async read(pathname) {
-      const result = await get(pathname, { access: "public", token });
-      if (!result || result.statusCode !== 200 || !result.stream) return null;
-      return { stream: result.stream, contentType: result.blob.contentType || "application/octet-stream" };
+    read,
+    async readText(pathname) {
+      const result = await read(pathname);
+      return result ? streamText(result.stream) : null;
     },
   };
 }
 
 export type StoreResult = { id: string; existed: boolean };
 
+type UsageCache = { at: number; count: number; bytes: number };
+const usageCaches = new WeakMap<ArtworkStore, UsageCache>();
+
 /** Stores a processed image unless it is already stored, enforcing the overall caps. */
-export async function storeArtwork(store: ArtworkStore, art: ProcessedArtwork): Promise<StoreResult> {
-  const existing = await store.find(art.id);
-  if (existing) return { id: art.id, existed: true };
-  const usage = await store.usage();
+export async function storeArtwork(store: ArtworkStore, art: ProcessedArtwork, now = Date.now()): Promise<StoreResult> {
+  if (await store.exists(art.id)) return { id: art.id, existed: true };
+  let usage = usageCaches.get(store);
+  if (!usage || now - usage.at > USAGE_CACHE_MS) {
+    const fresh = await store.usage();
+    usage = { at: now, count: fresh.count, bytes: fresh.bytes };
+    usageCaches.set(store, usage);
+  }
   if (usage.count >= MAX_STORED_IMAGES || usage.bytes + art.data.length > MAX_STORED_BYTES) {
     throw new ArtworkError("Image uploads are full right now. Paste an image link instead.", 507);
   }
-  await store.save(artworkPath(art.id, art.ext), art.data, art.contentType);
+  await store.save(artworkPath(art.id), art.data, art.contentType);
+  usage.count += 1;
+  usage.bytes += art.data.length;
   return { id: art.id, existed: false };
+}
+
+const blockedCaches = new WeakMap<ArtworkStore, { at: number; ids: Set<string> }>();
+
+/** Ids listed in ARTWORK_BLOCKED_IDS (comma or space separated) or in blocked/ids.json in the store. */
+export async function isArtworkBlocked(store: ArtworkStore, id: string, now = Date.now()): Promise<boolean> {
+  const fromEnv = (process.env.ARTWORK_BLOCKED_IDS || "").split(/[\s,]+/).filter(Boolean);
+  if (fromEnv.includes(id)) return true;
+  let cached = blockedCaches.get(store);
+  if (!cached || now - cached.at > BLOCKED_CACHE_MS) {
+    let ids = new Set<string>();
+    try {
+      const text = await store.readText(BLOCKED_LIST_PATH);
+      if (text) {
+        const parsed = JSON.parse(text) as { ids?: unknown };
+        if (Array.isArray(parsed.ids)) ids = new Set(parsed.ids.filter((v): v is string => typeof v === "string"));
+      }
+    } catch {
+      // Keep the previous list if the store can't be read; otherwise treat as empty.
+      ids = cached?.ids ?? ids;
+    }
+    cached = { at: now, ids };
+    blockedCaches.set(store, cached);
+  }
+  return cached.ids.has(id);
 }
 
 export async function loadArtwork(store: ArtworkStore, id: string) {
   if (!ID_PATTERN.test(id)) return null;
-  const found = await store.find(id);
-  if (!found) return null;
-  return store.read(found.pathname);
+  return store.read(artworkPath(id));
 }
 
-// head is re-exported for tests that want to check a stored blob exists.
-export { head as headArtworkBlob };
+/**
+ * Shared upload limits across all server instances, used only when a KV / Upstash Redis REST
+ * store is configured (KV_REST_API_URL + KV_REST_API_TOKEN, or the UPSTASH_REDIS_REST_* names).
+ * Without it, the in-memory per-instance limits apply and the overall store cap is the hard stop.
+ */
+export function sharedLimitConfig(): { url: string; token: string } | null {
+  const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "").trim();
+  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
+  return url && token ? { url, token } : null;
+}
+
+async function pipeline(commands: (string | number)[][]): Promise<unknown[]> {
+  const config = sharedLimitConfig();
+  if (!config) return [];
+  const res = await fetch(config.url.replace(/\/+$/, "") + "/pipeline", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + config.token, "Content-Type": "application/json" },
+    body: JSON.stringify(commands),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("KV pipeline failed: " + res.status);
+  const rows = (await res.json()) as { result?: unknown }[];
+  return rows.map((row) => row.result);
+}
+
+export const SHARED_IP_DAILY_LIMIT = 40;
+export const SHARED_GLOBAL_HOURLY_LIMIT = 300;
+
+/** Returns false when the shared per-IP daily or global hourly limit is exceeded. Fails open on KV errors. */
+export async function sharedUploadLimitAllows(ip: string, now = Date.now()): Promise<boolean> {
+  if (!sharedLimitConfig()) return true;
+  const day = Math.floor(now / 86_400_000);
+  const hour = Math.floor(now / 3_600_000);
+  const ipKey = "okpad:artwork:ip:" + ip + ":" + day;
+  const globalKey = "okpad:artwork:all:" + hour;
+  try {
+    const [ipCount, , globalCount] = await pipeline([
+      ["INCR", ipKey],
+      ["EXPIRE", ipKey, 86_400],
+      ["INCR", globalKey],
+      ["EXPIRE", globalKey, 3_600],
+    ]);
+    return Number(ipCount) <= SHARED_IP_DAILY_LIMIT && Number(globalCount) <= SHARED_GLOBAL_HOURLY_LIMIT;
+  } catch {
+    return true;
+  }
+}

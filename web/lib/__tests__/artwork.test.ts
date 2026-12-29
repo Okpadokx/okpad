@@ -73,9 +73,8 @@ function memoryStore(count = 0): ArtworkStore & { saved: string[] } {
   const saved: string[] = [];
   return {
     saved,
-    async find(id) {
-      for (const key of files.keys()) if (key.startsWith("art/" + id + ".")) return { pathname: key };
-      return null;
+    async exists(id) {
+      return files.has("art/" + id);
     },
     async usage() {
       return { count: count + files.size, bytes: 0 };
@@ -84,8 +83,13 @@ function memoryStore(count = 0): ArtworkStore & { saved: string[] } {
       files.set(pathname, data);
       saved.push(pathname);
     },
-    async read() {
-      return null;
+    async read(pathname) {
+      const data = files.get(pathname);
+      return data ? { stream: new Blob([new Uint8Array(data)]).stream(), contentType: "image/webp" } : null;
+    },
+    async readText(pathname) {
+      const data = files.get(pathname);
+      return data ? data.toString("utf8") : null;
     },
   };
 }
@@ -100,4 +104,22 @@ test("identical images are stored once and the overall cap stops new uploads", a
   const full = memoryStore(MAX_STORED_IMAGES);
   await assert.rejects(storeArtwork(full, art), (e: unknown) => e instanceof ArtworkError && e.status === 507);
   assert.equal(full.saved.length, 0);
+});
+
+test("images are stored at a fixed path, and blocked ids are refused from the env list or the store list", async () => {
+  const { artworkPath, isArtworkBlocked, loadArtwork, BLOCKED_LIST_PATH } = await import("../artwork.ts");
+  assert.equal(artworkPath("abc123def456"), "art/abc123def456");
+  const art = await processArtwork(await sample("png", 200));
+  const store = memoryStore();
+  await storeArtwork(store, art);
+  assert.ok(await loadArtwork(store, art.id));
+  assert.equal(await isArtworkBlocked(store, art.id), false);
+  await store.save(BLOCKED_LIST_PATH, Buffer.from(JSON.stringify({ ids: [art.id] })), "application/json");
+  assert.equal(await isArtworkBlocked(store, art.id, Date.now() + 120_000), true);
+  process.env.ARTWORK_BLOCKED_IDS = "aaaaaaaaaaaa, bbbbbbbbbbbb";
+  try {
+    assert.equal(await isArtworkBlocked(memoryStore(), "bbbbbbbbbbbb"), true);
+  } finally {
+    delete process.env.ARTWORK_BLOCKED_IDS;
+  }
 });
