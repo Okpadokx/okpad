@@ -50,12 +50,13 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
     const needle = query.trim().toLowerCase();
     const rows: { href: string; label: string; detail: string }[] = [];
     if (needle && isAddress(needle)) {
-      const token = tokens.find((item) => item.address.toLowerCase() === needle);
+      // Internal pre-launch verification tokens have no public token page, so an exact address paste does not offer one.
+      const token = isHiddenExploreToken(needle) ? undefined : tokens.find((item) => item.address.toLowerCase() === needle);
       if (token) rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: "Token page" });
       rows.push({ href: `/profile/${needle}`, label: pillAddr(needle), detail: "Profile" });
     }
     for (const token of tokens) {
-      // Hidden pre-launch verification tokens only appear when their exact address is pasted.
+      // Internal pre-launch verification tokens never appear in search results.
       if (isHiddenExploreToken(token.address)) continue;
       if (!needle || token.name.toLowerCase().includes(needle) || token.symbol.toLowerCase().includes(needle) || token.address.toLowerCase().includes(needle)) {
         rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: pillAddr(token.address) });
