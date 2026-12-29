@@ -178,3 +178,16 @@ export function parseQuoteUnits(input: string, decimals: number): bigint {
   if (value > 1_000_000_000n * scale) throw new Error("Amount is too large.");
   return value;
 }
+
+/**
+ * Parses a trade input amount.
+ *
+ * Buys spend OKB (or an ERC-20 quote with its own decimals). Sells spend launch tokens,
+ * which always have 18 decimals and a 1B supply, so the 1,000,000 OKB ceiling in parseOkb
+ * must not apply to them: selling more than 1,000,000 tokens is normal.
+ */
+export function parseTradeAmount(input: string, side: "buy" | "sell", inputDecimals: number): bigint {
+  if (side === "sell") return parseQuoteUnits(input, 18);
+  if (inputDecimals === 18) return parseOkb(input);
+  return parseQuoteUnits(input, inputDecimals);
+}

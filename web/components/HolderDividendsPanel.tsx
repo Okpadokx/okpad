@@ -10,6 +10,7 @@ import { quoteByAddress } from "@/lib/quotes";
 import { getPublicClient, type TokenRow } from "@/lib/rpc";
 import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
 import { preflightContract } from "@/lib/preflight";
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
 import { viemChainFor } from "@/lib/chains";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
@@ -123,7 +124,7 @@ export function HolderDividendsPanel({
         abi: holderDividendPoolAbi,
         functionName: "claim",
       });
-      await client.waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(client, hash, "Claim");
     });
   }
 
@@ -260,3 +261,4 @@ function Stat({
     </div>
   );
 }
+
