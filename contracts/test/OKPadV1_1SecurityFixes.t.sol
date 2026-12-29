@@ -187,6 +187,11 @@ contract OKPadV1_1SecurityFixesTest is Test {
         wokb.deposit{value: 10 ether}();
         wokb.transfer(address(swapRouter), 10 ether);
 
+        // Set fair TWAP so non-owner caller can collect with explicit minQuoteOut
+        address pool = v3Factory.getPool(token, address(wokb), locker.POOL_FEE());
+        int24 fairTick = token < address(wokb) ? int24(-92_103) : int24(92_103);
+        MockV3Pool(pool).setTwap(fairTick);
+
         // MockSwapRouter outputs tokenFees / 10_000 = 5 ether; asking for 5 ether + 1 reverts Slippage
         uint256 expectedOut = tokenFees / 10_000;
         vm.expectRevert(LpLocker.Slippage.selector);
