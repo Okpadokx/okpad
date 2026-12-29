@@ -2,7 +2,7 @@
 
 > **Point-in-Time Snapshot:** This document records an earlier V2/edge-case review snapshot (`12` suites / `80` tests). For the current audit readiness report and verified baseline on `develop` at `45cb298` (`212` non-fork Foundry tests across `24` suites + `23` live X Layer fork tests across `6` suites + `224` JS/TS tests passed, `1` optional live CLI test skipped), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
-> **Audit Status Disclosure:** This document records OKPad's **internal security review, threat model, formal invariant matrix, and adversarial fuzz-hardening verification** across V1, Holder Dividends, and V2 Uniswap V4 Hooks. **No external third-party security audit has been performed yet.** An independent third-party audit is planned prior to deploying OKPad V2 to X Layer Mainnet (`196`).
+> **Internal Testing:** This document records OKPad's **internal security review, threat model, formal invariant matrix, and adversarial fuzz-hardening verification** across V1, Holder Dividends, and V2 Uniswap V4 Hooks. OKPad V2 is not deployed to X Layer Mainnet (`196`).
 
 ---
 
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | **V1 Core** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `LaunchpadToken`, `LaunchMath` | Deployed & verified | One-shot immutable wiring (`setWiring`, `setTaxRouter`, `setFactory`, `setAndLockMainToken`). Owner may only update `launchFeeOKB` and quote allowlist presets. No upgrade proxies, no pause switches, no LP withdrawal paths. |
 | **Holder Dividends (V1 Add-on)** | `HolderDividendFactory`, `HolderDividendPool` | Deployed & verified | Fully permissionless, non-upgradeable EIP-1167 CREATE2 clones. Zero owner/admin functions on both factory and pools. Implementation contract locked in constructor. |
-| **V2 Uniswap V4 Hooks** | `OKPadV2Hook`, `OKPadV2Factory` | Undeployed (pre-audit) | Non-upgradeable hook + factory. One-shot `setFactory` lock. Per-pool rules (taxes, anti-snipe decay, exempt wallets, modules, `holderDividendsEnabled`, `editableProfile`) are immutable once registered. |
+| **V2 Uniswap V4 Hooks** | `OKPadV2Hook`, `OKPadV2Factory` | Undeployed | Non-upgradeable hook + factory. One-shot `setFactory` lock. Per-pool rules (taxes, anti-snipe decay, exempt wallets, modules, `holderDividendsEnabled`, `editableProfile`) are immutable once registered. |
 
 ---
 

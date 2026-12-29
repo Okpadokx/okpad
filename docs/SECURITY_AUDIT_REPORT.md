@@ -231,7 +231,7 @@ The live fork test `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken
 The sections below are the previous report text. Its Foundry totals (**97 passed**, **16 suites**, `--fuzz-runs 2000`) are an earlier snapshot and are superseded by Section 1 (**235 passed** across **30 suites** including forks, **212** non-fork across **24 suites**, 1,000 fuzz runs, on `develop` at `45cb298`).
 
 
-> **Scope & Transparency Notice:** This is an internal, reproducible engineering verification report generated directly from live Foundry test, fuzz, invariant, coverage, and static-analysis runs against `Okpadokx/okpad`. **** All commands and outputs below can be independently reproduced from this repository.
+> **Scope & Transparency Notice:** This is an internal, reproducible engineering verification report generated directly from live Foundry test, fuzz, invariant, coverage, and static-analysis runs against `Okpadokx/okpad`. All commands and outputs below can be independently reproduced from this repository.
 
 - **Date:** December 28, 2026
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
