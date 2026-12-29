@@ -348,4 +348,59 @@ contract V1_6ParkedFeeRegressionsTest is DividendFeeRoutingTest {
         uint256 unstreamedNow = d.undistributed() + (d.pendingRewards(loyal) - loyalBefore);
         assertGe(unstreamedNow, 2.7 ether - 10, "unrelated 2 OKB donation + 0.7 OKB normal fees are not mis-tagged as parked");
     }
+
+    /// @notice Quiet token with only streamedReserve vesting: currentRoundInfo().waitingRewards must include
+    ///         the vested stream drip so keepers and UIs trigger syncRewards() without waiting for new LP trades.
+    function test_V1_6_CurrentRoundInfoIncludesVestedStreamedReserve() public {
+        vm.warp(1e6);
+        vm.deal(address(this), 200 ether);
+        wokb.deposit{value: 50 ether}();
+        wokb.transfer(address(swapRouter), 50 ether);
+
+        (address tk, uint256 p, address dp) = _launchDividendWokb(0, bytes32("quiet-stream"));
+        HolderDividendPool d = HolderDividendPool(payable(dp));
+        address v = d.v3Pool();
+        npm.seedRouter(tk, v, 700_000_000 ether);
+        vm.prank(v);
+        IERC20(tk).transfer(loyal, 1_000_000 ether);
+
+        // Park 100,000 tokens (10 OKB -> 7 OKB dividend share)
+        int24 tick = tk < address(wokb) ? int24(-92_103) : int24(92_103);
+        _pool(tk).setTwapWithAge(tick, 31);
+        _accrue(tk, p, 100_000 ether, 0);
+        d.syncRewards();
+        assertEq(locker.pendingTokenFees(tk), 100_000 ether);
+
+        // Release parked fees into 24h stream; undistributed stays 0
+        _pool(tk).setTwapWithAge(tick, 180);
+        vm.warp(1e6 + 600);
+        d.syncRewards();
+        assertEq(d.undistributed(), 0);
+        assertEq(d.streamedReserve(), 7 ether);
+
+        // Immediately after queuing, vested drip is 0
+        (, , , , uint256 waiting0, , ) = d.currentRoundInfo();
+        assertEq(waiting0, 0, "no vested drip at t=0");
+
+        // Halfway through 24h stream with zero new LP trades, currentRoundInfo exposes 3.5 OKB waiting
+        vm.warp(1e6 + 600 + 12 hours);
+        (, , , , uint256 waitingHalf, , ) = d.currentRoundInfo();
+        assertEq(waitingHalf, 3.5 ether, "half of streamedReserve is visible in currentRoundInfo()");
+
+        // Keeper calls syncRewards() on the quiet token -> round closes and distributes 3.5 OKB
+        uint256 loyalBefore = d.pendingRewards(loyal);
+        d.syncRewards();
+        assertApproxEqAbs(d.pendingRewards(loyal) - loyalBefore, 3.5 ether, 10, "half distributed on sync");
+        assertEq(d.streamedReserve(), 3.5 ether, "remaining half still streaming");
+
+        // After remaining 12h elapses with zero trades, full 3.5 OKB remainder is visible in currentRoundInfo()
+        vm.warp(1e6 + 600 + 24 hours);
+        (, , , , uint256 waitingFull, , ) = d.currentRoundInfo();
+        assertEq(waitingFull, 3.5 ether, "full remainder visible at streamEnd");
+
+        d.syncRewards();
+        assertEq(d.streamedReserve(), 0, "stream fully drained");
+        (, , , , uint256 waitingAfter, , ) = d.currentRoundInfo();
+        assertEq(waitingAfter, 0, "waitingRewards zero after closing final streamed round");
+    }
 }

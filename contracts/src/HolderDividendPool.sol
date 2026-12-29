@@ -501,28 +501,23 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         pendingParkedNotification += amount;
     }
 
-    function _dripStreamedReserve() internal {
+    function _vestedStreamDrip() internal view returns (uint256) {
         uint256 reserve = streamedReserve;
-        if (reserve == 0) return;
+        if (reserve == 0) return 0;
         uint64 nowTs = uint64(block.timestamp);
-        if (nowTs <= lastStreamUpdate) return;
-        uint256 drip;
-        if (nowTs >= streamEnd) {
-            drip = reserve;
-            streamedReserve = 0;
-            lastStreamUpdate = nowTs;
-        } else {
-            uint256 elapsed = uint256(nowTs) - uint256(lastStreamUpdate);
-            uint256 remaining = uint256(streamEnd) - uint256(lastStreamUpdate);
-            drip = Math.mulDiv(reserve, elapsed, remaining);
-            if (drip > 0) {
-                streamedReserve = reserve - drip;
-                lastStreamUpdate = nowTs;
-            }
-        }
-        if (drip > 0) {
-            undistributed += drip;
-        }
+        if (nowTs <= lastStreamUpdate) return 0;
+        if (nowTs >= streamEnd) return reserve;
+        uint256 elapsed = uint256(nowTs) - uint256(lastStreamUpdate);
+        uint256 remaining = uint256(streamEnd) - uint256(lastStreamUpdate);
+        return Math.mulDiv(reserve, elapsed, remaining);
+    }
+
+    function _dripStreamedReserve() internal {
+        uint256 drip = _vestedStreamDrip();
+        if (drip == 0) return;
+        streamedReserve -= drip;
+        lastStreamUpdate = uint64(block.timestamp);
+        undistributed += drip;
     }
 
     // ── Claims (Pull & Permissionless Push) ─────────────────────────────
@@ -765,7 +760,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     }
 
     /// @notice Returns the current round, its start and earliest closing time, live total weight, rewards waiting for
-    ///         distribution, and the amount and time of the last completed round.
+    ///         distribution (including any vested portion of streamedReserve ready to drip on the next sync), and the
+    ///         amount and time of the last completed round.
     /// @dev Anyone can call.
     /// @dev Reverts on arithmetic overflow when calculating live total weight.
     function currentRoundInfo()
@@ -785,7 +781,7 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         roundStart = currentRoundStart;
         earliestClose = currentRoundStart + uint64(MIN_ROUND_DURATION);
         liveTotalWeight = _liveTotalWeight();
-        waitingRewards = undistributed;
+        waitingRewards = undistributed + _vestedStreamDrip();
         lastRoundAmount = lastRoundDistributed;
         lastClosedAt = lastRoundClosedAt;
     }
