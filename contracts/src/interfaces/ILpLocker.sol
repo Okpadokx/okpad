@@ -89,52 +89,55 @@ interface ILpLocker {
     ///      quote asset or has no liquidity.
     function lockPosition(address token, uint256 tokenId) external;
 
-    /// @notice Collects accrued swap fees for a launch token, swaps token-side fees into the quote asset when
-    ///         the TWAP floor allows, and routes the quote fees to FeeRouter. Same as `collectFees(tokenId)`.
+    /// @notice Collects accrued swap fees for a launch token, swaps token-side fees into the quote asset up to the
+    ///         TWAP price limit, parks any unsold token fees, and routes the quote proceeds to FeeRouter.
     /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
     /// @param token Launch token whose locked position is collected.
     /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
-    /// @dev Reverts if the token has no locked position, if the caller is not allowed, if there is nothing to
-    ///      collect, or if a swap returns less than the minimum.
+    /// @dev Reverts if the token has no locked position, if the caller is not allowed, or if there is nothing to
+    ///      collect. If no TWAP is available, token-side fees are parked instead of swapped.
     function collectFeesForToken(address token) external returns (uint256 routedOkb);
 
     /// @notice Same as `collectFeesForToken(token)`, with a minimum quote output for the token-side fee swap.
     /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
     ///      If no TWAP is available, only the owner can make the swap happen by passing a nonzero minimum.
     /// @param token Launch token whose locked position is collected.
-    /// @param minQuoteOut Minimum quote amount for the token-side fee swap. The TWAP floor still applies when higher.
+    /// @param minQuoteOut Minimum quote amount for the token-side fee swap. If the swap fails, the call reverts.
     /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
     /// @dev Reverts if the token has no locked position, if the caller is not allowed, if there is nothing to
-    ///      collect, if no TWAP is available and a non-owner passes a nonzero minimum, or if the swap returns
+    ///      collect, if no TWAP is available and a non-owner passes a nonzero minimum, or if the swap fails or returns
     ///      less than the minimum.
     function collectFeesForToken(address token, uint256 minQuoteOut) external returns (uint256 routedOkb);
 
-    /// @notice Collects accrued swap fees from a locked position, swaps token-side fees into the quote asset
-    ///         when the TWAP floor allows, and routes the quote fees to FeeRouter.
+    /// @notice Collects accrued swap fees from a locked position, swaps token-side fees into the quote asset up to
+    ///         the TWAP price limit, parks any unsold token fees, and routes the quote proceeds to FeeRouter.
     /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
     /// @param tokenId Locked LP NFT id.
     /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
-    /// @dev Reverts if the id is not locked here, if the caller is not allowed, if there is nothing to collect,
-    ///      or if a swap returns less than the minimum.
+    /// @dev Reverts if the id is not locked here, if the caller is not allowed, or if there is nothing to collect.
+    ///      If no TWAP is available, token-side fees are parked instead of swapped.
     function collectFees(uint256 tokenId) external returns (uint256 routedOkb);
 
     /// @notice Same as `collectFees(tokenId)`, with a minimum quote output for the token-side fee swap.
     /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
     ///      If no TWAP is available, only the owner can make the swap happen by passing a nonzero minimum.
     /// @param tokenId Locked LP NFT id.
-    /// @param minQuoteOut Minimum quote amount for the token-side fee swap. The TWAP floor still applies when higher.
+    /// @param minQuoteOut Minimum quote amount for the token-side fee swap. If the swap fails, the call reverts.
     /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
     /// @dev Reverts if the id is not locked here, if the caller is not allowed, if there is nothing to collect,
-    ///      if no TWAP is available and a non-owner passes a nonzero minimum, or if the swap returns less than
+    ///      if no TWAP is available and a non-owner passes a nonzero minimum, or if the swap fails or returns less than
     ///      the minimum.
     function collectFees(uint256 tokenId, uint256 minQuoteOut) external returns (uint256 routedOkb);
 
     /// @notice Swaps part or all of a token's parked token-side fees into the quote asset and routes the result
     ///         to FeeRouter.
-    /// @dev For dividend tokens, the dividend pool or the owner. For other tokens, the owner, the token's fee
-    ///      recipient, or its creator. If no TWAP is available, only the owner.
+    /// @dev The owner or the token's creator can call. For dividend tokens, the token's dividend pool can also call.
+    ///      For other tokens, the token's fee recipient can also call. If no TWAP is available, only the owner.
+    ///      When a TWAP is available, only the part that fits within the 5% TWAP price limit is swapped, and the
+    ///      rest stays parked. On dividend tokens, the dividend share of the proceeds is reported to the dividend
+    ///      pool so it streams out over time.
     /// @param token Launch token whose parked fees are swapped.
-    /// @param amountIn Amount of parked token fees to swap, at most `pendingTokenFees(token)`.
+    /// @param amountIn Maximum amount of parked token fees to swap, at most `pendingTokenFees(token)`. Less may be sold.
     /// @param minQuoteOut Minimum quote amount accepted. Must be nonzero. The TWAP floor still applies when higher.
     /// @return quoteOut Quote amount routed to FeeRouter.
     /// @dev Reverts if the token has no locked position, if the caller is not allowed, if nothing is parked, if
