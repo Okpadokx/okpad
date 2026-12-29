@@ -203,6 +203,7 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         totalTokenFeesSwapped += spent;
 
         address divPool = _dividendPoolOf(token);
+        uint256 divCreditBefore = divPool != address(0) ? _feeRouterCredit(divPool, quote) : 0;
         if (quote == wokb) {
             uint256 wokbBalance = IERC20(wokb).balanceOf(address(this));
             uint256 nativeBefore = address(this).balance;
@@ -224,7 +225,8 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         }
 
         if (divPool != address(0) && quoteOut > 0) {
-            uint256 parkedDivShare = _creatorShare(quoteOut);
+            uint256 divCreditAfter = _feeRouterCredit(divPool, quote);
+            uint256 parkedDivShare = divCreditAfter > divCreditBefore ? divCreditAfter - divCreditBefore : 0;
             if (parkedDivShare > 0) {
                 try IHolderDividendPoolNotify(divPool).notifyParkedRelease(parkedDivShare) {} catch {}
             }
@@ -327,6 +329,8 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             }
         }
 
+        uint256 divCreditBefore = divPool != address(0) ? _feeRouterCredit(divPool, quote) : 0;
+        uint256 routedAmount;
         if (quote == wokb) {
             totalWokbFeesCollected += quoteFees;
             uint256 wokbBalance = IERC20(wokb).balanceOf(address(this));
@@ -338,6 +342,7 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             if (routedOkb > 0) {
                 feeRouter.routeFee{value: routedOkb}(token, factory.feeRecipientOf(token));
             }
+            routedAmount = routedOkb;
             emit FeesCollected(token, tokenId, quoteFees, tokenFees, swapped, routedOkb);
         } else {
             uint256 routedQuote = IERC20(quote).balanceOf(address(this));
@@ -345,18 +350,25 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
                 IERC20(quote).forceApprove(address(feeRouter), routedQuote);
                 feeRouter.routeFeeToken(token, factory.feeRecipientOf(token), quote, routedQuote);
             }
+            routedAmount = routedQuote;
             emit QuoteFeesCollected(token, quote, quoteFees, tokenFees, routedQuote);
             routedOkb = 0;
         }
 
-        if (divPool != address(0) && previouslyParked > 0 && spent > 0 && swapped > 0) {
+        if (divPool != address(0) && previouslyParked > 0 && spent > 0 && swapped > 0 && routedAmount > 0) {
             // Attribute swapped tokens to previously parked fees first so a late buyer cannot dilute
-            // parked-fee streaming with a small new trade.
-            uint256 parkedSpent = spent < previouslyParked ? spent : previouslyParked;
-            uint256 parkedQuote = Math.mulDiv(swapped, parkedSpent, spent);
-            uint256 parkedDivShare = _creatorShare(parkedQuote);
-            if (parkedDivShare > 0) {
-                try IHolderDividendPoolNotify(divPool).notifyParkedRelease(parkedDivShare) {} catch {}
+            // parked-fee streaming with a small new trade, and bound notification strictly by the exact
+            // FeeRouter credit delta so pendingParkedNotification can never overshoot or drift.
+            uint256 divCreditAfter = _feeRouterCredit(divPool, quote);
+            uint256 divCredited = divCreditAfter > divCreditBefore ? divCreditAfter - divCreditBefore : 0;
+            if (divCredited > 0) {
+                uint256 parkedSpent = spent < previouslyParked ? spent : previouslyParked;
+                uint256 parkedQuote = Math.mulDiv(swapped, parkedSpent, spent);
+                if (parkedQuote > routedAmount) parkedQuote = routedAmount;
+                uint256 parkedDivShare = Math.mulDiv(divCredited, parkedQuote, routedAmount);
+                if (parkedDivShare > 0) {
+                    try IHolderDividendPoolNotify(divPool).notifyParkedRelease(parkedDivShare) {} catch {}
+                }
             }
         }
     }
@@ -508,10 +520,10 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         return uint160(limit);
     }
 
-    function _creatorShare(uint256 feeAmount) internal pure returns (uint256) {
-        uint256 treasuryShare = (feeAmount * 1000) / BPS_DENOMINATOR;
-        uint256 buybackShare = (feeAmount * 2000) / BPS_DENOMINATOR;
-        return feeAmount - treasuryShare - buybackShare;
+    function _feeRouterCredit(address recipient, address quote) internal view returns (uint256) {
+        return quote == wokb
+            ? feeRouter.creatorFees(recipient)
+            : feeRouter.creatorFeesQuote(recipient, quote);
     }
 
     function _swapTokenFees(
