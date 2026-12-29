@@ -10,6 +10,7 @@ import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
 import {LaunchMath} from "../src/libraries/LaunchMath.sol";
+import {IUniswapV3Pool} from "../src/interfaces/uniswap/IUniswapV3.sol";
 import {
     MockWOKB,
     MockQuoteERC20,
@@ -401,22 +402,129 @@ contract AuditEconomicHardeningTest is Test {
         assertGt(xbtcSp, 0);
     }
 
-    /// @notice Confirmed V1.1 audit finding: LaunchMath.sqrtPriceX96FromAmounts overflows uint256
-    ///         when tokenIsToken0 == false and totalSupply / startingMc >= 2^64 (all 3 xBTC presets).
-    function test_AuditConfirmedBug_LaunchMathXbtcOverflowWhenTokenIsToken1() public {
+    function exposeSqrtPriceX96FromAmounts(uint256 amount1, uint256 amount0) external pure returns (uint160) {
+        return LaunchMath.sqrtPriceX96FromAmounts(amount1, amount0);
+    }
+
+    /// @notice Regression test for LaunchMath.sqrtPriceX96FromAmounts overflow fix:
+    ///         All 3 xBTC presets must succeed with valid aligned ticks and sqrtPriceX96
+    ///         in BOTH token orderings (token < xBTC and token > xBTC).
+    function test_LaunchMathXbtcAllPresetsBothTokenOrders() public pure {
         uint256 supply = 1_000_000_000 ether;
         uint256[3] memory xbtcPresets = [uint256(6_197_703), uint256(19_367_821), uint256(38_735_643)];
         for (uint256 i = 0; i < xbtcPresets.length; i++) {
-            vm.expectRevert(stdError.arithmeticError);
-            this.exposeSingleSidedRange(xbtcPresets[i], supply, false);
+            for (uint256 ord = 0; ord < 2; ord++) {
+                bool tokenIsToken0 = (ord == 0);
+                (int24 tl, int24 tu, uint160 sp) = LaunchMath.singleSidedRange(xbtcPresets[i], supply, tokenIsToken0);
+                assertLt(tl, tu, "tickLower must be < tickUpper");
+                assertEq(tl % 200, 0, "tickLower must align to TICK_SPACING");
+                assertEq(tu % 200, 0, "tickUpper must align to TICK_SPACING");
+                assertGt(sp, 0, "sqrtPriceX96 must be positive");
+                int24 initTick = LaunchMath.getTickAtSqrtRatio(sp);
+                if (tokenIsToken0) {
+                    assertEq(tu, 887_200, "token0 range extends to MAX_USABLE_TICK");
+                    assertLt(initTick, tl, "token0 initTick must sit below tickLower");
+                } else {
+                    assertEq(tl, -887_200, "token1 range extends to MIN_USABLE_TICK");
+                    assertGt(initTick, tu, "token1 initTick must sit above tickUpper");
+                }
+            }
         }
     }
 
+    /// @notice Sweeps ALL 29 X Layer Mainnet 196 quote assets x 3 presets x 2 token orderings (174 configurations)
+    ///         to guarantee LaunchMath.singleSidedRange never overflows and preserves tick monotonicity.
+    function test_LaunchMathAll29QuotePresetsBothTokenOrders() public pure {
+        uint256 supply = 1_000_000_000 ether;
+        uint256[3][29] memory presets;
+        presets[0] = [uint256(32000000000000000000), uint256(100000000000000000000), uint256(200000000000000000000)]; // OKB (18d)
+        presets[1] = [uint256(3000000000), uint256(9375000000), uint256(18750000000)]; // USDC (6d)
+        presets[2] = [uint256(20960769638453260288), uint256(65502405120166438400), uint256(131004810240332876800)]; // wNVDAx (18d)
+        presets[3] = [uint256(7636165796207560704), uint256(23863018113148627200), uint256(47726036226297254400)]; // wTSLAx (18d)
+        presets[4] = [uint256(19262118705261764608), uint256(60194120953943014400), uint256(120388241907886028800)]; // wSPCXx (18d)
+        presets[5] = [uint256(8678584532928583680), uint256(27120576665401824000), uint256(54241153330803648000)]; // wAAPLx (18d)
+        presets[6] = [uint256(4018587541908741120), uint256(12558086068464816000), uint256(25116172136929632000)]; // wSPYx (18d)
+        presets[7] = [uint256(40252735666794307584), uint256(125789798958732211200), uint256(251579597917464422400)]; // wMSTRx (18d)
+        presets[8] = [uint256(4086488433016739840), uint256(12770276353177312000), uint256(25540552706354624000)]; // wMETAx (18d)
+        presets[9] = [uint256(10277744792957263872), uint256(32117952477991449600), uint256(64235904955982899200)]; // wGOOGLx (18d)
+        presets[10] = [uint256(6421243921516512256), uint256(20066387254739100800), uint256(40132774509478201600)]; // wMSFTx (18d)
+        presets[11] = [uint256(49949228686738137088), uint256(156091339646056678400), uint256(312182679292113356800)]; // wCRCLx (18d)
+        presets[12] = [uint256(2999230153), uint256(9372594228), uint256(18745188456)]; // USDG (6d)
+        presets[13] = [uint256(3002248911), uint256(9382027846), uint256(18764055693)]; // USDT0 (6d)
+        presets[14] = [uint256(6197703), uint256(19367821), uint256(38735643)]; // xBTC (8d)
+        presets[15] = [uint256(1923895085671386364), uint256(6012172142723082387), uint256(12024344285446164775)]; // xETH (18d)
+        presets[16] = [uint256(50662581911), uint256(158320568471), uint256(316641136943)]; // xSOL (9d)
+        presets[17] = [uint256(4410769502426843191), uint256(13783654695083884971), uint256(27567309390167769943)]; // wQQQx (18d)
+        presets[18] = [uint256(168170484798429886591), uint256(525532764995093395596), uint256(1051065529990186791193)]; // wPOPMTx (18d)
+        presets[19] = [uint256(977256328293058789238), uint256(3053926025915808716368), uint256(6107852051831617432737)]; // wXIAOx (18d)
+        presets[20] = [uint256(134028242885924066220), uint256(418838259018512706937), uint256(837676518037025413875)]; // wGMEx (18d)
+        presets[21] = [uint256(66558814371534696608), uint256(207996294911045926900), uint256(415992589822091853800)]; // wTCENTx (18d)
+        presets[22] = [uint256(5099093043103264079), uint256(15934665759697700246), uint256(31869331519395400493)]; // wBRK.Bx (18d)
+        presets[23] = [uint256(30950236329436835934), uint256(96719488529490112293), uint256(193438977058980224587)]; // wKOx (18d)
+        presets[24] = [uint256(19070238001858288297), uint256(59594493755807150928), uint256(119188987511614301856)]; // wANTx (18d)
+        presets[25] = [uint256(10163454805156971474), uint256(31760796266115535856), uint256(63521592532231071712)]; // wMCDx (18d)
+        presets[26] = [uint256(336196280390109660427), uint256(1050613376219092688834), uint256(2101226752438185377668)]; // wMEITx (18d)
+        presets[27] = [uint256(14293385629664254903), uint256(44666830092700796571), uint256(89333660185401593143)]; // wTTWOx (18d)
+        presets[28] = [uint256(35944650205658342555), uint256(112327031892682320484), uint256(224654063785364640968)]; // wBABAx (18d)
+
+        for (uint256 q = 0; q < 29; q++) {
+            for (uint256 ord = 0; ord < 2; ord++) {
+                bool tokenIsToken0 = (ord == 0);
+                int24 prevEdge = tokenIsToken0 ? type(int24).min : type(int24).max;
+                for (uint256 p = 0; p < 3; p++) {
+                    (int24 tl, int24 tu, uint160 sp) = LaunchMath.singleSidedRange(presets[q][p], supply, tokenIsToken0);
+                    assertLt(tl, tu, "tickLower < tickUpper");
+                    assertEq(tl % 200, 0, "tickLower spacing");
+                    assertEq(tu % 200, 0, "tickUpper spacing");
+                    assertGt(sp, 0, "sqrtPriceX96 > 0");
+                    if (tokenIsToken0) {
+                        assertEq(tu, 887_200);
+                        assertGe(tl, prevEdge, "higher MC must not decrease token0 tickLower");
+                        prevEdge = tl;
+                    } else {
+                        assertEq(tl, -887_200);
+                        assertLe(tu, prevEdge, "higher MC must not increase token1 tickUpper");
+                        prevEdge = tu;
+                    }
+                }
+            }
+        }
+    }
+
+    /// @notice Fuzzes sqrtPriceX96FromAmounts across both Q192 (< 2^64) and Q128 (2^64..2^128) regimes
+    ///         and verifies ratios >= 2^128 revert cleanly with BadAmount instead of arithmetic panic.
+    function testFuzz_LaunchMathSqrtPriceX96OverflowSafe(uint128 rawAmount1, uint128 rawAmount0) public {
+        uint256 amount1 = bound(uint256(rawAmount1), 1, type(uint128).max);
+        uint256 amount0 = bound(uint256(rawAmount0), 1, type(uint128).max);
+
+        // If amount1 * 2^192 < amount0, floor(sqrt) == 0 -> BadAmount
+        if (amount1 / amount0 == 0 && amount0 > (1 << 192)) {
+            vm.expectRevert(LaunchMath.BadAmount.selector);
+            this.exposeSqrtPriceX96FromAmounts(amount1, amount0);
+            return;
+        }
+
+        uint160 sp = LaunchMath.sqrtPriceX96FromAmounts(amount1, amount0);
+        assertGt(sp, 0, "sqrtPriceX96 must be positive");
+
+        // Also test Q128 regime explicitly by scaling amount1 into [2^64, 2^128) * amount0
+        uint256 smallDenom = bound(uint256(rawAmount0), 1, 1e12);
+        uint256 bigRatio = bound(uint256(rawAmount1), uint256(1) << 64, (uint256(1) << 128) - 1);
+        uint256 highNum = smallDenom * bigRatio;
+        uint160 spHigh = LaunchMath.sqrtPriceX96FromAmounts(highNum, smallDenom);
+        assertGt(spHigh, uint160(uint256(1) << 127), "high ratio must produce high sqrtPriceX96");
+
+        // Ratios >= 2^128 must cleanly revert with BadAmount (never arithmetic overflow)
+        uint256 tooHighNum = smallDenom * (uint256(1) << 128);
+        vm.expectRevert(LaunchMath.BadAmount.selector);
+        this.exposeSqrtPriceX96FromAmounts(tooHighNum, smallDenom);
+    }
+
     // -------------------------------------------------------------------------
-    // 6. Reproducible Evidence for Non-Critical V1.1 Audit Observations
+    // 6. Contract Hardening Regression Tests
     // -------------------------------------------------------------------------
 
-    function test_AuditObservation_DirectLaunchFactorySetQuoteReEnablePushesDuplicate() public {
+    function test_DirectLaunchFactorySetQuoteReEnableDoesNotPushDuplicate() public {
         MockQuoteERC20 q = new MockQuoteERC20("DupQuote", "DUP", 6);
         uint256 beforeCount = factory.allowedQuoteCount();
 
@@ -424,11 +532,78 @@ contract AuditEconomicHardeningTest is Test {
         factory.setQuote(address(q), true, 6, 3_000e6, 9_000e6, 18_000e6);
         assertEq(factory.allowedQuoteCount(), beforeCount + 1);
 
-        // Disabling with preset0 = 0 clears the heuristic used by _setQuote()
+        // Disabling with preset0 = 0 must NOT clear _everListedQuote
         factory.setQuote(address(q), false, 6, 0, 0, 0);
-        // Re-enabling appends a duplicate address to allowedQuotes[]
+        // Re-enabling must NOT append a duplicate address to allowedQuotes[]
         factory.setQuote(address(q), true, 6, 3_000e6, 9_000e6, 18_000e6);
-        assertEq(factory.allowedQuoteCount(), beforeCount + 2);
+        assertEq(factory.allowedQuoteCount(), beforeCount + 1);
         vm.stopPrank();
+    }
+
+    function test_DirectLaunchFactoryInitializesPoolObservationCardinality() public {
+        vm.prank(creator);
+        (address tok,,) = factory.launch{value: 0.01 ether}("TwapToken", "TWAP", "", creator, 0, bytes32("twap"), 0);
+        address pool = factory.getTokenInfo(tok).pool;
+        (,,,, uint16 cardinalityNext,,) = IUniswapV3Pool(pool).slot0();
+        assertGe(cardinalityNext, 16, "launched pool must expand observationCardinalityNext to >= 16");
+    }
+
+    function test_FeeRouterSetAndLockMainTokenRejectsNonWokbQuote() public {
+        MockQuoteERC20 usdc = new MockQuoteERC20("USD Coin", "USDC", 6);
+        vm.prank(owner);
+        factory.setQuote(address(usdc), true, 6, 3_000e6, 9_375e6, 18_750e6);
+
+        vm.startPrank(creator);
+        (address usdcTok,,) = factory.launchQuoted{value: 0.01 ether}(
+            "UsdcMain", "UMAIN", "", creator, 0, bytes32("umain"), 0, address(usdc), 0, 0
+        );
+        (address wokbTok,,) =
+            factory.launch{value: 0.01 ether}("OkbMain", "OMAIN", "", creator, 0, bytes32("omain"), 0);
+        vm.stopPrank();
+
+        vm.startPrank(owner);
+        // Non-WOKB launch token must be rejected with QuoteMismatch
+        vm.expectRevert(FeeRouter.QuoteMismatch.selector);
+        feeRouter.setAndLockMainToken(usdcTok);
+        assertFalse(feeRouter.mainTokenLocked());
+
+        // WOKB-quoted launch token locks cleanly
+        feeRouter.setAndLockMainToken(wokbTok);
+        assertTrue(feeRouter.mainTokenLocked());
+        assertEq(feeRouter.mainToken(), wokbTok);
+        vm.stopPrank();
+    }
+
+    function test_LpLockerRetryPendingTokenFeesDoesNotDoubleCountTotalCollected() public {
+        vm.prank(creator);
+        (address tok, uint256 posId,) =
+            factory.launch{value: 0.01 ether}("RetryToken", "RTRY", "", creator, 0, bytes32("rtry"), 0);
+
+        bool tokenIsToken0 = tok < address(wokb);
+        uint128 feeAmt = 100_000 ether;
+        deal(tok, address(positionManager), feeAmt);
+        positionManager.accrueFees(posId, tokenIsToken0 ? feeAmt : 0, tokenIsToken0 ? 0 : feeAmt);
+
+        // First collect: swapRouter has 0 WOKB so swap fails and fees park in pendingTokenFees
+        uint256 routed1 = lpLocker.collectFees(posId);
+        assertEq(routed1, 0);
+        assertEq(lpLocker.pendingTokenFees(tok), feeAmt, "unswapped fees must park in pendingTokenFees");
+        assertEq(lpLocker.totalTokenFeesCollected(), feeAmt, "totalTokenFeesCollected after first collect");
+        assertEq(lpLocker.totalTokenFeesSwapped(), 0);
+
+        // Fund swapRouter with WOKB and retry collectFees (0 newly accrued fees)
+        vm.deal(address(this), 20 ether);
+        wokb.deposit{value: 20 ether}();
+        wokb.transfer(address(swapRouter), 20 ether);
+
+        uint256 routed2 = lpLocker.collectFees(posId);
+        assertGt(routed2, 0, "retry swap must succeed and route OKB");
+        assertEq(lpLocker.pendingTokenFees(tok), 0, "pendingTokenFees must clear on retry");
+        assertEq(
+            lpLocker.totalTokenFeesCollected(),
+            feeAmt,
+            "totalTokenFeesCollected must NOT double-count retried pendingTokenFees"
+        );
+        assertEq(lpLocker.totalTokenFeesSwapped(), feeAmt, "totalTokenFeesSwapped must equal swapped amount");
     }
 }
