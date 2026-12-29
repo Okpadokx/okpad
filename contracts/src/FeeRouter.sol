@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -12,7 +13,7 @@ import {LaunchMath} from "./libraries/LaunchMath.sol";
 
 /// @title FeeRouter
 /// @notice Splits collected launch fees 70% creator / 10% platform treasury / 20% buyback and burn.
-contract FeeRouter is Ownable, ReentrancyGuard {
+contract FeeRouter is Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     uint256 public constant CREATOR_BPS = 7000;
