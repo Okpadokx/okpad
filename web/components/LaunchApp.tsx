@@ -392,6 +392,9 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             >
               Burn
             </button>
+            <Link href="/analytics" className="rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink md:text-sm">
+              Analytics
+            </Link>
             <Link href="/leaderboard" className="rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink md:text-sm">
               Leaderboard
             </Link>

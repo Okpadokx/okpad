@@ -22,7 +22,10 @@ export function SiteHeader({ title }: { title?: string }) {
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <CommandJump trigger={false} />
-          <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
+          <Link href="/analytics" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex sm:text-sm">
+            Analytics
+          </Link>
+          <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex sm:text-sm">
             Leaderboard
           </Link>
           <Link href="/referrals" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
@@ -51,6 +54,9 @@ export function SiteHeader({ title }: { title?: string }) {
         <div className="flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
           <Link href="/?tab=burn" className="rounded border border-line px-2 py-1">
             Burn
+          </Link>
+          <Link href="/analytics" className="rounded border border-line px-2 py-1">
+            Analytics
           </Link>
           <Link href="/leaderboard" className="rounded border border-line px-2 py-1">
             Leaderboard
