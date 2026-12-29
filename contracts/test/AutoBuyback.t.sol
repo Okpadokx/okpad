@@ -662,7 +662,7 @@ contract AutoBuybackTest is Test {
         uint32 pacing = uint32(
             bound(
                 pacingRaw,
-                cooldown > router.MIN_PACING_WINDOW_BOUND() ? cooldown : router.MIN_PACING_WINDOW_BOUND(),
+                uint256(cooldown) * 10 > router.MIN_PACING_WINDOW_BOUND() ? uint256(cooldown) * 10 : router.MIN_PACING_WINDOW_BOUND(),
                 router.MAX_PACING_WINDOW_BOUND()
             )
         );
@@ -870,5 +870,152 @@ contract AutoBuybackTest is Test {
         // After 5 days (480 pokes), 100% of the 480 OKB reserve has been spent!
         assertEq(router.pendingBuybackOKB(), 0, "entire reserve spent linearly over 5 days");
         assertEq(router.buybackEpochBudget(), 480 ether);
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. CRITICAL-1B regressions: immutable route pools, intermediate pinning,
+    //    pause/resume without repoint, and 48h timelock for new quotes
+    // -------------------------------------------------------------------------
+
+    function test_CRITICAL1B_FakeIntermediateAndWrongSecondFeeRejected() public {
+        _lockMainWithTwap(1800);
+        // Configure canonical USDC -> WOKB(500)
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 50, 5e6, 2500e6);
+
+        // Attacker deploys fake intermediate ERC-20 + fake pools (usdc/fake and fake/wokb)
+        MockQuoteERC20 fake = new MockQuoteERC20("Fake", "FAKE", 6);
+        MockQuoteERC20 xStock = new MockQuoteERC20("Stock", "STK", 18);
+        AutoBuybackMockV3Pool fakePool1 = new AutoBuybackMockV3Pool(address(xStock), address(fake), 500, 0);
+        AutoBuybackMockV3Pool fakePool2 = new AutoBuybackMockV3Pool(address(fake), address(wokb), 500, 0);
+        v3Factory.setPool(address(xStock), address(fake), 500, address(fakePool1));
+        v3Factory.setPool(address(fake), address(wokb), 500, address(fakePool2));
+
+        // 1. Fake (unconfigured) intermediate reverts InvalidIntermediate even before lock
+        vm.expectRevert(FeeRouter.InvalidIntermediate.selector);
+        router.setQuoteConversionRoute(address(xStock), 500, address(fake), 500, 150, 1 ether, 10 ether);
+
+        // 2. Real intermediate (USDC, configured at fee 500) with wrong secondPoolFee (10000) reverts InvalidIntermediate
+        AutoBuybackMockV3Pool xUsdcPool = new AutoBuybackMockV3Pool(address(xStock), address(usdc), 500, 0);
+        AutoBuybackMockV3Pool riggedUsdcPool = new AutoBuybackMockV3Pool(address(usdc), address(wokb), 10_000, 0);
+        v3Factory.setPool(address(xStock), address(usdc), 500, address(xUsdcPool));
+        v3Factory.setPool(address(usdc), address(wokb), 10_000, address(riggedUsdcPool));
+
+        vm.expectRevert(FeeRouter.InvalidIntermediate.selector);
+        router.setQuoteConversionRoute(address(xStock), 500, address(usdc), 10_000, 150, 1 ether, 10 ether);
+
+        // 3. Matching intermediate (USDC) + its configured poolFee (500) succeeds
+        router.setQuoteConversionRoute(address(xStock), 500, address(usdc), 500, 150, 1 ether, 10 ether);
+    }
+
+    function test_CRITICAL1B_FakeFeeTierAndDisableThenRepointBlockedAfterLock() public {
+        _lockMainWithTwap(1800);
+        usdcPool.setTwap(usdcPool.twapTick(), 1800);
+
+        // Deploy-time config + one-shot lock
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 50, 10e6, 1000e6);
+        router.lockQuoteConversionRoutes();
+        assertTrue(router.quoteRoutesLocked());
+
+        // Lock is one-shot
+        vm.expectRevert(FeeRouter.QuoteRoutesAlreadyLocked.selector);
+        router.lockQuoteConversionRoutes();
+
+        // Attacker initializes unused 10000-bps fee tier for USDC/WOKB
+        AutoBuybackMockV3Pool fakeFeePool = new AutoBuybackMockV3Pool(address(usdc), address(wokb), 10_000, 0);
+        fakeFeePool.setTwap(0, 1800);
+        v3Factory.setPool(address(usdc), address(wokb), 10_000, address(fakeFeePool));
+
+        // 1. Direct repoint to fake fee tier (10000) reverts QuoteRouteLocked
+        vm.expectRevert(FeeRouter.QuoteRouteLocked.selector);
+        router.setQuoteConversionRoute(address(usdc), 10_000, address(0), 0, 50, 10e6, 1000e6);
+
+        // 2. Disable-then-repoint attack: passing poolFee == 0 pauses WITHOUT clearing pools
+        router.setQuoteConversionRoute(address(usdc), 0, address(0), 0, 0, 0, 0);
+        assertTrue(router.quoteRoutePaused(address(usdc)));
+        (, uint24 pinnedFee,,,,,) = router.quoteConversionRoutes(address(usdc));
+        assertEq(pinnedFee, 500, "poolFee must remain pinned when paused");
+
+        // Conversions revert QuoteRoutePaused while paused
+        vm.prank(keeper);
+        vm.expectRevert(FeeRouter.QuoteRoutePaused.selector);
+        router.convertQuoteToBuyback(address(usdc));
+
+        // Attempt to repoint after pause STILL reverts QuoteRouteLocked
+        vm.expectRevert(FeeRouter.QuoteRouteLocked.selector);
+        router.setQuoteConversionRoute(address(usdc), 10_000, address(0), 0, 50, 10e6, 1000e6);
+
+        // Cannot bypass via 48h proposal for an already-configured quote either
+        vm.expectRevert(FeeRouter.QuoteRouteLocked.selector);
+        router.proposeQuoteConversionRoute(address(usdc), 10_000, address(0), 0, 50, 10e6, 1000e6);
+
+        // 3. Owner CAN adjust operational bounds (maxDeviationBps, minQuoteAmount, maxQuoteAmount) with matching pools & resume
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 75, 5e6, 2500e6);
+        assertFalse(router.quoteRoutePaused(address(usdc)));
+        (,,, uint16 dev,, uint256 minQ, uint256 maxQ) = router.quoteConversionRoutes(address(usdc));
+        assertEq(dev, 75);
+        assertEq(minQ, 5e6);
+        assertEq(maxQ, 2500e6);
+
+        // maxQuoteAmount == 0 rejected even with matching pools
+        vm.expectRevert(FeeRouter.InvalidParameter.selector);
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 75, 5e6, 0);
+
+        // pacingWindow < 10 * cooldown rejected in setBuybackSchedule
+        vm.expectRevert(FeeRouter.InvalidParameter.selector);
+        router.setBuybackSchedule(1 hours, 9 hours, 0.05 ether, 25 ether);
+
+        // Explicit pause/resume helper works too
+        router.setQuoteRoutePaused(address(usdc), true);
+        assertTrue(router.quoteRoutePaused(address(usdc)));
+        router.setQuoteRoutePaused(address(usdc), false);
+        assertFalse(router.quoteRoutePaused(address(usdc)));
+    }
+
+    function test_CRITICAL1B_UnconfiguredFutureQuoteRequires48hTimelock() public {
+        _lockMainWithTwap(1800);
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 50, 5e6, 2500e6);
+        router.lockQuoteConversionRoutes();
+
+        MockQuoteERC20 futureQuote = new MockQuoteERC20("Future", "FUT", 18);
+        AutoBuybackMockV3Pool futPool = new AutoBuybackMockV3Pool(address(futureQuote), address(usdc), 500, 0);
+        v3Factory.setPool(address(futureQuote), address(usdc), 500, address(futPool));
+
+        // Direct setQuoteConversionRoute on unconfigured quote after lock reverts QuoteRouteLocked
+        vm.expectRevert(FeeRouter.QuoteRouteLocked.selector);
+        router.setQuoteConversionRoute(address(futureQuote), 500, address(usdc), 500, 150, 1 ether, 10 ether);
+
+        // Propose via 48h timelock
+        router.proposeQuoteConversionRoute(address(futureQuote), 500, address(usdc), 500, 150, 1 ether, 10 ether);
+
+        uint256 t0 = block.timestamp;
+        // Cannot execute before 48 hours
+        vm.warp(t0 + 48 hours - 1);
+        vm.expectRevert(FeeRouter.QuoteRouteDelayNotElapsed.selector);
+        router.executeQuoteConversionRoute(address(futureQuote));
+
+        // Cancel works and clears pending proposal
+        router.cancelQuoteConversionRoute(address(futureQuote));
+        vm.expectRevert(FeeRouter.NoPendingQuoteRoute.selector);
+        router.executeQuoteConversionRoute(address(futureQuote));
+
+        // Re-propose and execute after 48 hours -> succeeds and permanently pins pools
+        uint256 t1 = t0 + 48 hours;
+        vm.warp(t1);
+        router.proposeQuoteConversionRoute(address(futureQuote), 500, address(usdc), 500, 150, 1 ether, 10 ether);
+        vm.warp(t1 + 48 hours);
+        router.executeQuoteConversionRoute(address(futureQuote));
+
+        (address inter, uint24 f1, uint24 f2, uint16 dev,, uint256 minQ, uint256 maxQ) =
+            router.quoteConversionRoutes(address(futureQuote));
+        assertEq(inter, address(usdc));
+        assertEq(f1, 500);
+        assertEq(f2, 500);
+        assertEq(dev, 150);
+        assertEq(minQ, 1 ether);
+        assertEq(maxQ, 10 ether);
+
+        // Once executed, its pools are locked forever
+        vm.expectRevert(FeeRouter.QuoteRouteLocked.selector);
+        router.setQuoteConversionRoute(address(futureQuote), 3000, address(usdc), 500, 150, 1 ether, 10 ether);
     }
 }

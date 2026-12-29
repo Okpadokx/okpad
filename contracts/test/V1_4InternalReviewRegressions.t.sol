@@ -270,7 +270,7 @@ contract V1_4InternalReviewRegressionsTest is Test {
         feeRouter.setQuoteConversionRoute(address(quote), 500, address(attacker), 500, 100, 1e6, 100e6);
 
         vm.prank(owner);
-        vm.expectRevert(FeeRouter.NoRoute.selector);
+        vm.expectRevert(FeeRouter.InvalidIntermediate.selector);
         feeRouter.setQuoteConversionRoute(address(quote), 500, address(attacker), 500, 100, 1e6, 100e6);
     }
 }

@@ -65,10 +65,10 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 | `DirectLaunchFactory.setDividendFactory` | Owner | One-shot (`dividendFactoryLocked`) |
 | `HolderDividendFactory.setTaxRouter` | Owner | One-shot; required before any dividend pool can be deployed |
 | `HolderDividendPool.setExcludedContract` / `excludeV3Pool` | Nobody | Always revert `ExclusionManagementDisabled()` (V1.5) |
-| `FeeRouter.setBuybackSchedule` | Owner (V1.5) | Bounded: cooldown 1 minute to 1 day; pacing window 1 hour to 30 days and at least the cooldown; `minBuybackOkb` at least 0.001 OKB; `maxBuybackOkb` at most 500 OKB; min at most max |
-| `FeeRouter.setBuybackCallerReward` | Owner (V1.5) | Bounded: flat reward at most 0.01 OKB; share at most 2% of the executed buy |
-| `FeeRouter.setBuybackPriceGuard` | Owner (V1.5) | Bounded: `buybackMinTwapWindow` at least 5 minutes; `buybackTwapWindow` at most 2 hours and at least the minimum window; max deviation 1% to 10% |
-| `FeeRouter.setQuoteConversionRoute` | Owner (V1.5) | `setQuoteConversionRoute(address quote, uint24 poolFee, address intermediate, uint24 secondPoolFee, uint16 maxDeviationBps, uint256 minQuoteAmount, uint256 maxQuoteAmount)`. 1-hop `quote/WOKB` route when `intermediate = 0` (then `secondPoolFee` must be 0), or 2-hop `quote` → `intermediate` → WOKB. `minQuoteAmount` must be above 0, and `maxQuoteAmount` must be 0 (no maximum) or at least the minimum. `maxDeviationBps` must be 0.25% to 10%. Both hop pools must exist, otherwise `NoRoute()`. `poolFee = 0` disables conversion for that quote |
+| `FeeRouter.setBuybackSchedule` | Owner | Bounded: cooldown `1m..1d`, pacing `1h..30d` (`>= 10 * cooldown`), min/max `0.001..500 OKB` |
+| `FeeRouter.setBuybackCallerReward` | Owner | Bounded: flat `<= 0.01 OKB`, share `<= 2%` of executed buy |
+| `FeeRouter.setBuybackPriceGuard` | Owner | Bounded: TWAP `5m..2h`, max deviation `1%..10%` |
+| `FeeRouter.setQuoteConversionRoute` / `lockQuoteConversionRoutes` / `proposeQuoteConversionRoute` | Owner | One-shot `lockQuoteConversionRoutes()` closes deploy window; configured route pools (`poolFee`, `intermediate`, `secondPoolFee`) are immutable (only bounded `maxDeviationBps`, nonzero `min/maxQuoteAmount`, and pause/resume remain adjustable); intermediates must be configured 1-hop quotes using their own `poolFee`; adding a route for an unconfigured/future quote requires a 48h public delay |
 | Buyback reserve withdrawal / unguarded executor | Nobody | Removed; funds can only flow through TWAP-guarded `pokeBuyback()` / `convertQuoteToBuyback()` |
 | `DirectLaunchFactory.setQuote` | Owner | Quote whitelist & starting MC presets |
 | `DirectLaunchFactory.setLaunchFeeOKB` | Owner | Launch fee configuration (currently `0.01 OKB`) |

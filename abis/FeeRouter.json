@@ -296,6 +296,19 @@
   },
   {
     "type": "function",
+    "name": "QUOTE_ROUTE_DELAY",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "SHORT_TWAP_WINDOW",
     "inputs": [],
     "outputs": [
@@ -475,6 +488,19 @@
   },
   {
     "type": "function",
+    "name": "cancelQuoteConversionRoute",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "claimCreatorFees",
     "inputs": [],
     "outputs": [],
@@ -587,6 +613,19 @@
   },
   {
     "type": "function",
+    "name": "executeQuoteConversionRoute",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "factory",
     "inputs": [],
     "outputs": [
@@ -623,6 +662,13 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lockQuoteConversionRoutes",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -749,6 +795,55 @@
   },
   {
     "type": "function",
+    "name": "pendingQuoteRoutes",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "intermediate",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "poolFee",
+        "type": "uint24",
+        "internalType": "uint24"
+      },
+      {
+        "name": "secondPoolFee",
+        "type": "uint24",
+        "internalType": "uint24"
+      },
+      {
+        "name": "maxDeviationBps",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "executeAfter",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "minQuoteAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "maxQuoteAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "platformTreasury",
     "inputs": [],
     "outputs": [
@@ -814,6 +909,49 @@
   },
   {
     "type": "function",
+    "name": "proposeQuoteConversionRoute",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "poolFee",
+        "type": "uint24",
+        "internalType": "uint24"
+      },
+      {
+        "name": "intermediate",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "secondPoolFee",
+        "type": "uint24",
+        "internalType": "uint24"
+      },
+      {
+        "name": "maxDeviationBps",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "minQuoteAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "maxQuoteAmount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "quoteConversionRoutes",
     "inputs": [
       {
@@ -857,6 +995,38 @@
         "name": "maxQuoteAmount",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quoteRoutePaused",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quoteRoutesLocked",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -1034,6 +1204,24 @@
         "name": "maxQuoteAmount",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setQuoteRoutePaused",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "paused",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "outputs": [],
@@ -1555,6 +1743,93 @@
   },
   {
     "type": "event",
+    "name": "QuoteConversionRouteCancelled",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "QuoteConversionRoutePaused",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "paused",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "QuoteConversionRouteProposed",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "poolFee",
+        "type": "uint24",
+        "indexed": false,
+        "internalType": "uint24"
+      },
+      {
+        "name": "intermediate",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "secondPoolFee",
+        "type": "uint24",
+        "indexed": false,
+        "internalType": "uint24"
+      },
+      {
+        "name": "maxDeviationBps",
+        "type": "uint16",
+        "indexed": false,
+        "internalType": "uint16"
+      },
+      {
+        "name": "minQuoteAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "maxQuoteAmount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "executeAfter",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "QuoteConversionRouteUpdated",
     "inputs": [
       {
@@ -1600,6 +1875,12 @@
         "internalType": "uint256"
       }
     ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "QuoteConversionRoutesLocked",
+    "inputs": [],
     "anonymous": false
   },
   {
@@ -1791,6 +2072,11 @@
   },
   {
     "type": "error",
+    "name": "InvalidIntermediate",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "InvalidMainToken",
     "inputs": []
   },
@@ -1807,6 +2093,11 @@
   {
     "type": "error",
     "name": "MainTokenNotLocked",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NoPendingQuoteRoute",
     "inputs": []
   },
   {
@@ -1868,7 +2159,27 @@
   },
   {
     "type": "error",
+    "name": "QuoteRouteDelayNotElapsed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "QuoteRouteLocked",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "QuoteRouteNotConfigured",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "QuoteRoutePaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "QuoteRoutesAlreadyLocked",
     "inputs": []
   },
   {
