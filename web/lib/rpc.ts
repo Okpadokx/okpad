@@ -85,6 +85,7 @@ export type FeeRouterState = {
   mainToken: Address;
   mainTokenLocked: boolean;
   platformTreasury: Address;
+  buybackExecutor: Address;
   pendingBuybackOKB: bigint;
   totalFeesCollected: bigint;
   totalCreatorFeesAccrued: bigint;
@@ -393,6 +394,7 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalOkbSpentOnBuybacks" }) },
       { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalMainTokenBurned" }) },
       { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "treasuryFees" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "buybackExecutor" }) },
     ]);
 
     const read = <T,>(index: number, abi: typeof launchpadAbi | typeof feeRouterAbi, name: string): T | null => {
@@ -488,6 +490,7 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       mainToken,
       mainTokenLocked: Boolean(read<boolean>(3, feeRouterAbi, "mainTokenLocked")),
       platformTreasury: (read<Address>(4, feeRouterAbi, "platformTreasury") ?? "0x0000000000000000000000000000000000000000") as Address,
+      buybackExecutor: (read<Address>(12, feeRouterAbi, "buybackExecutor") ?? "0x0000000000000000000000000000000000000000") as Address,
       pendingBuybackOKB: read<bigint>(5, feeRouterAbi, "pendingBuybackOKB") ?? 0n,
       totalFeesCollected: read<bigint>(6, feeRouterAbi, "totalFeesCollected") ?? 0n,
       totalCreatorFeesAccrued: read<bigint>(7, feeRouterAbi, "totalCreatorFeesAccrued") ?? 0n,

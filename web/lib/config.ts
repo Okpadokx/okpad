@@ -80,10 +80,9 @@ export function holderDividendFactoryReady(): boolean {
 }
 
 /**
- * Internal pre-launch E2E verification tokens (V12TEST, V12DIV) excluded from
- * the default Explore and Leaderboard feeds to keep the launchpad clean.
- * Both remain live on X Layer Mainnet 196 and directly accessible via /token/<address>.
- * See docs/V1_2_MAINNET_VERIFICATION.md for full transaction proofs.
+ * Internal pre-launch E2E verification tokens (V13STD, V13DIV, V12TEST, V12DIV)
+ * excluded from the default Explore and Leaderboard feeds to keep the launchpad clean.
+ * They remain live on X Layer Mainnet 196 and directly accessible via /token/<address>.
  */
 export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
   "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0", // V13STD (V1.3 pre-launch E2E proof)

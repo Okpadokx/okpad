@@ -20,6 +20,7 @@ import { WalletControls } from "@/components/WalletControls";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
+import { canExecuteBuyback, computeBuybackMinOut, isBuybackExecutor } from "@/lib/buyback";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import {
   APP_NAME,
@@ -48,6 +49,7 @@ import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
 import {
   getPublicClient,
+  quoteSwap,
   readBurnTape,
   readCreatorFees,
   readHolders,
@@ -2011,19 +2013,41 @@ function BurnView({
   setStatus: (v: string) => void;
   onDone: () => void;
 }) {
+  const pendingOkb = feeRouter?.pendingBuybackOKB ?? 0n;
+  const executorAddress = feeRouter?.buybackExecutor ?? "0x0000000000000000000000000000000000000000";
+  const isExecutor = isBuybackExecutor(account, executorAddress);
+  const canExecute = canExecuteBuyback({
+    deployed,
+    account,
+    buybackExecutor: executorAddress,
+    mainTokenLocked: Boolean(feeRouter?.mainTokenLocked),
+    mainToken: feeRouter?.mainToken,
+    pendingBuybackOKB: pendingOkb,
+  });
+
   async function execute() {
     if (!deployed) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to send the buyback transaction.");
+    if (!walletClient || !account || !provider) return setStatus("Connect the buyback executor wallet to run a buyback.");
     try {
       await assertSelectedChain(provider, chainKey);
-      const pending = feeRouter?.pendingBuybackOKB ?? 0n;
-      if (pending === 0n) throw new Error("No pending buyback OKB.");
+      if (!feeRouter?.mainTokenLocked || !feeRouter.mainToken || feeRouter.mainToken === "0x0000000000000000000000000000000000000000") {
+        throw new Error("Buyback & burn unlocks once the official platform token launches.");
+      }
+      if (!isExecutor) {
+        throw new Error("Only the designated buyback executor can run buybacks.");
+      }
+      if (pendingOkb === 0n) throw new Error("No pending buyback OKB.");
+      const wokb = CHAINS[chainKey].wokb;
+      if (!wokb) throw new Error("WOKB is not configured for this network.");
+      setStatus("Quoting buyback slippage floor…");
+      const quotedOut = await quoteSwap(chainKey, wokb, feeRouter.mainToken, pendingOkb);
+      const minTokensOut = computeBuybackMinOut(quotedOut);
       await preflightContract(getPublicClient(chainKey), {
         account,
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
         functionName: "executeBuybackAndBurn",
-        args: [pending, 1n],
+        args: [pendingOkb, minTokensOut],
       });
       const hash = await walletClient.writeContract({
         account,
@@ -2031,7 +2055,7 @@ function BurnView({
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
         functionName: "executeBuybackAndBurn",
-        args: [pending, 1n],
+        args: [pendingOkb, minTokensOut],
       });
       await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
       setStatus("Buyback and burn submitted.");
@@ -2070,13 +2094,25 @@ function BurnView({
           </p>
         ) : null}
 
-        <button
-          type="button"
-          className="mt-4 w-full rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover sm:w-auto"
-          onClick={execute}
-        >
-          Execute Buyback & Burn
-        </button>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={!canExecute}
+            className="w-full rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+            onClick={execute}
+          >
+            Execute Buyback & Burn
+          </button>
+          <span className="text-xs text-mute">
+            {!feeRouter?.mainTokenLocked
+              ? "Executor-only once the platform token is locked."
+              : isExecutor
+                ? "Connected as buyback executor (1% slippage floor via QuoterV2)."
+                : executorAddress !== "0x0000000000000000000000000000000000000000"
+                  ? `Executor-only (${shortAddr(executorAddress)}).`
+                  : "Executor-only."}
+          </span>
+        </div>
 
         {!deployed ? (
           <p className="mt-2.5 text-xs text-mute">Buyback counters will populate once the network is active.</p>
@@ -2095,7 +2131,7 @@ function BurnView({
           <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
             <div className="font-display text-sm font-semibold text-white">No burns yet</div>
             <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-mute">
-              Once the platform token launches, the buyback executor runs buybacks and every burn transaction will appear here.
+              Once the platform token launches, the designated buyback executor can run slippage-protected buybacks and every burn transaction will appear here.
             </p>
           </div>
         ) : (

@@ -36,6 +36,14 @@ const ERROR_ABI = [
   { type: "error", name: "PoolAlreadyDeployed", inputs: [] },
   { type: "error", name: "InvalidAsset", inputs: [] },
   { type: "error", name: "UnsupportedRewardAsset", inputs: [] },
+  { type: "error", name: "OnlyBuybackExecutor", inputs: [] },
+  { type: "error", name: "InvalidAmount", inputs: [] },
+  { type: "error", name: "InvalidRoute", inputs: [] },
+  { type: "error", name: "ZeroMinOut", inputs: [] },
+  { type: "error", name: "TwapUnavailable", inputs: [] },
+  { type: "error", name: "OnlyAuthorizedCollector", inputs: [] },
+  { type: "error", name: "DividendFactoryAlreadyLocked", inputs: [] },
+  { type: "error", name: "UnexpectedNft", inputs: [] },
 ] as const;
 
 const PLAIN: Record<string, string> = {
@@ -66,6 +74,14 @@ const PLAIN: Record<string, string> = {
   PoolAlreadyDeployed: "The holder dividend pool is already active for this token.",
   InvalidAsset: "That reward asset is not valid for this pool.",
   UnsupportedRewardAsset: "That reward asset is not supported by this pool.",
+  OnlyBuybackExecutor: "Only the designated buyback executor can run buybacks.",
+  InvalidAmount: "Enter a valid non-zero amount within the available balance.",
+  InvalidRoute: "The swap route is invalid.",
+  ZeroMinOut: "A non-zero slippage floor (minimum output) is required.",
+  TwapUnavailable: "Pool TWAP history is still warming up. Try again shortly or swap pending fees as an authorized collector.",
+  OnlyAuthorizedCollector: "Only the contract owner, token creator, or fee recipient can run this collector action.",
+  DividendFactoryAlreadyLocked: "The holder dividend factory is already locked.",
+  UnexpectedNft: "Only OKPad launch positions can be locked here.",
 };
 
 export function explainRevert(err: unknown, fallback = "The transaction would revert."): string {

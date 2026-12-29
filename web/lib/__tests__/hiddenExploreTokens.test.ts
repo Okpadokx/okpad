@@ -15,7 +15,7 @@ const V13STD = "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0";
 const V13DIV = "0x76e11840be7d1afa94e8cf9a11f868402e989cab";
 const NORMAL = "0x1111111111111111111111111111111111111111";
 
-test("HIDDEN_EXPLORE_TOKENS lists exactly the internal pre-launch verification tokens", () => {
+test("HIDDEN_EXPLORE_TOKENS lists the internal pre-launch verification tokens", () => {
   assert.equal(HIDDEN_EXPLORE_TOKENS.size, 4);
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13STD));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13DIV));
