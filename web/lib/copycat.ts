@@ -160,8 +160,8 @@ function compareLabel(input: string, targetValue: string): "same" | "similar" | 
   const a = stripSuffix(input);
   const b = stripSuffix(targetValue);
   if (a && a === b) return "same";
-  // One-character changes only count for labels of 4+ characters, to avoid noise on short tickers.
-  if (a.length >= 4 && b.length >= 4 && withinOneEdit(a, b)) return "similar";
+  // One-character changes only count for labels of 5+ characters: 4-letter tickers like USDC, USDG and USDT are different coins.
+  if (a.length >= 5 && b.length >= 5 && withinOneEdit(a, b)) return "similar";
   return null;
 }
 
@@ -205,7 +205,17 @@ export function findCopycatMatches(candidate: CopycatCandidate, targets: readonl
       }
     }
   }
-  return matches.sort((a, b) => (a.match === b.match ? 0 : a.match === "same" ? -1 : 1));
+  const sorted = matches.sort((a, b) => (a.match === b.match ? 0 : a.match === "same" ? -1 : 1));
+  // The same coin can be both a quote asset and a well-known coin; show it once per field.
+  const shown = new Set<string>();
+  return sorted.filter((m) => {
+    // "Bitcoin (BTC)" and "BTC" describe the same coin, so key on the ticker in parentheses when present.
+    const ticker = m.target.match(/\(([^)]+)\)$/)?.[1] ?? m.target;
+    const key = m.field + "|" + normalizeLabel(ticker);
+    if (shown.has(key)) return false;
+    shown.add(key);
+    return true;
+  });
 }
 
 /** Well-known coins and brands that copycat tokens commonly imitate. */

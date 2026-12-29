@@ -42,8 +42,8 @@ test("flags a copied name and ticker of an existing OKPad token", () => {
   assert.ok(m.some((x) => x.field === "ticker" && x.target.includes("MCAT")));
 });
 
-test("flags a one-letter ticker change and an 'Official' suffix", () => {
-  assert.ok(findCopycatMatches({ name: "", symbol: "MCXT" }, targets).some((x) => x.match === "similar"));
+test("flags a one-letter name change and an Official suffix", () => {
+  assert.ok(findCopycatMatches({ name: "", symbol: "MOOMCAT" }, targets).some((x) => x.match === "similar"));
   assert.ok(findCopycatMatches({ name: "Moon Cat Official", symbol: "ZZZZ" }, targets).some((x) => x.field === "name"));
 });
 
@@ -67,4 +67,11 @@ test("flags copied artwork across IPFS gateways", () => {
 test("a token does not match itself and unrelated tokens are not flagged", () => {
   assert.deepEqual(findCopycatMatches({ name: "Moon Cat", symbol: "MCAT", address: "0x00000000000000000000000000000000000000A1" }, targets), []);
   assert.deepEqual(findCopycatMatches({ name: "Sunny Meadow", symbol: "MEADOW" }, targets), []);
+});
+
+test("similar stablecoin tickers are not flagged as copies of each other, and duplicates are shown once", () => {
+  const m = findCopycatMatches({ name: "USD\u0421", symbol: "BTC" }, targets);
+  assert.ok(!m.some((x) => x.match === "similar"), JSON.stringify(m));
+  const usdcName = m.filter((x) => x.field === "name");
+  assert.equal(usdcName.length, 1);
 });
