@@ -39,7 +39,7 @@ Optional environment variable: `OKPAD_RPC_URL` sets a preferred X Layer RPC. Rea
 | `okpad_get_token` | Token info, pool, quote metadata, extra tax, LP NFT id and lock status in `LpLocker`, dividend pool status | Yes |
 | `okpad_calculate_fee_split` | Exact 70/10/20 wei split, with binary `holderDividendsEnabled` routing | No |
 | `okpad_predict_dividend_pool` | `HolderDividendFactory.predictPool(token)` plus deployment status | Yes |
-| `okpad_build_launch_tx` | Validated unsigned `DirectLaunchFactory.launch` / `launchQuoted` payload (`to`, `data`, `value`, `chainId: 196`) | Only when Holder Dividends need live prediction |
+| `okpad_build_launch_tx` | Validated unsigned `DirectLaunchFactory.launch` / `launchQuoted` payload (`to`, `data`, `value`, `chainId: 196`) | Only to report the predicted token and dividend pool |
 | `okpad_build_dividend_tx` | Unsigned `stake`, `unstake`, `claimAll`, or `syncRewards` calldata for a `HolderDividendPool` | Only when resolving a pool from a token |
 | `okpad_v2_calculate_antisnipe_fee` | OKPad V2 anti-snipe decay fee at any timestamp offset for `Off` / `Fast3s` / `Medium20s` / `Slow60s`, exactly as `OKPadV2Hook.quoteEffectiveFeePips` (pips, bps, percent, optional per-second curve) | No |
 | `okpad_v2_validate_launch_config` | Validates a full OKPad V2 launch config: buy/sell tax caps (<= 500 bps), 32-wallet exempt list, anti-snipe mode, fee pips, partner fee, modular `antiMev` / `autoBurn` / `deepenLp` flags, and binary Holder Dividends | No |
@@ -58,7 +58,7 @@ effectiveFeePips = baseFeePips + (launchFeePips - baseFeePips) * (duration - ela
 
 ## Holder Dividends rule
 
-Holder Dividends are binary (all-or-nothing). When enabled, the launch `feeRecipient` is the token's deterministic `HolderDividendPool`, so **100% of the 70% creator share** goes to stakers. The 10% treasury and 20% buyback & burn shares are unchanged. There is no partial split.
+Holder Dividends are binary (all-or-nothing). When enabled, the launch `feeRecipient` is the `HolderDividendFactory` (V1.3): `DirectLaunchFactory` deploys and attaches the token's deterministic `HolderDividendPool` in the same transaction, so **100% of the 70% creator share** goes to stakers. `predictedDividendPool` is still reported in the plan but is no longer used as the `feeRecipient`, and offline dividend launches no longer require it. The 10% treasury and 20% buyback & burn shares are unchanged. There is no partial split.
 
 ## Example
 

@@ -8,6 +8,10 @@ export const directLaunchFactoryAbi = [
   { type: "function", name: "tokenAt", stateMutability: "view", inputs: [{ name: "index", type: "uint256" }], outputs: [{ type: "address" }] },
   { type: "function", name: "isLaunchToken", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "bool" }] },
   { type: "function", name: "feeRecipientOf", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "address" }] },
+  { type: "function", name: "creatorOf", stateMutability: "view", inputs: [{ name: "token", type: "address" }], outputs: [{ type: "address" }] },
+  { type: "function", name: "creatorNonce", stateMutability: "view", inputs: [{ name: "creator", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "dividendFactory", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "dividendFactoryLocked", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
   { type: "function", name: "quoteOf", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "address" }] },
   { type: "function", name: "extraTaxBpsOf", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "uint16" }] },
   { type: "function", name: "creatorTokens", stateMutability: "view", inputs: [{ name: "creator", type: "address" }], outputs: [{ type: "address[]" }] },
@@ -166,13 +170,27 @@ export const feeRouterAbi = [
   { type: "function", name: "claimCreatorFeesQuote", stateMutability: "nonpayable", inputs: [{ name: "quote", type: "address" }], outputs: [] },
   { type: "function", name: "claimTreasuryFees", stateMutability: "nonpayable", inputs: [], outputs: [] },
   { type: "function", name: "claimTreasuryFeesQuote", stateMutability: "nonpayable", inputs: [{ name: "quote", type: "address" }], outputs: [] },
-  { type: "function", name: "executeBuybackAndBurn", stateMutability: "nonpayable", inputs: [{ name: "minTokensOut", type: "uint256" }], outputs: [{ name: "tokensBurned", type: "uint256" }] },
+  { type: "function", name: "buybackExecutor", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "setBuybackExecutor", stateMutability: "nonpayable", inputs: [{ name: "executor", type: "address" }], outputs: [] },
+  {
+    type: "function",
+    name: "executeBuybackAndBurn",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "amountIn", type: "uint256" },
+      { name: "minTokensOut", type: "uint256" },
+    ],
+    outputs: [{ name: "tokensBurned", type: "uint256" }],
+  },
   {
     type: "function",
     name: "executeBuybackAndBurnQuote",
     stateMutability: "nonpayable",
     inputs: [
       { name: "quote", type: "address" },
+      { name: "amountIn", type: "uint256" },
+      { name: "path", type: "bytes" },
+      { name: "minWokbOut", type: "uint256" },
       { name: "minTokensOut", type: "uint256" },
     ],
     outputs: [{ name: "tokensBurned", type: "uint256" }],
@@ -197,12 +215,33 @@ export const feeRouterAbi = [
       { name: "tokensBurned", type: "uint256", indexed: false },
     ],
   },
+  {
+    type: "event",
+    name: "QuoteBuybackAndBurn",
+    inputs: [
+      { name: "quote", type: "address", indexed: true },
+      { name: "quoteSpent", type: "uint256", indexed: false },
+      { name: "okbOut", type: "uint256", indexed: false },
+      { name: "tokensBurned", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "BuybackExecutorUpdated",
+    inputs: [
+      { name: "oldExecutor", type: "address", indexed: true },
+      { name: "newExecutor", type: "address", indexed: true },
+    ],
+  },
 ] as const;
 
 export const lpLockerAbi = [
   { type: "function", name: "POOL_FEE", stateMutability: "view", inputs: [], outputs: [{ type: "uint24" }] },
   { type: "function", name: "factory", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
   { type: "function", name: "positionOf", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "pendingTokenFees", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "TWAP_WINDOW", stateMutability: "view", inputs: [], outputs: [{ type: "uint32" }] },
+  { type: "function", name: "MIN_TWAP_WINDOW", stateMutability: "view", inputs: [], outputs: [{ type: "uint32" }] },
   {
     type: "function",
     name: "collectFeesForToken",
@@ -216,6 +255,28 @@ export const lpLockerAbi = [
     stateMutability: "nonpayable",
     inputs: [{ name: "tokenId", type: "uint256" }],
     outputs: [{ name: "routedOkb", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "swapPendingTokenFees",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "token", type: "address" },
+      { name: "amountIn", type: "uint256" },
+      { name: "minQuoteOut", type: "uint256" },
+    ],
+    outputs: [{ name: "quoteOut", type: "uint256" }],
+  },
+  { type: "error", name: "TwapUnavailable", inputs: [] },
+  {
+    type: "event",
+    name: "PendingTokenFeesSwapped",
+    inputs: [
+      { name: "token", type: "address", indexed: true },
+      { name: "quote", type: "address", indexed: true },
+      { name: "amountIn", type: "uint256", indexed: false },
+      { name: "quoteOut", type: "uint256", indexed: false },
+    ],
   },
   {
     type: "event",

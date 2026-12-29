@@ -151,7 +151,7 @@ test("binary Holder Dividends routes 100% of the 70% creator share to the predic
     { resolver },
   );
   assert.equal(plan.holderDividendsEnabled, true);
-  assert.equal(plan.feeRecipient.toLowerCase(), PREDICTED_POOL);
+  assert.equal(plan.feeRecipient.toLowerCase(), XLAYER_MAINNET_ADDRESSES.HolderDividendFactory.toLowerCase());
   assert.equal(plan.feeRecipientSource, "holder-dividend-pool");
   assert.equal(plan.predictedToken, PREDICTED_TOKEN);
   assert.equal(plan.predictedDividendPool, PREDICTED_POOL);
@@ -160,7 +160,7 @@ test("binary Holder Dividends routes 100% of the 70% creator share to the predic
   assert.equal(predictTokenCalls, 1);
   assert.equal(predictPoolCalls, 1);
   const decoded = decodeFunctionData({ abi: directLaunchFactoryAbi, data: plan.tx.data });
-  assert.equal(decoded.args[3].toLowerCase(), PREDICTED_POOL);
+  assert.equal(decoded.args[3].toLowerCase(), XLAYER_MAINNET_ADDRESSES.HolderDividendFactory.toLowerCase());
 
   await assert.rejects(
     buildPartnerLaunchPlan(base, { name: "Div", symbol: "DIV", creator: CREATOR, holderDividendsEnabled: true, feeRecipient: TREASURY }, { resolver }),
@@ -184,7 +184,7 @@ test("precomputed predictions skip resolver calls and salt is deterministic", as
     { name: "Pre", symbol: "PRE", creator: CREATOR, holderDividendsEnabled: true, predictedDividendPool: PREDICTED_POOL },
     { resolver },
   );
-  assert.equal(plan.feeRecipient.toLowerCase(), PREDICTED_POOL);
+  assert.equal(plan.feeRecipient.toLowerCase(), XLAYER_MAINNET_ADDRESSES.HolderDividendFactory.toLowerCase());
   assert.equal(predictTokenCalls + predictPoolCalls, 0);
   const s1 = derivePartnerSalt("partner-one", CREATOR, "Pre", "PRE");
   const s2 = derivePartnerSalt("partner-one", CREATOR, "Pre", "PRE");

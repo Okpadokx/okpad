@@ -57,7 +57,7 @@ launch options (dry-run only; the CLI never signs or broadcasts):
   --initial-okb-buy-wei <wei>  Initial buy in OKB wei, OKB quote only (default 0)
   --quote-buy-amount <units>   Initial buy in quote units, pulled from the creator (default 0)
   --creator <address>          Predict the token address and dividend pool for this creator (live read)
-  --holder-dividends           Route fees to the predicted dividend pool (requires --creator)
+  --holder-dividends           Route fees to the token's dividend pool via the dividend factory
   --check-live                 Verify the quote is enabled on-chain and read the live launch fee
 `;
 

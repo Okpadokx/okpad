@@ -159,9 +159,9 @@ export const TOOLS: readonly ToolDefinition[] = [
         offline: {
           type: "boolean",
           description:
-            "If true and Holder Dividends are enabled, skip live prediction; predictedDividendPool must then be supplied.",
+            "If true, skip live reads. Holder Dividends launches pass the HolderDividendFactory as feeRecipient (V1.3), so no prediction is required.",
         },
-        predictedDividendPool: { ...addressSchema, description: "Optional precomputed dividend pool" },
+        predictedDividendPool: { ...addressSchema, description: "Optional precomputed dividend pool, reported in the plan (not used as feeRecipient)" },
       },
       required: ["name", "symbol", "creator"],
       additionalProperties: false,
@@ -601,9 +601,6 @@ async function buildLaunchTx(args: Args) {
   const holderDividendsEnabled = optionalBool(args, "holderDividendsEnabled");
   const offline = optionalBool(args, "offline") ?? false;
   const predictedDividendPool = optionalAddress(args, "predictedDividendPool");
-  if (offline && holderDividendsEnabled && !predictedDividendPool) {
-    throw new ToolInputError("offline Holder Dividends launches require predictedDividendPool");
-  }
 
   const request: PartnerLaunchRequest = {
     name,

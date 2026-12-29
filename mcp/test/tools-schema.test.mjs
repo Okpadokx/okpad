@@ -9,7 +9,7 @@ import { TOOLS, callTool, jsonReplacer, ToolInputError } from "../dist/tools.js"
 import { handleMessage, handleRaw, SERVER_NAME } from "../dist/server.js";
 
 const CREATOR = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A";
-const POOL = "0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74";
+const POOL = "0x4De88b13117332bb16e4D3517d7B8477088E1fEA";
 const plain = (v) => JSON.parse(JSON.stringify(v, jsonReplacer));
 
 async function expectInputError(name, args, pattern) {
