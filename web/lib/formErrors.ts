@@ -1,6 +1,6 @@
 import { isAddress } from "viem";
-import { parseOkb, parseQuoteUnits } from "./format.ts";
-import { sanitizeText, sanitizeUrl } from "./metadata.ts";
+import { parseQuoteUnits } from "./format.ts";
+import { sanitizeLaunchText, sanitizeText, sanitizeUrl } from "./metadata.ts";
 
 /**
  * Plain-language form validation and error text for the launch form and the
@@ -47,9 +47,10 @@ export type LaunchFormInput = {
   quote: { kind: string; symbol: string; decimals: number };
 };
 
-function textProblem(raw: string, max: number, label: string): string | null {
+function textProblem(raw: string, max: number, label: string, launchText = false): string | null {
   try {
-    sanitizeText(raw, max);
+    if (launchText) sanitizeLaunchText(raw, max);
+    else sanitizeText(raw, max);
     return null;
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
@@ -75,13 +76,13 @@ export function validateLaunchForm(input: LaunchFormInput): LaunchFieldErrors {
 
   if (!strip(input.name)) errors.name = "Enter a token name.";
   else {
-    const problem = textProblem(input.name, 32, "Name");
+    const problem = textProblem(input.name, 32, "Name", true);
     if (problem) errors.name = problem;
   }
 
   if (!strip(input.symbol)) errors.symbol = "Enter a ticker, for example HMM.";
   else {
-    const problem = textProblem(input.symbol, 12, "Ticker");
+    const problem = textProblem(input.symbol, 12, "Ticker", true);
     if (problem) errors.symbol = problem;
   }
 
@@ -105,7 +106,8 @@ export function validateLaunchForm(input: LaunchFormInput): LaunchFieldErrors {
   const buy = input.devBuy.trim();
   if (buy) {
     try {
-      const amount = input.quote.kind === "okb" ? parseOkb(buy) : parseQuoteUnits(buy, input.quote.decimals);
+      // parseQuoteUnits also accepts ".5" and "5.", which are valid amounts; submit parses the same way.
+      const amount = parseQuoteUnits(buy, input.quote.kind === "okb" ? 18 : input.quote.decimals);
       if (amount < 0n) errors.devBuy = "Enter a valid initial buy amount, or leave it blank.";
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
@@ -151,14 +153,17 @@ export function plainActionError(err: unknown, fallback: string, quoteSymbol = "
   }
   if (/NotActivated/i.test(text)) {
     return quoteSymbol && quoteSymbol !== "OKB"
-      ? "Launches paired with " + quoteSymbol + " aren't working on the current contracts. Choose OKB as the pair, or try again after the contracts are upgraded."
-      : "This action isn't working on the current contracts. Try again after the contracts are upgraded.";
+      ? "Launches paired with " + quoteSymbol + " aren't available right now. Nothing was sent. Choose OKB as the pair, or try again later."
+      : "This action isn't available right now. Nothing was sent. Try again later.";
   }
   if (/insufficient funds|gas required exceeds/i.test(text)) {
     return "Your wallet doesn't have enough OKB to pay for this. Add some OKB and try again.";
   }
   if (/Switch the wallet|chain mismatch|does not match the target chain|Unrecognized chain/i.test(text)) {
     return "Switch your wallet to X Layer (chain 196) and try again.";
+  }
+  if (/waitfortransactionreceipt|waiting for transaction/i.test(text) && /timed? ?out|timeout/i.test(text)) {
+    return SENT_NOT_CONFIRMED_MESSAGE;
   }
   if (/timed? ?out|timeout/i.test(text)) {
     return "The network or your wallet took too long to answer. Check your wallet and connection, then try again.";
@@ -176,6 +181,26 @@ export function plainActionError(err: unknown, fallback: string, quoteSymbol = "
     return fallback;
   }
   return first;
+}
+
+/** Shown when a transaction was broadcast but X Layer has not confirmed it yet. Never invites a retry. */
+export const SENT_NOT_CONFIRMED_MESSAGE =
+  "Your transaction was sent but X Layer hasn't confirmed it yet. It may still go through. Check your wallet activity or the X Layer explorer before trying again, so you don't send it twice.";
+
+/** True when a broadcast transaction was mined and reverted (see waitForSuccessfulReceipt). */
+export function isRevertError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  return /failed on X Layer \(transaction reverted\)/i.test(raw);
+}
+
+/**
+ * Waits for a wallet prompt or a broadcast transaction to settle, without giving up.
+ * Timing out here would unlock the button while the wallet can still confirm later,
+ * and a retry could then launch or pay twice. If it is slow, onSlow updates the message instead.
+ */
+export function waitForWallet<T>(promise: Promise<T>, onSlow: () => void, ms = WALLET_TIMEOUT_MS): Promise<T> {
+  const timer = setTimeout(onSlow, ms);
+  return promise.finally(() => clearTimeout(timer));
 }
 
 /** Rejects with a plain timeout error if the promise does not settle in time. */
