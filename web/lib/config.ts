@@ -80,17 +80,31 @@ export function holderDividendFactoryReady(): boolean {
 }
 
 /**
- * Internal pre-launch E2E verification tokens (V13STD, V13DIV, V12TEST, V12DIV)
- * excluded from the default Explore and Leaderboard feeds to keep the launchpad clean.
- * They remain live on X Layer Mainnet 196 and directly accessible via /token/<address>.
+ * Internal pre-launch E2E verification tokens (V13STD, V13DIV, V14STD, V12TEST, V12DIV)
+ * kept out of the public site: they are filtered from the public snapshot
+ * (/api/snapshot and the home page payload), Explore, Trade, Leaderboard, profiles,
+ * and search, and their /token/<address> pages, token API, market API, share cards,
+ * and comments are not served.
+ * They remain live on X Layer Mainnet 196 and readable directly on-chain.
  */
 export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
   "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0", // V13STD (V1.3 pre-launch E2E proof)
-  "0x76e11840be7d1afa94e8cf9a11f868402e989cab",
-  "0x43d04e777669482c51401bf3305a585f4839e4a0", // V13DIV (V1.3 pre-launch atomic dividend E2E proof)
+  "0x76e11840be7d1afa94e8cf9a11f868402e989cab", // V13DIV (V1.3 pre-launch atomic dividend E2E proof)
+  "0x43d04e777669482c51401bf3305a585f4839e4a0", // V14STD (V1.4 pre-launch smoke test)
   "0xe18e7d6b3f0b981dc5640f6171a7f51915199320", // V12TEST (V1.2 pre-launch E2E proof)
   "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8", // V12DIV (V1.2 pre-launch dividend E2E proof)
 ]);
+
+/**
+ * Public view of a launch snapshot: internal pre-launch verification tokens are removed
+ * from `tokens`, so /api/snapshot and the server-rendered home page never carry them.
+ * Protocol-level fields (fee router totals, pending buyback, launch fee) are on-chain
+ * aggregates and are returned unchanged.
+ */
+export function publicLaunchSnapshot<T extends { tokens: readonly { address: string }[] }>(snapshot: T): T {
+  const tokens = visibleExploreTokens(snapshot.tokens);
+  return tokens.length === snapshot.tokens.length ? snapshot : ({ ...snapshot, tokens } as T);
+}
 
 /** True when a token address is one of the internal pre-launch verification tokens (case-insensitive). */
 export function isHiddenExploreToken(address: string | null | undefined): boolean {

@@ -1789,7 +1789,17 @@ function EarnView({
     if (!LP_LOCKER_ADDRESS) return setStatus("Awaiting deployment.");
     try {
       await assertSelectedChain(provider, chainKey);
-      const targets = mine.length > 0 ? mine : tokens;
+      // The public snapshot leaves out internal verification tokens, but collecting still
+      // covers them, so the collect targets come from the launchpad's full token list.
+      let pool = tokens;
+      try {
+        const fullState = await readLaunchpadState(chainKey);
+        if (fullState.tokens.length > 0) pool = fullState.tokens;
+      } catch {
+        /* fall back to the tokens already loaded */
+      }
+      const owned = pool.filter((t) => account && (t.creator === account || t.feeRecipient === account));
+      const targets = owned.length > 0 ? owned : pool;
       if (targets.length === 0) throw new Error("Launch a token before collecting fees.");
       const client = getPublicClient(chainKey);
       let collected = 0;

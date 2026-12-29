@@ -8,7 +8,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
-import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady } from "@/lib/config";
+import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
 import { formatOkb, formatTokens, formatUsdCompact, pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import {
@@ -84,10 +84,13 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         if (cancelled) return;
         setDeployed(state.deployed);
         setReady(true);
-        setTokens(state.tokens);
+        // Internal pre-launch verification tokens stay off profile pages, including when the
+        // snapshot API is unavailable and the browser reads the launchpad directly.
+        const publicTokens = visibleExploreTokens(state.tokens);
+        setTokens(publicTokens);
         setBalance(okb);
         const held: { token: TokenRow; balance: bigint }[] = [];
-        for (const token of state.tokens) {
+        for (const token of publicTokens) {
           try {
             const bal = await readTokenBalance(wallet.chainKey, token.address, address);
             if (bal > 0n) held.push({ token, balance: bal });
@@ -99,12 +102,12 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         const [shares, fees, trades] = await Promise.all([
           readCreatorFeeShares(wallet.chainKey, address).catch(() => []),
           readCreatorFees(wallet.chainKey, address).catch(() => 0n),
-          readTradeTape(wallet.chainKey, state.tokens).catch(() => []),
+          readTradeTape(wallet.chainKey, publicTokens).catch(() => []),
         ]);
         if (cancelled) return;
         setFeeShares(shares);
         setClaimable(fees);
-        setTape(trades.filter((item) => item.trader.toLowerCase() === address.toLowerCase()));
+        setTape(visibleExploreTape(trades.filter((item) => item.trader.toLowerCase() === address.toLowerCase())));
       } catch {
         if (!cancelled) {
           setReady(true);
@@ -170,7 +173,16 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const client = getPublicClient(wallet.chainKey);
-      for (const token of feeTokens) {
+      // Collect from the launchpad's full token list so fees on tokens that are not
+      // listed publicly (internal verification tokens) can still be collected here.
+      let collectTokens = feeTokens;
+      try {
+        const fullState = await readLaunchpadState(wallet.chainKey);
+        collectTokens = fullState.tokens.filter((token) => token.feeRecipient.toLowerCase() === wallet.account!.toLowerCase());
+      } catch {
+        /* fall back to the tokens already loaded for this profile */
+      }
+      for (const token of collectTokens) {
         try {
           await preflightContract(client, {
             account: wallet.account,

@@ -1,6 +1,6 @@
 import type { ChainKey } from "./chains";
 import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
-import { isHiddenExploreToken } from "./config";
+import { isHiddenExploreToken, publicLaunchSnapshot } from "./config";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
 import { readLaunchpadState, readTelemetry } from "./rpc";
@@ -63,6 +63,10 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
 }
 
 export async function getLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
+  return publicLaunchSnapshot(await readCachedLaunchSnapshot(chainKey));
+}
+
+async function readCachedLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
   const now = Date.now();
   const cached = snapshotCache.get(chainKey);
   if (cached && cached.freshUntil > now) return cached.value;
