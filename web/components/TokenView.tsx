@@ -315,7 +315,13 @@ export function TokenView({
   const top10Pct = (() => {
     if (market && market.holders.length > 0) return market.top10Pct.toFixed(2);
     if (!token || token.totalSupply === 0n || holders.length === 0) return "0";
-    const top = holders.slice(0, 10).reduce((sum, holder) => sum + holder.balance, 0n);
+    const excluded = new Set(
+      [token.pool, LP_LOCKER_ADDRESS, "0x000000000000000000000000000000000000dEaD", "0x0000000000000000000000000000000000000000"].map((a) => a.toLowerCase()),
+    );
+    const top = holders
+      .filter((holder) => !excluded.has(holder.address.toLowerCase()))
+      .slice(0, 10)
+      .reduce((sum, holder) => sum + holder.balance, 0n);
     const bps = (top * 10_000n) / token.totalSupply;
     return (Number(bps) / 100).toFixed(2);
   })();
