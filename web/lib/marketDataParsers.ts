@@ -359,7 +359,14 @@ export function computeTopHolders(
       label: labelHolder(row.address, ctx),
     };
   });
-  const top10Sum = sorted.slice(0, 10).reduce((s, r) => s + r.balance, 0n);
+  // The pool, burned tokens, and the LP locker are not holders, so they are left out of the top 10 share.
+  const excluded = new Set(
+    [ctx.pool, ctx.lpLocker || DEFAULT_LP_LOCKER, DEAD_ADDRESS, ZERO_ADDR].map((a) => a.toLowerCase()),
+  );
+  const top10Sum = sorted
+    .filter((row) => !excluded.has(row.address.toLowerCase()))
+    .slice(0, 10)
+    .reduce((s, r) => s + r.balance, 0n);
   const top10Bps = supply > 0n ? Number((top10Sum * 10_000n) / supply) : 0;
   return {
     holders: top25,

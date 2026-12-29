@@ -191,3 +191,42 @@ export function parseTradeAmount(input: string, side: "buy" | "sell", inputDecim
   if (inputDecimals === 18) return parseOkb(input);
   return parseQuoteUnits(input, inputDecimals);
 }
+
+export type PoolQuoteLiquidity = {
+  /** Quote asset actually held by the pool, e.g. "0.0059 OKB". */
+  value: string;
+  /** USD value of that quote amount, e.g. "$0.51". Empty when no USD price is known. */
+  usd: string;
+};
+
+function quoteUnitsToDecimalString(amount: bigint, decimals: number): string {
+  const safeDecimals = Number.isInteger(decimals) && decimals >= 0 && decimals <= 36 ? decimals : 18;
+  const base = 10n ** BigInt(safeDecimals);
+  const whole = amount / base;
+  const fraction = (amount % base).toString().padStart(safeDecimals, "0").replace(/0+$/u, "");
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+/**
+ * Liquidity shown on token cards: the quote asset actually sitting in the pool
+ * (not Uniswap's raw in-range L value), scaled by that quote's own decimals,
+ * plus its USD value when the quote's USD price is known.
+ */
+export function formatPoolQuoteLiquidity(
+  amount: bigint | null | undefined,
+  decimals = 18,
+  symbol = "OKB",
+  quoteUsd?: number | null,
+): PoolQuoteLiquidity {
+  if (amount === undefined || amount === null) return { value: "—", usd: "" };
+  const safeDecimals = Number.isInteger(decimals) && decimals >= 0 && decimals <= 36 ? decimals : 18;
+  const units = Number(quoteUnitsToDecimalString(amount, safeDecimals));
+  const value = `${amount > 0n && units < 0.0001 ? "<0.0001" : formatDexNumber(units, 4)} ${symbol}`;
+  if (amount === 0n) return { value, usd: "$0" };
+  if (quoteUsd === undefined || quoteUsd === null || !Number.isFinite(quoteUsd) || quoteUsd <= 0) {
+    return { value, usd: "" };
+  }
+  const usdValue = units * quoteUsd;
+  const usd = usdValue > 0 && usdValue < 0.01 ? "<$0.01" : formatUsdVolume(usdValue);
+  return { value, usd };
+}

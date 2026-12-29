@@ -453,7 +453,13 @@ export function TokenView({
   const top10Pct = (() => {
     if (market && market.holders.length > 0) return market.top10Pct.toFixed(2);
     if (!token || token.totalSupply === 0n || holders.length === 0) return "0";
-    const top = holders.slice(0, 10).reduce((sum, holder) => sum + holder.balance, 0n);
+    const excluded = new Set(
+      [token.pool, LP_LOCKER_ADDRESS, "0x000000000000000000000000000000000000dEaD", "0x0000000000000000000000000000000000000000"].map((a) => a.toLowerCase()),
+    );
+    const top = holders
+      .filter((holder) => !excluded.has(holder.address.toLowerCase()))
+      .slice(0, 10)
+      .reduce((sum, holder) => sum + holder.balance, 0n);
     const bps = (top * 10_000n) / token.totalSupply;
     return (Number(bps) / 100).toFixed(2);
   })();
@@ -625,6 +631,14 @@ export function TokenView({
                 <span>{token.quoteSymbol}</span>
                 <span>·</span>
                 <span>{`Tax: ${token.extraTaxBps / 100}%`}</span>
+                {token.extraTaxBps > 0 ? (
+                  <>
+                    <span>·</span>
+                    <span data-testid="tax-scope-note">
+                      Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+                    </span>
+                  </>
+                ) : null}
                 <span>·</span>
                 <span>Top 10 Holders {top10Pct}%</span>
                 <span>·</span>
@@ -894,7 +908,7 @@ export function TokenView({
                     </div>
                   ))
                 ) : tape.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-white/10 bg-white/[0.015] px-3 py-5 text-center text-sm text-zinc-400">{marketLoading ? "Loading trades…" : "No trades recorded yet."}</p>
+                  <p className="rounded-lg border border-dashed border-white/10 bg-white/[0.015] px-3 py-5 text-center text-sm text-zinc-400">{marketLoading ? "Loading trades…" : "No recent trades."}</p>
                 ) : (
                   tape.slice(0, 12).map((item) => (
                     <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
