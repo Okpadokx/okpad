@@ -1,6 +1,8 @@
+> **Superseded:** This document records the superseded V1.1 deployment. For the live V1.5 deployment on X Layer Mainnet (196), see [Contracts](../contracts.md) and [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md).
+
 # OKPad V1.1 Live X Layer Mainnet (196) Verification & Security QA Report
 
-> **Historical:** This report covers the V1.1 deployment, which has been superseded by the live V1.5 deployment. See [`docs/V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md) for the current contracts and proofs.
+> **Historical:** This report covers the V1.1 deployment, which has been superseded by later deployments. V1.4 is also superseded. See [`docs/V1_5_MAINNET_VERIFICATION.md`](../v1-5-mainnet-verification.md) for the live V1.5 contracts and proofs.
 
 **Date:** December 28, 2026  
 **Network:** X Layer Mainnet (`chainId: 196`, RPC `https://rpc.xlayer.tech`)  
@@ -81,14 +83,14 @@ Executed from deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` across block
 
 ### Explore Feed Visibility
 
-`V11TEST` and `V11DIV` were internal pre-launch end-to-end verification launches, created only to prove the live V1.1 contracts worked on Mainnet. To keep the public launchpad free of test or spam-looking entries, both are filtered out of the default Explore feed (including its live trade tape and token count), the Leaderboard (Top Markets, Top Creators, and Top Traders), and the jump-search token list on `https://okpad.family`. The filter is the `HIDDEN_EXPLORE_TOKENS` set in [`web/lib/config.ts`](../web/lib/config.ts).
+`V11TEST` and `V11DIV` were internal pre-launch end-to-end verification launches, created only to prove the live V1.1 contracts worked on Mainnet. To keep the public launchpad free of test or spam-looking entries, both are filtered out of the default Explore feed (including its live trade tape and token count), the Leaderboard (Top Markets, Top Creators, and Top Traders), and the jump-search token list on `https://okpad.family`. The filter is the `HIDDEN_EXPLORE_TOKENS` set in [`web/lib/config.ts`](../../web/lib/config.ts).
 
 Nothing was removed on-chain. Both tokens remain live on X Layer Mainnet `196`, and their pages stay directly accessible for anyone checking these proofs:
 
 - `V11TEST`: [`https://okpad.family/token/0x744fa9A12B62393Af0557af5CC71821B78Cd066a`](https://okpad.family/token/0x744fa9A12B62393Af0557af5CC71821B78Cd066a)
 - `V11DIV`: [`https://okpad.family/token/0x10393dE19F9964a47C320EC6A208574e43611603`](https://okpad.family/token/0x10393dE19F9964a47C320EC6A208574e43611603)
 
-The public `/api/snapshot` and `/api/token/<address>/market` endpoints still return both tokens, so integrations and [`scripts/verify-production.mjs`](../scripts/verify-production.mjs) are unaffected. Pasting either full token address into jump search still opens its token page.
+The public `/api/snapshot` and `/api/token/<address>/market` endpoints still return both tokens, so integrations and [`scripts/verify-production.mjs`](../../scripts/verify-production.mjs) are unaffected. Pasting either full token address into jump search still opens its token page.
 
 **Remaining traces removed in v1.5.3.** After v1.5.2, a few public surfaces still showed the verification tokens or numbers derived from them. v1.5.3 removes those too:
 
@@ -118,7 +120,7 @@ Executed via `forge test --match-path test/V1_1LiveForkVerification.t.sol --fork
 ### B. Full Fuzz (`--fuzz-runs 1500`) & Stateful Invariant Stress Suite
 Executed via `forge test --no-match-path ".*Fork.*" --fuzz-runs 1500 --summary`:
 
-- **Result (point-in-time, commit base `68de6ed`):** **29 test suites · 221 tests passed · 0 failed · 0 skipped**. This is a historical snapshot of that run. The current v1.7.0 baseline is **237 passed across 28 non-fork suites** (`forge test --no-match-path "*Fork*" --summary`), plus 32 fork tests across 9 suites; see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+- **Result (point-in-time, commit base `68de6ed`):** **29 test suites · 221 tests passed · 0 failed · 0 skipped**. This is a historical snapshot of that run. The current v1.7.0 baseline is **237 passed across 28 non-fork suites** (`forge test --no-match-path "*Fork*" --summary`), plus 32 fork tests across 9 suites; see [`docs/AUDIT_READINESS_REPORT.md`](../security/internal-reviews.md).
 - Covers `AdversarialDrainAuditTest` (16 tests), `EdgeCaseAdversarialTest` (30 tests), `OKPadSecurityEdgeCasesTest` (18 tests), `OKPadV1_1SecurityFixesTest` (8 tests), `OKPadReferralVaultTest` (26 tests), and **7 stateful invariant suites** (`AdversarialProtocolInvariantTest`, `InvariantProtocolTest`, `FeeRouterInvariantTest`, `OKPadInvariantTest`, `OKPadHolderDividendsInvariantTest`, `OKPadReferralVaultInvariantTest`, `OKPadV2InvariantTest`) at `128` runs × `64` depth (`8,192` calls each).
 
 ---
