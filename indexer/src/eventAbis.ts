@@ -1,7 +1,7 @@
 /**
  * Event ABIs indexed from X Layer Mainnet.
  * Names and signatures were checked against abis/*.json (Foundry exports of the
- * deployed V1 contracts) and contracts/src/HolderDividendFactory.sol.
+ * deployed V1.1 contracts) and contracts/src/HolderDividendFactory.sol.
  *
  * Note: the factory emits QuoteConfigured(address indexed quote, bool allowed, ...)
  * when a quote asset is allowed or disallowed. There is no QuoteAllowed event.

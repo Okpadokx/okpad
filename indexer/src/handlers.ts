@@ -3,7 +3,7 @@
  * These functions do not talk to RPC. A runner feeds decoded events in chain order.
  */
 
-export const DEPLOY_BLOCK = 79_646_597n;
+export const DEPLOY_BLOCK = 79_733_501n;
 
 export const CONTRACTS = {
   DirectLaunchFactory: "0x6312f9f362d13fc18b1cd38adecf451175b55b74",

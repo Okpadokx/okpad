@@ -6,7 +6,7 @@
  *
  * Checks:
  *   - required top-level fields, list name/keyword/tag constraints
- *   - exactly 32 tokens, all on chainId 196
+ *   - exactly 29 tokens, all on chainId 196
  *   - valid 0x + 40 hex addresses with correct EIP-55 checksums
  *   - 0 duplicate addresses (case-insensitive) and 0 duplicate symbols
  *   - decimals are integers in 0..255
@@ -193,7 +193,7 @@ if (list.tags !== undefined) {
 const TOKEN_KEYS = new Set(["chainId", "address", "decimals", "name", "symbol", "logoURI", "tags", "extensions"]);
 const tokens = Array.isArray(list.tokens) ? list.tokens : [];
 if (!Array.isArray(list.tokens)) fail("tokens must be an array");
-if (tokens.length !== 32) fail(`expected exactly 32 tokens, found ${tokens.length}`);
+if (tokens.length !== 29) fail(`expected exactly 29 tokens, found ${tokens.length}`);
 
 const seenAddresses = new Map();
 const seenSymbols = new Map();
@@ -274,7 +274,7 @@ try {
 } catch (err) {
   fail(err.message);
 }
-if (webQuotes.length !== 32) fail(`web/lib/quotes.ts parsed ${webQuotes.length} quote assets, expected 32`);
+if (webQuotes.length !== 29) fail(`web/lib/quotes.ts parsed ${webQuotes.length} quote assets, expected 29`);
 
 const bySymbol = new Map(tokens.map((t) => [t.symbol, t]));
 for (const q of webQuotes) {
@@ -296,7 +296,7 @@ for (const t of tokens) {
 try {
   const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, "deployments/xlayer-196-quotes.json"), "utf8"));
   if (manifest.chainId !== 196) fail(`deployments/xlayer-196-quotes.json chainId is ${manifest.chainId}`);
-  if (manifest.quotes.length !== 32) fail(`deployments/xlayer-196-quotes.json has ${manifest.quotes.length} quotes`);
+  if (manifest.quotes.length !== 29) fail(`deployments/xlayer-196-quotes.json has ${manifest.quotes.length} quotes`);
   const manifestByAddr = new Map(manifest.quotes.map((q) => [q.address.toLowerCase(), q]));
   for (const t of tokens) {
     const q = manifestByAddr.get(String(t.address).toLowerCase());

@@ -47,7 +47,7 @@ X: https://x.com/okpadfamily
 
 ## Data files
 
-- Quote asset token list (32 verified X Layer quote assets): https://github.com/Okpadokx/okpad/blob/main/tokenlists/xlayer-196.tokenlist.json
+- Quote asset token list (29 verified X Layer quote assets): https://github.com/Okpadokx/okpad/blob/main/tokenlists/xlayer-196.tokenlist.json
 - Deployment manifest: https://github.com/Okpadokx/okpad/blob/main/deployments/xlayer-196.json
 - Quote registry: https://github.com/Okpadokx/okpad/blob/main/deployments/xlayer-196-quotes.json
 - Ecosystem integration guide: https://github.com/Okpadokx/okpad/blob/main/docs/ECOSYSTEM_INTEGRATIONS.md

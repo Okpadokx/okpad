@@ -18,18 +18,18 @@ All 6 live V1.1 core contracts are **Sourcify exact-match** verified (both creat
 
 | Contract | Source File | Lines | Live V1.1 Mainnet `196` Address | Sourcify Verification |
 | --- | --- | ---: | --- | --- |
-| `DirectLaunchFactory` | `contracts/src/DirectLaunchFactory.sol` | 452 | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | [Exact Match](https://repo.sourcify.dev/196/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) |
-| `FeeRouter` | `contracts/src/FeeRouter.sol` | 337 | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | [Exact Match](https://repo.sourcify.dev/196/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) |
-| `LpLocker` | `contracts/src/LpLocker.sol` | 306 | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | [Exact Match](https://repo.sourcify.dev/196/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) |
-| `TaxRouter` | `contracts/src/TaxRouter.sol` | 153 | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | [Exact Match](https://repo.sourcify.dev/196/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) |
-| `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | 74 | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` | [Exact Match](https://repo.sourcify.dev/196/0x55E83fdbEc49Ed22a901C843b3c66f888568F91b) |
-| `HolderDividendPool` (impl) | `contracts/src/HolderDividendPool.sol` | 409 | `0x0d640057570704Df3258E54C72049e12C2CACe59` | [Exact Match](https://repo.sourcify.dev/196/0x0d640057570704Df3258E54C72049e12C2CACe59) |
-| `LaunchpadToken` (deployed per launch) | `contracts/src/LaunchpadToken.sol` | 17 | Deployed via CREATE2 per token | Verified via factory |
-| `LaunchMath` (library) | `contracts/src/libraries/LaunchMath.sol` | 112 | Compiled into `DirectLaunchFactory` / `LpLocker` | Verified via caller |
+| `DirectLaunchFactory` | `contracts/src/DirectLaunchFactory.sol` | 453 | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | [Exact Match](https://repo.sourcify.dev/196/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) |
+| `FeeRouter` | `contracts/src/FeeRouter.sol` | 336 | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | [Exact Match](https://repo.sourcify.dev/196/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) |
+| `LpLocker` | `contracts/src/LpLocker.sol` | 305 | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | [Exact Match](https://repo.sourcify.dev/196/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) |
+| `TaxRouter` | `contracts/src/TaxRouter.sol` | 152 | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | [Exact Match](https://repo.sourcify.dev/196/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) |
+| `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | 73 | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` | [Exact Match](https://repo.sourcify.dev/196/0x55E83fdbEc49Ed22a901C843b3c66f888568F91b) |
+| `HolderDividendPool` (impl) | `contracts/src/HolderDividendPool.sol` | 408 | `0x0d640057570704Df3258E54C72049e12C2CACe59` | [Exact Match](https://repo.sourcify.dev/196/0x0d640057570704Df3258E54C72049e12C2CACe59) |
+| `LaunchpadToken` (deployed per launch) | `contracts/src/LaunchpadToken.sol` | 16 | Deployed via CREATE2 per token | Verified via factory |
+| `LaunchMath` (library) | `contracts/src/libraries/LaunchMath.sol` | 123 | Compiled into `DirectLaunchFactory` / `LpLocker` | Verified via caller |
 
 **Source-Only / Not Deployed to Mainnet `196`:**
-- `contracts/src/v2/OKPadV2Hook.sol` (923 lines) & `contracts/src/v2/OKPadV2Factory.sol` (221 lines) — Uniswap V4 hook prototype; **not deployed to mainnet**.
-- `contracts/src/ReferralVault.sol` (183 lines) — on-chain referral accounting contract; **not deployed to mainnet**.
+- `contracts/src/v2/OKPadV2Hook.sol` (922 lines) & `contracts/src/v2/OKPadV2Factory.sol` (220 lines) — Uniswap V4 hook prototype; **not deployed to mainnet**.
+- `contracts/src/ReferralVault.sol` (182 lines) — on-chain referral accounting contract; **not deployed to mainnet**.
 - Off-chain packages: `web/` (Next.js frontend & API routes), `sdk/` (`@okpad/sdk`), `cli/` (`@okpad/cli`), `mcp/` (`@okpad/mcp`), and `indexer/` (`@okpad/indexer`).
 
 ---

@@ -35,7 +35,7 @@ npm run typecheck
 npm test
 ```
 
-Validates EIP-55 address checksums, all 15 quote assets, exact 70/10/20 math (including live mainnet wei proofs), `sqrtPriceX96` roundtrips for 18- and 6-decimal quotes, launch parameter bounds, calldata encoding, and manifest parity.
+Validates EIP-55 address checksums, all 29 quote assets, exact 70/10/20 math (including live mainnet wei proofs), `sqrtPriceX96` roundtrips for 18- and 6-decimal quotes, launch parameter bounds, calldata encoding, and manifest parity.
 
 ## 3. Offline Manifest & Web ABI Parity
 
@@ -54,10 +54,10 @@ Queries `https://rpc.xlayer.tech` directly (zero external dependencies) to confi
 - Chain ID `196`
 - Deployed bytecode on all 4 core contracts
 - Locked wiring (`FeeRouter.wiringLocked`, `FeeRouter.taxRouterLocked`, `LpLocker.factory`)
-- `tokenCount >= 6`, `allowedQuoteCount == 15`, `launchFeeOKB == 0.01 OKB`
-- Every launched LP NFT (`#97322`, `#97486–#97490`) is owned by `LpLocker`
+- `tokenCount >= 2`, `allowedQuoteCount == 29`, `launchFeeOKB == 0.01 OKB`
+- Every LP NFT launched by the V1.1 factory (including `#98820` and `#98821`) is owned by `LpLocker`
 
 ## 5. Live Mainnet Test Receipts
-All 6 live mainnet verification launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`) with transaction hashes, pool addresses, LP NFT IDs, and exact 70/10/20 wei splits are archived in:
-- [`deployments/xlayer-196.json`](../deployments/xlayer-196.json)
-- [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json)
+
+- **V1.1:** The `V11TEST` and `V11DIV` launches and all 21 verification transactions are recorded in [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md). The deployment transactions are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
+- **Historical V1:** The six earlier launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`), with transaction hashes, pool addresses, LP NFT IDs, and fee splits, are archived in [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json).

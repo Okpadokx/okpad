@@ -236,7 +236,7 @@ The sections below are the previous report text. Its Foundry totals (**97 passed
 - **Date:** December 28, 2026
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
-- **Live V1 Verification:** All 6 deployed V1 core contracts are **Sourcify `exact_match`** verified (both creation and runtime bytecode)
+- **Historical V1 Verification:** All 6 deployed V1 core contracts are **Sourcify `exact_match`** verified (both creation and runtime bytecode)
 - **Prior Internal Security Review:** See [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) for the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
@@ -345,6 +345,8 @@ forge coverage --ir-minimum --report summary
 ---
 
 ## 5. Contract Bytecode Sizes (`forge build --sizes`)
+
+> These sizes belong to the earlier report snapshot. Live V1.1 bytecode sizes are listed in [`docs/CONTRACTS.md`](./CONTRACTS.md).
 
 All production contracts compile cleanly under the EIP-170 runtime bytecode limit (`24,576 B`) and EIP-3860 initcode limit (`49,152 B`):
 

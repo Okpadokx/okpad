@@ -395,7 +395,7 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: "USDC", exact: true }).waitFor();
   await page.getByText("Creator fee recipient (optional)").waitFor();
   await page.getByPlaceholder("0x... X Layer wallet address").waitFor();
-  await page.getByText("Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet.").waitFor();
+  await page.getByText("Wallet address (0x...) that receives the creator fees. Leave blank to use your connected wallet.").waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).click();
   await page.getByText("100% of creator fees go to staked holders automatically.").first().waitFor();
@@ -471,7 +471,7 @@ async function runViewport(browser, viewport, label) {
   await assertNoOverflow(page, `${label} launch`);
   if (label === "mobile") {
     await assertAboveBottomNav(page, page.getByPlaceholder("0x... X Layer wallet address"), `${label} fee recipient`);
-    await assertAboveBottomNav(page, page.getByText("Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet."), `${label} fee helper`);
+    await assertAboveBottomNav(page, page.getByText("Wallet address (0x...) that receives the creator fees. Leave blank to use your connected wallet."), `${label} fee helper`);
     await assertAboveBottomNav(page, page.getByRole("button", { name: "Launch token" }), `${label} launch button`);
     await page.getByPlaceholder("0x... X Layer wallet address").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(ARTIFACTS, "launch-ux-fixes-mobile.png"), fullPage: true });
