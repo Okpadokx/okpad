@@ -196,3 +196,108 @@ export function mineVanitySalt(options: MineVanitySaltOptions): MineVanitySaltRe
     elapsedMs: Date.now() - startedAt,
   };
 }
+
+/**
+ * xBTC (8 decimals) on X Layer. Launches quoted in xBTC revert inside
+ * LaunchMath.sqrtPriceX96FromAmounts when the new token address sorts above xBTC
+ * (token is token1). Choosing a CREATE2 salt whose predicted token address is
+ * below xBTC avoids the revert without redeploying contracts.
+ */
+export const XBTC_QUOTE_ADDRESS: Address = "0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f";
+
+/** Default cap on salt bumps. Each bump succeeds with probability ~72% for xBTC. */
+export const DEFAULT_MAX_XBTC_SALT_ATTEMPTS = 10_000;
+
+/** True when `quote` is the xBTC quote token (case-insensitive). */
+export function isXbtcQuote(quote: string | null | undefined): boolean {
+  return typeof quote === "string" && quote.toLowerCase() === XBTC_QUOTE_ADDRESS.toLowerCase();
+}
+
+/**
+ * True when `predictedToken` sorts below `quote`, i.e. the launch token is token0
+ * in the Uniswap V3 pool. Only this ordering is safe for xBTC launches.
+ */
+export function isTokenBelowQuote(predictedToken: Address, quote: Address = XBTC_QUOTE_ADDRESS): boolean {
+  return BigInt(predictedToken.toLowerCase()) < BigInt(quote.toLowerCase());
+}
+
+export interface XbtcSafeSaltOptions {
+  /** DirectLaunchFactory address (the CREATE2 deployer). */
+  factory: Address;
+  /** Launch creator (msg.sender of the launch transaction). */
+  creator: Address;
+  name: string;
+  symbol: string;
+  /** Current `launchNonce()` of the factory. */
+  launchNonce: bigint;
+  /** Starting user salt (bytes32). Returned unchanged when it is already safe. */
+  salt: Hex;
+  /** Quote token. The guard only applies when this is xBTC. Defaults to xBTC. */
+  quote?: Address;
+  maxAttempts?: number;
+}
+
+export interface XbtcSafeSaltResult {
+  /** Safe user salt to pass to the launch function. */
+  salt: Hex;
+  /** Predicted launch token address for `salt`. */
+  predictedToken: Address;
+  /** Number of salts checked, including the starting salt. */
+  attempts: number;
+  /** True when the starting salt had to be changed. */
+  changed: boolean;
+  /** True when the guard applies (quote is xBTC). */
+  guarded: boolean;
+}
+
+/** Predicts the launch token address for a user salt, matching DirectLaunchFactory.predictToken. */
+export function predictLaunchTokenAddress(
+  factory: Address,
+  creator: Address,
+  name: string,
+  symbol: string,
+  salt: Hex,
+  launchNonce: bigint,
+): Address {
+  const deploySalt = computeDirectLaunchDeploySalt(creator, salt, launchNonce);
+  const initCodeHash = computeLaunchTokenInitCodeHash(name, symbol, factory);
+  return computeCreate2Address(factory, deploySalt, initCodeHash);
+}
+
+function bumpSalt(salt: Hex): Hex {
+  return toHex((BigInt(salt) + 1n) & ((1n << 256n) - 1n), { size: 32 });
+}
+
+/**
+ * Returns a user salt whose predicted launch token address is below xBTC.
+ * When `quote` is not xBTC the input salt is returned unchanged.
+ * The starting salt is kept if it is already safe; otherwise the salt is
+ * incremented until the predicted token sorts below xBTC.
+ */
+export function findXbtcSafeLaunchSalt(options: XbtcSafeSaltOptions): XbtcSafeSaltResult {
+  const factory = assertAddress(options.factory, "factory");
+  const creator = assertAddress(options.creator, "creator");
+  const startSalt = assertBytes32(options.salt, "salt");
+  const quote = options.quote ?? XBTC_QUOTE_ADDRESS;
+  const predict = (salt: Hex) =>
+    predictLaunchTokenAddress(factory, creator, options.name, options.symbol, salt, options.launchNonce);
+
+  if (!isXbtcQuote(quote)) {
+    return { salt: startSalt, predictedToken: predict(startSalt), attempts: 1, changed: false, guarded: false };
+  }
+
+  const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_XBTC_SALT_ATTEMPTS;
+  if (!Number.isInteger(maxAttempts) || maxAttempts <= 0) {
+    throw new Error("Invalid maxAttempts: must be a positive integer");
+  }
+
+  let salt = startSalt;
+  for (let attempts = 1; attempts <= maxAttempts; attempts++) {
+    const predictedToken = predict(salt);
+    if (isTokenBelowQuote(predictedToken, XBTC_QUOTE_ADDRESS)) {
+      return { salt, predictedToken, attempts, changed: salt.toLowerCase() !== startSalt.toLowerCase(), guarded: true };
+    }
+    salt = bumpSalt(salt);
+  }
+  throw new Error(`Could not find an xBTC-safe launch salt within ${maxAttempts} attempts`);
+}

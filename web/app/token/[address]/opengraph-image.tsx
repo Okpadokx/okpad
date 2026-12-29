@@ -66,11 +66,9 @@ function truncateText(text: string, max: number): string {
 
 function BrandMark() {
   return (
-    <svg width="46" height="46" viewBox="0 0 64 64" fill="none">
-      <rect x="2" y="2" width="60" height="60" rx="16" fill="#0B0E13" stroke="#1B212B" strokeWidth="2" />
-      <path d="M32 10.5 51.5 21.8v20.4L32 53.5 12.5 42.2V21.8L32 10.5Z" stroke="#D7DCE6" strokeWidth="2.4" strokeLinejoin="round" />
-      <path d="M32 18.2 44.8 25.6v14.8L32 47.8 19.2 40.4V25.6L32 18.2Z" fill="#10141C" stroke={EMERALD} strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M25.2 32.4 29.6 36.8 39.4 26.6" stroke="#F5F7FA" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="50" height="46" viewBox="96.04 99.53 208.16 193.45" fill="none">
+      <path d="M236.17 140.55 A80.81 80.81 0 1 0 235.9 252.71 L210.85 234.98 A50.7 50.7 0 1 1 211.37 158.46 Z" fill="#FFFFFF" />
+      <path d="M303.2 100.53 L255.82 187.48 L217.13 162.47 Z M205.72 162.92 L252.99 196.37 L205.54 231 L222.92 196.53 Z M255.62 205.63 L302.57 291.98 L217.21 231.09 Z" fill="#00E38A" />
     </svg>
   );
 }

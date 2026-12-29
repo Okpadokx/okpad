@@ -31,11 +31,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   icons: {
     icon: [
-      { url: "/okpad-logo.svg", type: "image/svg+xml" },
+      { url: "/icon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico", sizes: "any" },
     ],
     shortcut: "/favicon.ico",
-    apple: "/okpad-logo.svg",
+    apple: "/apple-icon.png",
   },
   openGraph: {
     title: `${APP_NAME} on X Layer`,
