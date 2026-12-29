@@ -11,6 +11,8 @@
  */
 import { keccak256, type Address, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { decodeErrorResult } from "viem";
+import { feeRouterAbi } from "./abis.js";
 import { RpcError, type RpcClient, type RpcReceipt } from "./rpc.js";
 import { DEPLOYER_ADDRESS } from "./config.js";
 
@@ -56,10 +58,20 @@ export function loadKeeperAccount(privateKey: Hex | undefined): PrivateKeyAccoun
   return account;
 }
 
+function decodeKnownErrorName(data: string): string | undefined {
+  if (!/^0x[0-9a-fA-F]{8,}$/.test(data)) return undefined;
+  try {
+    return decodeErrorResult({ abi: feeRouterAbi, data: data as Hex }).errorName;
+  } catch {
+    return undefined;
+  }
+}
+
 export function revertReason(error: unknown): string {
   if (error instanceof RpcError) {
     const data = typeof error.data === "string" ? error.data : "";
-    return `${error.message}${data ? ` data=${data}` : ""}`;
+    const decoded = data ? decodeKnownErrorName(data) : undefined;
+    return `${error.message}${decoded ? ` (${decoded})` : ""}${data ? ` data=${data}` : ""}`;
   }
   return error instanceof Error ? error.message : String(error);
 }

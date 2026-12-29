@@ -28,6 +28,7 @@ import {
   feeRouterAbi,
   lpLockerAbi,
   TRANSFER_TOPIC,
+  v3PoolOracleAbi,
 } from "../src/abis.js";
 import {
   findDeploymentBlock,
@@ -66,6 +67,7 @@ const ALL_ABI = [
   ...feeRouterAbi,
   ...lpLockerAbi,
   ...quoterV2Abi,
+  ...v3PoolOracleAbi,
 ] as const;
 
 test("defaults support a 0.01 OKB hot keeper wallet and batch size of 50", () => {
@@ -919,7 +921,7 @@ test("buyback phase no-ops when mainToken is 0x0, and simulates pokeBuyback + co
           case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 1n) }), { status: 200 });
           case "allowedQuotes": return new Response(JSON.stringify({ result: enc("allowedQuotes", USDC) }), { status: 200 });
           case "pendingBuybackQuote": return new Response(JSON.stringify({ result: enc("pendingBuybackQuote", 2_000_000n) }), { status: 200 });
-          case "quoteConversionRoutes": return new Response(JSON.stringify({ result: enc("quoteConversionRoutes", [500, 1_000_000n, 100_000_000n, 0n]) }), { status: 200 });
+          case "quoteConversionRoutes": return new Response(JSON.stringify({ result: enc("quoteConversionRoutes", [A(0), 500, 0, 100, 0n, 1_000_000n, 100_000_000n]) }), { status: 200 });
           case "convertQuoteToBuyback": return new Response(JSON.stringify({ result: enc("convertQuoteToBuyback", [2_000_000n, 10n ** 16n, 0n]) }), { status: 200 });
           case "canPokeBuyback": return new Response(JSON.stringify({ result: enc("canPokeBuyback", [true, 5n * 10n ** 16n, 0n]) }), { status: 200 });
           case "pokeBuyback":
@@ -977,4 +979,106 @@ test("buyback phase no-ops when mainToken is 0x0, and simulates pokeBuyback + co
   const r2 = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
   const poke = r2.buybackOutcomes.find((o) => o.label.startsWith("pokeBuyback"));
   assert.equal(poke!.status, "skipped");
+});
+
+test("bbc6559 buyback: grows oracle toward 2000 in 100-slot chunks, handles PartialFillTooSmall (raw selector) & unconfigured routes quietly with backoff", async () => {
+  const MAIN = A(0x9999);
+  const MAIN_POOL = A(0x3399);
+  const WGOOGLX = "0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f" as Address;
+  const enc = (name: string, result: unknown) => {
+    const item = ALL_ABI.find((x) => x.type === "function" && x.name === name)!;
+    return encodeFunctionResult({ abi: [item], functionName: name, result } as never);
+  };
+
+  let growArg: number | null = null;
+  let pokeSimCalls = 0;
+  let googlRouteReads = 0;
+
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      const { method, params } = body;
+      if (method === "eth_chainId") return new Response(JSON.stringify({ result: "0xc4" }), { status: 200 });
+      if (method === "eth_blockNumber") return new Response(JSON.stringify({ result: "0x10" }), { status: 200 });
+      if (method === "eth_gasPrice") return new Response(JSON.stringify({ result: "0x1312d01" }), { status: 200 });
+      if (method === "eth_getBalance") return new Response(JSON.stringify({ result: "0x" + (10_000_000_000_000_000n).toString(16) }), { status: 200 });
+      if (method === "eth_estimateGas") return new Response(JSON.stringify({ result: "0x186a0" }), { status: 200 });
+      if (method === "eth_call") {
+        const d = decodeFunctionData({ abi: ALL_ABI, data: params[0].data });
+        switch (d.functionName) {
+          case "poolCount": return new Response(JSON.stringify({ result: enc("poolCount", 0n) }), { status: 200 });
+          case "mainToken": return new Response(JSON.stringify({ result: enc("mainToken", MAIN) }), { status: 200 });
+          case "TARGET_ORACLE_CARDINALITY": return new Response(JSON.stringify({ result: enc("TARGET_ORACLE_CARDINALITY", 2000) }), { status: 200 });
+          case "getTokenInfo":
+            return new Response(JSON.stringify({ result: enc("getTokenInfo", {
+              token: MAIN, creator: ALICE, feeRecipient: ALICE, name: "Main", symbol: "OKP", metadataURI: "",
+              createdAt: 0n, pool: MAIN_POOL, positionId: 1n, startingMcOkb: 0n, tokenIsToken0: true,
+              quote: WOKB, startingMc: 0n, extraTaxBps: 0, quoteDecimals: 18,
+            }) }), { status: 200 });
+          case "slot0": return new Response(JSON.stringify({ result: enc("slot0", [1n << 96n, 0, 0, 600, 600, 0, true]) }), { status: 200 });
+          case "growMainPoolOracle":
+            growArg = Number(d.args![0]);
+            return new Response(JSON.stringify({ result: "0x" }), { status: 200 });
+          case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 1n) }), { status: 200 });
+          case "allowedQuotes": return new Response(JSON.stringify({ result: enc("allowedQuotes", WGOOGLX) }), { status: 200 });
+          case "pendingBuybackQuote": return new Response(JSON.stringify({ result: enc("pendingBuybackQuote", 10n ** 18n) }), { status: 200 });
+          case "quoteConversionRoutes":
+            googlRouteReads++;
+            // Unconfigured route (poolFee == 0)
+            return new Response(JSON.stringify({ result: enc("quoteConversionRoutes", [A(0), 0, 0, 0, 0n, 0n, 0n]) }), { status: 200 });
+          case "canPokeBuyback": return new Response(JSON.stringify({ result: enc("canPokeBuyback", [true, 5n * 10n ** 16n, 0n]) }), { status: 200 });
+          case "pokeBuyback":
+            pokeSimCalls++;
+            // Raw 4-byte selector keccak256("PartialFillTooSmall()")[0..4] = 0x39909b79 (as returned by X Layer RPC / anvil)
+            return new Response(JSON.stringify({ error: { code: 3, message: "execution reverted: custom error 0x39909b79", data: "0x39909b79" } }), { status: 200 });
+          default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
+        }
+      }
+      throw new Error("unexpected " + method);
+    },
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "keeper-bb-final-"));
+  const cfg = loadConfig(
+    {
+      KEEPER_FACTORY: FACTORY,
+      KEEPER_DIVIDEND_FACTORY: DF,
+      KEEPER_LP_LOCKER: LOCKER,
+      KEEPER_FEE_ROUTER: FEEROUTER,
+      KEEPER_START_BLOCK: "1",
+      KEEPER_STATE_PATH: join(dir, "state.json"),
+      KEEPER_LIVE_PRICES: "false",
+      KEEPER_SWEEP_TREASURY: "false",
+      KEEPER_COLLECT_STANDARD_TOKENS: "false",
+    },
+    { execute: false },
+  );
+  const adapter = new AutoDividendAdapter(cfg);
+  const executor = new TxExecutor({
+    rpc,
+    chainId: 196,
+    dryRun: true,
+    simulationSender: A(0x4ee9e7),
+    gasLimitBufferBps: cfg.gasLimitBufferBps,
+    txTimeoutMs: 1000,
+    maxAttempts: 1,
+    sleep: async () => {},
+  });
+
+  // Tick 1: grows oracle 600 -> 800, skips unconfigured wGOOGLx quietly + backs off, skips PartialFillTooSmall + backs off
+  const r1 = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(growArg, 700, "should grow oracle in 100-slot chunk (600 -> 700)");
+  assert.equal(googlRouteReads, 1);
+  assert.ok(pokeSimCalls >= 1);
+  const pokeAfterTick1 = pokeSimCalls;
+  const pokeOutcome = r1.buybackOutcomes.find((o) => o.label.startsWith("pokeBuyback"));
+  assert.equal(pokeOutcome?.status, "skipped");
+  assert.equal(r1.errors.length, 0);
+
+  // Tick 2: both wGOOGLx and poke are quietly backed off (no repeated RPC spam)
+  await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(googlRouteReads, 1, "unconfigured wGOOGLx should be backed off on tick 2");
+  assert.equal(pokeSimCalls, pokeAfterTick1, "PartialFillTooSmall poke should be backed off on tick 2");
 });

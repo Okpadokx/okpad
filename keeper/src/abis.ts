@@ -1,4 +1,4 @@
-/** Minimal ABIs used by the keeper (V1.5 contracts). */
+/** Minimal ABIs used by the keeper (V1.5 contracts, synced with auto-buyback bbc6559). */
 import { parseAbi } from "viem";
 
 export const factoryAbi = parseAbi([
@@ -37,23 +37,31 @@ export const feeRouterAbi = parseAbi([
   "function claimTreasuryFees()",
   "function claimTreasuryFeesQuote(address quote)",
   "function mainToken() view returns (address)",
+  "function TARGET_ORACLE_CARDINALITY() view returns (uint16)",
+  "function DEFAULT_ORACLE_CARDINALITY() view returns (uint16)",
   "function pendingBuybackOKB() view returns (uint256)",
   "function pendingBuybackQuote(address quote) view returns (uint256)",
   "function canPokeBuyback() view returns (bool ready, uint256 clipAmount, uint256 nextEligibleTime)",
   "function nextBuybackAmount() view returns (uint256)",
-  "function quoteConversionRoutes(address quote) view returns (uint24 poolFee, uint256 minQuoteAmount, uint256 maxQuoteAmount, uint64 lastConvertTime)",
+  "function buybackCallerReward() view returns (uint256)",
+  "function quoteConversionRoutes(address quote) view returns (address intermediate, uint24 poolFee, uint24 secondPoolFee, uint16 maxDeviationBps, uint64 lastConvertTime, uint256 minQuoteAmount, uint256 maxQuoteAmount)",
+  "function growMainPoolOracle(uint16 targetCardinality)",
   "function pokeBuyback() returns (uint256 okbSpent, uint256 tokensBurned, uint256 callerReward)",
   "function convertQuoteToBuyback(address quote) returns (uint256 quoteSpent, uint256 okbAdded, uint256 callerReward)",
   "error NothingToClaim()",
   "error MainTokenNotLocked()",
-  "error NothingToBuyback()",
   "error CooldownNotElapsed()",
   "error BelowBuybackThreshold()",
+  "error PartialFillTooSmall()",
   "error TwapUnavailable()",
   "error PriceOutOfRange()",
   "error QuoteRouteNotConfigured()",
   "error Slippage()",
   "error NoRoute()",
+]);
+
+export const v3PoolOracleAbi = parseAbi([
+  "function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint8 feeProtocol, bool unlocked)",
 ]);
 
 export const erc20Abi = parseAbi([

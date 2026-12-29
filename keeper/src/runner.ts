@@ -14,7 +14,7 @@
  * Pending transactions halt further sends for the rest of the run (no nonce collision) and are NOT failures.
  */
 import { formatEther, getAddress, type Address } from "viem";
-import { factoryAbi, feeRouterAbi, lpLockerAbi, TRANSFER_TOPIC } from "./abis.js";
+import { factoryAbi, feeRouterAbi, lpLockerAbi, TRANSFER_TOPIC, v3PoolOracleAbi } from "./abis.js";
 import type { DividendAdapter, PlannedCall, RewardAsset } from "./adapters.js";
 import { encodeCall, readContract } from "./chain.js";
 import { collectCall } from "./collect.js";
@@ -37,8 +37,11 @@ import {
 import { estimateUncollectedLpFees } from "./lpfees.js";
 import type { RpcClient } from "./rpc.js";
 import {
+  activeBuybackBackoff,
   activeTokenBackoff,
+  clearBuybackBackoff,
   clearTokenBackoff,
+  recordBuybackBackoff,
   emptyFailedPayoutState,
   failedPayoutStateFor,
   holderStateFor,
@@ -59,15 +62,18 @@ import type { TxExecutor, TxOutcome } from "./tx.js";
 
 const BUYBACK_BENIGN_REVERTS = [
   "MainTokenNotLocked",
-  "NothingToBuyback",
   "CooldownNotElapsed",
   "BelowBuybackThreshold",
+  "PartialFillTooSmall",
   "TwapUnavailable",
   "PriceOutOfRange",
   "QuoteRouteNotConfigured",
   "Slippage",
   "NoRoute",
 ];
+/** Gas-safe oracle expansion chunk (~22k gas/slot -> 100 slots ≈ 2.2M gas, fits hot keeper reserve even at 1 gwei). */
+const ORACLE_GROW_CHUNK = 100;
+const DEFAULT_TARGET_ORACLE_CARDINALITY = 2000;
 
 export interface TokenReport {
   token: Address;
@@ -582,6 +588,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
           config,
           snapshot: postCollectBlock,
           thresholds,
+          state,
           runCall,
           outcomes: buybackOutcomes,
           log,
@@ -770,11 +777,12 @@ async function runBuybackPhase(p: {
   config: KeeperConfig;
   snapshot: bigint;
   thresholds: ThresholdTable;
+  state: KeeperState;
   runCall: (call: PlannedCall, outcomes: TxOutcome[]) => Promise<TxOutcome | null>;
   outcomes: TxOutcome[];
   log: (m: string) => void;
 }): Promise<void> {
-  const { rpc, config, snapshot, thresholds, runCall, outcomes, log } = p;
+  const { rpc, config, snapshot, thresholds, state, runCall, outcomes, log } = p;
   const fr = config.addresses.feeRouter;
 
   // No-op cleanly until mainToken is locked on FeeRouter
@@ -786,13 +794,57 @@ async function runBuybackPhase(p: {
   }
   if (mainToken.toLowerCase() === ZERO) return;
 
-  // 1. Convert accrued ERC-20 quote buyback reserves into OKB where configured & above minQuoteAmount
+  // 1. Top up mainPool oracle cardinality toward TARGET_ORACLE_CARDINALITY (2000) in gas-safe chunks
+  try {
+    let targetCard = DEFAULT_TARGET_ORACLE_CARDINALITY;
+    try {
+      targetCard = Number(await readContract<number>(rpc, fr, feeRouterAbi, "TARGET_ORACLE_CARDINALITY", [], snapshot));
+    } catch {
+      // Fallback to 2000
+    }
+    const info = await readContract<RawTokenInfo>(rpc, config.addresses.factory, factoryAbi, "getTokenInfo", [mainToken], snapshot);
+    const mainPool = getAddress(info.pool);
+    if (mainPool.toLowerCase() !== ZERO) {
+      const slot0 = await readContract<readonly [bigint, number, number, number, number, number, boolean]>(
+        rpc,
+        mainPool,
+        v3PoolOracleAbi,
+        "slot0",
+        [],
+        snapshot,
+      );
+      const currentNext = Number(slot0[4] ?? 0);
+      if (currentNext < targetCard) {
+        const nextTarget = Math.min(currentNext + ORACLE_GROW_CHUNK, targetCard);
+        log(`growing mainPool oracle cardinality: ${currentNext} -> ${nextTarget} (target ${targetCard})`);
+        await runCall(
+          {
+            kind: "harvest",
+            label: `growMainPoolOracle (${currentNext} -> ${nextTarget})`,
+            to: fr,
+            data: encodeCall(feeRouterAbi, "growMainPoolOracle", [nextTarget]),
+            token: mainToken,
+            benignReverts: ["MainTokenNotLocked", "NoRoute"],
+          },
+          outcomes,
+        );
+      }
+    }
+  } catch {
+    // Oracle top-up view unavailable on mock or older factory; proceed to conversions & buyback.
+  }
+
+  // 2. Convert accrued ERC-20 quote buyback reserves into OKB (1-hop or 2-hop via intermediate)
+  //    Unconfigured routes (poolFee == 0, e.g. wGOOGLx/wMSTRx/wCRCLx) and PartialFillTooSmall
+  //    are handled quietly with exponential backoff so they never spam or fail runs.
   const quotes = await listAllowedNonWokbQuotes(rpc, config, snapshot, thresholds);
   for (const quote of quotes) {
+    if (activeBuybackBackoff(state, quote)) continue;
     try {
       const pending = await readContract<bigint>(rpc, fr, feeRouterAbi, "pendingBuybackQuote", [quote], snapshot);
       if (pending <= 0n) continue;
-      const route = await readContract<readonly [number, bigint, bigint, bigint]>(
+      // bbc6559 tuple: (intermediate, poolFee, secondPoolFee, maxDeviationBps, lastConvertTime, minQuoteAmount, maxQuoteAmount)
+      const route = await readContract<readonly [Address, number, number, number, bigint, bigint, bigint]>(
         rpc,
         fr,
         feeRouterAbi,
@@ -800,11 +852,16 @@ async function runBuybackPhase(p: {
         [quote],
         snapshot,
       );
-      const poolFee = Number(route[0] ?? 0);
-      const minQuoteAmount = BigInt(route[1] ?? 0n);
-      if (poolFee === 0 || (minQuoteAmount > 0n && pending < minQuoteAmount)) continue;
+      const poolFee = Number(route[1] ?? 0);
+      const minQuoteAmount = BigInt(route[5] ?? 0n);
+      if (poolFee === 0) {
+        // Unconfigured route (e.g. wGOOGLx, wMSTRx, wCRCLx): quietly back off.
+        recordBuybackBackoff(state, quote, "QuoteRouteNotConfigured");
+        continue;
+      }
+      if (minQuoteAmount > 0n && pending < minQuoteAmount) continue;
       log(`converting quote buyback reserve for ${quote}: pending=${pending}`);
-      await runCall(
+      const out = await runCall(
         {
           kind: "harvest",
           label: `convertQuoteToBuyback ${quote} (${pending})`,
@@ -815,12 +872,18 @@ async function runBuybackPhase(p: {
         },
         outcomes,
       );
+      if (out?.status === "skipped" && /PartialFillTooSmall|QuoteRouteNotConfigured/i.test(out.reason ?? "")) {
+        recordBuybackBackoff(state, quote, out.reason ?? "skipped");
+      } else if (out?.status === "confirmed" || out?.status === "simulated") {
+        clearBuybackBackoff(state, quote);
+      }
     } catch {
       // Skip quote if view unavailable.
     }
   }
 
-  // 2. Poke OKB -> mainToken buyback when ready (canPokeBuyback() or simulation)
+  // 3. Poke OKB -> mainToken buyback when ready (caller reward is 0.00005 OKB; always execute when ready)
+  if (activeBuybackBackoff(state, "poke")) return;
   try {
     const canPoke = await readContract<readonly [boolean, bigint, bigint]>(
       rpc,
@@ -834,7 +897,7 @@ async function runBuybackPhase(p: {
     const clipAmount = BigInt(canPoke[1] ?? 0n);
     if (!ready || clipAmount <= 0n) return;
     log(`poking auto-buyback: clipAmount=${clipAmount} wei`);
-    await runCall(
+    const out = await runCall(
       {
         kind: "harvest",
         label: `pokeBuyback (${clipAmount} wei)`,
@@ -845,6 +908,11 @@ async function runBuybackPhase(p: {
       },
       outcomes,
     );
+    if (out?.status === "skipped" && /PartialFillTooSmall/i.test(out.reason ?? "")) {
+      recordBuybackBackoff(state, "poke", out.reason ?? "PartialFillTooSmall");
+    } else if (out?.status === "confirmed" || out?.status === "simulated") {
+      clearBuybackBackoff(state, "poke");
+    }
   } catch {
     // FeeRouter does not expose canPokeBuyback yet.
   }

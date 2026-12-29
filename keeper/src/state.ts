@@ -27,6 +27,7 @@ export interface KeeperState {
   holders: Record<string, HolderScanState>;
   failedPayouts?: Record<string, FailedPayoutScanState>;
   tokenBackoff?: Record<string, TokenBackoffState>;
+  buybackBackoff?: Record<string, TokenBackoffState>;
   lastRunAt: string | null;
   runs: number;
 }
@@ -43,6 +44,7 @@ export function emptyKeeperState(chainId: number, factory: string): KeeperState 
     holders: {},
     failedPayouts: {},
     tokenBackoff: {},
+    buybackBackoff: {},
     lastRunAt: null,
     runs: 0,
   };
@@ -59,6 +61,7 @@ export function loadState(path: string, chainId: number, factory: string): Keepe
   }
   parsed.failedPayouts ??= {};
   parsed.tokenBackoff ??= {};
+  parsed.buybackBackoff ??= {};
   return parsed;
 }
 
@@ -98,6 +101,34 @@ export function clearTokenBackoff(state: KeeperState, token: string): void {
 
 export function activeTokenBackoff(state: KeeperState, token: string, nowMs = Date.now()): TokenBackoffState | null {
   const entry = state.tokenBackoff?.[token.toLowerCase()];
+  if (!entry) return null;
+  if (Date.parse(entry.nextRetryAt) <= nowMs) return null;
+  return entry;
+}
+
+/** Quiet backoff for buyback routes (PartialFillTooSmall or unconfigured routes): 15m -> 60m. */
+export function recordBuybackBackoff(state: KeeperState, key: string, reason: string, nowMs = Date.now()): TokenBackoffState {
+  state.buybackBackoff ??= {};
+  const k = key.toLowerCase();
+  const prev = state.buybackBackoff[k];
+  const consecutiveErrors = (prev?.consecutiveErrors ?? 0) + 1;
+  const delayMs = Math.min(15 * 60_000 * 2 ** (consecutiveErrors - 1), 60 * 60_000);
+  const entry: TokenBackoffState = {
+    consecutiveErrors,
+    nextRetryAt: new Date(nowMs + delayMs).toISOString(),
+    lastError: reason,
+  };
+  state.buybackBackoff[k] = entry;
+  return entry;
+}
+
+export function clearBuybackBackoff(state: KeeperState, key: string): void {
+  if (!state.buybackBackoff) return;
+  delete state.buybackBackoff[key.toLowerCase()];
+}
+
+export function activeBuybackBackoff(state: KeeperState, key: string, nowMs = Date.now()): TokenBackoffState | null {
+  const entry = state.buybackBackoff?.[key.toLowerCase()];
   if (!entry) return null;
   if (Date.parse(entry.nextRetryAt) <= nowMs) return null;
   return entry;
