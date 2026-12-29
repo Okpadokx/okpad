@@ -127,3 +127,22 @@ test("isRevertError only matches a mined revert", () => {
   assert.equal(isRevertError(new Error("Transaction failed on X Layer (transaction reverted).")), true);
   assert.equal(isRevertError(new Error("Timed out")), false);
 });
+
+test("choosing another wallet for the fees needs an address", () => {
+  assert.match(validateLaunchForm(form({ feeRecipientRequired: true })).feeRecipient ?? "", /My wallet/);
+  assert.equal(validateLaunchForm(form({ feeRecipientRequired: true, feeRecipient: "0x" + "1".repeat(40) })).feeRecipient, undefined);
+  assert.equal(validateLaunchForm(form({ feeRecipientRequired: true, holderDividends: true })).feeRecipient, undefined);
+});
+
+test("metadata over the contract's 2,048 bytes is caught before launch", () => {
+  assert.equal(validateLaunchForm(form({ description: "a".repeat(500) })).description, undefined);
+  // 500 characters is allowed, but these take 4 bytes each.
+  const wide = "\u{1F680}".repeat(250);
+  assert.equal(validateLaunchForm(form({ description: wide })).description, undefined);
+  assert.match(validateLaunchForm(form({ description: wide, website: "https://example.com/" + "a".repeat(1100) })).description ?? "", /Shorten/);
+});
+
+test("a description blocked for containing 'script' says which letters are the problem", () => {
+  assert.match(validateLaunchForm(form({ description: "A prescription for fun" })).description ?? "", /"script"/);
+  assert.match(validateLaunchForm(form({ description: "<b>hi" })).description ?? "", /aren't allowed/);
+});

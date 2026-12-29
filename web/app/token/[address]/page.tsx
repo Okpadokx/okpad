@@ -1,13 +1,19 @@
+import { cache } from "react";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getAddress } from "viem";
 import { TokenView } from "@/components/TokenView";
 import { APP_NAME, APP_X_HANDLE } from "@/lib/config";
 import { formatUsdCompact, formatUsdPrice, pillAddr } from "@/lib/format";
-import { getTokenSnapshot } from "@/lib/snapshotCache";
+import { findToken } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
+import { addressFromPath } from "@/lib/tokenLookup";
 
 export const dynamic = "force-dynamic";
 
-const ADDR_RE = /^0x[a-fA-F0-9]{40}$/i;
+/** One lookup per request, shared by the page and its metadata. */
+const lookUp = cache((address: string) => findToken("mainnet", address));
+
 // Link crawlers (X, Telegram, Discord) give up quickly, so never block metadata on a slow RPC.
 const METADATA_TIMEOUT_MS = 4_000;
 
@@ -29,7 +35,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 }
 
 async function loadTokenMeta(address: string): Promise<TokenMeta | null> {
-  const snapshot = await withTimeout(getTokenSnapshot("mainnet", address), METADATA_TIMEOUT_MS);
+  const snapshot = (await withTimeout(lookUp(address), METADATA_TIMEOUT_MS))?.snapshot;
   if (!snapshot?.token) return null;
   const token = tokenFromJson(snapshot.token);
   return {
@@ -47,11 +53,12 @@ function cleanNumber(text: string): string {
 
 export async function generateMetadata({ params }: { params: Promise<{ address: string }> }): Promise<Metadata> {
   const { address } = await params;
-  const raw = typeof address === "string" ? decodeURIComponent(address).trim() : "";
-  const isValid = ADDR_RE.test(raw);
-  const url = isValid ? `/token/${raw}` : "/token";
-
-  const meta = isValid ? await loadTokenMeta(raw) : null;
+  const wanted = addressFromPath(address);
+  // The page itself answers with a 404 for these.
+  if (!wanted) return { title: `Token not found | ${APP_NAME}` };
+  const raw = getAddress(wanted);
+  const url = `/token/${raw}`;
+  const meta = await loadTokenMeta(raw);
 
   let title: string;
   let description: string;
@@ -68,7 +75,7 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
     parts.push(`Trade ${symbol} on ${APP_NAME}.`);
     description = parts.join(" · ");
   } else {
-    const label = isValid ? pillAddr(raw) : "Token";
+    const label = pillAddr(raw);
     title = `${label} · Trade on ${APP_NAME}`;
     description = `Trade ${label} on ${APP_NAME}.`;
   }
@@ -95,14 +102,11 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
 
 export default async function TokenAddressPage({ params }: { params: Promise<{ address: string }> }) {
   const { address } = await params;
-  const raw = typeof address === "string" ? decodeURIComponent(address) : "";
-  let initialSnapshot = null;
-  if (ADDR_RE.test(raw)) {
-    try {
-      initialSnapshot = await getTokenSnapshot("mainnet", raw);
-    } catch {
-      initialSnapshot = null;
-    }
-  }
-  return <TokenView rawAddress={raw} initialSnapshot={initialSnapshot} />;
+  const wanted = addressFromPath(address);
+  if (!wanted) notFound();
+  const found = await lookUp(getAddress(wanted)).catch(() => null);
+  // Only a clear "never launched here" from the launchpad is a 404. If the network can't answer,
+  // the page still loads and tries again in the browser.
+  if (found && !found.snapshot.token && found.check === "unknown") notFound();
+  return <TokenView rawAddress={getAddress(wanted)} initialSnapshot={found?.snapshot ?? null} />;
 }
