@@ -36,6 +36,12 @@ if [ "$MODE" = "pull" ]; then
     mkdir -p "$(dirname "$STATE_FILE")"
     cp "$WORK_DIR/state.json" "$STATE_FILE"
     echo "sync-state-branch: restored state.json from branch $BRANCH"
+    # Later-deployment state files (state-v<version>.json), present only after a later deployment exists.
+    for extra in "$WORK_DIR"/state-v*.json; do
+      [ -f "$extra" ] || continue
+      cp "$extra" "$(dirname "$STATE_FILE")/$(basename "$extra")"
+      echo "sync-state-branch: restored $(basename "$extra") from branch $BRANCH"
+    done
   else
     echo "sync-state-branch: branch $BRANCH exists without state.json; failing to avoid silent reset" >&2
     exit 1
@@ -44,6 +50,7 @@ if [ "$MODE" = "pull" ]; then
 fi
 
 # MODE = push
+STATE_DIR="$(dirname "$STATE_FILE")"
 if [ ! -f "$STATE_FILE" ]; then
   echo "sync-state-branch: no $STATE_FILE to push"
   exit 0
@@ -61,6 +68,21 @@ if (/PRIVATE_KEY|gho_|ghp_|github_pat_/i.test(raw)) {
   throw new Error("refusing to push suspicious content in state.json");
 }
 ' "$STATE_FILE"
+BASE_NAME="$(basename "$STATE_FILE" .json)"
+for extra in "$STATE_DIR"/"$BASE_NAME"-v*.json; do
+  [ -f "$extra" ] || continue
+  node -e '
+const fs = require("fs");
+const raw = fs.readFileSync(process.argv[1], "utf8");
+const parsed = JSON.parse(raw);
+if (typeof parsed !== "object" || parsed === null || typeof parsed.version !== "number") {
+  throw new Error("invalid keeper state schema in " + process.argv[1]);
+}
+if (/PRIVATE_KEY|gho_|ghp_|github_pat_/i.test(raw)) {
+  throw new Error("refusing to push suspicious content in " + process.argv[1]);
+}
+' "$extra"
+done
 
 if [ ! -d "$WORK_DIR/.git" ]; then
   rm -rf "$WORK_DIR"
@@ -75,9 +97,17 @@ if [ ! -d "$WORK_DIR/.git" ]; then
 fi
 
 cp "$STATE_FILE" "$WORK_DIR/state.json"
+for extra in "$STATE_DIR"/"$BASE_NAME"-v*.json; do
+  [ -f "$extra" ] || continue
+  cp "$extra" "$WORK_DIR/$(basename "$extra")"
+done
 git -C "$WORK_DIR" config user.name "okpad-keeper[bot]"
 git -C "$WORK_DIR" config user.email "okpad-keeper[bot]@users.noreply.github.com"
 git -C "$WORK_DIR" add state.json
+for extra in "$WORK_DIR"/state-v*.json; do
+  [ -f "$extra" ] || continue
+  git -C "$WORK_DIR" add "$(basename "$extra")"
+done
 
 if git -C "$WORK_DIR" diff --cached --quiet; then
   exit 0
