@@ -424,25 +424,31 @@ async function runViewport(browser, viewport, label) {
   if (/extra tax/i.test(launchText) || launchText.includes("Fee / Tax") || launchText.includes("Fee/Tax")) {
     fail(`${label} launch still has extra tax or Fee/Tax wording`);
   }
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 32 OKB/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 100 OKB/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 200 OKB/ }).waitFor();
-  await page.getByText(/~\$[0-9.]+k MC · 32 OKB/).first().waitFor();
-  const presetLabels = await page.getByTestId("launch-preset").allInnerTexts();
-  if (presetLabels.length < 3) fail(`${label} launch presets missing`);
+  const usdPreset = /^~\$[0-9,]+(?:\.[1-9])?[kM]?$/;
+  const presetButtons = page.getByTestId("launch-preset");
+  for (let i = 0; i < 3; i++) {
+    await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
+  }
+  const presetLabels = await presetButtons.allInnerTexts();
+  if (presetLabels.length < 3) fail(label + " launch presets missing");
   for (const preset of presetLabels) {
-    if (preset.includes("~$0 MC") || preset.includes("~$0")) fail(`${label} launch preset still shows zero MC: ${preset}`);
-    if (!/~\$[0-9.]+k MC/.test(preset) && !/~\$[0-9,]+ MC/.test(preset) && !/~\$[0-9.]+M MC/.test(preset)) {
-      fail(`${label} launch preset missing live USD MC: ${preset}`);
+    if (preset.includes("~$0")) fail(label + " launch preset still shows zero MC: " + preset);
+    if (!usdPreset.test(preset.trim())) {
+      fail(label + " launch preset should show only live USD MC: " + preset);
     }
+  }
+  const summaryMc = page.getByText("Starting MC", { exact: true }).locator("xpath=following-sibling::div[1]");
+  if ((await summaryMc.innerText()).trim() !== presetLabels[0].trim()) {
+    fail(label + " launch summary starting MC does not match selected preset");
   }
   const launchPreview = await page.locator("body").innerText();
   if (launchPreview.includes("~$0 MC")) fail(`${label} launch still shows ~$0 MC`);
   await assertNoStatusDots(page, `${label} launch`);
   await page.getByRole("button", { name: "USDC", exact: true }).click();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 3,000 USDC/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 9,375 USDC/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 18,750 USDC/ }).waitFor();
+  await page.getByText("Uniswap V3 1% · USDC", { exact: true }).waitFor();
+  for (let i = 0; i < 3; i++) {
+    await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
+  }
   await page.getByRole("button", { name: "USDG", exact: true }).waitFor();
   await page.getByRole("button", { name: "USDT0", exact: true }).waitFor();
   await page.getByRole("button", { name: "xBTC", exact: true }).waitFor();
@@ -451,9 +457,12 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: /QQQ · wQQQx/ }).waitFor();
   await page.getByRole("button", { name: /BABA · wBABAx/ }).waitFor();
   await page.getByRole("button", { name: /NVDA · wNVDAx/ }).click();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · .* wNVDAx/ }).first().waitFor();
-  const stockButtons = page.getByRole("button", { name: /~\$[0-9.]+k MC · .* wNVDAx/ });
-  if ((await stockButtons.count()) < 3) fail(`${label} stock presets missing USD MC and quote amount`);
+  await page.getByText("Uniswap V3 1% · wNVDAx", { exact: true }).waitFor();
+  for (let i = 0; i < 3; i++) {
+    await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
+  }
+  const stockLabels = await presetButtons.allInnerTexts();
+  if (stockLabels.length < 3 || stockLabels.some((text) => !usdPreset.test(text.trim()))) fail(label + " stock presets should show only USD MC: " + stockLabels.join(", "));
   await page.getByRole("button", { name: "OKB", exact: true }).click();
   const launchAfterQuotes = await page.locator("body").innerText();
   if (launchAfterQuotes.includes("Fee split on collected pool fees") || launchAfterQuotes.includes("70% Creator") || launchAfterQuotes.includes("20% Buyback & Burn") || launchAfterQuotes.includes("10% Treasury") || launchAfterQuotes.includes("20% Buyback")) {
