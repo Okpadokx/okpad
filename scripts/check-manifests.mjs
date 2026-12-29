@@ -100,6 +100,51 @@ for (const splitKey of ["sellTaxSplitWei", "lpFeeSplitWei"]) {
   assert.equal(sum, BigInt(s.total), `${splitKey} 70/10/20 sum mismatch`);
 }
 
+// Verify Holder Dividends & indexer parity + deploy block
+const indexerYamlSrc = readText("indexer/config.yaml");
+const indexerConfigSrc = readText("indexer/src/config.ts");
+const indexerHandlersSrc = readText("indexer/src/handlers.ts");
+
+const dividendContracts = {
+  HolderDividendFactory: deploy.contracts.HolderDividendFactory,
+  HolderDividendPool: deploy.contracts.HolderDividendPool,
+};
+for (const [name, addr] of Object.entries(dividendContracts)) {
+  assert.match(addr, /^0x[0-9a-fA-F]{40}$/, `Invalid hex address for ${name}`);
+  assert.ok(sdkAddressesSrc.toLowerCase().includes(addr.toLowerCase()), `sdk/src/addresses.ts missing ${name} (${addr})`);
+  assert.ok(webConfigSrc.toLowerCase().includes(addr.toLowerCase()), `web/lib/config.ts missing ${name} (${addr})`);
+}
+
+for (const name of ["DirectLaunchFactory", "FeeRouter", "LpLocker", "TaxRouter", "HolderDividendFactory"]) {
+  const addr = deploy.contracts[name].toLowerCase();
+  assert.ok(indexerYamlSrc.toLowerCase().includes(addr), `indexer/config.yaml missing ${name} (${addr})`);
+  assert.ok(indexerConfigSrc.toLowerCase().includes(addr), `indexer/src/config.ts missing ${name} (${addr})`);
+  if (name !== "HolderDividendFactory") {
+    assert.ok(indexerHandlersSrc.toLowerCase().includes(addr), `indexer/src/handlers.ts missing ${name} (${addr})`);
+  }
+}
+
+const deployBlock = String(deploy.deploymentBlock);
+assert.match(deployBlock, /^\d+$/, "Missing deploymentBlock in deployments/xlayer-196.json");
+const deployBlockUnderscored = deployBlock.replace(/\B(?=(\d{3})+(?!\d))/g, "_");
+assert.ok(
+  sdkAddressesSrc.includes(deployBlock) || sdkAddressesSrc.includes(deployBlockUnderscored),
+  `sdk/src/addresses.ts missing deployBlock ${deployBlock}`,
+);
+assert.ok(
+  webConfigSrc.includes(deployBlock) || webConfigSrc.includes(deployBlockUnderscored),
+  `web/lib/config.ts missing deployBlock ${deployBlock}`,
+);
+assert.ok(indexerYamlSrc.includes(deployBlock), `indexer/config.yaml missing startBlock ${deployBlock}`);
+assert.ok(
+  indexerConfigSrc.includes(deployBlock) || indexerConfigSrc.includes(deployBlockUnderscored),
+  `indexer/src/config.ts missing START_BLOCK ${deployBlock}`,
+);
+assert.ok(
+  indexerHandlersSrc.includes(deployBlock) || indexerHandlersSrc.includes(deployBlockUnderscored),
+  `indexer/src/handlers.ts missing DEPLOY_BLOCK ${deployBlock}`,
+);
+
 console.log(
-  `Manifest parity check passed: 4 core contracts + treasury + ${quotesJson.quotes.length} quote pairs + ${liveTests.launches.length} live test launches verified across deployments/, sdk/, and web/.`,
+  `Manifest parity check passed: 6 core contracts + treasury + deploy block ${deployBlock} + ${quotesJson.quotes.length} quote pairs + ${liveTests.launches.length} live test launches verified across deployments/, sdk/, web/, and indexer/.`,
 );

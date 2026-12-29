@@ -1,6 +1,6 @@
 # Architecture
 
-OKPad V1.1 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain ID `196`). This document describes the deployed V1.1 system. Items marked Planned are not live.
+OKPad V1.2 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain ID `196`). This document describes the deployed V1.2 system. Items marked Planned are not live.
 
 ## Contracts
 

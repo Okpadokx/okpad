@@ -36,7 +36,8 @@ import {
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, shortAddr } from "@/lib/format";
+import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb,
+  parseQuoteUnits, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
 import { executeTrade, quoteTrade } from "@/lib/trade";
@@ -1071,7 +1072,7 @@ function LaunchView({
       const buyAmount = devBuy.trim()
         ? quoteAsset.kind === "okb"
           ? parseOkb(devBuy)
-          : BigInt(Math.round(Number(devBuy) * 10 ** quoteAsset.decimals))
+          : parseQuoteUnits(devBuy, quoteAsset.decimals)
         : 0n;
       if (buyAmount < 0n) throw new Error("Initial buy must be a valid amount.");
       const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);
@@ -1081,15 +1082,36 @@ function LaunchView({
       if (quoteAsset.kind !== "okb" && buyAmount > 0n) {
         const quoteBal = await client.readContract({ address: quoteAsset.address, abi: erc20Abi, functionName: "balanceOf", args: [account] });
         if ((quoteBal as bigint) < buyAmount) throw new Error(`Insufficient ${quoteAsset.symbol} balance.`);
-        const approveHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
+        const currentAllowance = (await client.readContract({
           address: quoteAsset.address,
           abi: erc20Abi,
-          functionName: "approve",
-          args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
-        });
-        await client.waitForTransactionReceipt({ hash: approveHash });
+          functionName: "allowance",
+          args: [account, LAUNCHPAD_ADDRESS as Address],
+        })) as bigint;
+        if (currentAllowance < buyAmount) {
+          if (currentAllowance > 0n) {
+            setStatus(`Reset ${quoteAsset.symbol} approval in your wallet.`);
+            const resetHash = await walletClient.writeContract({
+              account,
+              chain: viemChainFor(chainKey),
+              address: quoteAsset.address,
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [LAUNCHPAD_ADDRESS as Address, 0n],
+            });
+            await client.waitForTransactionReceipt({ hash: resetHash });
+          }
+          setStatus(`Approve ${quoteAsset.symbol} in your wallet.`);
+          const approveHash = await walletClient.writeContract({
+            account,
+            chain: viemChainFor(chainKey),
+            address: quoteAsset.address,
+            abi: erc20Abi,
+            functionName: "approve",
+            args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
+          });
+          await client.waitForTransactionReceipt({ hash: approveHash });
+        }
       }
       const launchArgs = [
         cleanName,

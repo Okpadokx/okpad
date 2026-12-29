@@ -72,7 +72,11 @@ jobs:
             echo "::error::Potential unguarded secret found in contracts/src/"
             exit 1
           fi
-          echo "Static security guard passed: no tx.origin, selfdestruct, or unguarded secrets in contracts/src/."
+          if grep -rnE '(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{30,}|sk_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})' web/app web/components web/lib sdk/src cli/src mcp/src indexer/src scripts/; then
+            echo "::error::Potential unguarded secret found in app/tooling source directories"
+            exit 1
+          fi
+          echo "Static security guard passed: no tx.origin, selfdestruct, or unguarded secrets across contracts and app workspaces."
 
   npm-audit:
     name: Dependency Audit (npm)

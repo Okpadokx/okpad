@@ -7,17 +7,19 @@
 
 Test, Slither, and live Mainnet 196 on-chain verification results are published in the live [GitHub Actions logs](https://github.com/Okpadokx/okpad/actions) and run artifacts, so they can be reproduced independently rather than taken from this repository's own reports.
 
-Direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain ID 196)**.
+Token launchpad on X Layer Mainnet (Chain ID 196).
+
+**Core protocol contracts:** [`DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) · [`FeeRouter.sol`](./contracts/src/FeeRouter.sol) · [`LpLocker.sol`](./contracts/src/LpLocker.sol) · [`LaunchpadToken.sol`](./contracts/src/LaunchpadToken.sol) · [`HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol)
 
 Every token launches with a fixed `1,000,000,000` supply directly into a single-sided 1% Uniswap V3 pool, permanently locks its LP NFT in `LpLocker`, and routes all trading and optional tax fees through `FeeRouter` on an exact **70% creator / 10% treasury / 20% buyback & burn** split — with a binary **Holder Dividends** option that routes 100% of the 70% creator share to token stakers.
 
 - **Live App:** [okpad.family](https://okpad.family)
-- **Current Release:** [v1.5.0](https://github.com/Okpadokx/okpad/tree/v1.5.0) (see [`CHANGELOG.md`](./CHANGELOG.md))
+- **Current Release:** [Latest release](https://github.com/Okpadokx/okpad/releases/latest) (see [`CHANGELOG.md`](./CHANGELOG.md))
 - **Network:** X Layer Mainnet (`196`) · RPC `https://rpc.xlayer.tech`
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
-- **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) *(no external third-party audit has been completed yet)*
+- **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)
 - **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
-- **V1.1 Live Mainnet Verification & QA:** [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md)
+- **V1.2 Live Mainnet Verification & QA:** [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md)
 
 ---
 
@@ -53,7 +55,7 @@ flowchart LR
 
 Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directly inspectable below:
 
-### V1.1 Core Contracts (Live on X Layer Mainnet `196`)
+### V1.2 Core Contracts (Live on X Layer Mainnet `196`)
 
 | Contract | Source | Lines | Key Responsibilities |
 | --- | --- | ---: | --- |
@@ -75,14 +77,14 @@ Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directl
 
 ### Interfaces
 
-- V1.1 interfaces: [`contracts/src/interfaces/`](./contracts/src/interfaces/) (`IDirectLaunchFactory`, `IFeeRouter`, `ILpLocker`, `ITaxRouter`, `IHolderDividendFactory`, `IHolderDividendPool`, `uniswap/IUniswapV3.sol`)
+- V1.2 interfaces: [`contracts/src/interfaces/`](./contracts/src/interfaces/) (`IDirectLaunchFactory`, `IFeeRouter`, `ILpLocker`, `ITaxRouter`, `IHolderDividendFactory`, `IHolderDividendPool`, `uniswap/IUniswapV3.sol`)
 - V2 interfaces: [`contracts/src/v2/interfaces/`](./contracts/src/v2/interfaces/) (`IOKPadV2Factory`, `IOKPadV2Hook`, `IV4PoolManagerMinimal`)
 
 ---
 
 ## Live Mainnet (196) Verified Contracts
 
-All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
+All 6 deployed V1.2 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
 
 | Contract | Address | Sourcify Verification | Explorer |
 | --- | --- | --- | --- |
@@ -108,25 +110,25 @@ All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified on X La
 | Directory / File | Description |
 | --- | --- |
 | `contracts/` | Solidity V1 & V2 contracts, Foundry unit/fuzz/invariant/fork suites, git submodules (`forge-std`, `openzeppelin-contracts`), and `.gas-snapshot` |
-| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.1 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
+| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.2 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
 | `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 9 tools for live X Layer Mainnet `196` reads, V2 fee/config checks, and unsigned transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, Holder Dividends UI, ABI sync check, and Playwright E2E scripts |
-| `deployments/` | Machine-readable Mainnet `196` V1.1 deployment manifest, 29-quote registry, and live on-chain verification receipts |
+| `deployments/` | Machine-readable Mainnet `196` V1.2 deployment manifest, 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
-| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.1 deploy block `79743789`, and log handlers |
-| `abis/` | Full JSON ABIs exported from compiled V1.1 contracts |
+| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.2 deploy block `79743789`, and log handlers |
+| `abis/` | Full JSON ABIs exported from compiled V1.2 contracts |
 
 ---
 
 ## Live Mainnet (196) Verified Test Launches
 
-### V1.1
+### V1.2
 
 | Symbol | Token Address | Pool | LP NFT |
 | --- | --- | --- | --- |
-| `V12TEST` | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x53D60f23dF994fb46a6Be4795c395384384d0F4f` | `#98820` (locked) |
-| `V12DIV` | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0xeF9B3EF38401e31CCA5B0F429FB9a0e24ec3dCDE` | `#98821` (locked) |
+| `V12TEST` | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x1ad8C9A76d01b87208b506Bd73701648AD788A1e` | `#98923` (locked) |
+| `V12DIV` | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0x3df9EeC8FfE935a09dD73964B86CF197a075bE38` | `#98932` (locked) |
 
 Transaction receipts and verification results are in [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md).
 
@@ -196,10 +198,10 @@ Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
 
 | Area | Verified result | Where to check |
 | --- | --- | --- |
-| Foundry tests | **212 non-fork passed** across **24** suites + **23 live X Layer fork tests** across **6** suites (**235** across **30** suites; **0 failed**, **0 skipped**), on `develop` at `45cb298` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
-| Fuzzing | **18** fuzz tests × **1,000** runs = **18,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
+| Foundry tests | **221 non-fork passed** across **25** suites + **27 live X Layer fork tests** across **8** suites (**248** across **33** suites; **0 failed**, **0 skipped**), on `develop` at `53d545e` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
+| Fuzzing | **22** fuzz tests × **1,000** runs = **22,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
 | Stateful invariants | **7** suites, **65,536** randomized calls, all passed | [`contracts/test/`](./contracts/test/) |
-| Live Mainnet `196` fork tests | **23** passed across 6 fork suites | [`contracts/test/OKPadV1_1MainnetFork.t.sol`](./contracts/test/OKPadV1_1MainnetFork.t.sol) |
+| Live Mainnet `196` fork tests | **27** passed across 8 fork suites, including the V1.2 live fork verification and the 29-quote fork matrix (88 launches) | [`contracts/test/`](./contracts/test/) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) |
 | Adversarial drain audit | **16** attack tests + **1** invariant suite passed (LP lock escape, reentrancy, malicious recipients, dividend slot exhaustion, factory griefing) | [`contracts/test/AdversarialDrainAudit.t.sol`](./contracts/test/AdversarialDrainAudit.t.sol) |
 | Slither `0.11.6` | **2** reviewed High false positives; any other High or Critical finding fails CI | [`contracts/slither-reviewed.json`](./contracts/slither-reviewed.json) |
 | V1.1 fixes | `FeeRouter` WOKB `receive()`, `LpLocker` TWAP/`minQuoteOut`, buyback `ZeroMinOut()` ([#65](https://github.com/Okpadokx/okpad/pull/65)); `HolderDividendPool` slot reservation ([#66](https://github.com/Okpadokx/okpad/pull/66)) | [`docs/V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md) |

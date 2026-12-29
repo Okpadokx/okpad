@@ -22,9 +22,6 @@ import {
   MULTICALL3,
   PLATFORM_TREASURY_ADDRESS,
   TAX_ROUTER_ADDRESS,
-  TEST_LP_NFT_ID,
-  TEST_POOL_ADDRESS,
-  TEST_TOKEN_ADDRESS,
   mainTokenUnset,
 } from "@/lib/config";
 import { CHAINS } from "@/lib/chains";
@@ -523,16 +520,6 @@ export default function DocsPage() {
                     value={MULTICALL3}
                     href={"https://www.oklink.com/xlayer/address/" + MULTICALL3}
                   />
-                  <AddressTile
-                    label={"Live Reference Token OKTEST (LP NFT #" + TEST_LP_NFT_ID.toString() + ")"}
-                    value={TEST_TOKEN_ADDRESS}
-                    href={"https://www.oklink.com/xlayer/address/" + TEST_TOKEN_ADDRESS}
-                  />
-                  <AddressTile
-                    label="OKTEST Uniswap V3 Pool"
-                    value={TEST_POOL_ADDRESS}
-                    href={"https://www.oklink.com/xlayer/address/" + TEST_POOL_ADDRESS}
-                  />
                 </div>
               </div>
             </SectionCard>
@@ -577,7 +564,7 @@ export default function DocsPage() {
                       rel="noopener noreferrer"
                       className="flex w-full items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 text-sm text-ink transition-colors hover:underline underline-offset-4"
                     >
-                      <span>CI Workflow — Foundry 173 Tests, SDK &amp; Web</span>
+                      <span>CI Workflow — Foundry, SDK &amp; Web</span>
                       <span>&#8599;</span>
                     </a>
                     <a

@@ -18,6 +18,8 @@ forge test --no-match-path "*Fork*" -vv
   2. `invariant_LpLockerOwnsEveryLaunchedLpNft`
   3. `invariant_ExtraTaxNeverExceedsCap`
   4. `invariant_FixedTokenSupply`
+- **`V1_2SecurityHardeningPassTest` (9 tests, including 4,000 fuzz runs):** covers `LaunchMath` extreme-decimal/ordering bounds, `FeeRouter` native+quote conservation & access control, `LpLocker` permanent-lock guards, `TaxRouter` tax/slippage conservation, and `HolderDividendPool` multi-staker proportionality & solvency.
+- **`V1_2AllQuotesForkMatrixTest` (2 live fork tests, 88 launches):** launches all 29 live allowlisted quotes in both token orderings (`token < quote` and `token > quote`) plus all 3 presets on extreme-decimal quotes against live V1.2 on X Layer `196`.
 - Gas benchmarks are tracked in [`contracts/.gas-snapshot`](../contracts/.gas-snapshot).
 
 ### Fork Tests (against X Layer Mainnet 196 RPC)
@@ -55,9 +57,9 @@ Queries `https://rpc.xlayer.tech` directly (zero external dependencies) to confi
 - Deployed bytecode on all 4 core contracts
 - Locked wiring (`FeeRouter.wiringLocked`, `FeeRouter.taxRouterLocked`, `LpLocker.factory`)
 - `tokenCount >= 2`, `allowedQuoteCount == 29`, `launchFeeOKB == 0.01 OKB`
-- Every LP NFT launched by the V1.1 factory (including `#98820` and `#98821`) is owned by `LpLocker`
+- Every LP NFT launched by the V1.2 factory (including `#98923` and `#98932`) is owned by `LpLocker`
 
 ## 5. Live Mainnet Test Receipts
 
-- **V1.1:** The `V12TEST` and `V12DIV` launches and all 21 verification transactions are recorded in [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md). The deployment transactions are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
+- **V1.2:** The `V12TEST` and `V12DIV` launches and all 21 verification transactions are recorded in [`docs/V1_2_MAINNET_VERIFICATION.md`](./V1_2_MAINNET_VERIFICATION.md). The deployment transactions are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
 - **Historical V1:** The six earlier launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`), with transaction hashes, pool addresses, LP NFT IDs, and fee splits, are archived in [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json).

@@ -39,7 +39,13 @@ export function validateGetLogsParams(
   const toBlock = obj.toBlock;
   const blockHash = obj.blockHash;
 
-  if (typeof blockHash === "string" && blockHash.length > 0 && fromBlock === undefined && toBlock === undefined) {
+  if (blockHash !== undefined) {
+    if (typeof blockHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(blockHash)) {
+      return { ok: false, error: "eth_getLogs blockHash must be a 32-byte hex string" };
+    }
+    if (fromBlock !== undefined || toBlock !== undefined) {
+      return { ok: false, error: "eth_getLogs cannot combine blockHash with block range" };
+    }
     return { ok: true };
   }
 
@@ -226,13 +232,29 @@ export class SlidingWindowIpRateLimiter {
   }
 }
 
+export function isCacheableRpcResponse(body: string): boolean {
+  try {
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    if ("error" in parsed && parsed.error !== undefined && parsed.error !== null) return false;
+    return "result" in parsed && parsed.result !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 export function extractClientIp(headers: Pick<Headers, "get">): string {
+  const vercelForwarded = headers.get("x-vercel-forwarded-for");
+  if (vercelForwarded) {
+    const first = vercelForwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
     if (first) return first;
   }
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
   return "unknown";
 }

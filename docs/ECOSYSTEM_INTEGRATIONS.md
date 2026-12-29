@@ -47,8 +47,8 @@ Read from `GET https://okpad.family/api/snapshot?chain=mainnet`. New launches ap
 
 | Token | Token address | Pool | Quote |
 | --- | --- | --- | --- |
-| V12TEST | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x53D60f23dF994fb46a6Be4795c395384384d0F4f` | WOKB |
-| V12DIV | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0xeF9B3EF38401e31CCA5B0F429FB9a0e24ec3dCDE` | WOKB |
+| V12TEST | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x1ad8C9A76d01b87208b506Bd73701648AD788A1e` | WOKB |
+| V12DIV | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0x3df9EeC8FfE935a09dD73964B86CF197a075bE38` | WOKB |
 
 ### Historical V1 pools
 
@@ -65,7 +65,7 @@ These pools were created by the superseded V1 `DirectLaunchFactory` (`0x404d34F4
 
 ## Quote assets and token list
 
-OKPad V1.1 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
+OKPad V1.2 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
 
 A Uniswap Token Lists formatted file is published at [`tokenlists/xlayer-196.tokenlist.json`](../tokenlists/xlayer-196.tokenlist.json). Validate it with:
 

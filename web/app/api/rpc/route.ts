@@ -11,6 +11,7 @@ import {
   canonicalCacheKey,
   extractClientIp,
   isByteLengthTooLarge,
+  isCacheableRpcResponse,
   isContentLengthTooLarge,
   reinjectRpcId,
   validateGetLogsParams,
@@ -155,7 +156,7 @@ export async function POST(request: NextRequest) {
     if (!pending) {
       pending = forward(chain, raw)
         .then((result) => {
-          if (result.status === 200) {
+          if (result.status === 200 && isCacheableRpcResponse(result.body)) {
             responseCache.set(key, { body: result.body, expires: Date.now() + ttlMs });
           }
           return result;

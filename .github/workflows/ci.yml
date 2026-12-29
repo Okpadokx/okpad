@@ -77,7 +77,7 @@ jobs:
       - run: npm test
       - name: Build and test Agent MCP server (@okpad/mcp)
         working-directory: mcp
-        run: npm ci && npm test
+        run: npm ci && npm run typecheck && npm test
       - name: Build and test Developer CLI (@okpad/cli)
         working-directory: cli
         run: npm ci && npm run typecheck && npm test
@@ -107,7 +107,7 @@ jobs:
         run: npm ci
       - name: Run web security & market data unit tests
         working-directory: web
-        run: node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts lib/__tests__/hiddenExploreTokens.test.ts
+        run: node --test test/*.test.mjs lib/__tests__/*.test.ts
       - name: Check frontend ABIs against compiled contracts
         working-directory: web
         run: node scripts/check-abi.mjs

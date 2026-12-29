@@ -2,9 +2,26 @@
 
 All notable changes to OKPad are documented in this file.
 
-## Unreleased
+## [1.6.1] - 2026-12-29
 
----
+### Changed
+- **Documentation aligned with live V1.2:** `SECURITY.md`, `ARCHITECTURE.md`, and the `docs/` reports now describe the live X Layer Mainnet `196` system as V1.2 with the V1.2 addresses from [`deployments/xlayer-196.json`](./deployments/xlayer-196.json). The `SECURITY.md` supported-versions row reads "Latest tagged release and `main`". The V1.2 `V12TEST` and `V12DIV` pool addresses in [`docs/ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) and the V1.2 LP NFT IDs in [`docs/TESTING.md`](./docs/TESTING.md) match the live snapshot. The historical V1.1 verification report and upgrade notes now carry a note that V1.2 superseded them. Test baselines in the README, `SECURITY.md`, and docs match the current suites: 221 non-fork Foundry tests across 25 suites, 248 including 27 live fork tests across 33 suites, and 229 JavaScript/TypeScript tests passed (1 optional live CLI test skipped).
+- **Review priorities wording:** Section 10 of [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) is now "Prioritized Security Review Areas", and the matching reference in [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) uses the same neutral wording.
+- **README tagline:** The README tagline is now "Token launchpad on X Layer Mainnet (Chain ID 196)."
+- **Docs page:** Removed the two V1.2 reference-token tiles (token and pool) from the `/docs` contract addresses list, and removed the outdated Foundry test count from the CI workflow link label.
+
+### Fixed
+- **Leading-dot and trailing-dot quote amounts:** `parseQuoteUnits()` in [`web/lib/format.ts`](./web/lib/format.ts) now accepts amounts such as `.5` and `5.`, with regression tests in `web/lib/__tests__/format.test.ts`. A bare `.` is still rejected.
+
+- **Exact BigInt quote-amount parsing on token launch:** Replaced floating-point `Number(...) * 10**decimals` math in `web/components/LaunchApp.tsx` with exact `parseQuoteUnits()` in `web/lib/format.ts`, preventing precision loss on 18-decimal non-OKB quotes and `BigInt(NaN)` crashes on malformed input (with regression tests in `web/lib/__tests__/format.test.ts`).
+- **USDT-safe ERC-20 approval handling:** Updated `web/lib/trade.ts` and `web/components/LaunchApp.tsx` to check existing allowance before prompting and reset non-zero insufficient allowances to `0` before approving the new amount.
+- **RPC proxy cache & rate-limit hardening:** Prevented `/api/rpc` from caching JSON-RPC error payloads (`isCacheableRpcResponse`), enforced 32-byte hex `blockHash` validation in `eth_getLogs`, and preferred Vercel/trusted proxy headers (`x-vercel-forwarded-for`, `x-real-ip`) over spoofable `x-forwarded-for` in `extractClientIp`.
+- **Referral code API protection:** Added per-IP rate limiting (30 writes/min) and single-use signature replay protection to `POST /api/referrals/codes`.
+- **Vanity miner sanitization parity & V1.2 docs/E2E cleanup:** Matched `VanitySaltMiner.tsx` name/symbol sanitization to `LaunchApp.tsx`, updated V1.2 reference token labels in `web/app/docs/page.tsx` (`OKTEST` → `V12TEST`), updated E2E tagline assertions in `web/scripts/e2e-ui.mjs` and `web/scripts/e2e-fork.mjs`, and added `HolderDividendFactory` to `indexer/config.yaml`.
+
+### Security & CI
+- **Manifest parity enforcement:** Extended `scripts/check-manifests.mjs` to verify `HolderDividendFactory`, `HolderDividendPool`, `deployBlock` (`79743789`), and `indexer/` config/handler parity on every PR.
+- **CI hardening:** Added `npm run typecheck` for `@okpad/mcp`, switched web unit test execution in CI to glob auto-discovery (`test/*.test.mjs lib/__tests__/*.test.ts`), and expanded `security.yml` static secret scanning to cover all app and tooling workspaces.
 
 ## [1.6.0] - 2026-12-29
 
@@ -75,7 +92,7 @@ All notable changes to OKPad are documented in this file.
 - **V1.1 contract protections (PRs #65, #66):** Added `FeeRouter` handling for WOKB withdrawals, nonzero minimum outputs for buybacks, `LpLocker` slippage protection, and a reserved primary quote slot in `HolderDividendPool`.
 - **Dependencies (PRs #74, #78):** Updated Next.js from `15.5.9` to `15.5.31`, patched other dependency advisories, and resolved the remaining `zod` advisories with a scoped override. As of December 28, 2026, `npm audit` reports **0 vulnerabilities** across all six workspaces (`web`, `sdk`, `cli`, `mcp`, `indexer`, and `examples`).
 - **CI and API hardening (PRs #52, #71, #73, #74, #78):** Strengthened web API and SDK validation, set workflow permissions to read-only, published verification results from CI, and made high and critical `npm audit` advisories fail the Dependency Audit job.
-- **Security documentation (PRs #69, #72, #77):** Published the [security audit report](./docs/SECURITY_AUDIT_REPORT.md), [audit readiness report](./docs/AUDIT_READINESS_REPORT.md), and [multisig governance runbook](./docs/MULTISIG_GOVERNANCE.md). These describe internal verification; no independent third-party audit has been completed. The Safe multisig and timelock migration is documented but has not been executed.
+- **Security documentation (PRs #69, #72, #77):** Published the [security audit report](./docs/SECURITY_AUDIT_REPORT.md), [audit readiness report](./docs/AUDIT_READINESS_REPORT.md), and [multisig governance runbook](./docs/MULTISIG_GOVERNANCE.md). These describe internal verification. The Safe multisig and timelock migration is documented but has not been executed.
 
 ### Added
 - **Documentation and CI proofs (PR #52):** Published a Mermaid architecture diagram, contract map, and Sourcify verification links in `README.md`. The Security workflow uploads Foundry, Slither, and live Mainnet `196` verification results.
