@@ -1,3 +1,4 @@
+import { classifySyncResult, parseSyncReceiptOutcome } from "./dividendSync";
 import { type Address, type PublicClient, type WalletClient } from "viem";
 import {
   erc20Abi,
@@ -452,6 +453,8 @@ function isRoundTooEarlyError(err: unknown): boolean {
  * For dividend tokens, only the pool may collect LP fees from LpLocker.
  * Handles "round too early" (before the 5-minute minimum window) gracefully without throwing.
  */
+export { classifySyncResult, parseSyncReceiptOutcome, type SyncReceiptOutcome } from "./dividendSync";
+
 export async function syncDividendPoolRewards({
   chainKey,
   walletClient,
@@ -515,36 +518,39 @@ export async function syncDividendPoolRewards({
     functionName: "syncRewards",
     gas,
   });
-  await waitForSuccessfulReceipt(client, hash, "Sync fees");
+  const receipt = await waitForSuccessfulReceipt(client, hash, "Sync fees");
+  const receiptOutcome = parseSyncReceiptOutcome(pool, receipt.logs);
 
   const [after, minRoundReward] = await Promise.all([
     (
-      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" }) as Promise<
-        readonly [bigint, number | bigint, number | bigint, bigint, bigint, bigint, number | bigint]
-      >
+      client.readContract({
+        address: pool,
+        abi: holderDividendPoolAbi,
+        functionName: "currentRoundInfo",
+        blockNumber: receipt.blockNumber,
+      }) as Promise<readonly [bigint, number | bigint, number | bigint, bigint, bigint, bigint, number | bigint]>
     ).catch(() => null),
-    (client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "minRoundReward" }) as Promise<bigint>).catch(
-      () => 0n,
-    ),
+    (
+      client.readContract({
+        address: pool,
+        abi: holderDividendPoolAbi,
+        functionName: "minRoundReward",
+        blockNumber: receipt.blockNumber,
+      }) as Promise<bigint>
+    ).catch(() => 0n),
   ]);
-  const roundClosed = Boolean(beforeRoundId !== null && after && after[0] > beforeRoundId);
-  const nextEarliest = after ? BigInt(after[2]) : earliestClose;
-  const waitingAfter = after ? after[4] : 0n;
-  const afterNow = BigInt(Math.floor(Date.now() / 1000));
-  const tooEarly = !roundClosed && Boolean(nextEarliest && afterNow < nextEarliest);
-  const belowMinReward = !roundClosed && minRoundReward > 0n && waitingAfter < minRoundReward;
+
+  const classified = classifySyncResult({
+    receiptOutcome,
+    beforeRoundId,
+    after,
+    minRoundReward,
+    fallbackEarliestClose: earliestClose,
+    nowSec: BigInt(Math.floor(Date.now() / 1000)),
+  });
 
   return {
     txHash: hash,
-    roundClosed,
-    tooEarly,
-    earliestClose: nextEarliest,
-    message: roundClosed
-      ? "Fees collected and dividend round closed."
-      : tooEarly && nextEarliest
-        ? `Fees synced into the dividend pool. The current round can close ${formatWaitRemaining(nextEarliest, afterNow)}.`
-        : belowMinReward
-          ? "Fees synced into the dividend pool. Waiting rewards have not reached the minimum round payout threshold yet."
-          : "Fees synced into the dividend pool.",
+    ...classified,
   };
 }

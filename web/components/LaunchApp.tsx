@@ -1100,6 +1100,13 @@ function LaunchView({
         if (currentAllowance < buyAmount) {
           if (currentAllowance > 0n) {
             setStatus(`Reset ${quoteAsset.symbol} approval in your wallet.`);
+            const resetGas = await bufferedContractGas(client, {
+              account,
+              address: quoteAsset.address,
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [LAUNCHPAD_ADDRESS as Address, 0n],
+            });
             const resetHash = await walletClient.writeContract({
               account,
               chain: viemChainFor(chainKey),
@@ -1107,10 +1114,18 @@ function LaunchView({
               abi: erc20Abi,
               functionName: "approve",
               args: [LAUNCHPAD_ADDRESS as Address, 0n],
+              gas: resetGas,
             });
             await waitForSuccessfulReceipt(client, resetHash, "Approval reset");
           }
           setStatus(`Approve ${quoteAsset.symbol} in your wallet.`);
+          const approveGas = await bufferedContractGas(client, {
+            account,
+            address: quoteAsset.address,
+            abi: erc20Abi,
+            functionName: "approve",
+            args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
+          });
           const approveHash = await walletClient.writeContract({
             account,
             chain: viemChainFor(chainKey),
@@ -1118,6 +1133,7 @@ function LaunchView({
             abi: erc20Abi,
             functionName: "approve",
             args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
+            gas: approveGas,
           });
           await waitForSuccessfulReceipt(client, approveHash, "Approval");
         }
@@ -1144,6 +1160,14 @@ function LaunchView({
         value,
       });
       setStatus("Confirm the launch transaction in your wallet.");
+      const gas = await bufferedContractGas(client, {
+        account,
+        address: LAUNCHPAD_ADDRESS as Address,
+        abi: launchpadAbi,
+        functionName: "launchQuoted",
+        args: launchArgs,
+        value,
+      });
       const hash = await walletClient.writeContract({
         account,
         chain: viemChainFor(chainKey),
@@ -1152,6 +1176,7 @@ function LaunchView({
         functionName: "launchQuoted",
         args: launchArgs,
         value,
+        gas,
       });
       await waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction");
       setStatus("Launch submitted.");
