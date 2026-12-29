@@ -353,7 +353,7 @@ contract AdversarialDrainAuditTest is Test {
         // Predict victim pool using a deterministic future launchToken address:
         // Launch 7 attacker tokens FIRST? No, attacker needs victimPool address BEFORE launching.
         // Compute what nonce 7 will produce for creator + victimSalt:
-        bytes32 futureDeploySalt = keccak256(abi.encode(creator, victimSalt, uint256(7)));
+        bytes32 futureDeploySalt = keccak256(abi.encode(creator, victimSalt, uint256(0)));
         bytes memory initCode = abi.encodePacked(
             type(LaunchpadToken).creationCode, abi.encode("Victim USDC", "VUSD", address(factory))
         );

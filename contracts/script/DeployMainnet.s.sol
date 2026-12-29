@@ -6,8 +6,9 @@ import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
+import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 
-/// @notice Deploys OKPad V1.2 direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
+/// @notice Deploys OKPad V1.3 direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
 /// @dev Configures 29 liquid quote pairs (WOKB + 28 deep ERC-20 quotes).
 ///      Excludes 3 ultra-thin xStocks (<$600 pool depth): wHOODx, wCOINx, wAMZNx.
 contract DeployMainnet is Script {
@@ -35,9 +36,11 @@ contract DeployMainnet is Script {
             owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
         );
         TaxRouter taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
+        HolderDividendFactory dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
+        factory.setDividendFactory(address(dividendFactory));
         _configureQuotes(factory);
 
         vm.stopBroadcast();
@@ -56,6 +59,9 @@ contract DeployMainnet is Script {
         console2.log("LpLocker", address(locker));
         console2.log("DirectLaunchFactory", address(factory));
         console2.log("TaxRouter", address(taxRouter));
+        console2.log("HolderDividendFactory", address(dividendFactory));
+        console2.log("HolderDividendPoolImplementation", dividendFactory.poolImplementation());
+        console2.log("buybackExecutor", feeRouter.buybackExecutor());
         console2.log("allowedQuoteCount", factory.allowedQuoteCount());
         console2.log("CREATOR_BPS", feeRouter.CREATOR_BPS());
         console2.log("TREASURY_BPS", feeRouter.TREASURY_BPS());

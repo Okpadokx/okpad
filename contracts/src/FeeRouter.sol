@@ -20,10 +20,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     uint256 public constant BPS_DENOMINATOR = 10_000;
     uint24 public constant POOL_FEE = 10_000;
 
-    address public constant USDC = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
-    address public constant USDG = 0x4ae46a509F6b1D9056937BA4500cb143933D2dc8;
-    address public constant USDT0 = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
-
     address public immutable platformTreasury;
     address public immutable wokb;
     ISwapRouter02 public immutable swapRouter;
@@ -35,6 +31,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     bool public wiringLocked;
     bool public taxRouterLocked;
 
+    address public buybackExecutor;
     address public mainToken;
     bool public mainTokenLocked;
 
@@ -54,6 +51,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     error ZeroAddress();
     error OnlyFeeSource();
     error OnlyTreasury();
+    error OnlyBuybackExecutor();
     error WiringAlreadyLocked();
     error WiringIncomplete();
     error TaxRouterAlreadyLocked();
@@ -65,6 +63,8 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     error NothingToClaim();
     error ClaimFailed();
     error NothingToBuyback();
+    error InvalidAmount();
+    error InvalidRoute();
     error Slippage();
     error ZeroFee();
     error QuoteMismatch();
@@ -74,6 +74,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
 
     event WiringLocked(address indexed factory, address indexed locker);
     event TaxRouterLocked(address indexed taxRouter);
+    event BuybackExecutorUpdated(address indexed oldExecutor, address indexed newExecutor);
     event FeeRouted(
         address indexed token,
         address indexed feeRecipient,
@@ -98,6 +99,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     event MainTokenLocked(address indexed token);
     event BuybackAccumulated(uint256 amount, uint256 pendingBuybackOKB);
     event BuybackAndBurn(uint256 okbSpent, uint256 tokensBurned);
+    event QuoteBuybackAndBurn(address indexed quote, uint256 quoteSpent, uint256 okbOut, uint256 tokensBurned);
 
     constructor(address owner_, address platformTreasury_, address wokb_, address swapRouter_, address v3Factory_)
         Ownable(owner_)
@@ -110,6 +112,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         wokb = wokb_;
         swapRouter = ISwapRouter02(swapRouter_);
         v3Factory = IUniswapV3Factory(v3Factory_);
+        buybackExecutor = owner_;
     }
 
     function setWiring(address factory_, address locker_) external onlyOwner {
@@ -127,6 +130,13 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         taxRouter = taxRouter_;
         taxRouterLocked = true;
         emit TaxRouterLocked(taxRouter_);
+    }
+
+    function setBuybackExecutor(address executor_) external onlyOwner {
+        if (executor_ == address(0)) revert ZeroAddress();
+        address old = buybackExecutor;
+        buybackExecutor = executor_;
+        emit BuybackExecutorUpdated(old, executor_);
     }
 
     /// @notice Accrue a collected native OKB fee. 10% treasury, 20% buyback, remainder to `feeRecipient`.
@@ -222,32 +232,63 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit MainTokenLocked(_mainToken);
     }
 
-    /// @notice Permissionless buyback of the locked main token through Uniswap V3, then burn.
-    function executeBuybackAndBurn(uint256 minTokensOut) external nonReentrant returns (uint256 tokensBurned) {
-        if (!mainTokenLocked) revert MainTokenNotLocked();
-        if (minTokensOut == 0) revert ZeroMinOut();
-        uint256 amount = pendingBuybackOKB;
-        if (amount == 0) revert NothingToBuyback();
-        pendingBuybackOKB = 0;
-        tokensBurned = _buyMainAndBurn(amount, minTokensOut);
-    }
-
-    /// @notice Convert a pending ERC-20 buyback balance to OKB, then buy and burn the main token.
-    function executeBuybackAndBurnQuote(address quote, uint256 minTokensOut)
+    /// @notice Executor-only buyback of the locked main token through canonical Uniswap V3, then burn.
+    function executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut)
         external
         nonReentrant
         returns (uint256 tokensBurned)
     {
+        if (msg.sender != buybackExecutor) revert OnlyBuybackExecutor();
         if (!mainTokenLocked) revert MainTokenNotLocked();
+        if (amountIn == 0) revert InvalidAmount();
         if (minTokensOut == 0) revert ZeroMinOut();
-        if (quote == address(0) || quote == wokb) revert QuoteMismatch();
-        uint256 amount = pendingBuybackQuote[quote];
-        if (amount == 0) revert NothingToBuyback();
-        pendingBuybackQuote[quote] = 0;
+        uint256 pending = pendingBuybackOKB;
+        if (pending == 0) revert NothingToBuyback();
+        if (amountIn > pending) revert InvalidAmount();
+        pendingBuybackOKB = pending - amountIn;
+        tokensBurned = _buyMainAndBurn(amountIn, minTokensOut);
+    }
 
-        uint256 wokbOut = _swapQuoteToWokb(quote, amount);
-        IWOKB(wokb).withdraw(wokbOut);
-        tokensBurned = _buyMainAndBurn(wokbOut, minTokensOut);
+    /// @notice Executor-only conversion of a pending ERC-20 buyback balance to WOKB along an explicit V3 path,
+    ///         then buy and burn the locked main token with nonzero minimums on both legs.
+    function executeBuybackAndBurnQuote(
+        address quote,
+        uint256 amountIn,
+        bytes calldata path,
+        uint256 minWokbOut,
+        uint256 minTokensOut
+    ) external nonReentrant returns (uint256 tokensBurned) {
+        if (msg.sender != buybackExecutor) revert OnlyBuybackExecutor();
+        if (!mainTokenLocked) revert MainTokenNotLocked();
+        if (quote == address(0) || quote == wokb) revert QuoteMismatch();
+        if (amountIn == 0) revert InvalidAmount();
+        if (minWokbOut == 0 || minTokensOut == 0) revert ZeroMinOut();
+        uint256 pending = pendingBuybackQuote[quote];
+        if (pending == 0) revert NothingToBuyback();
+        if (amountIn > pending) revert InvalidAmount();
+
+        _validateQuoteToWokbPath(quote, path);
+
+        pendingBuybackQuote[quote] = pending - amountIn;
+
+        uint256 wokbBefore = IERC20(wokb).balanceOf(address(this));
+        IERC20(quote).forceApprove(address(swapRouter), amountIn);
+        uint256 wokbOut = swapRouter.exactInput(
+            ISwapRouter02.ExactInputParams({
+                path: path,
+                recipient: address(this),
+                amountIn: amountIn,
+                amountOutMinimum: minWokbOut
+            })
+        );
+        IERC20(quote).forceApprove(address(swapRouter), 0);
+
+        uint256 wokbReceived = IERC20(wokb).balanceOf(address(this)) - wokbBefore;
+        if (wokbOut < minWokbOut || wokbReceived < minWokbOut) revert Slippage();
+
+        IWOKB(wokb).withdraw(wokbReceived);
+        tokensBurned = _buyMainAndBurn(wokbReceived, minTokensOut);
+        emit QuoteBuybackAndBurn(quote, amountIn, wokbReceived, tokensBurned);
     }
 
     function previewSplit(uint256 feeAmount)
@@ -275,6 +316,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
                 sqrtPriceLimitX96: 0
             })
         );
+        IERC20(wokb).forceApprove(address(swapRouter), 0);
         if (tokensBurned < minTokensOut) revert Slippage();
 
         LaunchpadToken(mainToken).burn(tokensBurned);
@@ -284,49 +326,27 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit BuybackAndBurn(amount, tokensBurned);
     }
 
-    function _swapQuoteToWokb(address quote, uint256 amount) internal returns (uint256 wokbOut) {
-        IERC20(quote).forceApprove(address(swapRouter), amount);
-        uint24[3] memory fees = [uint24(500), uint24(3000), uint24(10_000)];
-        for (uint256 i = 0; i < fees.length; i++) {
-            if (v3Factory.getPool(quote, wokb, fees[i]) == address(0)) continue;
-            try swapRouter.exactInputSingle(
-                ISwapRouter02.ExactInputSingleParams({
-                    tokenIn: quote,
-                    tokenOut: wokb,
-                    fee: fees[i],
-                    recipient: address(this),
-                    amountIn: amount,
-                    amountOutMinimum: 1,
-                    sqrtPriceLimitX96: 0
-                })
-            ) returns (uint256 out) {
-                return out;
-            } catch {}
-        }
+    function _validateQuoteToWokbPath(address quote, bytes calldata path) internal view {
+        uint256 len = path.length;
+        // 1 to 3 hops: 20 + 23*1 = 43, 20 + 23*2 = 66, 20 + 23*3 = 89
+        if (len < 43 || len > 89 || (len - 20) % 23 != 0) revert InvalidRoute();
+        address firstToken = address(bytes20(path[0:20]));
+        address lastToken = address(bytes20(path[len - 20:len]));
+        if (firstToken != quote || lastToken != wokb) revert InvalidRoute();
 
-        address[3] memory hops = [USDC, USDG, USDT0];
-        for (uint256 h = 0; h < hops.length; h++) {
-            address hop = hops[h];
-            if (hop == quote) continue;
-            for (uint256 i = 0; i < fees.length; i++) {
-                if (v3Factory.getPool(quote, hop, fees[i]) == address(0)) continue;
-                for (uint256 j = 0; j < fees.length; j++) {
-                    if (v3Factory.getPool(hop, wokb, fees[j]) == address(0)) continue;
-                    bytes memory path = abi.encodePacked(quote, fees[i], hop, fees[j], wokb);
-                    try swapRouter.exactInput(
-                        ISwapRouter02.ExactInputParams({
-                            path: path,
-                            recipient: address(this),
-                            amountIn: amount,
-                            amountOutMinimum: 1
-                        })
-                    ) returns (uint256 out) {
-                        return out;
-                    } catch {}
-                }
+        uint256 offset = 0;
+        while (offset + 43 <= len) {
+            address tokenA = address(bytes20(path[offset:offset + 20]));
+            uint24 fee = uint24(bytes3(path[offset + 20:offset + 23]));
+            address tokenB = address(bytes20(path[offset + 23:offset + 43]));
+            if (tokenA == address(0) || tokenB == address(0) || tokenA == tokenB || fee == 0) {
+                revert InvalidRoute();
             }
+            if (v3Factory.getPool(tokenA, tokenB, fee) == address(0)) {
+                revert NoRoute();
+            }
+            offset += 23;
         }
-        revert NoRoute();
     }
 
     /// @notice Accept native OKB solely from WOKB unwraps during ERC-20 quote buybacks.

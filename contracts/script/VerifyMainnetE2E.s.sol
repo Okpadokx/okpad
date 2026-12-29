@@ -64,7 +64,7 @@ contract VerifyMainnetE2E is Script {
         require(buybackShare == (totalFees * 2000) / 10_000, "20pct");
 
         vm.prank(owner);
-        try feeRouter.executeBuybackAndBurn(1) {
+        try feeRouter.executeBuybackAndBurn(1, 1) {
             revert("buyback should revert while main unset");
         } catch {}
         require(feeRouter.pendingBuybackOKB() == buybackShare, "pending kept");

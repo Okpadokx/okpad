@@ -31,6 +31,10 @@
     "stateMutability": "nonpayable"
   },
   {
+    "type": "receive",
+    "stateMutability": "payable"
+  },
+  {
     "type": "function",
     "name": "BPS_DENOMINATOR",
     "inputs": [],
@@ -97,33 +101,7 @@
   },
   {
     "type": "function",
-    "name": "USDC",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "USDG",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "USDT0",
+    "name": "buybackExecutor",
     "inputs": [],
     "outputs": [
       {
@@ -222,6 +200,11 @@
     "name": "executeBuybackAndBurn",
     "inputs": [
       {
+        "name": "amountIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
         "name": "minTokensOut",
         "type": "uint256",
         "internalType": "uint256"
@@ -244,6 +227,21 @@
         "name": "quote",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "amountIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "path",
+        "type": "bytes",
+        "internalType": "bytes"
+      },
+      {
+        "name": "minWokbOut",
+        "type": "uint256",
+        "internalType": "uint256"
       },
       {
         "name": "minTokensOut",
@@ -458,6 +456,19 @@
     "inputs": [
       {
         "name": "_mainToken",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setBuybackExecutor",
+    "inputs": [
+      {
+        "name": "executor_",
         "type": "address",
         "internalType": "address"
       }
@@ -724,6 +735,25 @@
   },
   {
     "type": "event",
+    "name": "BuybackExecutorUpdated",
+    "inputs": [
+      {
+        "name": "oldExecutor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "newExecutor",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "CreatorFeesClaimed",
     "inputs": [
       {
@@ -837,6 +867,37 @@
         "type": "address",
         "indexed": true,
         "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "QuoteBuybackAndBurn",
+    "inputs": [
+      {
+        "name": "quote",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "quoteSpent",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "okbOut",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "tokensBurned",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -973,7 +1034,17 @@
   },
   {
     "type": "error",
+    "name": "InvalidAmount",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "InvalidMainToken",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidRoute",
     "inputs": []
   },
   {
@@ -1003,17 +1074,22 @@
   },
   {
     "type": "error",
+    "name": "OnlyBuybackExecutor",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "OnlyFeeSource",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "OnlyLocker",
+    "name": "OnlyTreasury",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "OnlyTreasury",
+    "name": "OnlyWokb",
     "inputs": []
   },
   {
@@ -1097,6 +1173,11 @@
   {
     "type": "error",
     "name": "ZeroFee",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroMinOut",
     "inputs": []
   }
 ]

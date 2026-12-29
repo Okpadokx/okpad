@@ -596,7 +596,8 @@ contract AuditEconomicHardeningTest is Test {
         wokb.deposit{value: 20 ether}();
         wokb.transfer(address(swapRouter), 20 ether);
 
-        uint256 routed2 = lpLocker.collectFees(posId);
+        vm.prank(creator);
+        uint256 routed2 = lpLocker.collectFees(posId, 1);
         assertGt(routed2, 0, "retry swap must succeed and route OKB");
         assertEq(lpLocker.pendingTokenFees(tok), 0, "pendingTokenFees must clear on retry");
         assertEq(

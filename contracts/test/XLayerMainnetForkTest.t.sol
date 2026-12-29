@@ -154,8 +154,9 @@ contract XLayerMainnetForkTest is Test {
         vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
 
+        uint256 pending0 = feeRouter.pendingBuybackOKB();
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        feeRouter.executeBuybackAndBurn(1);
+        feeRouter.executeBuybackAndBurn(pending0, 1);
         assertEq(feeRouter.mainToken(), address(0));
     }
 
@@ -231,8 +232,11 @@ contract XLayerMainnetForkTest is Test {
         vm.expectRevert();
         feeRouter.claimTreasuryFees();
         vm.prank(stranger);
+        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
+        feeRouter.executeBuybackAndBurn(1, 1);
+        vm.prank(owner);
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        feeRouter.executeBuybackAndBurn(1);
+        feeRouter.executeBuybackAndBurn(1, 1);
 
         vm.prank(owner);
         vm.expectRevert();
@@ -264,7 +268,7 @@ contract XLayerMainnetForkTest is Test {
         locker.collectFees(tokenId);
 
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        uint256 burned = feeRouter.executeBuybackAndBurn(1);
+        uint256 burned = feeRouter.executeBuybackAndBurn(feeRouter.pendingBuybackOKB(), 1);
         assertGt(burned, 0);
         assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
         console2.log("mainToken", mainToken);
@@ -306,7 +310,7 @@ contract XLayerMainnetForkTest is Test {
         assertEq(buybackShare, (total * 2000) / 10_000);
 
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        feeRouter.executeBuybackAndBurn(1);
+        feeRouter.executeBuybackAndBurn(buybackShare, 1);
 
         vm.prank(feeRecipient);
         feeRouter.claimCreatorFees();

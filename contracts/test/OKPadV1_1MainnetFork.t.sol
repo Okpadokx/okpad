@@ -115,8 +115,9 @@ contract OKPadV1_1MainnetForkTest is Test {
         assertGt(pendingUsdcBuyback, 0);
 
         // 6. Verify minTokensOut == 0 reverts ZeroMinOut
+        vm.prank(owner);
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(USDC, 0);
+        feeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdcBuyback, abi.encodePacked(USDC, uint24(500), WOKB), 1, 0);
 
         // 7. Verify arbitrary direct OKB send reverts OnlyWokb
         vm.prank(trader);
@@ -127,7 +128,8 @@ contract OKPadV1_1MainnetForkTest is Test {
         // 8. Execute real ERC-20 quote buyback on live Mainnet 196 Uniswap V3:
         //    USDC -> WOKB -> IWOKB.withdraw() -> FeeRouter.receive() -> WOKB -> mainToken -> burn()
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        uint256 burned = feeRouter.executeBuybackAndBurnQuote(USDC, 1);
+        vm.prank(owner);
+        uint256 burned = feeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdcBuyback, abi.encodePacked(USDC, uint24(500), WOKB), 1, 1);
         assertGt(burned, 0);
         assertEq(feeRouter.pendingBuybackQuote(USDC), 0);
         assertGt(feeRouter.totalOkbSpentOnBuybacks(), 0);

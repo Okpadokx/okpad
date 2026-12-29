@@ -162,7 +162,7 @@ contract OKPadLpLockerTest is Test {
         wokb.deposit{value: 10 ether}();
         wokb.transfer(address(swapRouter), 10 ether);
 
-        uint256 routed = locker.collectFeesForToken(token);
+        uint256 routed = locker.collectFeesForToken(token, tokenFees / 10_000);
         assertEq(routed, tokenFees / 10_000);
         assertEq(locker.pendingTokenFees(token), 0);
         (uint256 creatorShare, uint256 treasuryShare, uint256 buybackShare) = feeRouter.previewSplit(routed);

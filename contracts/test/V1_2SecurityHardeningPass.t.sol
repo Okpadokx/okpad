@@ -196,10 +196,12 @@ contract V1_2SecurityHardeningPassTest is Test {
         vm.prank(owner);
         feeRouter.setAndLockMainToken(mainTok);
 
+        vm.startPrank(owner);
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurn(0);
+        feeRouter.executeBuybackAndBurn(1, 0);
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(usdc), 0);
+        feeRouter.executeBuybackAndBurnQuote(address(usdc), 1, abi.encodePacked(address(usdc), uint24(500), address(wokb)), 1, 0);
+        vm.stopPrank();
     }
 
     // -------------------------------------------------------------------------
