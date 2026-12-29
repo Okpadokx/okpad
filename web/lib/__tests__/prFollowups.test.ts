@@ -31,13 +31,13 @@ test("ReferralsPanel uses waitForSuccessfulReceipt instead of raw waitForTransac
   assert.ok(!src.includes("waitForTransactionReceipt("));
 });
 
-test("ProfileView uses batched readCreatorQuoteFees and sets status before best-effort refreshes", () => {
+test("ProfileView uses batched readCreatorQuoteFees and reports the result before best-effort refreshes", () => {
   const src = readWeb("components/ProfileView.tsx");
   assert.ok(src.includes("readCreatorQuoteFees"));
   assert.ok(!src.includes('functionName: "creatorFeesQuote"'));
-  const statusIdx = src.indexOf("setStatus(\n        quoteReadFailed");
+  const statusIdx = src.indexOf("note(\n        quoteReadFailed");
   const refreshIdx = src.indexOf("await refreshClaimableQuotes(lastClaimBlock);", statusIdx);
-  assert.ok(statusIdx > 0 && refreshIdx > statusIdx, "setStatus must run before best-effort refreshClaimableQuotes");
+  assert.ok(statusIdx > 0 && refreshIdx > statusIdx, "the claim result must be reported before best-effort refreshClaimableQuotes");
 });
 
 test("Earn tab warns when quote reads fail and BurnView describes automatic buybacks without executor/poke controls", () => {

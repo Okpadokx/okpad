@@ -3,7 +3,7 @@
 import { bufferedContractGas } from "@/lib/gasBuffer";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import { isAddress, recoverMessageAddress, type Address } from "viem";
 import { HolderDividendsPanel } from "@/components/HolderDividendsPanel";
@@ -12,6 +12,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
+import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
+import { plainActionError } from "@/lib/formErrors";
 import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady, mergeCollectTokens, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
 import { formatOkb, formatTokens, formatUsdCompact, pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
@@ -69,6 +71,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
+  const [claimNote, setClaimNote] = useState<ActionNote>(null);
+  const [claimBusy, setClaimBusy] = useState(false);
+  const claimLock = useRef(false);
 
   useEffect(() => {
     if (!address) return;
@@ -187,13 +192,21 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     void refreshClaimableQuotes();
   }, [refreshClaimableQuotes]);
 
+  function note(message: string, tone: "info" | "success" | "error" = "success") {
+    setClaimNote({ tone, message });
+  }
+
   async function collectAndClaim() {
     if (!own || !wallet.account || !wallet.walletClient || !wallet.provider) {
-      return setStatus("Connect this wallet to collect and claim fees.");
+      wallet.openLogin(); note("Connect this wallet to collect and claim fees.", "error"); return;
     }
     if (!contractsReady(wallet.chainKey) || !LP_LOCKER_ADDRESS || !FEE_ROUTER_ADDRESS) {
-      return setStatus("Fee claiming is not active on this network yet.");
+      note("Fee claiming is not active on this network yet.", "error"); return;
     }
+    if (claimLock.current) return;
+    claimLock.current = true;
+    setClaimBusy(true);
+    note("Checking your fees…", "info");
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const client = getPublicClient(wallet.chainKey);
@@ -303,7 +316,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         setClaimableQuotes((prev) => prev.filter((item) => item.symbol !== quote.symbol));
         claimed += 1;
       }
-      setStatus(
+      note(
         quoteReadFailed
           ? claimed > 0
             ? "Creator fees claimed, but some quote-token fee balances could not be read. Try claiming again in a moment."
@@ -330,7 +343,10 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         /* best-effort post-claim UI refresh */
       }
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Could not claim creator fees."));
+      note(plainActionError(err, "Collecting and claiming fees failed. Try again."), "error");
+    } finally {
+      claimLock.current = false;
+      setClaimBusy(false);
     }
   }
 
@@ -719,12 +735,16 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                       <button
                         type="button"
                         className="shrink-0 rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover"
-                        onClick={collectAndClaim}
+                        onClick={() => void collectAndClaim()}
+                        disabled={claimBusy}
+                        aria-busy={claimBusy}
+                        data-testid="profile-claim"
                       >
-                        Collect & Claim
+                        {claimBusy ? "Collecting & claiming…" : "Collect & Claim"}
                       </button>
                     ) : null}
                   </div>
+                  <ActionFeedback note={claimNote} testId="profile-claim-feedback" />
 
                   {feeTokens.length === 0 ? (
                     <Empty
