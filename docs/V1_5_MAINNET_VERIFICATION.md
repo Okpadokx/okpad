@@ -97,4 +97,4 @@ There was no untaxed plain OKB launch in this run. The OKB-quoted launches were 
 
 ## 5. Live Automatic Buyback Verification
 
-LIVE_BUYBACK_RESULTS
+Pending. The live automatic buyback run had not finished when this document was prepared, so its results are not recorded here yet.
