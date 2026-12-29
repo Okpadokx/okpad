@@ -162,5 +162,5 @@ Queue and execute a benign no-op proposal (e.g., `setLaunchFeeOKB(10000000000000
 - **Bad quote asset listed:** If an allowlisted ERC-20 quote develops an upstream issue (depeg, bridge halt, or token migration), queue `DirectLaunchFactory.setQuote(quote, false, decimals, preset0, preset1, preset2)` to halt **new** launches against that quote while leaving existing pools unaffected.
 - **Main token lock discipline:** Before queueing `FeeRouter.setAndLockMainToken(mainToken)`, verify on-chain that:
   1. `factory.isLaunchToken(mainToken) == true`
-  2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain in hardened source, and must be verified manually before calling on V1.4.
+  2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain by the live V1.4 `FeeRouter.setAndLockMainToken`, which reverts `QuoteMismatch()` if the token is not WOKB-quoted (`contracts/src/FeeRouter.sol`). Checking it before queueing the call is still recommended as a pre-flight confirmation.
   3. The WOKB/mainToken Uniswap V3 pool has active liquidity so executor-only `executeBuybackAndBurn` calls succeed.
