@@ -7,7 +7,7 @@ import {LpLocker} from "../src/LpLocker.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 
-/// @notice Deploys OKPad V1.1 direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
+/// @notice Deploys OKPad V1.2 direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
 /// @dev Configures 29 liquid quote pairs (WOKB + 28 deep ERC-20 quotes).
 ///      Excludes 3 ultra-thin xStocks (<$600 pool depth): wHOODx, wCOINx, wAMZNx.
 contract DeployMainnet is Script {

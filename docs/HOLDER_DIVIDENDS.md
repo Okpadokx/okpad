@@ -19,7 +19,7 @@ There is no partial split (no 50/50). When a creator enables Holder Dividends at
   2. Predict the dividend vault address via `HolderDividendFactory.predictPool(predictedToken)`.
   3. Call `DirectLaunchFactory.launch(..., feeRecipient = predictedPool, ...)` or `launchQuoted(...)`.
   4. Call `HolderDividendFactory.deployPool(token)` (permissionless, zero griefable constructor/init arguments).
-- **V1 & V2 compatibility:** Works natively with live X Layer Mainnet (`196`) V1.1 `FeeRouter` (`0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87`) and `DirectLaunchFactory` (`0x6312F9f362d13fc18b1CD38ADECf451175b55b74`), and reuses the exact same contract surface in V2.
+- **V1 & V2 compatibility:** Works natively with live X Layer Mainnet (`196`) V1.1 `FeeRouter` (`0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1`) and `DirectLaunchFactory` (`0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B`), and reuses the exact same contract surface in V2.
 
 ## Security Guarantees
 

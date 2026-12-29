@@ -35,7 +35,6 @@ import {
   visibleExploreTokens,
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
-import { findXbtcSafeLaunchSalt, isTokenBelowQuote, isXbtcQuote, predictLaunchTokenAddress } from "@/lib/vanity";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
@@ -1059,40 +1058,6 @@ function LaunchView({
         (`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
           .map((b) => b.toString(16).padStart(2, "0"))
           .join("")}` as `0x${string}`)) as `0x${string}`;
-      if (isXbtcQuote(quoteAsset.address)) {
-        // xBTC launches revert when the new token address sorts above xBTC.
-        // Bump the CREATE2 salt until the predicted token is below xBTC (<1ms, no redeploy).
-        const launchNonce = (await getPublicClient(chainKey).readContract({
-          address: LAUNCHPAD_ADDRESS as Address,
-          abi: [{ type: "function", name: "launchNonce", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }],
-          functionName: "launchNonce",
-        })) as bigint;
-        if (vanitySaltChosen && launchSalt) {
-          const predicted = predictLaunchTokenAddress(
-            LAUNCHPAD_ADDRESS as Address,
-            account,
-            cleanName,
-            cleanSymbol,
-            salt,
-            launchNonce,
-          );
-          if (!isTokenBelowQuote(predicted)) {
-            throw new Error("This custom address cannot be used for an xBTC launch. Mine a different custom address.");
-          }
-        } else {
-          const safe = findXbtcSafeLaunchSalt({
-            factory: LAUNCHPAD_ADDRESS as Address,
-            creator: account,
-            name: cleanName,
-            symbol: cleanSymbol,
-            launchNonce,
-            salt,
-            quote: quoteAsset.address,
-          });
-          salt = safe.salt;
-          if (safe.changed || !launchSalt) setLaunchSalt(salt);
-        }
-      }
       let recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
       if (holderDividends) {
         if (!holderDividendFactoryReady()) {
@@ -1998,128 +1963,3 @@ function BurnView({
   onDone,
 }: {
   feeRouter: FeeRouterState | null;
-  burns: BurnTapeItem[];
-  publicPendingBuyback: bigint;
-  walletClient: WalletClient | null;
-  provider: EthereumProvider | null;
-  chainKey: ChainKey;
-  account: `0x${string}` | null;
-  explorer: string;
-  deployed: boolean;
-  setStatus: (v: string) => void;
-  onDone: () => void;
-}) {
-  async function execute() {
-    if (!deployed) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to send the buyback transaction.");
-    try {
-      await assertSelectedChain(provider, chainKey);
-      await preflightContract(getPublicClient(chainKey), {
-        account,
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "executeBuybackAndBurn",
-        args: [1n],
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(chainKey),
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "executeBuybackAndBurn",
-        args: [1n],
-      });
-      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
-      setStatus("Buyback and burn submitted.");
-      onDone();
-    } catch (err) {
-      setStatus(walletErrorMessage(err, "Buyback failed"));
-    }
-  }
-
-  const mainTokenLabel =
-    feeRouter?.mainToken && feeRouter.mainToken !== "0x0000000000000000000000000000000000000000" ? shortAddr(feeRouter.mainToken) : "Unset";
-
-  return (
-    <div className="grid gap-4 pb-8">
-      <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
-        />
-        <h2 className="font-display text-xl font-semibold tracking-tight text-white">Buyback and burn</h2>
-        <p className="mt-1 max-w-2xl text-sm text-mute">
-          20% of protocol fees build up here to buy back and burn the platform token once it launches.
-        </p>
-
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Pending buyback" value={`${formatOkb(publicPendingBuyback)} OKB`} />
-          <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
-          <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
-          <Stat label="Platform token" value={mainTokenLabel} />
-          <Stat label="Buyback status" value={feeRouter?.mainTokenLocked ? "Active" : "Waiting for launch"} />
-        </div>
-
-        {mainTokenLabel === "Unset" ? (
-          <p className="mt-3 rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2 text-xs text-mute">
-            Main Platform Token: Unset (no official token deployed).
-          </p>
-        ) : null}
-
-        <button
-          type="button"
-          className="mt-4 w-full rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover sm:w-auto"
-          onClick={execute}
-        >
-          Execute Buyback & Burn
-        </button>
-
-        {!deployed ? (
-          <p className="mt-2.5 text-xs text-mute">Buyback counters will populate once the network is active.</p>
-        ) : null}
-      </section>
-
-      <section className="panel rounded-2xl p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-base font-semibold text-white">Burn history</h3>
-          <span className="tabular rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-mute">
-            {burns.length} {burns.length === 1 ? "burn" : "burns"}
-          </span>
-        </div>
-
-        {burns.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
-            <div className="font-display text-sm font-semibold text-white">No burns yet</div>
-            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-mute">
-              Once the platform token launches, anyone can trigger a buyback and every burn transaction will appear here.
-            </p>
-          </div>
-        ) : (
-          <ul className="mt-3 divide-y divide-white/[0.06]">
-            {burns.map((b) => (
-              <li key={b.txHash} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                <div className="flex items-center gap-2.5">
-                  <span className="rounded-md border border-[#00E38A]/35 bg-[#00E38A]/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#00E38A]">
-                    Burn
-                  </span>
-                  <span className="tabular text-sm text-ink">
-                    {formatOkb(b.okbSpent)} OKB bought and burned{" "}
-                    <span className="font-semibold text-white">{formatTokens(b.tokensBurned)}</span> tokens
-                  </span>
-                </div>
-                <a
-                  className="tabular text-xs text-cobalt hover:underline"
-                  href={`${explorer}/tx/${b.txHash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {shortAddr(b.txHash)} ↗
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
-}

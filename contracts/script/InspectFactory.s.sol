@@ -11,10 +11,10 @@ import {TaxRouter} from "../src/TaxRouter.sol";
 /// @dev Does not broadcast. Run with:
 ///      forge script script/InspectFactory.s.sol --rpc-url https://rpc.xlayer.tech
 contract InspectFactory is Script {
-    address public constant FACTORY = 0x6312F9f362d13fc18b1CD38ADECf451175b55b74;
-    address public constant FEE_ROUTER = 0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87;
-    address public constant LP_LOCKER = 0xA4863CAFbD7B000920481DE217A37bF024D1AD30;
-    address public constant TAX_ROUTER = 0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed;
+    address public constant FACTORY = 0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B;
+    address public constant FEE_ROUTER = 0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1;
+    address public constant LP_LOCKER = 0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c;
+    address public constant TAX_ROUTER = 0x67F693f774667ee555c088ED2aa28C46Cb969bA5;
 
     function run() external view {
         require(block.chainid == 196, "InspectFactory: expected X Layer Mainnet 196");

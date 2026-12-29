@@ -28,16 +28,16 @@ export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as cons
 /** Verified X Layer Mainnet 196 deployment. Env vars override these defaults. */
 export const MAINNET_DEPLOYMENT = {
   chainId: 196,
-  launchpad: "0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
-  feeRouter: "0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87",
-  lpLocker: "0xA4863CAFbD7B000920481DE217A37bF024D1AD30",
-  taxRouter: "0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed",
+  launchpad: "0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B",
+  feeRouter: "0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1",
+  lpLocker: "0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c",
+  taxRouter: "0x67F693f774667ee555c088ED2aa28C46Cb969bA5",
   platformTreasury: "0x3679a78B588e75877017875Da74ea62ea966239A",
   mainToken: ZERO_ADDRESS,
-  testToken: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
-  testPool: "0xbDCF0003F88ce0A8a8ed4039f16A9FB4E7e57596",
-  testLpNftId: 97322n,
-  deployBlock: 79646597n,
+  testToken: "0xE18e7D6b3f0B981Dc5640f6171a7f51915199320",
+  testPool: "0x1ad8C9A76d01b87208b506Bd73701648AD788A1e",
+  testLpNftId: 98923n,
+  deployBlock: 79743789n,
 } as const;
 
 function envAddress(value: string | undefined, fallback: string): `0x${string}` {
@@ -55,9 +55,9 @@ export const PLATFORM_TREASURY_ADDRESS = envAddress(
 );
 export const MAIN_TOKEN_ADDRESS = envAddress(process.env.NEXT_PUBLIC_MAIN_TOKEN_ADDRESS, MAINNET_DEPLOYMENT.mainToken);
 export const HOLDER_DIVIDEND_FACTORY_ADDRESS = (
-  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x55E83fdbEc49Ed22a901C843b3c66f888568F91b"
+  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74"
 ).trim();
-export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0x0d640057570704Df3258E54C72049e12C2CACe59";
+export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558";
 export const TEST_TOKEN_ADDRESS = MAINNET_DEPLOYMENT.testToken;
 export const TEST_POOL_ADDRESS = MAINNET_DEPLOYMENT.testPool;
 export const TEST_LP_NFT_ID = MAINNET_DEPLOYMENT.testLpNftId;
@@ -80,14 +80,14 @@ export function holderDividendFactoryReady(): boolean {
 }
 
 /**
- * Internal pre-launch E2E verification tokens (V11TEST, V11DIV) excluded from
+ * Internal pre-launch E2E verification tokens (V12TEST, V12DIV) excluded from
  * the default Explore and Leaderboard feeds to keep the launchpad clean.
  * Both remain live on X Layer Mainnet 196 and directly accessible via /token/<address>.
- * See docs/V1_1_MAINNET_VERIFICATION.md for full transaction proofs.
+ * See docs/V1_2_MAINNET_VERIFICATION.md for full transaction proofs.
  */
 export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
-  "0x744fa9a12b62393af0557af5cc71821b78cd066a", // V11TEST (pre-launch E2E proof)
-  "0x10393de19f9964a47c320ec6a208574e43611603", // V11DIV (pre-launch dividend E2E proof)
+  "0xe18e7d6b3f0b981dc5640f6171a7f51915199320", // V12TEST (pre-launch E2E proof)
+  "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8", // V12DIV (pre-launch dividend E2E proof)
 ]);
 
 /** True when a token address is one of the internal pre-launch verification tokens (case-insensitive). */

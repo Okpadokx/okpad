@@ -135,4 +135,36 @@ for (let i = 0n; i < tokenCount; i++) {
   console.log(`[OK] Token #${i} ${tokenAddr} -> LP NFT #${positionId} locked in LpLocker`);
 }
 
+
+const { HolderDividendFactory, HolderDividendPool } = deploy.contracts;
+for (const [name, addr] of Object.entries({ HolderDividendFactory, HolderDividendPool })) {
+  const code = await rpc("eth_getCode", [addr, "latest"]);
+  assert.ok(code && code.length > 2, `No bytecode at ${name} (${addr})`);
+  console.log(`[OK] ${name} bytecode verified (${(code.length - 2) / 2} bytes) at ${addr}`);
+}
+
+// Automated Sourcify v2 exact_match & repo source parity check for all 6 deployed contracts
+const SOURCIFY_V2_BASE = process.env.SOURCIFY_V2_URL || "https://sourcify.dev/server/v2/contract/196";
+for (const [name, addr] of Object.entries(deploy.contracts)) {
+  const sRes = await fetch(`${SOURCIFY_V2_BASE}/${addr}?fields=stdJsonInput`);
+  assert.equal(sRes.status, 200, `Sourcify v2 lookup failed for ${name} (${addr}): HTTP ${sRes.status}`);
+  const sJson = await sRes.json();
+  assert.equal(sJson.match, "exact_match", `Sourcify match for ${name} (${addr}) is ${sJson.match}, expected exact_match`);
+  const sources = sJson.stdJsonInput?.sources || {};
+  const srcKeys = Object.keys(sources).filter((k) => k.startsWith("src/"));
+  assert.ok(srcKeys.length > 0, `No src/ files in Sourcify stdJsonInput for ${name}`);
+  for (const key of srcKeys) {
+    const localPath = path.join(repoRoot, "contracts", key);
+    assert.ok(fs.existsSync(localPath), `Missing local source file ${localPath} referenced by ${name}`);
+    const localSrc = fs.readFileSync(localPath, "utf8");
+    const deployedSrc = sources[key].content;
+    assert.equal(
+      localSrc,
+      deployedSrc,
+      `Source drift detected between live ${name} (${addr}) and contracts/${key}`,
+    );
+  }
+  console.log(`[OK] ${name} Sourcify v2 exact_match + byte-for-byte parity across ${srcKeys.length} contracts/src files`);
+}
+
 console.log("\nLive X Layer Mainnet (196) verification PASSED.");

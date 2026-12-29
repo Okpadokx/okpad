@@ -31,7 +31,7 @@ const {
   verifyAndStoreComment,
 } = commentsMod;
 
-const TOKEN = "0x6312F9f362d13fc18b1CD38ADECf451175b55b74";
+const TOKEN = "0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B";
 const alice = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
 const bob = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
 
