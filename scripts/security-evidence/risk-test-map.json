@@ -1,0 +1,610 @@
+{
+  "schema": "okpad.risk-test-map/1",
+  "title": "OKPad V1.2 risk-to-test map (internal verification)",
+  "source": "docs/THREAT_MODEL.md",
+  "scope": "Deployed OKPad V1.2 contracts on X Layer Mainnet (196). V2 is out of scope.",
+  "coverageLevels": {
+    "covered": "Existing tests exercise the mitigation or guarantee described for this item.",
+    "partial": "Existing tests exercise part of the item; the note says what is not tested.",
+    "untested": "No existing test exercises this item directly."
+  },
+  "suites": {
+    "non-fork": "Runs in every evidence run (forge test --no-match-path '*Fork*').",
+    "fork": "Runs only with --fork (forge test --match-path '*Fork*' --fork-url <rpc>)."
+  },
+  "risks": [
+    {
+      "id": "G-01",
+      "section": "4. Non-custodial guarantees",
+      "item": "Permanent LP lock",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_LaunchLocksLpNftInLockerPermanently"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_NoWithdrawalDecreaseOrTransferPath"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_LpLockEscape_OwnerCreatorAttackerCannotExtractNft"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_LpLockEscape_SpoofedTokenIdAndNonFactoryLockRejected"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_AllLpNftsForeverOwnedByLocker"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_LpLockerOwnsEveryLaunchedLpNft"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_LpLockerImmutability"
+        }
+      ],
+      "note": "Live LP NFT ownership is also checked for every launched token by scripts/verify-live-mainnet.mjs."
+    },
+    {
+      "id": "G-02",
+      "section": "4. Non-custodial guarantees",
+      "item": "Immutable main-token lock",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_MainTokenLockIsOneShot"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V1_WiringAndMainTokenArePermanentlyImmutable"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "G-03",
+      "section": "4. Non-custodial guarantees",
+      "item": "No mint authority",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_TokenFixedSupplyNoAdminSurface"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_FixedTokenSupply"
+        }
+      ],
+      "note": "test_TokenFixedSupplyNoAdminSurface checks that a mint(address,uint256) call on the token fails."
+    },
+    {
+      "id": "G-04",
+      "section": "4. Non-custodial guarantees",
+      "item": "No pause or blacklist",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_TokenFixedSupplyNoAdminSurface"
+        }
+      ],
+      "note": "The mapped test checks that pause() and blacklist(address) calls on LaunchpadToken fail. No test probes the routers or locker for pause or freeze behaviour."
+    },
+    {
+      "id": "G-05",
+      "section": "4. Non-custodial guarantees",
+      "item": "No transfer tax on the token",
+      "coverage": "untested",
+      "tests": [],
+      "note": "No existing test asserts that a plain token transfer delivers the full amount."
+    },
+    {
+      "id": "G-06",
+      "section": "4. Non-custodial guarantees",
+      "item": "Fixed fee split",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_ExactSeventyTenTwentySplit"
+        },
+        {
+          "suite": "non-fork",
+          "name": "testFuzz_FeeRouterSplitConservation"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_Exact70_10_20Conservation"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_FeeRouterSolvencyAndExactSplit"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "G-07",
+      "section": "4. Non-custodial guarantees",
+      "item": "Immutable launch settings",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_ExtraTaxBpsIsImmutableAfterLaunch"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_TaxIsImmutable"
+        }
+      ],
+      "note": "Tests cover extraTaxBpsOf staying fixed. No test directly asserts that feeRecipientOf or quoteOf cannot be changed after launch."
+    },
+    {
+      "id": "G-08",
+      "section": "4. Non-custodial guarantees",
+      "item": "One-shot wiring",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_AccessControlAndLockImmutability"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V1_WiringAndMainTokenArePermanentlyImmutable"
+        }
+      ],
+      "note": "Live wiring locks are also read by scripts/verify-live-mainnet.mjs."
+    },
+    {
+      "id": "G-09",
+      "section": "4. Non-custodial guarantees",
+      "item": "No admin on dividends",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_ImplementationCannotBeInitialized"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Dividends_ImplementationLockedAgainstInitialization"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_DividendPool_ImplementationLockedAndCreate2FrontRunHarmless"
+        }
+      ],
+      "note": "Tests show the pool implementation cannot be initialized. No test asserts that HolderDividendFactory or HolderDividendPool expose no owner or admin function."
+    },
+    {
+      "id": "L-01",
+      "section": "5.1 Launch",
+      "item": "Launch into a pool pre-created at a manipulated price",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_Factory_PoolPreInitAtExtremePriceRevertsWithoutFundLoss"
+        }
+      ],
+      "note": "The griefing residual (an attacker pre-creates the pool for a predicted token address; the creator retries with another salt) is not separately tested."
+    },
+    {
+      "id": "L-02",
+      "section": "5.1 Launch",
+      "item": "Front-running a vanity salt",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "fork",
+          "name": "test_LiveV1_1_WokbLaunchSwapLockSlippageAndSplit"
+        }
+      ],
+      "note": "Only a fork test checks that another sender reusing the same salt gets a different address, and it targets the earlier V1.1 deployment. No non-fork test covers salt binding, and the launchNonce residual is not tested."
+    },
+    {
+      "id": "L-03",
+      "section": "5.1 Launch",
+      "item": "Quote not intended for launch",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_EnableDisableAndReenableDoesNotDuplicateListing"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Factory_LaunchFeeAndInputValidationStrict"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_DirectLaunchFactoryInputValidationBoundaries"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_SetQuoteRejectsNonOwnerAndZeroAddress"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "L-04",
+      "section": "5.1 Launch",
+      "item": "Excess tax",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_TaxCapRejectsAbove500BpsAndAccepts500"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V1_TaxCapBoundary_500BpsAllowed_501BpsReverts"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_ExtraTaxNeverExceedsCap"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_TaxRouterFeeCapEnforced"
+        }
+      ],
+      "note": "The residual that tax can be avoided by swapping directly on the pool is a design property and is not tested as a risk."
+    },
+    {
+      "id": "T-01",
+      "section": "5.2 Trading and MEV",
+      "item": "Sniping at launch",
+      "coverage": "untested",
+      "tests": [],
+      "note": "The threat model states V1.2 has no anti-sniper opening fee and early buyers can buy in the launch block. No test measures this residual."
+    },
+    {
+      "id": "T-02",
+      "section": "5.2 Trading and MEV",
+      "item": "Sandwiching the dev buy",
+      "coverage": "untested",
+      "tests": [],
+      "note": "Fork tests run launches with a dev buy and minTokensOut = 1 (for example test_Fork_LaunchFeeExactAndOverpay), but no test checks that the dev buy reverts when minTokensOut is not met."
+    },
+    {
+      "id": "T-03",
+      "section": "5.2 Trading and MEV",
+      "item": "Sandwiching fee collection swaps",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_LpLocker_CollectFees_ExplicitMinQuoteOutEnforced"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_LpLocker_CollectFees_TwapFloorBlocksSandwich"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_LpLocker_CollectFees_TwapFloorPassesWhenFairPrice"
+        }
+      ],
+      "note": "The threat model text says LpLocker._swapTokenFees uses amountOutMinimum: 0. The current contracts/src/LpLocker.sol applies an explicit minQuoteOut and a 5-minute TWAP floor, and these tests exercise that protection with mock pools. The TWAP floor itself can be moved by sustained trading, which is not tested."
+    },
+    {
+      "id": "T-04",
+      "section": "5.2 Trading and MEV",
+      "item": "Zero-output fee swap",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_LpLockerRetryPendingTokenFeesDoesNotDoubleCountTotalCollected"
+        }
+      ],
+      "note": "The threat model says retried pending token fees are counted again in totalTokenFeesCollected. The mapped test asserts the current code does not double-count them."
+    },
+    {
+      "id": "F-01",
+      "section": "5.3 Fees and buyback",
+      "item": "Unauthorized fee crediting",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_OnlyLockerCanRouteAndRecipientMustMatch"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Unauthorized_FeeRouterAdminAndSources"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_AccessControlOnRoutingWiringAndMainToken"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_TaxRouterMayRouteAfterItIsLocked"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "F-02",
+      "section": "5.3 Fees and buyback",
+      "item": "Fee redirection",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_Unauthorized_RouteFeeRecipientMismatchAndUnknownToken"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_OnlyLockerCanRouteAndRecipientMustMatch"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_FeeIsolationBetweenRecipients"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "F-03",
+      "section": "5.3 Fees and buyback",
+      "item": "Buyback before a main token exists",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_BuybackRevertsWhileMainTokenUnset"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_BuybackReserveAccumulatesWhileMainTokenUnset"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "F-04",
+      "section": "5.3 Fees and buyback",
+      "item": "Buyback sandwiching",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_FeeRouter_ExecuteBuybackAndBurn_RevertsOnZeroMinOut"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_FeeRouter_ExecuteBuybackAndBurnQuote_RevertsOnZeroMinOut"
+        }
+      ],
+      "note": "The threat model says a caller can pass minTokensOut = 0. The current contracts/src/FeeRouter.sol reverts with ZeroMinOut, and these tests check that. _swapQuoteToWokb still uses amountOutMinimum: 1, so the quote-to-WOKB leg has no caller-supplied minimum; that part is not tested."
+    },
+    {
+      "id": "F-05",
+      "section": "5.3 Fees and buyback",
+      "item": "ERC-20 quote buyback",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_FeeRouter_ReceiveAcceptsWokbUnwrap"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_FeeRouter_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken"
+        }
+      ],
+      "note": "The threat model says the deployed FeeRouter has no receive() and ERC-20 quote buybacks revert. The current contracts/src/FeeRouter.sol has receive() that accepts only WOKB, and these tests exercise the ERC-20 quote buyback against the repo source. Whether the live bytecode matches is covered by the source-parity check. The amountOutMinimum: 1 on the quote-to-WOKB leg remains and is not tested."
+    },
+    {
+      "id": "F-06",
+      "section": "5.3 Fees and buyback",
+      "item": "Claiming by a reverting recipient",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_RevertingCreatorKeepsClaimableBalance"
+        },
+        {
+          "suite": "non-fork",
+          "name": "invariant_RevertingRecipientPreservesBalance"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_MaliciousFeeRecipient_RevertingReceiveCannotDoSCollectRouteOrSwap"
+        }
+      ],
+      "note": "Tests confirm a reverting recipient cannot claim and that its balance is kept; the residual itself (such a recipient cannot receive its OKB share) is expected behaviour."
+    },
+    {
+      "id": "D-01",
+      "section": "5.4 Holder dividends",
+      "item": "Flash-loan dividend capture",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_FlashLoanSameBlockUnstakeBlocked"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_DividendPool_FlashLoanSameBlockUnstakeAndLateStakerBlocked"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_SandwichStakeCannotCapturePreExistingFees"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Fairness_SameBlockUnstakeBlockedAndZeroAmountsRevert"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Dividends_ZeroAmountSameBlockUnstakeAndUnsupportedAssetGuards"
+        }
+      ],
+      "note": "The residual that a staker can unstake in the next block is not separately tested."
+    },
+    {
+      "id": "D-02",
+      "section": "5.4 Holder dividends",
+      "item": "Capturing rewards accrued with no stakers",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_TotalStakedZeroQueuesAndDistributesLater"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Fairness_RewardsWhileNoStakersAreHeldThenDistributed"
+        }
+      ],
+      "note": "Tests confirm the described behaviour: rewards held while nobody is staked go to whoever is staked at the next sync."
+    },
+    {
+      "id": "D-03",
+      "section": "5.4 Holder dividends",
+      "item": "Unsupported reward asset",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_Dividends_ZeroAmountSameBlockUnstakeAndUnsupportedAssetGuards"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_DividendPool_PatchBlocksMaxRewardAssetsSlotExhaustionGriefing"
+        }
+      ],
+      "note": "Tests cover rejection of unsupported assets passed to syncRewardsToken and the 8-asset cap. Direct donations of untracked assets being ignored is not directly tested."
+    },
+    {
+      "id": "D-04",
+      "section": "5.4 Holder dividends",
+      "item": "Griefing clone deployment",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_DividendPool_ImplementationLockedAndCreate2FrontRunHarmless"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_PredictPoolMatchesDeployedAndEnsureIdempotent"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "O-01",
+      "section": "5.5 Owner compromise",
+      "item": "setLaunchFeeOKB",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_AccessControlAndLockImmutability"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V1_AccessControl_UnauthorizedCallsRevert"
+        }
+      ],
+      "note": "Tests show non-owners cannot call setLaunchFeeOKB. No test documents the absence of an upper bound."
+    },
+    {
+      "id": "O-02",
+      "section": "5.5 Owner compromise",
+      "item": "setQuote",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_SetQuoteRejectsNonOwnerAndZeroAddress"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_AccessControlAndLockImmutability"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_EnableDisableAndReenableDoesNotDuplicateListing"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "O-03",
+      "section": "5.5 Owner compromise",
+      "item": "setAndLockMainToken",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_AccessControlAndLockImmutability"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_MainTokenLockIsOneShot"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_FeeRouterSetAndLockMainTokenRejectsNonWokbQuote"
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "O-04",
+      "section": "5.5 Owner compromise",
+      "item": "transferOwnership / renounceOwnership",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "fork",
+          "name": "test_Fork_UnauthorizedAndLpExtractionVectors"
+        }
+      ],
+      "note": "The fork test shows strangers cannot transfer or renounce ownership. No test covers the residual that renouncing before the main token is locked prevents buybacks forever."
+    },
+    {
+      "id": "O-05",
+      "section": "5.5 Owner compromise",
+      "item": "Owner cannot withdraw LP, change splits, alter launched tokens, or seize balances",
+      "coverage": "partial",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_LpLockEscape_OwnerCreatorAttackerCannotExtractNft"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_AccessControlAndLockImmutability"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_UnauthorizedAndLpExtractionVectors"
+        }
+      ],
+      "note": "LP extraction by the owner is tested. That the owner cannot claim creator or treasury balances is only partly tested (test_AccessControlAndLockImmutability checks the owner cannot claim treasury fees)."
+    }
+  ]
+}
