@@ -85,6 +85,7 @@ export interface KeeperConfig {
   livePriceRefresh: boolean;
   sweepTreasury: boolean;
   collectStandardTokens: boolean;
+  runBuybacks: boolean;
   thresholdsPath?: string;
   roundCloseOverrides: Record<string, bigint>;
   thresholdScaleBps: bigint;
@@ -271,6 +272,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     livePriceRefresh: bool(env.KEEPER_LIVE_PRICES, true),
     sweepTreasury: bool(env.KEEPER_SWEEP_TREASURY, true),
     collectStandardTokens: bool(env.KEEPER_COLLECT_STANDARD_TOKENS, true),
+    runBuybacks: bool(env.KEEPER_RUN_BUYBACKS, true),
     thresholdsPath: env.KEEPER_THRESHOLDS_PATH,
     roundCloseOverrides: parseMinPayouts(env.KEEPER_ROUND_CLOSE_THRESHOLD),
     thresholdScaleBps: big(env.KEEPER_THRESHOLD_SCALE_BPS, 10_000n, "KEEPER_THRESHOLD_SCALE_BPS"),

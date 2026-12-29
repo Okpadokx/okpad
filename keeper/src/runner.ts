@@ -3,14 +3,15 @@
  *  1. check chain id, gas price and keeper balance (abort on cap/reserve; warn below refill level)
  *  2. enumerate dividend tokens
  *  3. multi-address incremental log scans (Transfer + PayoutFailed) across all tokens/pools
- *     in 100-block chunks, with mid-scan checkpointing and soft wall-clock time budget
- *  4. per-token (error-isolated): syncRewards (2M+ gas, respects minRoundReward + treasury flow),
- *     reclaim expired (>90d) failed payouts, verify balances, push batchClaimFor payouts
+ *     in 100-block chunks, with mid-scan checkpointing, address-list splitting, and soft time budget
+ *  4. per-token (error-isolated with exponential backoff): syncRewards (2M+ gas, respects minRoundReward
+ *     + treasury flow), reclaim expired (>90d) failed payouts, verify balances, and push batchClaimFor
+ *     payouts (reading latest block when syncRewards just confirmed so round close + payout happen in 1 run)
  *  5. error-isolated standard-token LP fee collection when worthwhile
  *  6. error-isolated permissionless treasury fee sweep (native OKB + all allowed quotes)
+ *  7. error-isolated auto-buyback phase (convertQuoteToBuyback + pokeBuyback; no-op until mainToken locked)
  *
- * If any transaction times out as "pending", all further sends in the run are halted so
- * nonces never collide.
+ * Pending transactions halt further sends for the rest of the run (no nonce collision) and are NOT failures.
  */
 import { formatEther, getAddress, type Address } from "viem";
 import { factoryAbi, feeRouterAbi, lpLockerAbi, TRANSFER_TOPIC } from "./abis.js";
@@ -36,10 +37,13 @@ import {
 import { estimateUncollectedLpFees } from "./lpfees.js";
 import type { RpcClient } from "./rpc.js";
 import {
+  activeTokenBackoff,
+  clearTokenBackoff,
   emptyFailedPayoutState,
   failedPayoutStateFor,
   holderStateFor,
   loadState,
+  recordTokenFailure,
   saveState,
   type FailedPayoutScanState,
   type KeeperState,
@@ -52,6 +56,18 @@ import {
   type ThresholdTable,
 } from "./thresholds.js";
 import type { TxExecutor, TxOutcome } from "./tx.js";
+
+const BUYBACK_BENIGN_REVERTS = [
+  "MainTokenNotLocked",
+  "NothingToBuyback",
+  "CooldownNotElapsed",
+  "BelowBuybackThreshold",
+  "TwapUnavailable",
+  "PriceOutOfRange",
+  "QuoteRouteNotConfigured",
+  "Slippage",
+  "NoRoute",
+];
 
 export interface TokenReport {
   token: Address;
@@ -81,10 +97,12 @@ export interface RunReport {
   tokens: TokenReport[];
   standardCollectionOutcomes: TxOutcome[];
   treasuryOutcomes: TxOutcome[];
+  buybackOutcomes: TxOutcome[];
   priceSources: Record<string, { source: PriceSourceKind; liveUsd?: number; staticUsd?: number | null }>;
   deferred: { label: string; reason: string }[];
   gasUsed: string;
   warnings: string[];
+  /** Run-wide errors (enumeration failure, scan failure, etc.). Per-token errors live on tokens[].error. */
   errors: string[];
   aborted?: string;
 }
@@ -109,15 +127,23 @@ interface RawTokenInfo {
   quote: Address;
 }
 
+/**
+ * Fail the job ONLY for run-wide problems:
+ *  - run aborted (low balance, balance cap, gas ceiling)
+ *  - run-wide errors (RPC down, enumeration failed, multi-address log scan failed)
+ *  - ALL dividend tokens failed in the same run
+ *
+ * A single failing token (when other tokens exist) is backed off & warned, NOT a job failure.
+ * Pending transactions pause remaining sends for the run and are NOT failures.
+ */
 export function reportHasFailure(report: RunReport): boolean {
   if (report.aborted) return true;
   if (report.errors.length > 0) return true;
-  const bad = (o: TxOutcome) => o.status === "failed" || o.status === "reverted" || o.status === "pending";
-  if (report.standardCollectionOutcomes.some(bad)) return true;
-  if (report.treasuryOutcomes.some(bad)) return true;
-  for (const t of report.tokens) {
-    if (t.error) return true;
-    if (t.outcomes.some(bad)) return true;
+  if (report.dividendTokens > 0) {
+    const tokenFailed = (t: TokenReport) =>
+      Boolean(t.error) || t.outcomes.some((o) => o.status === "failed" || o.status === "reverted");
+    const failedCount = report.tokens.filter(tokenFailed).length;
+    if (failedCount >= report.dividendTokens) return true;
   }
   return false;
 }
@@ -134,6 +160,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   const deferred: RunReport["deferred"] = [];
   const standardCollectionOutcomes: TxOutcome[] = [];
   const treasuryOutcomes: TxOutcome[] = [];
+  const buybackOutcomes: TxOutcome[] = [];
   const deadlineMs = Date.now() + config.runTimeBudgetMs;
 
   const chainId = await rpc.chainId();
@@ -158,6 +185,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     tokens: [],
     standardCollectionOutcomes,
     treasuryOutcomes,
+    buybackOutcomes,
     priceSources: {},
     deferred,
     gasUsed: "0",
@@ -208,6 +236,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   };
 
   let pendingTxHash: string | null = null;
+  let anyFeeCollectionConfirmed = false;
 
   const runCall = async (call: PlannedCall, targetOutcomes: TxOutcome[]): Promise<TxOutcome | null> => {
     if (pendingTxHash !== null) {
@@ -342,7 +371,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
       }
     }
 
-    // Phase C: Per-token processing (strictly isolated so one bad token never blocks others)
+    // Phase C: Per-token processing (isolated with exponential backoff; never stops other tokens)
     for (const t of tokens) {
       const tr: TokenReport = {
         token: t.token,
@@ -358,8 +387,18 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
       };
       report.tokens.push(tr);
 
+      const backoff = activeTokenBackoff(state, t.token);
+      if (backoff) {
+        tr.notes.push(
+          `backed off until ${backoff.nextRetryAt} after ${backoff.consecutiveErrors} consecutive error(s): ${backoff.lastError}`,
+        );
+        warnings.push(`token ${t.token} skipped (backed off until ${backoff.nextRetryAt})`);
+        continue;
+      }
+
       try {
         const actx = { rpc, config, block: snapshot, log };
+        let roundConfirmedNow = false;
 
         // C1. Round close / LP fee collection
         if (adapter.managesCollection && adapter.roundCalls) {
@@ -367,14 +406,23 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
           tr.notes.push(plan.note);
           for (const call of plan.calls) {
             const outcome = await runCall(call, tr.outcomes);
+            if (outcome?.status === "confirmed") {
+              roundConfirmedNow = true;
+              anyFeeCollectionConfirmed = true;
+            }
             if (outcome && (outcome.status === "failed" || outcome.status === "reverted" || outcome.status === "pending")) {
               tr.notes.push("round close step " + outcome.status + "; continuing to payouts of already closed rounds");
             }
           }
         } else {
-          await runCall(collectCall(config.addresses.lpLocker, t), tr.outcomes);
+          const colOutcome = await runCall(collectCall(config.addresses.lpLocker, t), tr.outcomes);
+          if (colOutcome?.status === "confirmed") anyFeeCollectionConfirmed = true;
           for (const call of await adapter.harvestCalls(actx, t)) {
-            await runCall(call, tr.outcomes);
+            const hOutcome = await runCall(call, tr.outcomes);
+            if (hOutcome?.status === "confirmed") {
+              roundConfirmedNow = true;
+              anyFeeCollectionConfirmed = true;
+            }
           }
         }
 
@@ -400,6 +448,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
 
         if (!adapter.paysHolders) {
           tr.notes.push("adapter does not pay holders; skipping holder payouts");
+          clearTokenBackoff(state, t.token);
           continue;
         }
 
@@ -447,11 +496,13 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
           }
         }
 
-        // C4. Payouts
-        for (const asset of await adapter.rewardAssets(actx, t)) {
-          const available = await adapter.availableRewards(actx, t, asset);
+        // C4. Payouts — if syncRewards just confirmed in this run, read latest block so holders get paid in the same run!
+        const payoutBlock = roundConfirmedNow ? await rpc.blockNumber() : snapshot;
+        const payoutCtx = { rpc, config, block: payoutBlock, log };
+        for (const asset of await adapter.rewardAssets(payoutCtx, t)) {
+          const available = await adapter.availableRewards(payoutCtx, t, asset);
           tr.rewards.push({ asset, available: available.toString() });
-          const plan = await adapter.planPayouts(actx, t, asset, holders, available);
+          const plan = await adapter.planPayouts(payoutCtx, t, asset, holders, available);
           tr.notes.push(...plan.notes);
           for (const call of plan.calls) {
             const outcome = await runCall(call, tr.outcomes);
@@ -461,10 +512,19 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
             }
           }
         }
+
+        const tokenHardFailure = tr.outcomes.find((o) => o.status === "failed" || o.status === "reverted");
+        if (tokenHardFailure) {
+          const b = recordTokenFailure(state, t.token, tokenHardFailure.reason ?? tokenHardFailure.status);
+          warnings.push(`token ${t.token} tx ${tokenHardFailure.status}; backed off until ${b.nextRetryAt}`);
+        } else {
+          clearTokenBackoff(state, t.token);
+        }
       } catch (error) {
         const msg = `token ${t.token} (pool ${t.distributor}) failed: ${errMsg(error)}`;
         tr.error = msg;
-        errors.push(msg);
+        const b = recordTokenFailure(state, t.token, errMsg(error));
+        warnings.push(`${msg} (backed off until ${b.nextRetryAt})`);
         log(msg);
       }
     }
@@ -472,7 +532,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     // Phase D: Standard-token LP fee collection (isolated)
     if (config.collectStandardTokens) {
       try {
-        await collectStandardTokenFees({
+        const collected = await collectStandardTokenFees({
           rpc,
           config,
           snapshot,
@@ -483,12 +543,16 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
           outcomes: standardCollectionOutcomes,
           log,
         });
+        if (collected) anyFeeCollectionConfirmed = true;
       } catch (error) {
         const msg = `standard-token collection phase failed: ${errMsg(error)}`;
-        errors.push(msg);
+        warnings.push(msg);
         log(msg);
       }
     }
+
+    // Refresh block if any LP fee collection just confirmed so treasury/buybacks sweep in the same run
+    const postCollectBlock = anyFeeCollectionConfirmed ? await rpc.blockNumber() : snapshot;
 
     // Phase E: Permissionless treasury fee sweep (isolated)
     if (config.sweepTreasury) {
@@ -496,7 +560,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         await sweepTreasuryFees({
           rpc,
           config,
-          snapshot,
+          snapshot: postCollectBlock,
           thresholds,
           livePriceCache,
           runCall,
@@ -505,7 +569,26 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         });
       } catch (error) {
         const msg = `treasury sweep phase failed: ${errMsg(error)}`;
-        errors.push(msg);
+        warnings.push(msg);
+        log(msg);
+      }
+    }
+
+    // Phase F: Isolated auto-buyback phase (no-op until mainToken is locked)
+    if (config.runBuybacks) {
+      try {
+        await runBuybackPhase({
+          rpc,
+          config,
+          snapshot: postCollectBlock,
+          thresholds,
+          runCall,
+          outcomes: buybackOutcomes,
+          log,
+        });
+      } catch (error) {
+        const msg = `buyback phase failed: ${errMsg(error)}`;
+        warnings.push(msg);
         log(msg);
       }
     }
@@ -533,6 +616,23 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   return report;
 }
 
+async function listAllowedNonWokbQuotes(rpc: RpcClient, config: KeeperConfig, snapshot: bigint, thresholds: ThresholdTable): Promise<Address[]> {
+  const quotes: Address[] = [];
+  try {
+    const qCount = await readContract<bigint>(rpc, config.addresses.factory, factoryAbi, "allowedQuoteCount", [], snapshot);
+    for (let i = 0n; i < qCount; i++) {
+      const q = getAddress(await readContract<Address>(rpc, config.addresses.factory, factoryAbi, "allowedQuotes", [i], snapshot));
+      if (q.toLowerCase() !== WOKB.toLowerCase()) quotes.push(q);
+    }
+  } catch {
+    for (const q of thresholds.quotes) {
+      const a = getAddress(q.address);
+      if (a.toLowerCase() !== WOKB.toLowerCase()) quotes.push(a);
+    }
+  }
+  return quotes;
+}
+
 async function collectStandardTokenFees(p: {
   rpc: RpcClient;
   config: KeeperConfig;
@@ -543,13 +643,14 @@ async function collectStandardTokenFees(p: {
   runCall: (call: PlannedCall, outcomes: TxOutcome[]) => Promise<TxOutcome | null>;
   outcomes: TxOutcome[];
   log: (m: string) => void;
-}): Promise<void> {
+}): Promise<boolean> {
   const { rpc, config, snapshot, dividendTokenSet, thresholds, livePriceCache, runCall, outcomes, log } = p;
+  let anyConfirmed = false;
   let count: bigint;
   try {
     count = await readContract<bigint>(rpc, config.addresses.factory, factoryAbi, "tokenCount", [], snapshot);
   } catch {
-    return;
+    return false;
   }
   for (let i = 0n; i < count; i++) {
     let token: Address;
@@ -586,7 +687,7 @@ async function collectStandardTokenFees(p: {
     );
     if (minWorthwhile > 0n && lp.quoteFees < minWorthwhile) continue;
     log(`collecting LP fees for standard token ${info.symbol} (${token}): estQuoteFees=${lp.quoteFees}`);
-    await runCall(
+    const out = await runCall(
       {
         kind: "collect",
         label: `collectFeesForToken (standard) ${info.symbol} (${token})`,
@@ -597,7 +698,9 @@ async function collectStandardTokenFees(p: {
       },
       outcomes,
     );
+    if (out?.status === "confirmed") anyConfirmed = true;
   }
+  return anyConfirmed;
 }
 
 async function sweepTreasuryFees(p: {
@@ -637,21 +740,7 @@ async function sweepTreasuryFees(p: {
     // FeeRouter view unavailable on mock.
   }
 
-  // ERC-20 quote treasury fees across all allowed quotes
-  const quotes: Address[] = [];
-  try {
-    const qCount = await readContract<bigint>(rpc, config.addresses.factory, factoryAbi, "allowedQuoteCount", [], snapshot);
-    for (let i = 0n; i < qCount; i++) {
-      const q = getAddress(await readContract<Address>(rpc, config.addresses.factory, factoryAbi, "allowedQuotes", [i], snapshot));
-      if (q.toLowerCase() !== WOKB.toLowerCase()) quotes.push(q);
-    }
-  } catch {
-    for (const q of thresholds.quotes) {
-      const a = getAddress(q.address);
-      if (a.toLowerCase() !== WOKB.toLowerCase()) quotes.push(a);
-    }
-  }
-
+  const quotes = await listAllowedNonWokbQuotes(rpc, config, snapshot, thresholds);
   for (const quote of quotes) {
     try {
       const quoteFees = await readContract<bigint>(rpc, fr, feeRouterAbi, "treasuryFeesQuote", [quote], snapshot);
@@ -673,5 +762,90 @@ async function sweepTreasuryFees(p: {
     } catch {
       // Skip quote if view unavailable.
     }
+  }
+}
+
+async function runBuybackPhase(p: {
+  rpc: RpcClient;
+  config: KeeperConfig;
+  snapshot: bigint;
+  thresholds: ThresholdTable;
+  runCall: (call: PlannedCall, outcomes: TxOutcome[]) => Promise<TxOutcome | null>;
+  outcomes: TxOutcome[];
+  log: (m: string) => void;
+}): Promise<void> {
+  const { rpc, config, snapshot, thresholds, runCall, outcomes, log } = p;
+  const fr = config.addresses.feeRouter;
+
+  // No-op cleanly until mainToken is locked on FeeRouter
+  let mainToken: Address;
+  try {
+    mainToken = getAddress(await readContract<Address>(rpc, fr, feeRouterAbi, "mainToken", [], snapshot));
+  } catch {
+    return;
+  }
+  if (mainToken.toLowerCase() === ZERO) return;
+
+  // 1. Convert accrued ERC-20 quote buyback reserves into OKB where configured & above minQuoteAmount
+  const quotes = await listAllowedNonWokbQuotes(rpc, config, snapshot, thresholds);
+  for (const quote of quotes) {
+    try {
+      const pending = await readContract<bigint>(rpc, fr, feeRouterAbi, "pendingBuybackQuote", [quote], snapshot);
+      if (pending <= 0n) continue;
+      const route = await readContract<readonly [number, bigint, bigint, bigint]>(
+        rpc,
+        fr,
+        feeRouterAbi,
+        "quoteConversionRoutes",
+        [quote],
+        snapshot,
+      );
+      const poolFee = Number(route[0] ?? 0);
+      const minQuoteAmount = BigInt(route[1] ?? 0n);
+      if (poolFee === 0 || (minQuoteAmount > 0n && pending < minQuoteAmount)) continue;
+      log(`converting quote buyback reserve for ${quote}: pending=${pending}`);
+      await runCall(
+        {
+          kind: "harvest",
+          label: `convertQuoteToBuyback ${quote} (${pending})`,
+          to: fr,
+          data: encodeCall(feeRouterAbi, "convertQuoteToBuyback", [quote]),
+          token: quote,
+          benignReverts: BUYBACK_BENIGN_REVERTS,
+        },
+        outcomes,
+      );
+    } catch {
+      // Skip quote if view unavailable.
+    }
+  }
+
+  // 2. Poke OKB -> mainToken buyback when ready (canPokeBuyback() or simulation)
+  try {
+    const canPoke = await readContract<readonly [boolean, bigint, bigint]>(
+      rpc,
+      fr,
+      feeRouterAbi,
+      "canPokeBuyback",
+      [],
+      snapshot,
+    );
+    const ready = Boolean(canPoke[0]);
+    const clipAmount = BigInt(canPoke[1] ?? 0n);
+    if (!ready || clipAmount <= 0n) return;
+    log(`poking auto-buyback: clipAmount=${clipAmount} wei`);
+    await runCall(
+      {
+        kind: "harvest",
+        label: `pokeBuyback (${clipAmount} wei)`,
+        to: fr,
+        data: encodeCall(feeRouterAbi, "pokeBuyback"),
+        token: mainToken,
+        benignReverts: BUYBACK_BENIGN_REVERTS,
+      },
+      outcomes,
+    );
+  } catch {
+    // FeeRouter does not expose canPokeBuyback yet.
   }
 }

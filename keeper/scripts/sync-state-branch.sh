@@ -4,6 +4,7 @@ set -euo pipefail
 # Usage: sync-state-branch.sh <pull|push> <state-json-path> [branch-name]
 # Persists ONLY keeper state.json on a dedicated orphan branch (default: keeper-state).
 # Never touches main/develop and never includes secrets.
+# On pull: distinguishes "branch does not exist yet" from network/auth errors and FAILS on errors.
 
 MODE="${1:-}"
 STATE_FILE="${2:-keeper-data/state.json}"
@@ -24,14 +25,20 @@ REMOTE_URL="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITOR
 
 if [ "$MODE" = "pull" ]; then
   rm -rf "$WORK_DIR"
-  if git clone --depth 1 --branch "$BRANCH" --single-branch "$REMOTE_URL" "$WORK_DIR" 2>/dev/null; then
-    if [ -f "$WORK_DIR/state.json" ]; then
-      mkdir -p "$(dirname "$STATE_FILE")"
-      cp "$WORK_DIR/state.json" "$STATE_FILE"
-      echo "sync-state-branch: restored state.json from branch $BRANCH"
-    fi
+  # Fail loudly on network/auth errors instead of silently wiping state!
+  LS_OUT="$(git ls-remote --heads "$REMOTE_URL" "$BRANCH")"
+  if [ -z "$LS_OUT" ]; then
+    echo "sync-state-branch: remote branch $BRANCH does not exist yet; starting with fresh state"
+    exit 0
+  fi
+  git clone --depth 1 --branch "$BRANCH" --single-branch "$REMOTE_URL" "$WORK_DIR"
+  if [ -f "$WORK_DIR/state.json" ]; then
+    mkdir -p "$(dirname "$STATE_FILE")"
+    cp "$WORK_DIR/state.json" "$STATE_FILE"
+    echo "sync-state-branch: restored state.json from branch $BRANCH"
   else
-    echo "sync-state-branch: branch $BRANCH does not exist yet; starting with fresh state"
+    echo "sync-state-branch: branch $BRANCH exists without state.json; failing to avoid silent reset" >&2
+    exit 1
   fi
   exit 0
 fi
@@ -57,7 +64,10 @@ if (/PRIVATE_KEY|gho_|ghp_|github_pat_/i.test(raw)) {
 
 if [ ! -d "$WORK_DIR/.git" ]; then
   rm -rf "$WORK_DIR"
-  if ! git clone --depth 1 --branch "$BRANCH" --single-branch "$REMOTE_URL" "$WORK_DIR" 2>/dev/null; then
+  LS_OUT="$(git ls-remote --heads "$REMOTE_URL" "$BRANCH")"
+  if [ -n "$LS_OUT" ]; then
+    git clone --depth 1 --branch "$BRANCH" --single-branch "$REMOTE_URL" "$WORK_DIR"
+  else
     mkdir -p "$WORK_DIR"
     git -C "$WORK_DIR" init -b "$BRANCH"
     git -C "$WORK_DIR" remote add origin "$REMOTE_URL"

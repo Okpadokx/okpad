@@ -440,14 +440,38 @@ export async function scanMultiAddressLogs<
       }
     }
 
+    const fetchAddresses = async (addrs: Address[]): Promise<RpcLog[]> => {
+      try {
+        return await rpc.getLogs({
+          fromBlock: minFrom,
+          toBlock: chunkEnd,
+          address: addrs.length === 1 ? addrs[0]! : addrs,
+          topics: [topic0],
+        });
+      } catch (error) {
+        const isAddrLimit =
+          error instanceof RpcError &&
+          addrs.length > 1 &&
+          (/address|filter|topic|too many|limit|invalid params/i.test(error.message) ||
+            error.code === -32602 ||
+            error.code === -32005);
+        // If block range can still be halved for a block-range error, let outer loop halve blocks first.
+        if (error instanceof RpcError && isRangeLimitError(error) && !/address/i.test(error.message) && chunkEnd > minFrom) {
+          throw error;
+        }
+        if (isAddrLimit) {
+          const mid = Math.ceil(addrs.length / 2);
+          const left = await fetchAddresses(addrs.slice(0, mid));
+          const right = await fetchAddresses(addrs.slice(mid));
+          return [...left, ...right];
+        }
+        throw error;
+      }
+    };
+
     let logs: RpcLog[];
     try {
-      logs = await rpc.getLogs({
-        fromBlock: minFrom,
-        toBlock: chunkEnd,
-        address: activeAddresses.length === 1 ? activeAddresses[0]! : activeAddresses,
-        topics: [topic0],
-      });
+      logs = await fetchAddresses(activeAddresses);
     } catch (error) {
       if (error instanceof RpcError && isRangeLimitError(error) && chunkEnd > minFrom) {
         chunk = (chunkEnd - minFrom + 1n) / 2n || 1n;
