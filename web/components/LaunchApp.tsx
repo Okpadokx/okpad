@@ -31,6 +31,7 @@ import {
   holderDividendFactoryReady,
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
+import { findXbtcSafeLaunchSalt, isTokenBelowQuote, isXbtcQuote, predictLaunchTokenAddress } from "@/lib/vanity";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
@@ -953,6 +954,7 @@ function LaunchView({
   const [feeRecipient, setFeeRecipient] = useState("");
   const [holderDividends, setHolderDividends] = useState(false);
   const [launchSalt, setLaunchSalt] = useState<`0x${string}` | "">("");
+  const [vanitySaltChosen, setVanitySaltChosen] = useState(false);
   const [predictedPool, setPredictedPool] = useState("");
   const [devBuy, setDevBuy] = useState("");
   const [preset, setPreset] = useState<number>(DEFAULT_MC_PRESET);
@@ -1028,10 +1030,44 @@ function LaunchView({
       const cleanName = sanitizeText(name, 32);
       const cleanSymbol = sanitizeText(symbol, 12);
       if (!cleanName || !cleanSymbol) throw new Error("Name and ticker are required.");
-      const salt = (launchSalt ||
+      let salt = (launchSalt ||
         (`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
           .map((b) => b.toString(16).padStart(2, "0"))
           .join("")}` as `0x${string}`)) as `0x${string}`;
+      if (isXbtcQuote(quoteAsset.address)) {
+        // xBTC launches revert when the new token address sorts above xBTC.
+        // Bump the CREATE2 salt until the predicted token is below xBTC (<1ms, no redeploy).
+        const launchNonce = (await getPublicClient(chainKey).readContract({
+          address: LAUNCHPAD_ADDRESS as Address,
+          abi: [{ type: "function", name: "launchNonce", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }],
+          functionName: "launchNonce",
+        })) as bigint;
+        if (vanitySaltChosen && launchSalt) {
+          const predicted = predictLaunchTokenAddress(
+            LAUNCHPAD_ADDRESS as Address,
+            account,
+            cleanName,
+            cleanSymbol,
+            salt,
+            launchNonce,
+          );
+          if (!isTokenBelowQuote(predicted)) {
+            throw new Error("This custom address cannot be used for an xBTC launch. Mine a different custom address.");
+          }
+        } else {
+          const safe = findXbtcSafeLaunchSalt({
+            factory: LAUNCHPAD_ADDRESS as Address,
+            creator: account,
+            name: cleanName,
+            symbol: cleanSymbol,
+            launchNonce,
+            salt,
+            quote: quoteAsset.address,
+          });
+          salt = safe.salt;
+          if (safe.changed || !launchSalt) setLaunchSalt(salt);
+        }
+      }
       let recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
       if (holderDividends) {
         if (!holderDividendFactoryReady()) {
@@ -1261,7 +1297,10 @@ function LaunchView({
             tokenName={name}
             tokenSymbol={symbol}
             currentSalt={launchSalt}
-            onSaltMined={setLaunchSalt}
+            onSaltMined={(salt) => {
+              setVanitySaltChosen(true);
+              setLaunchSalt(salt);
+            }}
           />
         </div>
         <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-cta px-3 py-2.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" onClick={submit}>
