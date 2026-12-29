@@ -102,7 +102,7 @@ interface IHolderDividendPool {
     /// @dev Anyone can call.
     /// @dev Reverts if calculating any user's pending rewards underflows or overflows.
     /// @param users Accounts whose pending rewards are read.
-    /// @return Pending rewards for each user, in the same order.
+    /// @return amounts Pending rewards for each user, in the same order.
     function batchPendingRewards(address[] calldata users) external view returns (uint256[] memory amounts);
 
     /// @notice Returns a summary of the reward asset, cumulative rewards per token, last completed round, current round

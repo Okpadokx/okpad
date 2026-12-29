@@ -205,7 +205,7 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     /// @notice Timestamp of the last parked-fee stream update.
     /// @dev Anyone can call. Never reverts.
     uint64 public lastStreamUpdate;
-    /// @notice Timestamp when the entire current parked-fee stream will have vested.
+    /// @notice Timestamp when the entire current parked-fee stream will have vested (dollar-weighted when new parked releases arrive).
     /// @dev Anyone can call. Never reverts.
     uint64 public streamEnd;
 
@@ -489,8 +489,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         emit RewardsSynced(rewardAsset, newlyArrived, distributedNow, undistributed);
     }
 
-    /// @notice Marks an amount of incoming fees as released parked fees, which stream over 24 hours once accounted for
-    ///         by a sync. A zero amount does nothing.
+    /// @notice Marks an amount of incoming fees as released parked fees, which stream linearly over up to 24 hours
+    ///         (dollar-weighted against any active stream) once accounted for by a sync. A zero amount does nothing.
     /// @dev Only the liquidity locker registered on dividendFactory can call.
     /// @dev Reverts with OnlyLpLocker for other callers, if the dividend factory lookup fails, or if adding to
     ///      pendingParkedNotification overflows. Intentionally allows reentry because syncRewards() triggers this hook
