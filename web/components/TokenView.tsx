@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { encodeFunctionData, formatEther, isAddress, type Address } from "viem";
+import { formatEther, isAddress, parseUnits, type Address } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import { copyText, useToast } from "@/components/ToastProvider";
@@ -14,14 +14,14 @@ import { HolderDividendsBadge, HolderDividendsPanel } from "@/components/HolderD
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
-import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
-import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
+import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
+import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS } from "@/lib/config";
+import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, pillAddr, shortAddr } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
 import { executeTrade, quoteTrade } from "@/lib/trade";
 import { parseMetadata } from "@/lib/metadata";
-import { erc20Abi, swapRouterAbi, wokbAbi } from "@/lib/abi";
-import { preflightContract } from "@/lib/preflight";
+import { erc20Abi } from "@/lib/abi";
 import {
   getPublicClient,
   priceFromSwap,
@@ -33,7 +33,7 @@ import {
   type TokenRow,
   type TradeTapeItem,
 } from "@/lib/rpc";
-import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
+import { assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage } from "@/lib/wallet";
 import { fetchTokenSnapshot } from "@/lib/snapshotClient";
 import { tokenFromJson, type TokenSnapshot } from "@/lib/snapshotCodec";
 import { resolveDividendPool } from "@/lib/dividends";
@@ -65,8 +65,10 @@ export function TokenView({
   const swapAmountRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
   const [status, setStatus] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<TradeFeedback | null>(null);
   const [points, setPoints] = useState<SwapPoint[]>([]);
-  const [timeframe, setTimeframe] = useState<Timeframe>("1h");
+  const [timeframe, setTimeframe] = useState<Timeframe>("5m");
   const [market, setMarket] = useState<TokenMarketPayload | null>(null);
   const [marketLoading, setMarketLoading] = useState(false);
   const [watched, setWatched] = useState(false);
@@ -173,6 +175,11 @@ export function TokenView({
       .catch(() => setTokenBalance(0n));
   }, [token, wallet.account, wallet.chainKey]);
 
+  const inputDecimals =
+    side === "buy" && token && !payWithOkb && quoteKind(token.quote) !== "okb"
+      ? token.quoteDecimals
+      : 18;
+
   useEffect(() => {
     if (!token || !chain.wokb) {
       setQuote(0n);
@@ -180,7 +187,8 @@ export function TokenView({
     }
     let amountWei = 0n;
     try {
-      amountWei = parseOkb(amount);
+      const cleaned = amount.trim();
+      amountWei = cleaned ? (inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals)) : 0n;
     } catch {
       setQuote(0n);
       return;
@@ -193,161 +201,100 @@ export function TokenView({
       payWithOkb,
       amountIn: amountWei,
     }).then(setQuote).catch(() => setQuote(0n));
-  }, [amount, side, token, chain.wokb, wallet.chainKey, payWithOkb]);
+  }, [amount, side, token, chain.wokb, wallet.chainKey, payWithOkb, inputDecimals]);
 
   async function trade() {
-    if (!deployed || !token) return setStatus("Awaiting deployment.");
-    if (!wallet.walletClient || !wallet.account || !wallet.provider) return setStatus("Connect a wallet to trade.");
-    if (!chain.wokb || !chain.swapRouter02) return setStatus("Uniswap V3 is available on X Layer Mainnet 196.");
+    if (submitting) return;
+    if (!deployed || !token) {
+      const msg = "Market is still loading. Try again in a moment.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+    if (!wallet.walletClient || !wallet.account || !wallet.provider) {
+      const noExtension = wallet.authMode === "injected" && !hasInjectedWallet(wallet.detected);
+      const msg = noExtension
+        ? "No wallet extension detected. Install or open OKX Wallet or MetaMask to trade."
+        : "Connect a wallet to complete your trade.";
+      setFeedback({ tone: noExtension ? "error" : "info", message: msg, needsWalletInstall: noExtension });
+      setStatus(msg);
+      wallet.openLogin();
+      return;
+    }
+    if (!chain.wokb || !chain.swapRouter02) {
+      const msg = "Uniswap V3 is available on X Layer Mainnet 196.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+
+    let amountWei = 0n;
     try {
-      await assertSelectedChain(wallet.provider, wallet.chainKey);
-      const amountWei = parseOkb(amount);
+      const cleaned = amount.trim();
+      if (!cleaned) throw new Error("Enter an amount greater than 0.");
+      amountWei = inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals);
       if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
-      const slip = Number(slippage);
-      if (!Number.isFinite(slip) || slip < 0 || slip > 50) throw new Error("Slippage must be between 0 and 50.");
-      const minOut = (quote * BigInt(Math.floor((100 - slip) * 100))) / 10_000n;
-      const client = getPublicClient(wallet.chainKey);
-      if (quoteKind(token.quote) !== "okb" || token.extraTaxBps > 0) {
-        await executeTrade({
-          chainKey: wallet.chainKey,
-          walletClient: wallet.walletClient,
-          account: wallet.account,
-          token: token.address,
-          quote: token.quote,
-          extraTaxBps: token.extraTaxBps,
-          side,
-          payWithOkb,
-          amountIn: amountWei,
-          minOut,
-        });
-        setStatus(side === "buy" ? "Buy submitted." : "Sell submitted.");
-        return;
+    } catch {
+      const msg = "Enter a valid amount greater than 0.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+
+    const slip = Number(slippage);
+    if (!Number.isFinite(slip) || slip < 0 || slip > 50) {
+      const msg = "Slippage must be between 0 and 50%.";
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback({ tone: "info", message: "Checking network…" });
+    try {
+      const currentChain = await readChainId(wallet.provider).catch(() => null);
+      if (currentChain !== chain.id) {
+        setFeedback({ tone: "info", message: `Switching wallet to ${chain.name} (${chain.id})…` });
+        if (wallet.authMode === "privy") {
+          await wallet.switchChain(wallet.chainKey);
+        } else {
+          await ensureSelectedChain(wallet.provider, wallet.chainKey);
+        }
+        await assertSelectedChain(wallet.provider, wallet.chainKey);
       }
-      if (side === "buy") {
-        const balance = await client.getBalance({ address: wallet.account });
-        if (balance < amountWei) throw new Error("Insufficient OKB balance.");
-        await preflightContract(client, {
-          account: wallet.account,
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "deposit",
-          value: amountWei,
-        });
-        const depositHash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "deposit",
-          value: amountWei,
-        });
-        await client.waitForTransactionReceipt({ hash: depositHash });
-        await preflightContract(client, {
-          account: wallet.account,
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        const approveHash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: chain.wokb,
-          abi: wokbAbi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        await client.waitForTransactionReceipt({ hash: approveHash });
-        const buyArgs = [
-          {
-            tokenIn: chain.wokb,
-            tokenOut: token.address,
-            fee: POOL_FEE,
-            recipient: wallet.account,
-            amountIn: amountWei,
-            amountOutMinimum: minOut > 0n ? minOut : 1n,
-            sqrtPriceLimitX96: 0n,
-          },
-        ] as const;
-        await preflightContract(client, {
-          account: wallet.account,
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "exactInputSingle",
-          args: buyArgs,
-        });
-        const buyHash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "exactInputSingle",
-          args: buyArgs,
-        });
-        await client.waitForTransactionReceipt({ hash: buyHash });
-      } else {
-        if (tokenBalance < amountWei) throw new Error("Insufficient token balance.");
-        await preflightContract(client, {
-          account: wallet.account,
-          address: token.address,
-          abi: erc20Abi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        const approveHash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: token.address,
-          abi: erc20Abi,
-          functionName: "approve",
-          args: [chain.swapRouter02, amountWei],
-        });
-        await client.waitForTransactionReceipt({ hash: approveHash });
-        const minSellOut = minOut > 0n ? minOut : 1n;
-        const sellArgs = [
-          [
-            encodeFunctionData({
-              abi: swapRouterAbi,
-              functionName: "exactInputSingle",
-              args: [
-                {
-                  tokenIn: token.address,
-                  tokenOut: chain.wokb,
-                  fee: POOL_FEE,
-                  recipient: "0x0000000000000000000000000000000000000002",
-                  amountIn: amountWei,
-                  amountOutMinimum: minSellOut,
-                  sqrtPriceLimitX96: 0n,
-                },
-              ],
-            }),
-            encodeFunctionData({
-              abi: swapRouterAbi,
-              functionName: "unwrapWETH9",
-              args: [minSellOut, wallet.account],
-            }),
-          ],
-        ] as const;
-        await preflightContract(client, {
-          account: wallet.account,
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "multicall",
-          args: sellArgs,
-        });
-        const sellHash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: chain.swapRouter02,
-          abi: swapRouterAbi,
-          functionName: "multicall",
-          args: sellArgs,
-        });
-        await client.waitForTransactionReceipt({ hash: sellHash });
-      }
-      setStatus(side === "buy" ? "Buy submitted." : "Sell submitted.");
+      setFeedback({ tone: "info", message: "Fetching live quote…" });
+      const liveQuote = await quoteTrade({
+        chainKey: wallet.chainKey,
+        token: token.address,
+        quote: token.quote,
+        side,
+        payWithOkb,
+        amountIn: amountWei,
+      }).catch(() => 0n);
+      const minOut = (liveQuote * BigInt(Math.floor((100 - slip) * 100))) / 10_000n;
+      const txHash = await executeTrade({
+        chainKey: wallet.chainKey,
+        walletClient: wallet.walletClient,
+        account: wallet.account,
+        token: token.address,
+        quote: token.quote,
+        extraTaxBps: token.extraTaxBps,
+        side,
+        payWithOkb,
+        amountIn: amountWei,
+        minOut,
+        onProgress: (message) => setFeedback({ tone: "info", message }),
+      });
+      const okMsg = side === "buy" ? "Buy confirmed on X Layer." : "Sell confirmed on X Layer.";
+      setFeedback({ tone: "success", message: okMsg, txHash });
+      setStatus(okMsg);
+      void wallet.refreshBalance();
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Trade failed"));
+      const msg = walletErrorMessage(err, side === "buy" ? "Buy failed." : "Sell failed.");
+      setFeedback({ tone: "error", message: msg });
+      setStatus(msg);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -406,7 +353,7 @@ export function TokenView({
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Token" />
-      <main className="mx-auto max-w-6xl px-3 py-4 pb-28 sm:px-4 md:pb-4">
+      <main className="mx-auto max-w-6xl px-3 py-4 pb-28 sm:px-4 sm:pb-4">
         {status || wallet.status ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm" role="status">
             {status || wallet.status}
@@ -415,7 +362,7 @@ export function TokenView({
         {!valid ? (
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">Invalid address</h1>
-            <p className="mt-2 text-sm text-mute">This token URL is not a valid EVM address.</p>
+            <p className="mt-2 text-sm text-mute">Check the token link and try again.</p>
           </section>
         ) : !loaded ? (
           <p className="text-sm text-mute">Reading token.</p>
@@ -423,7 +370,7 @@ export function TokenView({
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">Token not found</h1>
             <p className="mt-2 text-sm text-mute">
-              {deployed ? "This address is not a launch on the current deployment." : "Awaiting deployment. Token count is 0."}
+              {deployed ? "This token is not listed on OKPad." : "Awaiting deployment."}
             </p>
           </section>
         ) : (
@@ -433,14 +380,14 @@ export function TokenView({
                 <TokenAvatar symbol={token.symbol} address={token.address} image={meta?.image} size={48} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <h1 className="font-display text-lg font-semibold">
+                    <h1 className="font-display text-xl font-semibold tracking-tight text-white">
                       {token.name} <span className="text-mute">{token.symbol}</span>
                     </h1>
                     <button
                       type="button"
                       aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
                       aria-pressed={watched}
-                      className={`rounded-lg border px-2 py-1 text-sm ${watched ? "border-lime text-lime" : "border-line text-mute"}`}
+                      className={`rounded-lg border px-2 py-1 text-sm transition-colors ${watched ? "border-[#00E38A]/50 bg-[#00E38A]/10 text-[#00E38A]" : "border-white/[0.08] text-mute hover:border-white/20 hover:text-ink"}`}
                       onClick={() => setWatched(toggleWatchlist(token.address).includes(token.address.toLowerCase()))}
                     >
                       ★
@@ -505,7 +452,7 @@ export function TokenView({
                 <Stat
                   label="24h Change"
                   value={formatPctChange(priceChange24hPct)}
-                  hint={`Uniswap V3 1% · ${token.quoteSymbol}`}
+                  hint={`Paired with ${token.quoteSymbol}`}
                   tone={priceChange24hPct === null ? undefined : priceChange24hPct > 0 ? "up" : priceChange24hPct < 0 ? "down" : undefined}
                 />
               </div>
@@ -556,11 +503,25 @@ export function TokenView({
                   loading={marketLoading}
                 />
               </div>
-              <div id="token-swap-panel" className="mt-4 grid scroll-mt-28 grid-cols-2 gap-2">
-                <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`} onClick={() => setSide("buy")}>
+              <div id="token-swap-panel" className="mt-4 grid scroll-mt-28 grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
+                <button
+                  type="button"
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "buy" ? "bg-cta text-cta-ink shadow-[0_0_18px_rgba(0,227,138,0.20)] hover:bg-cta-hover" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
+                  onClick={() => {
+                    setSide("buy");
+                    setFeedback(null);
+                  }}
+                >
                   Buy
                 </button>
-                <button className={`rounded-xl px-3 py-2 text-sm font-semibold ${side === "sell" ? "bg-sell text-paper" : "border border-line text-mute"}`} onClick={() => setSide("sell")}>
+                <button
+                  type="button"
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "sell" ? "bg-rose-500 text-white shadow-[0_0_18px_rgba(244,63,94,0.22)] hover:bg-rose-400" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
+                  onClick={() => {
+                    setSide("sell");
+                    setFeedback(null);
+                  }}
+                >
                   Sell
                 </button>
               </div>
@@ -607,33 +568,52 @@ export function TokenView({
                       </button>
                     ))}
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {["0.5", "1", "3"].map((value) => (
-                  <button
-                    key={value}
-                    className={`rounded border px-2.5 py-1 text-xs tabular ${slippage === value ? "border-ink text-ink" : "border-line text-mute"}`}
-                    onClick={() => setSlippage(value)}
-                  >
-                    {value}%
-                  </button>
-                ))}
+              <div role="group" aria-label="Slippage" className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-mute">Slippage</span>
+                <div className="flex items-center gap-1">
+                  {["0.5", "1", "2"].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={slippage === value}
+                      className={`rounded-full border px-2.5 py-1 text-xs tabular transition-colors ${slippage === value ? "border-ink bg-white/10 text-ink" : "border-line text-mute hover:text-ink"}`}
+                      onClick={() => setSlippage(value)}
+                    >
+                      {value}%
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="mt-3 rounded-xl border border-line bg-raised p-3 text-sm tabular">
-                Quoted out: {side === "buy" ? formatTokens(quote) : `${formatQuote(quote, payWithOkb || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${payWithOkb || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 rounded-xl border border-white/[0.06] bg-black/25 px-3 py-2 text-sm tabular">
+                <span className="text-mute">You receive (est.)</span>
+                <span>{side === "buy" ? formatTokens(quote) : `${formatQuote(quote, payWithOkb || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${payWithOkb || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}{side === "buy" ? ` ${token.symbol}` : ""}</span>
               </div>
-              <button className={`mt-3 w-full rounded-xl px-3 py-2 text-sm font-semibold ${side === "buy" ? "bg-cta hover:bg-cta-hover text-cta-ink" : "bg-sell text-paper"}`} onClick={trade}>
-                {side === "buy" ? "Buy on Uniswap V3" : "Sell on Uniswap V3"}
+              <button
+                type="button"
+                data-testid="trade-submit"
+                disabled={submitting}
+                className={`mt-3 w-full rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta text-cta-ink hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" : "bg-rose-500 text-white hover:bg-rose-400 hover:shadow-[0_0_20px_rgba(244,63,94,0.22)]"}`}
+                onClick={() => void trade()}
+              >
+                {submitting
+                  ? side === "buy"
+                    ? "Buying…"
+                    : "Selling…"
+                  : side === "buy"
+                    ? `Buy ${token.symbol}`
+                    : `Sell ${token.symbol}`}
               </button>
+              <TradeFeedbackBanner feedback={feedback} explorer={chain.explorer} />
             </section>
             <aside className="grid gap-4">
               {holderDividends ? <HolderDividendsPanel token={token} onStatus={setStatus} /> : null}
-              <section className="panel rounded-2xl p-3">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">Top Holders</h2>
+              <section className="panel relative overflow-hidden rounded-2xl p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2 border-b border-white/[0.06] pb-2">
+                  <h2 className="font-display text-sm font-semibold tracking-tight text-white">Top Holders</h2>
                   <span className="tabular text-xs text-mute">Top 10: {top10Pct}%</span>
                 </div>
                 {displayHolders.length === 0 ? (
-                  <p className="text-sm text-mute">{marketLoading ? "Scanning holders…" : "No holder balances found."}</p>
+                  <p className="text-sm text-mute">{marketLoading ? "Loading holders…" : "No holder balances found."}</p>
                 ) : (
                   <ul className="space-y-1.5 text-sm">
                     {displayHolders.slice(0, 15).map((holder) => (
@@ -655,14 +635,18 @@ export function TokenView({
                   </ul>
                 )}
               </section>
-              <section className="panel rounded-2xl p-3">
-                <h2 className="mb-2 text-sm font-semibold">Trade tape</h2>
+              <section className="panel relative overflow-hidden rounded-2xl p-3.5">
+                <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/70 to-transparent" />
+                <h2 className="mb-2 border-b border-white/[0.06] pb-2 font-display text-sm font-semibold tracking-tight text-white">Recent trades</h2>
                 {market && market.trades.length > 0 ? (
                   market.trades.slice(0, 15).map((item) => (
                     <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`tabular font-medium ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
-                          {item.kind === "buy" ? "Buy" : "Sell"} {formatUsdVolume(item.volumeUsd)}
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${item.kind === "buy" ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]" : "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"}`}>
+                            {item.kind === "buy" ? "Buy" : "Sell"}
+                          </span>
+                          <span className={`tabular truncate font-semibold ${item.kind === "buy" ? "text-[#00E38A]" : "text-rose-400"}`}>{formatUsdVolume(item.volumeUsd)}</span>
                         </span>
                         <span className="tabular text-xs text-mute">{formatRelativeTime(item.timestamp)}</span>
                       </div>
@@ -679,12 +663,15 @@ export function TokenView({
                     </div>
                   ))
                 ) : tape.length === 0 ? (
-                  <p className="text-sm text-mute">{marketLoading ? "Loading trades…" : "No trades recorded yet."}</p>
+                  <p className="rounded-lg border border-dashed border-white/10 bg-white/[0.015] px-3 py-5 text-center text-sm text-zinc-400">{marketLoading ? "Loading trades…" : "No trades recorded yet."}</p>
                 ) : (
                   tape.slice(0, 12).map((item) => (
                     <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
-                      <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
-                        {item.kind === "buy" ? "Buy" : "Sell"} {formatOkb(item.okb)} OKB
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${item.kind === "buy" ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]" : "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"}`}>
+                          {item.kind === "buy" ? "Buy" : "Sell"}
+                        </span>
+                        <span className={`tabular text-sm font-semibold ${item.kind === "buy" ? "text-[#00E38A]" : "text-rose-400"}`}>{formatOkb(item.okb)} OKB</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <AddressLink address={item.trader} />
@@ -733,7 +720,7 @@ function MobileTradeBar({
 }) {
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 glass-bar border-t sm:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Quick trade actions"
       data-testid="mobile-trade-bar"
@@ -773,12 +760,18 @@ function MobileTradeBar({
 }
 
 function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "up" | "down" }) {
-  const toneClass = tone === "up" ? "text-emerald" : tone === "down" ? "text-sell" : "";
+  const toneClass = tone === "up" ? "text-[#00E38A]" : tone === "down" ? "text-rose-400" : "text-white";
+  const edge =
+    tone === "up"
+      ? "border-[#00E38A]/20 bg-[#00E38A]/[0.04]"
+      : tone === "down"
+        ? "border-rose-500/20 bg-rose-500/[0.04]"
+        : "border-white/[0.07] bg-white/[0.02]";
   return (
-    <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
-      <div className="text-[11px] text-mute">{label}</div>
-      <div className={`tabular mt-1 text-sm font-medium ${toneClass}`}>{value}</div>
-      {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
+    <div className={`relative min-w-0 overflow-hidden rounded-xl border px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors duration-150 hover:border-white/[0.16] ${edge}`}>
+      <div className="truncate text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-400">{label}</div>
+      <div className={`tabular mt-1 truncate text-base font-semibold tracking-tight sm:text-lg ${toneClass}`}>{value}</div>
+      {hint ? <div className="tabular mt-0.5 truncate text-[11px] text-zinc-500">{hint}</div> : null}
     </div>
   );
 }

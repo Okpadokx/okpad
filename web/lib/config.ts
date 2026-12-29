@@ -6,7 +6,7 @@ export const APP_X_HANDLE = "@okpadfamily";
 export const APP_SITE_URL = "https://okpad.family";
 export const APP_X_URL = "https://x.com/okpadfamily";
 export const APP_GITHUB_URL = "https://github.com/Okpadokx/okpad";
-export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmy6itjv901vk0hl9yeyuzvdx").trim();
+export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID === "disabled" ? "" : (process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmy6itjv901vk0hl9yeyuzvdx")).trim();
 
 export const POOL_FEE = 10_000;
 export const CREATOR_BPS = 7000;
@@ -28,10 +28,10 @@ export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as cons
 /** Verified X Layer Mainnet 196 deployment. Env vars override these defaults. */
 export const MAINNET_DEPLOYMENT = {
   chainId: 196,
-  launchpad: "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
-  feeRouter: "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
-  lpLocker: "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
-  taxRouter: "0x9916b85f6fcf412290fBc3Fd3262d510727da922",
+  launchpad: "0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
+  feeRouter: "0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87",
+  lpLocker: "0xA4863CAFbD7B000920481DE217A37bF024D1AD30",
+  taxRouter: "0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed",
   platformTreasury: "0x3679a78B588e75877017875Da74ea62ea966239A",
   mainToken: ZERO_ADDRESS,
   testToken: "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
@@ -55,9 +55,9 @@ export const PLATFORM_TREASURY_ADDRESS = envAddress(
 );
 export const MAIN_TOKEN_ADDRESS = envAddress(process.env.NEXT_PUBLIC_MAIN_TOKEN_ADDRESS, MAINNET_DEPLOYMENT.mainToken);
 export const HOLDER_DIVIDEND_FACTORY_ADDRESS = (
-  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675"
+  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x55E83fdbEc49Ed22a901C843b3c66f888568F91b"
 ).trim();
-export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC";
+export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0x0d640057570704Df3258E54C72049e12C2CACe59";
 export const TEST_TOKEN_ADDRESS = MAINNET_DEPLOYMENT.testToken;
 export const TEST_POOL_ADDRESS = MAINNET_DEPLOYMENT.testPool;
 export const TEST_LP_NFT_ID = MAINNET_DEPLOYMENT.testLpNftId;

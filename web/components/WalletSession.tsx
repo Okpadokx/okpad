@@ -40,6 +40,8 @@ export type WalletSessionValue = {
   walletKind: WalletKind | null;
   setStatus: (value: string) => void;
   clearConnectError: () => void;
+  connectModalOpen: boolean;
+  setConnectModalOpen: (open: boolean) => void;
   connect: (provider: EthereumProvider) => Promise<void>;
   openLogin: () => void;
   connectAnother: () => void;
@@ -61,6 +63,7 @@ export function WalletSessionProvider({ children }: { children: React.ReactNode 
   const [status, setStatus] = useState("");
   const [connectError, setConnectError] = useState("");
   const [walletChainId, setWalletChainId] = useState<number | null>(null);
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
   const detectedRef = useRef<DetectedProvider[]>([]);
   const accountRef = useRef<`0x${string}` | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
@@ -253,8 +256,10 @@ export function WalletSessionProvider({ children }: { children: React.ReactNode 
       walletKind: account ? ("external" as const) : null,
       setStatus,
       clearConnectError,
+      connectModalOpen,
+      setConnectModalOpen,
       connect,
-      openLogin: () => {},
+      openLogin: () => setConnectModalOpen(true),
       connectAnother: () => {},
       exportEmbeddedWallet: null,
       disconnect,
@@ -272,6 +277,7 @@ export function WalletSessionProvider({ children }: { children: React.ReactNode 
       status,
       connectError,
       walletChainId,
+      connectModalOpen,
       clearConnectError,
       connect,
       disconnect,

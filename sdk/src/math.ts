@@ -64,6 +64,12 @@ export function sqrtPriceX96ToPrice(
   tokenDecimals: number = TOKEN_DECIMALS,
 ): number {
   if (sqrtPriceX96 <= 0n) throw new RangeError("sqrtPriceX96 must be positive");
+  if (!Number.isInteger(quoteDecimals) || quoteDecimals < 0 || quoteDecimals > 36) {
+    throw new RangeError("quoteDecimals must be an integer between 0 and 36");
+  }
+  if (!Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 36) {
+    throw new RangeError("tokenDecimals must be an integer between 0 and 36");
+  }
   const ratio = Number(sqrtPriceX96) / Q96;
   const rawPrice = ratio * ratio; // token1 raw / token0 raw
   const decimalAdjust = 10 ** (tokenDecimals - quoteDecimals);
@@ -96,11 +102,20 @@ export function priceToSqrtPriceX96(
   if (!(priceQuotePerToken > 0) || !Number.isFinite(priceQuotePerToken)) {
     throw new RangeError("priceQuotePerToken must be a finite positive number");
   }
+  if (!Number.isInteger(quoteDecimals) || quoteDecimals < 0 || quoteDecimals > 36) {
+    throw new RangeError("quoteDecimals must be an integer between 0 and 36");
+  }
+  if (!Number.isInteger(tokenDecimals) || tokenDecimals < 0 || tokenDecimals > 36) {
+    throw new RangeError("tokenDecimals must be an integer between 0 and 36");
+  }
   const decimalAdjust = 10 ** (tokenDecimals - quoteDecimals);
   const rawPrice = tokenIsToken0
     ? priceQuotePerToken / decimalAdjust
     : decimalAdjust / priceQuotePerToken;
   const sqrtRatio = Math.sqrt(rawPrice) * Q96;
+  if (!Number.isFinite(sqrtRatio) || sqrtRatio <= 0) {
+    throw new RangeError("priceQuotePerToken is outside representable sqrtPriceX96 range");
+  }
   return BigInt(Math.round(sqrtRatio));
 }
 

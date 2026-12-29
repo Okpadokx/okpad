@@ -7,12 +7,11 @@ import { WalletControls } from "@/components/WalletControls";
 import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
-import { GithubStarButton } from "@/components/GithubStarButton";
 
 export function SiteHeader({ title }: { title?: string }) {
   const wallet = useWalletSession();
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
+    <header className="sticky top-0 z-30 glass-bar border-b">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/" className="flex items-center gap-2 font-display text-sm font-semibold tracking-tight">
@@ -22,26 +21,16 @@ export function SiteHeader({ title }: { title?: string }) {
           {title ? <span className="hidden truncate text-xs text-mute sm:inline">{title}</span> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <select
-            aria-label="Network"
-            className="max-w-[5.5rem] rounded border border-line bg-card px-1.5 py-1.5 text-xs sm:max-w-none sm:px-2 sm:text-sm"
-            value={wallet.chainKey}
-            onChange={(e) => wallet.switchChain(e.target.value as "testnet" | "mainnet")}
-          >
-            <option value="testnet">Testnet 1952</option>
-            <option value="mainnet">Mainnet 196</option>
-          </select>
-          <CommandJump />
+          <CommandJump trigger={false} />
           <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
             Leaderboard
           </Link>
           <Link href="/referrals" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
             Referrals
           </Link>
-          <Link href="/docs" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
-            Docs
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Docs (opens in a new tab)" className="hidden rounded px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex sm:text-sm">
+            Docs ↗
           </Link>
-          <GithubStarButton />
           <ProfileButton />
           <WalletControls />
         </div>
@@ -69,8 +58,8 @@ export function SiteHeader({ title }: { title?: string }) {
           <Link href="/referrals" className="rounded border border-line px-2 py-1">
             Referrals
           </Link>
-          <Link href="/docs" className="rounded border border-line px-2 py-1">
-            Docs
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1">
+            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
           </Link>
         </div>
       </div>

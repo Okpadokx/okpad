@@ -5,8 +5,8 @@ import { QUOTE_ASSETS } from "./quotes";
 import { readLaunchpadState, readTelemetry } from "./rpc";
 import { snapshotToJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
 
-const FRESH_MS = 5_000;
-const STALE_MS = 30_000;
+const FRESH_MS = 8_000;
+const STALE_MS = 60_000;
 
 type CacheEntry<T> = {
   value: T;
@@ -30,11 +30,12 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
     state.tokens.some((token) => token.quote.toLowerCase() === asset.address.toLowerCase()),
   );
   const missing = needed.filter((asset) => !(quoteUsd[asset.id] > 0) && asset.kind === "stock");
-  const live = missing.length ? { ...quoteUsd, ...(await readQuoteUsdPrices(chainKey, missing)) } : quoteUsd;
-  const [pricedTokens, poolStats] = await Promise.all([
-    attachUsdPrices(chainKey, state.tokens, live),
+  const [extraPrices, poolStats] = await Promise.all([
+    missing.length ? readQuoteUsdPrices(chainKey, missing) : Promise.resolve({}),
     fetchPoolsMarketStats(chainKey, state.tokens.map((token) => token.pool)),
   ]);
+  const live = missing.length ? { ...quoteUsd, ...extraPrices } : quoteUsd;
+  const pricedTokens = await attachUsdPrices(chainKey, state.tokens, live);
   const okbUsd = live.OKB > 0 ? live.OKB : 0;
   const tokens = pricedTokens.map((token) => {
     const market = poolStats[token.pool.toLowerCase()];
@@ -100,4 +101,4 @@ export async function getTokenSnapshot(chainKey: ChainKey, address: string): Pro
   };
 }
 
-export const SNAPSHOT_CACHE_CONTROL = "public, s-maxage=5, stale-while-revalidate=30";
+export const SNAPSHOT_CACHE_CONTROL = "public, s-maxage=10, stale-while-revalidate=60";

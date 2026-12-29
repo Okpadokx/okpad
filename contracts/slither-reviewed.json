@@ -1,0 +1,17 @@
+{
+  "note": "High-severity Slither findings that were manually reviewed and judged false positives. Matched on detector + file + function. Any other High or Critical finding fails the Slither Static Analysis job.",
+  "reviewed": [
+    {
+      "check": "arbitrary-send-eth",
+      "file": "src/TaxRouter.sol",
+      "function": "sellForQuote",
+      "reason": "The native transfer pays the seller's own proceeds to msg.sender (the caller of the nonReentrant sellForQuote), not to an arbitrary third-party address."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "file": "src/FeeRouter.sol",
+      "function": "_buyMainAndBurn",
+      "reason": "The value call is IWOKB(wokb).deposit(), which wraps OKB into WOKB at the immutable wokb address set in the constructor; the recipient is not attacker-controlled."
+    }
+  ]
+}

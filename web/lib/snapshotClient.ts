@@ -39,7 +39,7 @@ async function readJson<T>(url: string): Promise<T> {
       }
     }
   }
-  const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4_500) });
+  const response = await fetch(url, { signal: AbortSignal.timeout(4_500) });
   if (!response.ok) throw new Error(`Snapshot request failed (${response.status})`);
   return (await response.json()) as T;
 }

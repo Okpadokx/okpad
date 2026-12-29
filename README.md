@@ -1,5 +1,12 @@
 # OKPad
 
+[![CI](https://github.com/Okpadokx/okpad/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Okpadokx/okpad/actions/workflows/ci.yml)
+[![Security](https://github.com/Okpadokx/okpad/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Okpadokx/okpad/actions/workflows/security.yml)
+
+**[Continuous Automated Security Verification — Slither Static Analysis, Foundry Fuzzing & Stateful Invariants, and Live Mainnet 196 On-Chain Verification (independently reproducible via GitHub Actions)](https://github.com/Okpadokx/okpad/actions/workflows/security.yml)** · [CI runs](https://github.com/Okpadokx/okpad/actions/workflows/ci.yml) · [Security runs](https://github.com/Okpadokx/okpad/actions/workflows/security.yml) · [Audit Readiness Report](./docs/AUDIT_READINESS_REPORT.md) · [Security & Coverage Ledger](./docs/SECURITY_AUDIT_REPORT.md)
+
+Test, Slither, and live Mainnet 196 on-chain verification results are published in the live [GitHub Actions logs](https://github.com/Okpadokx/okpad/actions) and run artifacts, so they can be reproduced independently rather than taken from this repository's own reports.
+
 Direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain ID 196)**.
 
 Every token launches with a fixed `1,000,000,000` supply directly into a single-sided 1% Uniswap V3 pool, permanently locks its LP NFT in `LpLocker`, and routes all trading and optional tax fees through `FeeRouter` on an exact **70% creator / 10% treasury / 20% buyback & burn** split — with a binary **Holder Dividends** option that routes 100% of the 70% creator share to token stakers.
@@ -7,7 +14,9 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Live App:** [okpad.family](https://okpad.family)
 - **Network:** X Layer Mainnet (`196`) · RPC `https://rpc.xlayer.tech`
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
-- **Security & Coverage Report:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
+- **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) *(no external third-party audit has been completed yet)*
+- **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
+- **V1.1 Live Mainnet Verification & QA:** [`docs/V1_1_MAINNET_VERIFICATION.md`](./docs/V1_1_MAINNET_VERIFICATION.md)
 
 ---
 
@@ -32,7 +41,7 @@ flowchart LR
 
 ### Core Launch & Fee Flow
 1. **Token Minting (`DirectLaunchFactory._launch` → `LaunchpadToken`):** Deploys a deterministic CREATE2 `LaunchpadToken` with an immutable `1,000,000,000` (`MAX_SUPPLY`) supply, zero transfer tax, no pause, and no post-deployment mint authority.
-2. **Liquidity Provisioning (`DirectLaunchFactory._launch`):** Creates and initializes a 1% (`10_000`) Uniswap V3 pool against any of the 32 allowlisted quote assets using `LaunchMath.singleSidedRange` (or fixed WOKB preset ranges), mints a single-sided full-supply LP position directly to `LpLocker`, and burns any leftover dust.
+2. **Liquidity Provisioning (`DirectLaunchFactory._launch`):** Creates and initializes a 1% (`10_000`) Uniswap V3 pool against any of the 29 allowlisted quote assets using `LaunchMath.singleSidedRange` (or fixed WOKB preset ranges), mints a single-sided full-supply LP position directly to `LpLocker`, and burns any leftover dust.
 3. **Permanent LP Locking (`LpLocker.lockPosition`):** Records the LP NFT owned by `LpLocker`. `LpLocker` contains no withdrawal, decrease-liquidity, rescue, or NFT transfer function.
 4. **Fee Collection & Routing (`LpLocker.collectFees` & `TaxRouter` → `FeeRouter`):** Anyone can trigger `LpLocker.collectFees`, which collects accrued 1% V3 fees, swaps token-side fees into the quote asset, and routes them into `FeeRouter`. Optional immutable launch taxes (`0–5%`, hard-capped at `500` bps) route through `TaxRouter` into `FeeRouter`.
 5. **Exact 70 / 10 / 20 Split & Holder Dividends (`FeeRouter` → `HolderDividendPool`):** `FeeRouter` allocates `10%` to `PlatformTreasury`, `20%` to buyback-and-burn (`pendingBuybackOKB` / `pendingBuybackQuote`, accumulating while `mainToken` is unset), and the exact remainder (`70%` + any floor-division dust) to the launch's `feeRecipient`. Setting `feeRecipient` to a token's deterministic `HolderDividendPool` clone routes 100% of that 70% creator share to token stakers.
@@ -43,11 +52,11 @@ flowchart LR
 
 Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directly inspectable below:
 
-### V1 Core Contracts (Live on X Layer Mainnet `196`)
+### V1.1 Core Contracts (Live on X Layer Mainnet `196`)
 
 | Contract | Source | Lines | Key Responsibilities |
 | --- | --- | ---: | --- |
-| `DirectLaunchFactory` | [`contracts/src/DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) | 451 | CREATE2 token deployment (`launch`, `launchQuoted`, `_launch`), 32-quote allowlist (`setQuote`), Uniswap V3 1% pool init & full-supply mint, optional dev buy (`_buyWithWokb`, `_buyWithQuote`), and immutable `0–500` bps tax registration |
+| `DirectLaunchFactory` | [`contracts/src/DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) | 452 | CREATE2 token deployment (`launch`, `launchQuoted`, `_launch`), 29-quote allowlist (`setQuote`), Uniswap V3 1% pool init & full-supply mint, optional dev buy (`_buyWithWokb`, `_buyWithQuote`), and immutable `0–500` bps tax registration |
 | `LaunchpadToken` | [`contracts/src/LaunchpadToken.sol`](./contracts/src/LaunchpadToken.sol) | 16 | Fixed `1,000,000,000` supply `ERC20` + `ERC20Burnable` minted once in constructor; no owner, no mint function, no pause, no transfer tax |
 | `LpLocker` | [`contracts/src/LpLocker.sol`](./contracts/src/LpLocker.sol) | 216 | Permanent Uniswap V3 LP NFT vault (`onERC721Received`, `lockPosition`) with no withdraw/decrease/transfer path; permissionless `collectFees` / `collectFeesForToken` swaps token-side fees to quote and forwards to `FeeRouter` |
 | `FeeRouter` | [`contracts/src/FeeRouter.sol`](./contracts/src/FeeRouter.sol) | 327 | Exact `70 / 10 / 20` native OKB and ERC-20 quote fee splitting (`routeFee`, `routeFeeToken`), pull-based `nonReentrant` claims (`claimCreatorFees*`, `claimTreasuryFees*`), one-shot `setWiring` / `setTaxRouter` / `setAndLockMainToken`, and permissionless `executeBuybackAndBurn*` |
@@ -72,16 +81,16 @@ Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directl
 
 ## Live Mainnet (196) Verified Contracts
 
-All 6 deployed V1 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
+All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
 
 | Contract | Address | Sourcify Verification | Explorer |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0x404d34F44eE7774d87b2de1F67553b3B94b756bc` | [Exact Match](https://repo.sourcify.dev/196/0x404d34F44eE7774d87b2de1F67553b3B94b756bc) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x404d34F44eE7774d87b2de1F67553b3B94b756bc) |
-| `FeeRouter` | `0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A` | [Exact Match](https://repo.sourcify.dev/196/0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A) |
-| `LpLocker` | `0xF843eB7764B600ed269A7268eAAf5148449ABa79` | [Exact Match](https://repo.sourcify.dev/196/0xF843eB7764B600ed269A7268eAAf5148449ABa79) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xF843eB7764B600ed269A7268eAAf5148449ABa79) |
-| `TaxRouter` | `0x9916b85f6fcf412290fBc3Fd3262d510727da922` | [Exact Match](https://repo.sourcify.dev/196/0x9916b85f6fcf412290fBc3Fd3262d510727da922) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9916b85f6fcf412290fBc3Fd3262d510727da922) |
-| `HolderDividendFactory` | `0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675` | [Exact Match](https://repo.sourcify.dev/196/0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675) |
-| `HolderDividendPool` (impl) | `0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC` | [Exact Match](https://repo.sourcify.dev/196/0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC) |
+| `DirectLaunchFactory` | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | [Exact Match](https://repo.sourcify.dev/196/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) |
+| `FeeRouter` | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | [Exact Match](https://repo.sourcify.dev/196/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) |
+| `LpLocker` | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | [Exact Match](https://repo.sourcify.dev/196/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) |
+| `TaxRouter` | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | [Exact Match](https://repo.sourcify.dev/196/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) |
+| `HolderDividendFactory` | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` | [Exact Match](https://repo.sourcify.dev/196/0x55E83fdbEc49Ed22a901C843b3c66f888568F91b) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x55E83fdbEc49Ed22a901C843b3c66f888568F91b) |
+| `HolderDividendPool` (impl) | `0x0d640057570704Df3258E54C72049e12C2CACe59` | [Exact Match](https://repo.sourcify.dev/196/0x0d640057570704Df3258E54C72049e12C2CACe59) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x0d640057570704Df3258E54C72049e12C2CACe59) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Treasury | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 - **Launch Fee:** `0.01 OKB`
@@ -98,10 +107,10 @@ All 6 deployed V1 core contracts are **Sourcify exact-match** verified on X Laye
 | Directory / File | Description |
 | --- | --- |
 | `contracts/` | Solidity V1 & V2 contracts, Foundry unit/fuzz/invariant/fork suites, git submodules (`forge-std`, `openzeppelin-contracts`), and `.gas-snapshot` |
-| `sdk/` | `@okpad/sdk` TypeScript SDK: verified addresses, 32 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
+| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.1 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
 | `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 9 tools for live X Layer Mainnet `196` reads, V2 fee/config checks, and unsigned transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, Holder Dividends UI, ABI sync check, and Playwright E2E scripts |
-| `deployments/` | Machine-readable Mainnet `196` deployment manifest, 32-quote registry, and live 6-token on-chain verification receipts |
+| `deployments/` | Machine-readable Mainnet `196` V1.1 deployment manifest, 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md) |
 | `indexer/` | X Layer Mainnet `196` event schema, indexer config from deploy block `79646597`, and log handlers |
@@ -167,6 +176,21 @@ V2 contracts live in [`contracts/src/v2/`](./contracts/src/v2/) and are **not de
 - External third-party audit prior to any V2 Mainnet deployment
 
 ---
+
+## Security, Audits & Adversarial Testing
+
+Internal verification only. No external third-party audit is claimed. Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
+
+| Area | Verified result | Where to check |
+| --- | --- | --- |
+| Foundry tests | **212 non-fork passed** across **24** suites + **23 live X Layer fork tests** across **6** suites (**235** across **30** suites; **0 failed**, **0 skipped**), on `develop` at `45cb298` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
+| Fuzzing | **18** fuzz tests × **1,000** runs = **18,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
+| Stateful invariants | **7** suites, **65,536** randomized calls, all passed | [`contracts/test/`](./contracts/test/) |
+| Live Mainnet `196` fork tests | **23** passed across 6 fork suites | [`contracts/test/OKPadV1_1MainnetFork.t.sol`](./contracts/test/OKPadV1_1MainnetFork.t.sol) |
+| Adversarial drain audit | **16** attack tests + **1** invariant suite passed (LP lock escape, reentrancy, malicious recipients, dividend slot exhaustion, factory griefing) | [`contracts/test/AdversarialDrainAudit.t.sol`](./contracts/test/AdversarialDrainAudit.t.sol) |
+| Slither `0.11.6` | **2** reviewed High false positives; any other High or Critical finding fails CI | [`contracts/slither-reviewed.json`](./contracts/slither-reviewed.json) |
+| V1.1 fixes | `FeeRouter` WOKB `receive()`, `LpLocker` TWAP/`minQuoteOut`, buyback `ZeroMinOut()` ([#65](https://github.com/Okpadokx/okpad/pull/65)); `HolderDividendPool` slot reservation ([#66](https://github.com/Okpadokx/okpad/pull/66)) | [`docs/V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md) |
+| Wallet approvals | `Multicall3` is used only for `readContract` reads; ERC-20 approvals go to `SwapRouter02`, `TaxRouter`, `DirectLaunchFactory`, or `HolderDividendPool` | [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) |
 
 ## Security, Contributing & License
 

@@ -38,17 +38,17 @@ const resolver = {
 
 const base = { partnerId: "partner-one", displayName: "Partner One" };
 
-test("partner config validates against the 32 verified quotes", () => {
+test("partner config validates against the 29 verified quotes", () => {
   const cfg = validatePartnerConfig({ ...base, defaultQuote: "USDC", allowedQuotes: ["OKB", "USDC", "wNVDAx"] });
   assert.equal(cfg.defaultQuote.symbol, "USDC");
   assert.equal(cfg.allowedQuotes.length, 3);
-  assert.equal(validatePartnerConfig(base).allowedQuotes.length, 32);
-  assert.equal(QUOTE_ASSETS.length, 32);
+  assert.equal(validatePartnerConfig(base).allowedQuotes.length, 29);
+  assert.equal(QUOTE_ASSETS.length, 29);
 });
 
 test("partner config rejects unverified quotes, bad ids, and zero addresses", () => {
-  assert.throws(() => validatePartnerConfig({ ...base, defaultQuote: "DOGE" }), /not one of the 32/);
-  assert.throws(() => validatePartnerConfig({ ...base, allowedQuotes: ["OKB", "0x000000000000000000000000000000000000dEaD"] }), /not one of the 32/);
+  assert.throws(() => validatePartnerConfig({ ...base, defaultQuote: "DOGE" }), /not one of the 29/);
+  assert.throws(() => validatePartnerConfig({ ...base, allowedQuotes: ["OKB", "0x000000000000000000000000000000000000dEaD"] }), /not one of the 29/);
   assert.throws(() => validatePartnerConfig({ ...base, defaultQuote: "USDC", allowedQuotes: ["OKB"] }), /not in the partner allowedQuotes/);
   assert.throws(() => validatePartnerConfig({ ...base, partnerId: "bad id!" }), /partnerId/);
   assert.throws(() => validatePartnerConfig({ ...base, displayName: " " }), /displayName/);
@@ -60,13 +60,13 @@ test("partner config rejects unverified quotes, bad ids, and zero addresses", ()
   assert.throws(() => validatePartnerConfig({ ...base, defaultHolderDividends: "yes" }), /boolean/);
 });
 
-test("quote categories partition all 32 quotes", () => {
+test("quote categories partition all 29 quotes", () => {
   const counts = { native: 0, stable: 0, bluechip: 0, xstock: 0 };
   for (const q of QUOTE_ASSETS) counts[quoteCategory(q)]++;
-  assert.deepEqual(counts, { native: 1, stable: 3, bluechip: 3, xstock: 25 });
+  assert.deepEqual(counts, { native: 1, stable: 3, bluechip: 3, xstock: 22 });
   const launcher = createPartnerLauncher(base, { resolver });
   assert.equal(launcher.listQuotes("stable").length, 3);
-  assert.equal(launcher.listQuotes().length, 32);
+  assert.equal(launcher.listQuotes().length, 29);
 });
 
 test("plain OKB launch encodes DirectLaunchFactory.launch with 0.01 OKB fee to creator", async () => {

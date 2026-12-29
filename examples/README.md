@@ -27,7 +27,7 @@ The default is `https://rpc.xlayer.tech`.
 
 | Script | What it does |
 | --- | --- |
-| `01-list-tokens-and-quotes.mjs` | Reads `tokenCount`, lists every launched token with `tokenAt` + `getTokenInfo`, and checks all 32 quote assets in `@okpad/sdk` against the on-chain `allowedQuotes` list and `quoteConfig` presets. Exits 1 if the SDK registry and the chain disagree. |
+| `01-list-tokens-and-quotes.mjs` | Reads `tokenCount`, lists every launched token with `tokenAt` + `getTokenInfo`, and checks all 29 quote assets in `@okpad/sdk` against the on-chain `allowedQuotes` list and `quoteConfig` presets. Exits 1 if the SDK registry and the chain disagree. |
 | `02-prepare-launch-calldata.mjs` | Builds unsigned `launchQuoted` calldata with `encodeLaunchQuotedCall`, decodes it to confirm the parameters, shows that invalid tax values are rejected, and dry-runs the launch with `eth_call`, comparing the result to `predictToken`. |
 | `03-read-fee-router.mjs` | Reads live `FeeRouter` totals and checks that `splitProtocolFee` from the SDK matches `FeeRouter.previewSplit` on-chain, including rounding dust. Also lists claimable creator fees per fee recipient. |
 

@@ -6,10 +6,45 @@ All notable changes to OKPad are documented in this file.
 
 ### Added
 - **Protocol & Contract Map and Security Verification Report:** Upgraded `README.md` with a Mermaid architecture diagram, clickable contract map, all 6 Sourcify exact-match verification links, and reproducible verification commands; added `docs/SECURITY_AUDIT_REPORT.md` with live `forge test --fuzz-runs 2000`, `forge coverage --ir-minimum --report summary`, `forge build --sizes`, and static-analysis results.
+- **Verifiable CI proofs (PR #52):** The `Security` workflow publishes Foundry, Slither, and live Mainnet `196` verification results to job summaries and downloadable artifacts.
+- **Interactive TradingView chart (PR #53):** Token pages gained a TradingView chart with `1m` / `5m` timeframes and a phone-only trade bar.
+- **Referrals (PR #56):** Users can enter the code of the person who invited them and customize their own referral code.
+- **GitHub issue forms:** Added structured bug report and feature request forms and an issue template chooser that links security reports to `SECURITY.md`.
 
 ### Changed
 - **Web terminal UI polish (PR #16):** Refined the `okpad.family` terminal interface, fixed launch market-cap presets, mobile Trade tab overlap, and liquidity labels.
 - **Web visual redesign and Holder Dividends UI:** Rebuilt `okpad.family` with live USD price/market-cap formatting (subscript-zero notation), a binary "Send 100% of Creator Fees to Token Holders" toggle on Launch, and a Holder Dividends staking/claim panel wired to live Mainnet `196` `HolderDividendFactory`.
+- **Terminal visual upgrade (PR #54):** Layered carbon surfaces, gradient-ring token avatars, and color-coded price-change pills.
+- **Homepage header and Launch tab (PR #50):** Cleaned up the homepage header, refreshed the OpenGraph card, and sharpened the Launch tab.
+- **Community health files:** Expanded `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and the pull request template.
+
+### Fixed
+- **Buy buttons (PR #55):** Launchpad and token Buy buttons now open wallet connect when disconnected, switch to X Layer Mainnet `196` when needed, send standard buys as a single native OKB transaction, refresh the quote on click, and show inline status, errors, and an explorer link.
+
+---
+
+## v1.4.0 — 2026-12-28
+
+**Live Market Feeds, Security Hardening, Terminal UX & Full Test Suite** (Release PR #36)
+
+### Added
+- **Live market data:** 24h USD volume and 24h % price change on market feeds and token pages, OHLCV candles and a merged trade feed from `/api/token/<address>/market`, Top Holders built from chunked ERC-20 `Transfer` logs, an interactive token chart with Candlestick and Line views, and Trending and Top Volume feed filters.
+- **Terminal UX:** `/` keyboard shortcut for token search, single-row feed filters, one-click contract address copy with confirmation toasts, and a sticky trade bar on token pages at 390px mobile widths.
+- **Wallet-signed token comments** with server-side signature verification, a client-side CREATE2 vanity salt miner, and dynamic OpenGraph share cards for token pages.
+- **Source-only, not deployed:** `ReferralVault.sol` on-chain referral fee sharing with the `/referrals` UI, and the OKPad V2 immutable anti-sniper opening fee decay hook.
+- **Developer tooling:** `@okpad/cli` developer CLI backed by `@okpad/sdk`, a TypeScript X Layer event indexer, an OpenAPI 3.1 spec for the web API (`docs/openapi.yaml`), 3 runnable `@okpad/sdk` examples, a Uniswap TokenList of the 32 verified X Layer quote assets, architecture spec, threat model, and deployment runbook, a read-only `contracts/script/VerifyMainnet196.s.sol` verifier (41/41 live checks passed on Mainnet `196`), a Foundry gas benchmark suite (`docs/GAS_BENCHMARKS.md`), and `scripts/verify-production.mjs` for okpad.family.
+
+### Security
+- `/api/rpc`: DoS guard with a 100-block `eth_getLogs` range limit, an LRU cache, and rate limiting.
+- `/api/comments`: atomic nonce consumption (replay protection) and rate-limit enforcement.
+- Four OKPad V2 hook security fixes.
+
+### Tests
+- Foundry: 173/173 passed across 20 suites (`forge test --no-match-path "*Fork*"`), including 30 adversarial edge-case tests and 6 stateful invariant suites; `src/` line coverage 88.00%.
+- SDK / CLI / MCP / indexer: 187 passed (SDK 76, CLI 46 with 1 optional live test skipped, MCP 30, indexer 35), 0 failed.
+
+### Deployment status
+- V1 contracts on X Layer Mainnet `196` are untouched by this release. V2 and `ReferralVault` remain undeployed.
 
 ---
 

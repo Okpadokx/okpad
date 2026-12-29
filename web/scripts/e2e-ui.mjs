@@ -424,25 +424,31 @@ async function runViewport(browser, viewport, label) {
   if (/extra tax/i.test(launchText) || launchText.includes("Fee / Tax") || launchText.includes("Fee/Tax")) {
     fail(`${label} launch still has extra tax or Fee/Tax wording`);
   }
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 32 OKB/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 100 OKB/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 200 OKB/ }).waitFor();
-  await page.getByText(/~\$[0-9.]+k MC · 32 OKB/).first().waitFor();
-  const presetLabels = await page.getByTestId("launch-preset").allInnerTexts();
-  if (presetLabels.length < 3) fail(`${label} launch presets missing`);
+  const usdPreset = /^~\$[0-9,]+(?:\.[1-9])?[kM]?$/;
+  const presetButtons = page.getByTestId("launch-preset");
+  for (let i = 0; i < 3; i++) {
+    await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
+  }
+  const presetLabels = await presetButtons.allInnerTexts();
+  if (presetLabels.length < 3) fail(label + " launch presets missing");
   for (const preset of presetLabels) {
-    if (preset.includes("~$0 MC") || preset.includes("~$0")) fail(`${label} launch preset still shows zero MC: ${preset}`);
-    if (!/~\$[0-9.]+k MC/.test(preset) && !/~\$[0-9,]+ MC/.test(preset) && !/~\$[0-9.]+M MC/.test(preset)) {
-      fail(`${label} launch preset missing live USD MC: ${preset}`);
+    if (preset.includes("~$0")) fail(label + " launch preset still shows zero MC: " + preset);
+    if (!usdPreset.test(preset.trim())) {
+      fail(label + " launch preset should show only live USD MC: " + preset);
     }
+  }
+  const summaryMc = page.getByText("Starting MC", { exact: true }).locator("xpath=following-sibling::div[1]");
+  if ((await summaryMc.innerText()).trim() !== presetLabels[0].trim()) {
+    fail(label + " launch summary starting MC does not match selected preset");
   }
   const launchPreview = await page.locator("body").innerText();
   if (launchPreview.includes("~$0 MC")) fail(`${label} launch still shows ~$0 MC`);
   await assertNoStatusDots(page, `${label} launch`);
   await page.getByRole("button", { name: "USDC", exact: true }).click();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 3,000 USDC/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 9,375 USDC/ }).waitFor();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · 18,750 USDC/ }).waitFor();
+  await page.getByText("Uniswap V3 1% · USDC", { exact: true }).waitFor();
+  for (let i = 0; i < 3; i++) {
+    await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
+  }
   await page.getByRole("button", { name: "USDG", exact: true }).waitFor();
   await page.getByRole("button", { name: "USDT0", exact: true }).waitFor();
   await page.getByRole("button", { name: "xBTC", exact: true }).waitFor();
@@ -451,9 +457,12 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: /QQQ · wQQQx/ }).waitFor();
   await page.getByRole("button", { name: /BABA · wBABAx/ }).waitFor();
   await page.getByRole("button", { name: /NVDA · wNVDAx/ }).click();
-  await page.getByRole("button", { name: /~\$[0-9.]+k MC · .* wNVDAx/ }).first().waitFor();
-  const stockButtons = page.getByRole("button", { name: /~\$[0-9.]+k MC · .* wNVDAx/ });
-  if ((await stockButtons.count()) < 3) fail(`${label} stock presets missing USD MC and quote amount`);
+  await page.getByText("Uniswap V3 1% · wNVDAx", { exact: true }).waitFor();
+  for (let i = 0; i < 3; i++) {
+    await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
+  }
+  const stockLabels = await presetButtons.allInnerTexts();
+  if (stockLabels.length < 3 || stockLabels.some((text) => !usdPreset.test(text.trim()))) fail(label + " stock presets should show only USD MC: " + stockLabels.join(", "));
   await page.getByRole("button", { name: "OKB", exact: true }).click();
   const launchAfterQuotes = await page.locator("body").innerText();
   if (launchAfterQuotes.includes("Fee split on collected pool fees") || launchAfterQuotes.includes("70% Creator") || launchAfterQuotes.includes("20% Buyback & Burn") || launchAfterQuotes.includes("10% Treasury") || launchAfterQuotes.includes("20% Buyback")) {
@@ -474,8 +483,14 @@ async function runViewport(browser, viewport, label) {
   }
 
   await clickTab(page, "Trade");
-  await page.getByRole("button", { name: "Buy on Uniswap V3" }).waitFor();
-  await page.getByText("Pool fee: 1%.").waitFor();
+  await page.getByTestId("trade-submit").filter({ hasText: /^Buy / }).waitFor();
+  await page.getByText("Pool fee: 1%", { exact: true }).waitFor();
+  const slippageGroup = page.getByRole("group", { name: "Slippage" });
+  const slippageLabels = await slippageGroup.getByRole("button").allInnerTexts();
+  if (JSON.stringify(slippageLabels) !== JSON.stringify(["0.5%", "1%", "2%"])) fail(label + " unexpected slippage options: " + slippageLabels.join(", "));
+  await slippageGroup.getByRole("button", { name: "0.5%", exact: true }).click();
+  if (await slippageGroup.getByRole("button", { name: "0.5%", exact: true }).getAttribute("aria-pressed") !== "true") fail(label + " slippage selection failed");
+  await slippageGroup.getByRole("button", { name: "1%", exact: true }).click();
   const tradeText = await page.locator("body").innerText();
   if (tradeText.includes("70% creator / 10% treasury / 20% buyback") || tradeText.includes("Fee split")) {
     fail(`${label} trade still shows the fee-split breakdown`);
@@ -604,14 +619,14 @@ async function runViewport(browser, viewport, label) {
   if (!vision.includes("Unset (no official token deployed)")) fail(`${label} docs vision missing Unset`);
   const contracts = await page.locator("#contracts").innerText();
   for (const address of [
-    "0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
-    "0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A",
-    "0xF843eB7764B600ed269A7268eAAf5148449ABa79",
-    "0x9916b85f6fcf412290fBc3Fd3262d510727da922",
+    "0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
+    "0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87",
+    "0xA4863CAFbD7B000920481DE217A37bF024D1AD30",
+    "0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed",
     "0x3679a78B588e75877017875Da74ea62ea966239A",
     "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
-    "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675",
-    "0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC",
+    "0x55E83fdbEc49Ed22a901C843b3c66f888568F91b",
+    "0x0d640057570704Df3258E54C72049e12C2CACe59",
   ]) {
     if (!contracts.toLowerCase().includes(address.toLowerCase())) fail(`${label} docs missing ${address}`);
     const href = `https://www.okx.com/web3/explorer/xlayer/address/${address}`.toLowerCase();

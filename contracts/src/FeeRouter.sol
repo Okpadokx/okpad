@@ -52,7 +52,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     uint256 public totalMainTokenBurned;
 
     error ZeroAddress();
-    error OnlyLocker();
     error OnlyFeeSource();
     error OnlyTreasury();
     error WiringAlreadyLocked();
@@ -70,6 +69,8 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     error ZeroFee();
     error QuoteMismatch();
     error NoRoute();
+    error OnlyWokb();
+    error ZeroMinOut();
 
     event WiringLocked(address indexed factory, address indexed locker);
     event TaxRouterLocked(address indexed taxRouter);
@@ -215,6 +216,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (!wiringLocked) revert WiringIncomplete();
         if (_mainToken == address(0)) revert ZeroAddress();
         if (!factory.isLaunchToken(_mainToken)) revert InvalidMainToken();
+        if (factory.quoteOf(_mainToken) != wokb) revert QuoteMismatch();
         mainToken = _mainToken;
         mainTokenLocked = true;
         emit MainTokenLocked(_mainToken);
@@ -223,6 +225,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     /// @notice Permissionless buyback of the locked main token through Uniswap V3, then burn.
     function executeBuybackAndBurn(uint256 minTokensOut) external nonReentrant returns (uint256 tokensBurned) {
         if (!mainTokenLocked) revert MainTokenNotLocked();
+        if (minTokensOut == 0) revert ZeroMinOut();
         uint256 amount = pendingBuybackOKB;
         if (amount == 0) revert NothingToBuyback();
         pendingBuybackOKB = 0;
@@ -236,6 +239,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         returns (uint256 tokensBurned)
     {
         if (!mainTokenLocked) revert MainTokenNotLocked();
+        if (minTokensOut == 0) revert ZeroMinOut();
         if (quote == address(0) || quote == wokb) revert QuoteMismatch();
         uint256 amount = pendingBuybackQuote[quote];
         if (amount == 0) revert NothingToBuyback();
@@ -323,5 +327,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
             }
         }
         revert NoRoute();
+    }
+
+    /// @notice Accept native OKB solely from WOKB unwraps during ERC-20 quote buybacks.
+    receive() external payable {
+        if (msg.sender != wokb) revert OnlyWokb();
     }
 }

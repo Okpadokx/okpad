@@ -20,18 +20,18 @@ interface IPositionManagerOwnerOf {
 contract VerifyMainnet196 is Script {
     uint256 internal constant MAINNET_CHAIN_ID = 196;
 
-    address internal constant DIRECT_LAUNCH_FACTORY = 0x404d34F44eE7774d87b2de1F67553b3B94b756bc;
-    address internal constant FEE_ROUTER = 0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A;
-    address internal constant LP_LOCKER = 0xF843eB7764B600ed269A7268eAAf5148449ABa79;
-    address internal constant TAX_ROUTER = 0x9916b85f6fcf412290fBc3Fd3262d510727da922;
-    address internal constant HOLDER_DIVIDEND_FACTORY = 0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675;
-    address internal constant HOLDER_DIVIDEND_POOL_IMPL = 0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC;
+    address internal constant DIRECT_LAUNCH_FACTORY = 0x6312F9f362d13fc18b1CD38ADECf451175b55b74;
+    address internal constant FEE_ROUTER = 0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87;
+    address internal constant LP_LOCKER = 0xA4863CAFbD7B000920481DE217A37bF024D1AD30;
+    address internal constant TAX_ROUTER = 0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed;
+    address internal constant HOLDER_DIVIDEND_FACTORY = 0x55E83fdbEc49Ed22a901C843b3c66f888568F91b;
+    address internal constant HOLDER_DIVIDEND_POOL_IMPL = 0x0d640057570704Df3258E54C72049e12C2CACe59;
 
     address internal constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
     address internal constant NPM = 0x315e413A11AB0df498eF83873012430ca36638Ae;
     address internal constant PLATFORM_TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
 
-    uint256 internal constant EXPECTED_QUOTE_COUNT = 32;
+    uint256 internal constant EXPECTED_QUOTE_COUNT = 29;
     uint256 internal constant EXPECTED_LAUNCH_FEE = 0.01 ether;
 
     uint256 internal checks;
@@ -100,7 +100,7 @@ contract VerifyMainnet196 is Script {
         _check(feeRouter.taxRouterLocked(), "FeeRouter.taxRouterLocked");
 
         _check(factory.launchFeeOKB() == EXPECTED_LAUNCH_FEE, "launchFeeOKB == 0.01 ether");
-        _check(factory.allowedQuoteCount() == EXPECTED_QUOTE_COUNT, "allowedQuoteCount == 32");
+        _check(factory.allowedQuoteCount() == EXPECTED_QUOTE_COUNT, "allowedQuoteCount == 29");
 
         _check(feeRouter.CREATOR_BPS() == 7000, "CREATOR_BPS == 7000");
         _check(feeRouter.TREASURY_BPS() == 1000, "TREASURY_BPS == 1000");
@@ -117,7 +117,7 @@ contract VerifyMainnet196 is Script {
 
     function _checkQuotes() internal {
         DirectLaunchFactory factory = DirectLaunchFactory(DIRECT_LAUNCH_FACTORY);
-        address[32] memory expected = _expectedQuotes();
+        address[29] memory expected = _expectedQuotes();
         for (uint256 i = 0; i < EXPECTED_QUOTE_COUNT; i++) {
             address listed = factory.allowedQuotes(i);
             require(listed == expected[i], "allowedQuotes order mismatch");
@@ -125,7 +125,7 @@ contract VerifyMainnet196 is Script {
             require(allowed, "listed quote disabled");
         }
         checks++;
-        console2.log("[ok] 32 allowlisted quotes match deployments/xlayer-196-quotes.json and are enabled");
+        console2.log("[ok] 29 allowlisted quotes match deployments/xlayer-196-quotes.json and are enabled");
         _check(factory.startingMcForPreset(0) == 32 ether, "WOKB preset 0 == 32 OKB");
         _check(factory.startingMcForPreset(1) == 100 ether, "WOKB preset 1 == 100 OKB");
         _check(factory.startingMcForPreset(2) == 200 ether, "WOKB preset 2 == 200 OKB");
@@ -161,7 +161,7 @@ contract VerifyMainnet196 is Script {
     }
 
     /// @dev Order of deployments/xlayer-196-quotes.json.
-    function _expectedQuotes() internal pure returns (address[32] memory q) {
+    function _expectedQuotes() internal pure returns (address[29] memory q) {
         q[0] = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
         q[1] = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
         q[2] = 0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5;
@@ -169,30 +169,27 @@ contract VerifyMainnet196 is Script {
         q[4] = 0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072;
         q[5] = 0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f;
         q[6] = 0xE7E553Cd128F0011777323A0b44a7b96EA1CB540;
-        q[7] = 0x44C7eD7fFDF8465c9d27F60AEC845EEd3d49d56e;
-        q[8] = 0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB;
-        q[9] = 0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56;
-        q[10] = 0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f;
-        q[11] = 0x910cabdE3EBa7Fc1Ce64fD14bD680b9f60fA0F90;
-        q[12] = 0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0;
-        q[13] = 0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8;
-        q[14] = 0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8;
-        q[15] = 0x4ae46a509F6b1D9056937BA4500cb143933D2dc8;
-        q[16] = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
-        q[17] = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
-        q[18] = 0xE7B000003A45145decf8a28FC755aD5eC5EA025A;
-        q[19] = 0x505000008DE8748DBd4422ff4687a4FC9bEba15b;
-        q[20] = 0x4C1AE29c159838fC1b224636E28E086EB69101f7;
-        q[21] = 0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0;
-        q[22] = 0x076CF393E701839FC7a5832D2c68AaFA235682AE;
-        q[23] = 0x459D3ae62B86cC6125e06260DddFd3AFED24A877;
-        q[24] = 0x41333Df9E7639188BBfca5522dC4844398Af9f9E;
-        q[25] = 0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df;
-        q[26] = 0xE4784B45415AAc58b289f9373314261c788C91e8;
-        q[27] = 0xabec6AeAb037b77c09a2a99264F9C81a35B02649;
-        q[28] = 0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37;
-        q[29] = 0xad1b65C8556957cf23d1B5e9accdc449b415fA97;
-        q[30] = 0xC30A91A854cFff001656cEA8F76005009bf62546;
-        q[31] = 0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b;
+        q[7] = 0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB;
+        q[8] = 0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56;
+        q[9] = 0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f;
+        q[10] = 0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0;
+        q[11] = 0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8;
+        q[12] = 0x4ae46a509F6b1D9056937BA4500cb143933D2dc8;
+        q[13] = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
+        q[14] = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
+        q[15] = 0xE7B000003A45145decf8a28FC755aD5eC5EA025A;
+        q[16] = 0x505000008DE8748DBd4422ff4687a4FC9bEba15b;
+        q[17] = 0x4C1AE29c159838fC1b224636E28E086EB69101f7;
+        q[18] = 0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0;
+        q[19] = 0x076CF393E701839FC7a5832D2c68AaFA235682AE;
+        q[20] = 0x459D3ae62B86cC6125e06260DddFd3AFED24A877;
+        q[21] = 0x41333Df9E7639188BBfca5522dC4844398Af9f9E;
+        q[22] = 0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df;
+        q[23] = 0xE4784B45415AAc58b289f9373314261c788C91e8;
+        q[24] = 0xabec6AeAb037b77c09a2a99264F9C81a35B02649;
+        q[25] = 0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37;
+        q[26] = 0xad1b65C8556957cf23d1B5e9accdc449b415fA97;
+        q[27] = 0xC30A91A854cFff001656cEA8F76005009bf62546;
+        q[28] = 0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b;
     }
 }

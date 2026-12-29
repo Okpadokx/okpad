@@ -7,7 +7,7 @@
 All partner helpers are re-exported from `@okpad/sdk` (`sdk/src/index.ts`):
 
 - `PartnerConfig` — `partnerId`, `displayName`, `defaultQuote`, `allowedQuotes` filter, `partnerTreasury` / `feeRecipient`, `defaultHolderDividends`
-- `validatePartnerConfig(config)` — validates a partner config against the 32 verified X Layer quote pairs
+- `validatePartnerConfig(config)` — validates a partner config against the 29 verified X Layer quote pairs
 - `createPartnerLauncher(config, options?)` — returns a launcher with `listQuotes(category?)` and `buildLaunchPlan(request)`
 - `buildPartnerLaunchPlan(config, request, options?)` — builds a full structured launch plan in one call
 - `createLiveDividendResolver(client?)` — live `DirectLaunchFactory.predictToken` + `HolderDividendFactory.predictPool` resolver
@@ -17,7 +17,7 @@ All partner helpers are re-exported from `@okpad/sdk` (`sdk/src/index.ts`):
 
 ## Validation rules
 
-- `defaultQuote` and every `allowedQuotes` entry must be one of the 32 verified X Layer Mainnet 196 quote assets. Unknown quotes are rejected.
+- `defaultQuote` and every `allowedQuotes` entry must be one of the 29 verified X Layer Mainnet 196 quote assets. Unknown quotes are rejected.
 - `defaultQuote` must be inside `allowedQuotes` when a filter is set, and each launch quote must be enabled for the partner.
 - Launch fee is `0.01 OKB` (`10^16` wei). An optional initial OKB buy is added on top for OKB quotes only.
 - Optional immutable extra tax is capped at `500` bps (5%).

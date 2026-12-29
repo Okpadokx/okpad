@@ -345,10 +345,12 @@ contract HolderDividendPool is ReentrancyGuard {
     }
 
     function _ensureTrackedQuote(address asset) internal {
+        _tryTrackLaunchQuote();
         if (isTrackedAsset[asset]) return;
-        bool allowed = feeRouter.creatorFeesQuote(address(this), asset) > 0 || _isFactoryQuote(asset);
+        bool isPrimary = _isFactoryQuote(asset);
+        bool allowed = isPrimary || feeRouter.creatorFeesQuote(address(this), asset) > 0;
         if (!allowed) revert UnsupportedRewardAsset();
-        _trackAsset(asset);
+        _trackAssetWithPriority(asset, isPrimary);
     }
 
     function _tryTrackLaunchQuote() internal {
@@ -356,7 +358,7 @@ contract HolderDividendPool is ReentrancyGuard {
             if (quote != address(0) && quote != launchToken && !isTrackedAsset[quote]) {
                 address wokbAddr = _tryGetWokb();
                 if (quote != wokbAddr && _rewardAssets.length < MAX_REWARD_ASSETS) {
-                    _trackAsset(quote);
+                    _trackAssetWithPriority(quote, true);
                 }
             }
         } catch {}
@@ -365,6 +367,17 @@ contract HolderDividendPool is ReentrancyGuard {
     function _isFactoryQuote(address asset) internal view returns (bool) {
         try launchFactory.quoteOf(launchToken) returns (address quote) {
             return quote == asset && asset != _tryGetWokb();
+        } catch {
+            return false;
+        }
+    }
+
+    function _hasPrimaryQuoteTracked() internal view returns (bool) {
+        try launchFactory.quoteOf(launchToken) returns (address quote) {
+            if (quote == address(0) || quote == launchToken || quote == _tryGetWokb()) {
+                return false;
+            }
+            return isTrackedAsset[quote];
         } catch {
             return false;
         }
@@ -379,8 +392,15 @@ contract HolderDividendPool is ReentrancyGuard {
     }
 
     function _trackAsset(address asset) internal {
+        _trackAssetWithPriority(asset, asset == NATIVE_ASSET || _isFactoryQuote(asset));
+    }
+
+    /// @dev Reserves the final MAX_REWARD_ASSETS slot for the launch token's primary ERC-20 quote
+    ///      so secondary quotes cannot crowd out and permanently trap primary quote dividends.
+    function _trackAssetWithPriority(address asset, bool isPrimary) internal {
         if (isTrackedAsset[asset]) return;
-        if (_rewardAssets.length >= MAX_REWARD_ASSETS) revert TooManyRewardAssets();
+        uint256 cap = (isPrimary || _hasPrimaryQuoteTracked()) ? MAX_REWARD_ASSETS : MAX_REWARD_ASSETS - 1;
+        if (_rewardAssets.length >= cap) revert TooManyRewardAssets();
         isTrackedAsset[asset] = true;
         _rewardAssets.push(asset);
         emit RewardAssetTracked(asset);

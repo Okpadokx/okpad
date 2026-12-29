@@ -7,7 +7,9 @@ import {LpLocker} from "../src/LpLocker.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 
-/// @notice Deploys OKPad direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
+/// @notice Deploys OKPad V1.1 direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
+/// @dev Configures 29 liquid quote pairs (WOKB + 28 deep ERC-20 quotes).
+///      Excludes 3 ultra-thin xStocks (<$600 pool depth): wHOODx, wCOINx, wAMZNx.
 contract DeployMainnet is Script {
     uint256 public constant MAINNET_CHAIN_ID = 196;
     address public constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
@@ -54,6 +56,7 @@ contract DeployMainnet is Script {
         console2.log("LpLocker", address(locker));
         console2.log("DirectLaunchFactory", address(factory));
         console2.log("TaxRouter", address(taxRouter));
+        console2.log("allowedQuoteCount", factory.allowedQuoteCount());
         console2.log("CREATOR_BPS", feeRouter.CREATOR_BPS());
         console2.log("TREASURY_BPS", feeRouter.TREASURY_BPS());
         console2.log("BUYBACK_BPS", feeRouter.BUYBACK_BPS());
@@ -62,20 +65,66 @@ contract DeployMainnet is Script {
     }
 
     function _configureQuotes(DirectLaunchFactory factory) internal {
-        // Default starting MC targets about $3,000 from live 196 pool prices at deploy preparation.
-        factory.setQuote(USDC, true, 6, 3_000_000_000, 9_375_000_000, 18_750_000_000);
+        // 28 deep ERC-20 quotes (+ WOKB enabled in constructor = 29 liquid quote pairs).
+        // Excluded in V1.1 due to <$600 pool depth:
+        //   - wHOODx (0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8)
+        //   - wCOINx (0x44C7eD7fFDF8465c9d27F60AEC845EEd3d49d56e)
+        //   - wAMZNx (0x910cabdE3EBa7Fc1Ce64fD14bD680b9f60fA0F90)
+        // USDC (USDC)
+        factory.setQuote(0xB6CEceAB302E2E4948951eE7843FC24E92933061, true, 6, 3000000000, 9375000000, 18750000000);
+        // wNVDAx (NVDA xStock)
         factory.setQuote(0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5, true, 18, 20960769638453260288, 65502405120166438400, 131004810240332876800);
+        // wTSLAx (TSLA xStock)
         factory.setQuote(0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171, true, 18, 7636165796207560704, 23863018113148627200, 47726036226297254400);
+        // wSPCXx (SPCX xStock)
         factory.setQuote(0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072, true, 18, 19262118705261764608, 60194120953943014400, 120388241907886028800);
+        // wAAPLx (AAPL xStock)
         factory.setQuote(0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f, true, 18, 8678584532928583680, 27120576665401824000, 54241153330803648000);
+        // wSPYx (SPY xStock)
         factory.setQuote(0xE7E553Cd128F0011777323A0b44a7b96EA1CB540, true, 18, 4018587541908741120, 12558086068464816000, 25116172136929632000);
-        factory.setQuote(0x44C7eD7fFDF8465c9d27F60AEC845EEd3d49d56e, true, 18, 19593849153728090112, 61230778605400281600, 122461557210800563200);
+        // wMSTRx (MSTR xStock)
         factory.setQuote(0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB, true, 18, 40252735666794307584, 125789798958732211200, 251579597917464422400);
+        // wMETAx (META xStock)
         factory.setQuote(0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56, true, 18, 4086488433016739840, 12770276353177312000, 25540552706354624000);
+        // wGOOGLx (GOOGL xStock)
         factory.setQuote(0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f, true, 18, 10277744792957263872, 32117952477991449600, 64235904955982899200);
-        factory.setQuote(0x910cabdE3EBa7Fc1Ce64fD14bD680b9f60fA0F90, true, 18, 10979109507379918848, 34309717210562246400, 68619434421124492800);
+        // wMSFTx (MSFT xStock)
         factory.setQuote(0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0, true, 18, 6421243921516512256, 20066387254739100800, 40132774509478201600);
-        factory.setQuote(0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8, true, 18, 38938971002109231104, 121684284381591347200, 243368568763182694400);
+        // wCRCLx (CRCL xStock)
         factory.setQuote(0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8, true, 18, 49949228686738137088, 156091339646056678400, 312182679292113356800);
+        // USDG (Global Dollar)
+        factory.setQuote(0x4ae46a509F6b1D9056937BA4500cb143933D2dc8, true, 6, 2999230153, 9372594228, 18745188456);
+        // USDT0 (USD₮0)
+        factory.setQuote(0x779Ded0c9e1022225f8E0630b35a9b54bE713736, true, 6, 3002248911, 9382027846, 18764055693);
+        // xBTC (OKX Wrapped BTC)
+        factory.setQuote(0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f, true, 8, 6197703, 19367821, 38735643);
+        // xETH (OKX Wrapped ETH)
+        factory.setQuote(0xE7B000003A45145decf8a28FC755aD5eC5EA025A, true, 18, 1923895085671386364, 6012172142723082387, 12024344285446164775);
+        // xSOL (OKX Wrapped SOL)
+        factory.setQuote(0x505000008DE8748DBd4422ff4687a4FC9bEba15b, true, 9, 50662581911, 158320568471, 316641136943);
+        // wQQQx (QQQ xStock)
+        factory.setQuote(0x4C1AE29c159838fC1b224636E28E086EB69101f7, true, 18, 4410769502426843191, 13783654695083884971, 27567309390167769943);
+        // wPOPMTx (POPMT xStock)
+        factory.setQuote(0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0, true, 18, 168170484798429886591, 525532764995093395596, 1051065529990186791193);
+        // wXIAOx (XIAO xStock)
+        factory.setQuote(0x076CF393E701839FC7a5832D2c68AaFA235682AE, true, 18, 977256328293058789238, 3053926025915808716368, 6107852051831617432737);
+        // wGMEx (GME xStock)
+        factory.setQuote(0x459D3ae62B86cC6125e06260DddFd3AFED24A877, true, 18, 134028242885924066220, 418838259018512706937, 837676518037025413875);
+        // wTCENTx (TCENT xStock)
+        factory.setQuote(0x41333Df9E7639188BBfca5522dC4844398Af9f9E, true, 18, 66558814371534696608, 207996294911045926900, 415992589822091853800);
+        // wBRK.Bx (BRK.B xStock)
+        factory.setQuote(0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df, true, 18, 5099093043103264079, 15934665759697700246, 31869331519395400493);
+        // wKOx (KO xStock)
+        factory.setQuote(0xE4784B45415AAc58b289f9373314261c788C91e8, true, 18, 30950236329436835934, 96719488529490112293, 193438977058980224587);
+        // wANTx (ANT xStock)
+        factory.setQuote(0xabec6AeAb037b77c09a2a99264F9C81a35B02649, true, 18, 19070238001858288297, 59594493755807150928, 119188987511614301856);
+        // wMCDx (MCD xStock)
+        factory.setQuote(0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37, true, 18, 10163454805156971474, 31760796266115535856, 63521592532231071712);
+        // wMEITx (MEIT xStock)
+        factory.setQuote(0xad1b65C8556957cf23d1B5e9accdc449b415fA97, true, 18, 336196280390109660427, 1050613376219092688834, 2101226752438185377668);
+        // wTTWOx (TTWO xStock)
+        factory.setQuote(0xC30A91A854cFff001656cEA8F76005009bf62546, true, 18, 14293385629664254903, 44666830092700796571, 89333660185401593143);
+        // wBABAx (BABA xStock)
+        factory.setQuote(0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b, true, 18, 35944650205658342555, 112327031892682320484, 224654063785364640968);
     }
 }

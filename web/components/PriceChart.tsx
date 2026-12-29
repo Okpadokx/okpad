@@ -1,34 +1,50 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { formatOkb, formatUsdPrice, formatUsdVolume } from "@/lib/format";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  CandlestickData,
+  HistogramData,
+  IChartApi,
+  ISeriesApi,
+  LineData,
+  MouseEventParams,
+  Time,
+  UTCTimestamp,
+} from "lightweight-charts";
+import { formatDexNumber, formatUsdPrice, formatUsdVolume } from "@/lib/format";
 import type { OhlcvCandle, Timeframe } from "@/lib/marketData";
 import type { SwapPoint } from "@/lib/rpc";
 
 const TIMEFRAMES: { id: Timeframe; label: string }[] = [
+  { id: "1m", label: "1m" },
+  { id: "5m", label: "5m" },
   { id: "15m", label: "15m" },
   { id: "1h", label: "1h" },
   { id: "4h", label: "4h" },
   { id: "1d", label: "1D" },
 ];
 
-const W = 640;
-const H = 220;
-const PAD_LEFT = 10;
-const PAD_RIGHT = 82;
-const PAD_TOP = 14;
-const PAD_BOTTOM = 26;
-const VOL_HEIGHT = 34;
-const PLOT_W = W - PAD_LEFT - PAD_RIGHT;
-const PRICE_H = H - PAD_TOP - PAD_BOTTOM - VOL_HEIGHT - 8;
+const UP = "#00E38A";
+const DOWN = "#F43F5E";
+const UP_VOL = "rgba(0, 227, 138, 0.38)";
+const DOWN_VOL = "rgba(244, 63, 94, 0.38)";
+const BG = "#0B0E14";
+const GRID = "rgba(255, 255, 255, 0.06)";
+const BORDER = "rgba(255, 255, 255, 0.10)";
+const MUTED = "#8B949E";
 
-function formatAxisTime(tsSec: number, tf: Timeframe): string {
-  const d = new Date(tsSec * 1000);
-  if (tf === "1d") {
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  }
-  return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-}
+type ChartRow = {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volumeUsd: number;
+  isUsd: boolean;
+  rawPrice?: bigint;
+};
+
+type Readout = ChartRow & { up: boolean };
 
 function formatTooltipTime(tsSec: number): string {
   return new Date(tsSec * 1000).toLocaleString("en-US", {
@@ -40,10 +56,45 @@ function formatTooltipTime(tsSec: number): string {
   });
 }
 
+/**
+ * Plain-decimal / subscript-zero price text for the axis and crosshair label.
+ * Never falls back to scientific notation such as 1e-7.
+ */
+export function formatChartPrice(value: number, isUsd: boolean): string {
+  if (!Number.isFinite(value)) return isUsd ? "$0" : "0";
+  if (isUsd) return formatUsdPrice(value);
+  if (value === 0) return "0";
+  const text = formatDexNumber(value, 6);
+  return /e/i.test(text) ? value.toFixed(18).replace(/0+$/u, "").replace(/\.$/u, "") : text;
+}
+
+function precisionFor(rows: ChartRow[]): { precision: number; minMove: number } {
+  let minPositive = Infinity;
+  for (const row of rows) {
+    for (const v of [row.open, row.high, row.low, row.close]) {
+      if (v > 0 && v < minPositive) minPositive = v;
+    }
+  }
+  if (!Number.isFinite(minPositive)) return { precision: 6, minMove: 0.000001 };
+  if (minPositive >= 1) return { precision: 4, minMove: 0.0001 };
+  // Keep roughly four significant digits below the smallest price on screen.
+  const exponent = Math.floor(Math.log10(minPositive));
+  const precision = Math.min(16, Math.max(4, -exponent + 4));
+  return { precision, minMove: 10 ** -precision };
+}
+
+function timeKey(time: Time | undefined): number | null {
+  if (typeof time === "number") return time;
+  if (time && typeof time === "object" && "year" in time) {
+    return Math.floor(Date.UTC(time.year, time.month - 1, time.day) / 1000);
+  }
+  return null;
+}
+
 export function PriceChart({
   candles = [],
   points = [],
-  timeframe = "1h",
+  timeframe = "5m",
   onTimeframeChange,
   loading = false,
 }: {
@@ -54,120 +105,264 @@ export function PriceChart({
   loading?: boolean;
 }) {
   const [mode, setMode] = useState<"candles" | "line">("candles");
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [hover, setHover] = useState<Readout | null>(null);
+  const [chartReady, setChartReady] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const lineSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const rowsByTimeRef = useRef<Map<number, ChartRow>>(new Map());
+  const fitKeyRef = useRef<string>("");
 
   const hasCandles = candles.length > 0;
   const effectiveMode: "candles" | "line" = hasCandles ? mode : "line";
 
-  const series = useMemo(() => {
-    if (hasCandles) {
-      return candles.map((c) => ({
-        timestamp: c.timestamp,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volumeUsd: c.volumeUsd,
-        isUsd: true,
-      }));
+  const series = useMemo<ChartRow[]>(() => {
+    const rows: ChartRow[] = hasCandles
+      ? candles.map((c) => ({
+          timestamp: c.timestamp,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volumeUsd: c.volumeUsd,
+          isUsd: true,
+        }))
+      : points
+          .filter((p) => p.price > 0n)
+          .sort((a, b) => a.timestamp - b.timestamp || Number(a.blockNumber - b.blockNumber))
+          .map((p) => {
+            const val = Number(p.price) / 1e18;
+            return {
+              timestamp: p.timestamp,
+              open: val,
+              high: val,
+              low: val,
+              close: val,
+              volumeUsd: 0,
+              isUsd: false,
+              rawPrice: p.price,
+            };
+          });
+
+    // lightweight-charts needs strictly ascending, unique timestamps.
+    const byTime = new Map<number, ChartRow>();
+    for (const row of rows) {
+      if (!Number.isFinite(row.timestamp) || row.timestamp <= 0) continue;
+      if (![row.open, row.high, row.low, row.close].every((v) => Number.isFinite(v) && v > 0)) continue;
+      byTime.set(Math.floor(row.timestamp), { ...row, timestamp: Math.floor(row.timestamp) });
     }
-    return points
-      .filter((p) => p.price > 0n)
-      .sort((a, b) => (a.timestamp - b.timestamp) || Number(a.blockNumber - b.blockNumber))
-      .map((p) => {
-        const val = Number(p.price) / 1e18;
-        return {
-          timestamp: p.timestamp,
-          open: val,
-          high: val,
-          low: val,
-          close: val,
-          volumeUsd: 0,
-          isUsd: false,
-          rawPrice: p.price,
-        };
-      });
+    return [...byTime.values()].sort((a, b) => a.timestamp - b.timestamp);
   }, [candles, hasCandles, points]);
 
-  const geom = useMemo(() => {
-    if (series.length === 0) return null;
-    let minP = Infinity;
-    let maxP = -Infinity;
-    let maxVol = 0;
-    for (const item of series) {
-      if (item.low < minP) minP = item.low;
-      if (item.high > maxP) maxP = item.high;
-      if (item.volumeUsd > maxVol) maxVol = item.volumeUsd;
-    }
-    if (!Number.isFinite(minP) || !Number.isFinite(maxP)) return null;
-    const rawSpan = maxP - minP;
-    const pad = rawSpan > 0 ? rawSpan * 0.12 : Math.max(maxP * 0.05, 1e-12);
-    const lo = Math.max(0, minP - pad);
-    const hi = maxP + pad;
-    const span = hi - lo || 1;
+  const hasData = series.length > 0;
+  const isUsd = series[0]?.isUsd ?? true;
 
-    const count = series.length;
-    const slotW = PLOT_W / Math.max(count, 1);
-    const bodyW = Math.max(3, Math.min(18, slotW * 0.62));
+  // Create the chart once the container is mounted.
+  useEffect(() => {
+    if (!hasData) return;
+    const container = containerRef.current;
+    if (!container) return;
+    let disposed = false;
+    let cleanup: (() => void) | null = null;
 
-    const yFor = (price: number) => PAD_TOP + PRICE_H - ((price - lo) / span) * PRICE_H;
-    const xFor = (idx: number) =>
-      count === 1 ? PAD_LEFT + PLOT_W / 2 : PAD_LEFT + slotW * idx + slotW / 2;
+    (async () => {
+      const lc = await import("lightweight-charts");
+      if (disposed || !containerRef.current) return;
 
-    const items = series.map((item, idx) => {
-      const x = xFor(idx);
-      const yOpen = yFor(item.open);
-      const yClose = yFor(item.close);
-      const yHigh = yFor(item.high);
-      const yLow = yFor(item.low);
-      const volH = maxVol > 0 ? Math.max(1.5, (item.volumeUsd / maxVol) * VOL_HEIGHT) : 0;
-      return {
-        ...item,
-        idx,
-        x,
-        yOpen,
-        yClose,
-        yHigh,
-        yLow,
-        bodyTop: Math.min(yOpen, yClose),
-        bodyHeight: Math.max(2, Math.abs(yClose - yOpen)),
-        up: item.close >= item.open,
-        volH,
+      const chart = lc.createChart(containerRef.current, {
+        autoSize: true,
+        localization: {
+          locale: "en-US",
+          timeFormatter: (time: Time) => {
+            const sec = typeof time === "number" ? time : null;
+            return sec === null ? "" : formatTooltipTime(sec);
+          },
+        },
+        layout: {
+          background: { type: lc.ColorType.Solid, color: BG },
+          textColor: MUTED,
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+          fontSize: 11,
+          attributionLogo: true,
+        },
+        grid: {
+          vertLines: { color: GRID },
+          horzLines: { color: GRID },
+        },
+        rightPriceScale: {
+          borderColor: BORDER,
+          scaleMargins: { top: 0.08, bottom: 0.24 },
+        },
+        timeScale: {
+          borderColor: BORDER,
+          timeVisible: true,
+          secondsVisible: false,
+          rightOffset: 4,
+          barSpacing: 8,
+          minBarSpacing: 1.5,
+          // Keep sparse histories (a handful of candles) from stretching into giant blocks.
+          maxBarSpacing: 28,
+        },
+        crosshair: {
+          mode: lc.CrosshairMode.Normal,
+          vertLine: { color: "rgba(255,255,255,0.28)", labelBackgroundColor: "#1F2937" },
+          horzLine: { color: "rgba(255,255,255,0.22)", labelBackgroundColor: "#1F2937" },
+        },
+        handleScroll: {
+          mouseWheel: true,
+          pressedMouseMove: true,
+          horzTouchDrag: true,
+          vertTouchDrag: false,
+        },
+        handleScale: {
+          axisPressedMouseMove: true,
+          mouseWheel: true,
+          pinch: true,
+        },
+        kineticScroll: { mouse: false, touch: true },
+      });
+
+      const candleSeries = chart.addSeries(lc.CandlestickSeries, {
+        upColor: UP,
+        downColor: DOWN,
+        borderUpColor: UP,
+        borderDownColor: DOWN,
+        wickUpColor: UP,
+        wickDownColor: DOWN,
+        priceLineColor: "rgba(255,255,255,0.35)",
+      });
+      const lineSeries = chart.addSeries(lc.LineSeries, {
+        color: UP,
+        lineWidth: 2,
+        priceLineColor: "rgba(255,255,255,0.35)",
+        crosshairMarkerBorderColor: BG,
+        crosshairMarkerBackgroundColor: UP,
+      });
+      const volumeSeries = chart.addSeries(lc.HistogramSeries, {
+        priceFormat: { type: "volume" },
+        priceScaleId: "",
+        lastValueVisible: false,
+        priceLineVisible: false,
+      });
+      volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+
+      const onCrosshair = (param: MouseEventParams<Time>) => {
+        const key = timeKey(param.time);
+        if (key === null || !param.point) {
+          setHover(null);
+          return;
+        }
+        const row = rowsByTimeRef.current.get(key);
+        if (!row) {
+          setHover(null);
+          return;
+        }
+        setHover({ ...row, up: row.close >= row.open });
       };
-    });
+      chart.subscribeCrosshairMove(onCrosshair);
 
-    const linePath = items
-      .map((item, idx) => `${idx === 0 ? "M" : "L"}${item.x.toFixed(1)},${item.yClose.toFixed(1)}`)
-      .join(" ");
+      const observer =
+        typeof ResizeObserver !== "undefined"
+          ? new ResizeObserver(() => {
+              const el = containerRef.current;
+              if (!el) return;
+              const width = Math.floor(el.clientWidth);
+              const height = Math.floor(el.clientHeight);
+              if (width > 0 && height > 0) chart.resize(width, height);
+            })
+          : null;
+      observer?.observe(containerRef.current);
 
-    const areaPath =
-      items.length > 1
-        ? `${linePath} L${items[items.length - 1].x.toFixed(1)},${(PAD_TOP + PRICE_H).toFixed(1)} L${items[0].x.toFixed(1)},${(PAD_TOP + PRICE_H).toFixed(1)} Z`
-        : "";
+      chartRef.current = chart;
+      candleSeriesRef.current = candleSeries;
+      lineSeriesRef.current = lineSeries;
+      volumeSeriesRef.current = volumeSeries;
+      setChartReady(true);
 
-    const ticks = [0, 0.33, 0.66, 1].map((ratio) => {
-      const price = hi - ratio * span;
-      const y = PAD_TOP + ratio * PRICE_H;
-      return { price, y };
-    });
+      cleanup = () => {
+        observer?.disconnect();
+        chart.unsubscribeCrosshairMove(onCrosshair);
+        chart.remove();
+        chartRef.current = null;
+        candleSeriesRef.current = null;
+        lineSeriesRef.current = null;
+        volumeSeriesRef.current = null;
+        setChartReady(false);
+      };
+    })();
 
-    const timeLabels: Array<{ x: number; label: string }> = [];
-    if (items.length === 1) {
-      timeLabels.push({ x: items[0].x, label: formatAxisTime(items[0].timestamp, timeframe) });
-    } else if (items.length > 1) {
-      const picks = [0, Math.floor((items.length - 1) / 2), items.length - 1];
-      const seen = new Set<number>();
-      for (const p of picks) {
-        if (seen.has(p)) continue;
-        seen.add(p);
-        timeLabels.push({ x: items[p].x, label: formatAxisTime(items[p].timestamp, timeframe) });
-      }
+    return () => {
+      disposed = true;
+      cleanup?.();
+    };
+  }, [hasData]);
+
+  // Push data into the series whenever candles, points, mode, or timeframe change.
+  useEffect(() => {
+    if (!chartReady) return;
+    const chart = chartRef.current;
+    const candleSeries = candleSeriesRef.current;
+    const lineSeries = lineSeriesRef.current;
+    const volumeSeries = volumeSeriesRef.current;
+    if (!chart || !candleSeries || !lineSeries || !volumeSeries) return;
+
+    const byTime = new Map<number, ChartRow>();
+    for (const row of series) byTime.set(row.timestamp, row);
+    rowsByTimeRef.current = byTime;
+    setHover(null);
+
+    const { minMove } = precisionFor(series);
+    const priceFormat = {
+      type: "custom" as const,
+      minMove,
+      formatter: (price: number) => formatChartPrice(price, isUsd),
+    };
+    candleSeries.applyOptions({ priceFormat });
+    lineSeries.applyOptions({ priceFormat });
+
+    const candleData: CandlestickData<UTCTimestamp>[] = series.map((row) => ({
+      time: row.timestamp as UTCTimestamp,
+      open: row.open,
+      high: row.high,
+      low: row.low,
+      close: row.close,
+    }));
+    const lineData: LineData<UTCTimestamp>[] = series.map((row) => ({
+      time: row.timestamp as UTCTimestamp,
+      value: row.close,
+    }));
+    const volumeData: HistogramData<UTCTimestamp>[] = series.map((row) => ({
+      time: row.timestamp as UTCTimestamp,
+      value: row.volumeUsd,
+      color: row.close >= row.open ? UP_VOL : DOWN_VOL,
+    }));
+
+    candleSeries.setData(effectiveMode === "candles" ? candleData : []);
+    lineSeries.setData(effectiveMode === "line" ? lineData : []);
+    volumeSeries.setData(volumeData);
+
+    const fitKey = `${timeframe}:${effectiveMode}:${series.length > 0 ? "data" : "empty"}`;
+    if (fitKeyRef.current !== fitKey) {
+      fitKeyRef.current = fitKey;
+      chart.timeScale().fitContent();
     }
+  }, [chartReady, series, effectiveMode, timeframe, isUsd]);
 
-    return { items, bodyW, linePath, areaPath, ticks, timeLabels, slotW };
-  }, [series, timeframe]);
+  const resetView = useCallback(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.timeScale().fitContent();
+    chart.priceScale("right").applyOptions({ autoScale: true });
+  }, []);
 
-  const active = hoverIdx !== null && geom?.items[hoverIdx] ? geom.items[hoverIdx] : geom?.items[geom.items.length - 1] ?? null;
+  const last = series.length > 0 ? series[series.length - 1] : null;
+  const active: Readout | null = hover ?? (last ? { ...last, up: last.close >= last.open } : null);
+
+  const modeButton = (active_: boolean) =>
+    `rounded-md px-2 py-0.5 ${active_ ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`;
 
   return (
     <div className="rounded-2xl border border-line bg-raised p-3">
@@ -177,188 +372,83 @@ export function PriceChart({
           <div className="flex rounded-lg border border-line p-0.5 text-[11px]" role="group" aria-label="Chart mode">
             <button
               type="button"
-              className={`rounded-md px-2 py-0.5 ${effectiveMode === "candles" ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`}
+              className={modeButton(effectiveMode === "candles")}
               onClick={() => setMode("candles")}
               disabled={!hasCandles}
+              aria-pressed={effectiveMode === "candles"}
             >
               Candles
             </button>
             <button
               type="button"
-              className={`rounded-md px-2 py-0.5 ${effectiveMode === "line" ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`}
+              className={modeButton(effectiveMode === "line")}
               onClick={() => setMode("line")}
+              aria-pressed={effectiveMode === "line"}
             >
               Line
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Chart timeframe">
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chart timeframe">
           {TIMEFRAMES.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={`rounded-lg border px-2 py-0.5 text-[11px] tabular ${timeframe === item.id ? "border-lime text-lime" : "border-line text-mute"}`}
+              aria-pressed={timeframe === item.id}
+              className={`rounded-lg border px-2 py-0.5 text-[11px] tabular ${
+                timeframe === item.id ? "border-cta bg-cta text-cta-ink font-semibold" : "border-line text-mute hover:text-ink"
+              }`}
               onClick={() => onTimeframeChange?.(item.id)}
             >
               {item.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="rounded-lg border border-line px-2 py-0.5 text-[11px] text-mute hover:text-ink"
+            onClick={resetView}
+            disabled={!hasData}
+            title="Reset chart view"
+          >
+            Reset
+          </button>
         </div>
       </div>
 
       {active ? (
-        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular text-mute">
+        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular text-mute" data-testid="chart-ohlcv-readout">
           {active.isUsd ? (
             <>
               <span>O <span className="text-ink">{formatUsdPrice(active.open)}</span></span>
               <span>H <span className="text-ink">{formatUsdPrice(active.high)}</span></span>
               <span>L <span className="text-ink">{formatUsdPrice(active.low)}</span></span>
-              <span>C <span className={active.up ? "text-emerald" : "text-sell"}>{formatUsdPrice(active.close)}</span></span>
+              <span>C <span className={active.up ? "text-cta" : "text-sell"}>{formatUsdPrice(active.close)}</span></span>
               <span>Vol <span className="text-ink">{formatUsdVolume(active.volumeUsd)}</span></span>
             </>
           ) : (
-            <span>Price <span className="text-ink">{formatOkb((active as { rawPrice?: bigint }).rawPrice, 8)} OKB</span></span>
+            <span>Price <span className="text-ink">{formatChartPrice(active.close, false)} OKB</span></span>
           )}
           {active.timestamp > 0 ? <span>{formatTooltipTime(active.timestamp)}</span> : null}
         </div>
       ) : null}
 
-      {loading && !geom ? (
+      {loading && !hasData ? (
         <div className="rounded border border-dashed border-line px-3 py-10 text-center text-sm text-mute">
           Loading market candles…
         </div>
-      ) : !geom ? (
+      ) : !hasData ? (
         <div className="rounded border border-dashed border-line px-3 py-10 text-center">
           <div className="text-sm font-medium">No trades yet</div>
           <p className="mt-1 text-sm text-mute">The chart stays empty until the first on-chain swap.</p>
         </div>
       ) : (
-        <div className="overflow-hidden">
-          <svg
-            viewBox={`0 0 ${W} ${H}`}
-            className="h-56 w-full select-none"
-            role="img"
-            aria-label="Live token price chart"
-            onMouseLeave={() => setHoverIdx(null)}
-          >
-            <defs>
-              <linearGradient id="okpadLineArea" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#B8FF2C" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#B8FF2C" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-
-            {geom.ticks.map((tick, i) => (
-              <g key={i}>
-                <line
-                  x1={PAD_LEFT}
-                  x2={W - PAD_RIGHT}
-                  y1={tick.y}
-                  y2={tick.y}
-                  stroke="rgba(255,255,255,0.07)"
-                  strokeDasharray="3 3"
-                />
-                <text
-                  x={W - PAD_RIGHT + 6}
-                  y={tick.y + 3}
-                  fill="#8B949E"
-                  fontSize="10"
-                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                >
-                  {geom.items[0]?.isUsd ? formatUsdPrice(tick.price) : tick.price.toFixed(6)}
-                </text>
-              </g>
-            ))}
-
-            {geom.items.map((item) => (
-              <rect
-                key={`vol-${item.idx}`}
-                x={item.x - geom.bodyW / 2}
-                y={H - PAD_BOTTOM - item.volH}
-                width={geom.bodyW}
-                height={item.volH}
-                fill={item.up ? "rgba(0, 229, 153, 0.22)" : "rgba(255, 77, 106, 0.22)"}
-                rx="1"
-              />
-            ))}
-
-            {effectiveMode === "candles" ? (
-              geom.items.map((item) => (
-                <g key={`c-${item.idx}`}>
-                  <line
-                    x1={item.x}
-                    x2={item.x}
-                    y1={item.yHigh}
-                    y2={item.yLow}
-                    stroke={item.up ? "#00E599" : "#FF4D6A"}
-                    strokeWidth="1.4"
-                  />
-                  <rect
-                    x={item.x - geom.bodyW / 2}
-                    y={item.bodyTop}
-                    width={geom.bodyW}
-                    height={item.bodyHeight}
-                    fill={item.up ? "#00E599" : "#FF4D6A"}
-                    rx="1"
-                  />
-                </g>
-              ))
-            ) : (
-              <>
-                {geom.areaPath ? <path d={geom.areaPath} fill="url(#okpadLineArea)" /> : null}
-                <path d={geom.linePath} fill="none" stroke="#B8FF2C" strokeWidth="2" />
-              </>
-            )}
-
-            {hoverIdx !== null && geom.items[hoverIdx] ? (
-              <g pointerEvents="none">
-                <line
-                  x1={geom.items[hoverIdx].x}
-                  x2={geom.items[hoverIdx].x}
-                  y1={PAD_TOP}
-                  y2={H - PAD_BOTTOM}
-                  stroke="rgba(255,255,255,0.28)"
-                  strokeDasharray="3 3"
-                />
-                <line
-                  x1={PAD_LEFT}
-                  x2={W - PAD_RIGHT}
-                  y1={geom.items[hoverIdx].yClose}
-                  y2={geom.items[hoverIdx].yClose}
-                  stroke="rgba(255,255,255,0.2)"
-                  strokeDasharray="3 3"
-                />
-              </g>
-            ) : null}
-
-            {geom.timeLabels.map((lbl, i) => (
-              <text
-                key={i}
-                x={lbl.x}
-                y={H - 6}
-                textAnchor={i === 0 ? "start" : i === geom.timeLabels.length - 1 ? "end" : "middle"}
-                fill="#8B949E"
-                fontSize="10"
-                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-              >
-                {lbl.label}
-              </text>
-            ))}
-
-            {geom.items.map((item) => (
-              <rect
-                key={`hit-${item.idx}`}
-                x={Math.max(PAD_LEFT, item.x - geom.slotW / 2)}
-                y={PAD_TOP}
-                width={Math.max(8, geom.slotW)}
-                height={H - PAD_TOP - PAD_BOTTOM}
-                fill="transparent"
-                onMouseEnter={() => setHoverIdx(item.idx)}
-                onClick={() => setHoverIdx(item.idx)}
-              />
-            ))}
-          </svg>
-        </div>
+        <div
+          ref={containerRef}
+          className="relative h-64 w-full overflow-hidden rounded-lg sm:h-72 lg:h-80"
+          role="img"
+          aria-label="Interactive token price chart. Drag to pan, scroll or pinch to zoom."
+          data-testid="price-chart-canvas"
+        />
       )}
     </div>
   );

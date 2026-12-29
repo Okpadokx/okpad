@@ -8,13 +8,15 @@ import { erc20Abi, multicall3Abi } from "./abi";
 import type { ChainKey } from "./chains";
 import { DEPLOY_BLOCK, LP_LOCKER_ADDRESS, MULTICALL3, ZERO_ADDRESS } from "./config";
 import {
-  candlesFromTrades,
+  DEFAULT_TIMEFRAME,
   computeTopHolders,
   DEAD_ADDRESS,
   mergeTrades,
   parseMultiPoolsResponse,
   parseOhlcvResponse,
   parseTradesResponse,
+  resolveOhlcv,
+  timeframeGtPath,
   type MarketTrade,
   type OhlcvCandle,
   type PoolMarketStats,
@@ -33,6 +35,12 @@ export {
   parseOhlcvResponse,
   parseTimeframe,
   parseTradesResponse,
+  resolveOhlcv,
+  isSparseOhlcv,
+  timeframeGtPath,
+  timeframeSeconds,
+  TIMEFRAMES,
+  DEFAULT_TIMEFRAME,
   usdVolumeToOkbWei,
   type HolderLabel,
   type MarketTrade,
@@ -60,13 +68,15 @@ const GT_HEADERS = {
   Accept: "application/json;version=20230302",
   "User-Agent": "okpad-web/1.0",
 };
-const FETCH_TIMEOUT_MS = 6_000;
+const FETCH_TIMEOUT_MS = 3_000;
 const STATS_FRESH_MS = 30_000;
 const STATS_STALE_MS = 180_000;
 const DETAIL_FRESH_MS = 20_000;
 const DETAIL_STALE_MS = 180_000;
 const HOLDERS_FRESH_MS = 30_000;
 const HOLDERS_STALE_MS = 180_000;
+const PAYLOAD_FRESH_MS = 15_000;
+const PAYLOAD_STALE_MS = 120_000;
 const LOG_CHUNK_SIZE = 100n;
 const MAX_HOLDER_LOG_CHUNKS = 10;
 
@@ -84,20 +94,10 @@ const tradesCache = new Map<string, CacheEntry<MarketTrade[]>>();
 const tradesInflight = new Map<string, Promise<MarketTrade[]>>();
 const holdersCache = new Map<string, CacheEntry<{ holders: TokenHolder[]; top10Pct: number }>>();
 const holdersInflight = new Map<string, Promise<{ holders: TokenHolder[]; top10Pct: number }>>();
+const payloadCache = new Map<string, CacheEntry<TokenMarketPayload>>();
+const payloadInflight = new Map<string, Promise<TokenMarketPayload>>();
 const launchBlockCache = new Map<string, bigint>();
-
-function timeframeGtPath(tf: Timeframe): string {
-  switch (tf) {
-    case "15m":
-      return "minute?aggregate=15&limit=96";
-    case "1h":
-      return "hour?aggregate=1&limit=72";
-    case "4h":
-      return "hour?aggregate=4&limit=72";
-    case "1d":
-      return "day?aggregate=1&limit=60";
-  }
-}
+const launchBlockInflight = new Map<string, Promise<bigint>>();
 
 export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): MarketTrade {
   const quoteDecimals = token.quoteDecimals || 18;
@@ -202,11 +202,16 @@ export async function fetchPoolsMarketStats(
     STATS_FRESH_MS,
     STATS_STALE_MS,
     async () => {
+      const batches: string[][] = [];
+      for (let i = 0; i < normalized.length; i += 30) {
+        batches.push(normalized.slice(i, i + 30));
+      }
+      const responses = await Promise.all(
+        batches.map((batch) => fetchJson(`${GT_BASE}/pools/multi/${batch.join(",")}`)),
+      );
       const merged: Record<string, PoolMarketStats> = {};
       let anyOk = false;
-      for (let i = 0; i < normalized.length; i += 30) {
-        const batch = normalized.slice(i, i + 30);
-        const json = await fetchJson(`${GT_BASE}/pools/multi/${batch.join(",")}`);
+      for (const json of responses) {
         if (json) {
           anyOk = true;
           Object.assign(merged, parseMultiPoolsResponse(json));
@@ -275,28 +280,93 @@ async function findLaunchBlock(
   const cached = launchBlockCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  const client = getPublicClient(chainKey);
-  let low = DEPLOY_BLOCK > latestBlock ? 0n : DEPLOY_BLOCK;
-  let high = latestBlock;
-  let best = low;
+  const pending = launchBlockInflight.get(cacheKey);
+  if (pending) return pending;
 
-  for (let i = 0; i < 16 && low <= high; i += 1) {
-    const mid = (low + high) / 2n;
+  const task = (async (): Promise<bigint> => {
+    const client = getPublicClient(chainKey);
+    let low = DEPLOY_BLOCK > latestBlock ? 0n : DEPLOY_BLOCK;
+    let high = latestBlock;
+    let best = low;
+
+    // Step 1: Fetch boundary timestamps in parallel and interpolate the target block
     try {
-      const block = await client.getBlock({ blockNumber: mid });
-      if (block.timestamp >= createdAtSec) {
-        best = mid;
-        if (mid === 0n) break;
-        high = mid - 1n;
-      } else {
-        low = mid + 1n;
+      const [lowBlk, highBlk] = await Promise.all([
+        client.getBlock({ blockNumber: low }),
+        client.getBlock({ blockNumber: high }),
+      ]);
+      if (lowBlk.timestamp >= createdAtSec) {
+        launchBlockCache.set(cacheKey, low);
+        return low;
+      }
+      if (highBlk.timestamp <= createdAtSec) {
+        launchBlockCache.set(cacheKey, high);
+        return high;
+      }
+      const dt = highBlk.timestamp - lowBlk.timestamp;
+      if (dt > 0n && high > low) {
+        const est = low + ((createdAtSec - lowBlk.timestamp) * (high - low)) / dt;
+        const margin = 4_000n;
+        const p1 = est > low + margin ? est - margin : low + 1n;
+        const p2 = est > low && est < high ? est : (low + high) / 2n;
+        const p3 = est + margin < high ? est + margin : high - 1n;
+        const probes = [...new Set([p1, p2, p3])].filter((b) => b > low && b < high).sort((a, b) => (a < b ? -1 : 1));
+        if (probes.length > 0) {
+          const results = await Promise.all(
+            probes.map((bn) => client.getBlock({ blockNumber: bn }).then((b) => ({ bn, ts: b.timestamp })).catch(() => null)),
+          );
+          for (const item of results) {
+            if (!item) continue;
+            if (item.ts >= createdAtSec) {
+              best = item.bn;
+              if (item.bn < high) high = item.bn - 1n;
+            } else if (item.bn > low) {
+              low = item.bn + 1n;
+            }
+          }
+        }
       }
     } catch {
-      break;
+      /* fall through to k-ary search */
     }
-  }
-  launchBlockCache.set(cacheKey, best);
-  return best;
+
+    // Step 2: Parallel 4-way k-ary search converges in <= 4 rounds instead of 16 sequential calls
+    const PROBES_PER_ROUND = 4;
+    for (let round = 0; round < 5 && high - low > 15n; round += 1) {
+      const span = high - low;
+      const step = span / BigInt(PROBES_PER_ROUND + 1);
+      if (step <= 0n) break;
+      const probeNums: bigint[] = [];
+      for (let k = 1; k <= PROBES_PER_ROUND; k += 1) {
+        const bn = low + step * BigInt(k);
+        if (bn > low && bn < high) probeNums.push(bn);
+      }
+      if (probeNums.length === 0) break;
+      const blocks = await Promise.all(
+        probeNums.map((bn) => client.getBlock({ blockNumber: bn }).then((b) => ({ bn, ts: b.timestamp })).catch(() => null)),
+      );
+      let progressed = false;
+      for (const item of blocks) {
+        if (!item) continue;
+        progressed = true;
+        if (item.ts >= createdAtSec) {
+          best = item.bn;
+          if (item.bn - 1n < high) high = item.bn - 1n;
+        } else if (item.bn + 1n > low) {
+          low = item.bn + 1n;
+        }
+      }
+      if (!progressed) break;
+    }
+
+    launchBlockCache.set(cacheKey, best);
+    return best;
+  })().finally(() => {
+    launchBlockInflight.delete(cacheKey);
+  });
+
+  launchBlockInflight.set(cacheKey, task);
+  return task;
 }
 
 function buildScanChunks(
@@ -343,6 +413,7 @@ export async function readTokenHoldersFull(
   token: TokenRow,
   extraCandidates: Address[] = [],
   tradeBlocks: number[] = [],
+  precomputed?: { latestBlock: bigint; launchBlock: bigint },
 ): Promise<{ holders: TokenHolder[]; top10Pct: number }> {
   const key = `${chainKey}:${token.address.toLowerCase()}`;
   return cachedFetch(
@@ -353,8 +424,8 @@ export async function readTokenHoldersFull(
     HOLDERS_STALE_MS,
     async () => {
       const client = getPublicClient(chainKey);
-      const latest = await client.getBlockNumber();
-      const launchBlock = await findLaunchBlock(chainKey, token.createdAt, latest);
+      const latest = precomputed?.latestBlock ?? (await client.getBlockNumber());
+      const launchBlock = precomputed?.launchBlock ?? (await findLaunchBlock(chainKey, token.createdAt, latest));
       const chunks = buildScanChunks(launchBlock, latest, tradeBlocks);
       const transferEvent = erc20Abi.find((x) => x.type === "event" && x.name === "Transfer");
 
@@ -438,25 +509,36 @@ export async function readTokenHoldersFull(
   );
 }
 
-export async function getTokenMarketData(
+async function buildTokenMarketData(
   chainKey: ChainKey,
   token: TokenRow,
-  timeframe: Timeframe = "1h",
+  timeframe: Timeframe,
 ): Promise<TokenMarketPayload> {
-  const [statsMap, onchainSwaps, gtTrades] = await Promise.all([
+  const client = getPublicClient(chainKey);
+  // Kick off latestBlock + launchBlock resolution in parallel with market stats, swaps, trades, and OHLCV
+  const launchBlockPrep = client
+    .getBlockNumber()
+    .then(async (latestBlock) => ({
+      latestBlock,
+      launchBlock: await findLaunchBlock(chainKey, token.createdAt, latestBlock),
+    }))
+    .catch(() => undefined);
+
+  const [statsMap, onchainSwaps, gtTrades, gtOhlcv, precomputed] = await Promise.all([
     fetchPoolsMarketStats(chainKey, [token.pool]),
     readSwapHistory(chainKey, [token]).catch(() => []),
     fetchPoolTrades(chainKey, token.pool, token.address, token.quoteSymbol),
+    fetchPoolOhlcv(chainKey, token.pool, timeframe),
+    launchBlockPrep,
   ]);
 
-  const gtOhlcv = await fetchPoolOhlcv(chainKey, token.pool, timeframe);
   const onchainMarketTrades = onchainSwaps.map((swap) => onchainSwapToMarketTrade(token, swap));
   const trades = mergeTrades(gtTrades, onchainMarketTrades);
-  const ohlcv = gtOhlcv.length > 0 ? gtOhlcv : candlesFromTrades(trades, timeframe);
+  const ohlcv = resolveOhlcv(gtOhlcv, trades, timeframe);
 
   const extraCandidates = trades.map((t) => t.trader).filter((a) => a.toLowerCase() !== ZERO_ADDRESS);
   const tradeBlocks = trades.map((t) => t.blockNumber).filter((b) => b > 0);
-  const { holders, top10Pct } = await readTokenHoldersFull(chainKey, token, extraCandidates, tradeBlocks);
+  const { holders, top10Pct } = await readTokenHoldersFull(chainKey, token, extraCandidates, tradeBlocks, precomputed);
 
   const poolKey = token.pool.toLowerCase();
   const stats: PoolMarketStats | null =
@@ -484,4 +566,42 @@ export async function getTokenMarketData(
     top10Pct,
     updatedAt: Math.floor(Date.now() / 1000),
   };
+}
+
+export async function getTokenMarketData(
+  chainKey: ChainKey,
+  token: TokenRow,
+  timeframe: Timeframe = DEFAULT_TIMEFRAME,
+): Promise<TokenMarketPayload> {
+  const key = `${chainKey}:${token.address.toLowerCase()}:${timeframe}`;
+  const now = Date.now();
+  const cached = payloadCache.get(key);
+  if (cached && cached.freshUntil > now) return cached.value;
+
+  const pending = payloadInflight.get(key);
+  if (pending) {
+    if (cached && cached.staleUntil > now) return cached.value;
+    return pending;
+  }
+
+  const task = buildTokenMarketData(chainKey, token, timeframe)
+    .then((value) => {
+      const stamped = Date.now();
+      payloadCache.set(key, {
+        value,
+        freshUntil: stamped + PAYLOAD_FRESH_MS,
+        staleUntil: stamped + PAYLOAD_STALE_MS,
+      });
+      return value;
+    })
+    .finally(() => {
+      payloadInflight.delete(key);
+    });
+
+  payloadInflight.set(key, task);
+  if (cached && cached.staleUntil > now) {
+    void task.catch(() => undefined);
+    return cached.value;
+  }
+  return task;
 }

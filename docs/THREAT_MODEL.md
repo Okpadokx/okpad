@@ -56,7 +56,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 | **One-shot wiring** | Locker factory, fee router wiring, and tax router pointers lock after first set | `LpLocker.sol`, `FeeRouter.sol` |
 | **No admin on dividends** | `HolderDividendFactory` and `HolderDividendPool` have no owner | `HolderDividendFactory.sol`, `HolderDividendPool.sol` |
 
-Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLocker` (`0xF843eB7764B600ed269A7268eAAf5148449ABa79`), and the wiring locks are set. Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
+Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLocker` (`0xA4863CAFbD7B000920481DE217A37bF024D1AD30`), and the wiring locks are set. Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
 
 ## 5. Threats and mitigations
 

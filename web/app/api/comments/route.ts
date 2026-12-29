@@ -64,22 +64,29 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (rawText.length > MAX_REQUEST_BYTES) {
+  if (Buffer.byteLength(rawText, "utf8") > MAX_REQUEST_BYTES) {
     return NextResponse.json(
       { error: "Request body too large" },
       { status: 413, headers: SECURITY_HEADERS },
     );
   }
 
-  let payload: CommentSubmission;
+  let parsed: unknown;
   try {
-    payload = JSON.parse(rawText) as CommentSubmission;
+    parsed = JSON.parse(rawText);
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON body" },
       { status: 400, headers: SECURITY_HEADERS },
     );
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return NextResponse.json(
+      { error: "Invalid JSON body" },
+      { status: 400, headers: SECURITY_HEADERS },
+    );
+  }
+  const payload = parsed as CommentSubmission;
 
   try {
     const comment = await verifyAndStoreComment(payload);

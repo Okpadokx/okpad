@@ -6,9 +6,17 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IFeeRouter} from "./interfaces/IFeeRouter.sol";
 import {IDirectLaunchFactory} from "./interfaces/IDirectLaunchFactory.sol";
-import {INonfungiblePositionManager, ISwapRouter02, IWOKB} from "./interfaces/uniswap/IUniswapV3.sol";
+import {
+    INonfungiblePositionManager,
+    ISwapRouter02,
+    IUniswapV3Factory,
+    IUniswapV3Pool,
+    IWOKB
+} from "./interfaces/uniswap/IUniswapV3.sol";
+import {LaunchMath} from "./libraries/LaunchMath.sol";
 
 /// @title LpLocker
 /// @notice Forever-locked Uniswap V3 LP vault. Positions cannot be withdrawn, decreased, or transferred.
@@ -16,6 +24,9 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     using SafeERC20 for IERC20;
 
     uint24 public constant POOL_FEE = 10_000;
+    uint32 public constant TWAP_WINDOW = 300;
+    uint256 public constant MAX_SLIPPAGE_BPS = 500;
+    uint256 public constant BPS_DENOMINATOR = 10_000;
 
     INonfungiblePositionManager public immutable positionManager;
     address public immutable wokb;
@@ -39,6 +50,7 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     error UnknownToken();
     error UnexpectedNft();
     error NothingToCollect();
+    error Slippage();
 
     event FactorySet(address indexed factory);
     event PositionLocked(address indexed token, uint256 indexed tokenId);
@@ -113,11 +125,26 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     function collectFeesForToken(address token) external returns (uint256 routedOkb) {
         uint256 tokenId = positionOf[token];
         if (tokenId == 0) revert UnknownToken();
-        return collectFees(tokenId);
+        return _collectFees(tokenId, 0);
     }
 
-    /// @notice Permissionless collect of accrued 1% V3 swap fees. Quote-side fees route 70/10/20.
-    function collectFees(uint256 tokenId) public nonReentrant returns (uint256 routedOkb) {
+    function collectFeesForToken(address token, uint256 minQuoteOut) external returns (uint256 routedOkb) {
+        uint256 tokenId = positionOf[token];
+        if (tokenId == 0) revert UnknownToken();
+        return _collectFees(tokenId, minQuoteOut);
+    }
+
+    /// @notice Permissionless collect of accrued 1% V3 swap fees. Uses on-chain 5m TWAP floor when available.
+    function collectFees(uint256 tokenId) public returns (uint256 routedOkb) {
+        return _collectFees(tokenId, 0);
+    }
+
+    /// @notice Permissionless collect with explicit minimum quote output for token-side fee swaps.
+    function collectFees(uint256 tokenId, uint256 minQuoteOut) public returns (uint256 routedOkb) {
+        return _collectFees(tokenId, minQuoteOut);
+    }
+
+    function _collectFees(uint256 tokenId, uint256 minQuoteOut) internal nonReentrant returns (uint256 routedOkb) {
         address token = tokenOfPosition[tokenId];
         if (token == address(0)) revert UnknownToken();
         address quote = factory.quoteOf(token);
@@ -133,17 +160,19 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         );
 
         uint256 quoteFees = quote == _token0(tokenId) ? amount0 : amount1;
-        uint256 tokenFees = quote == _token0(tokenId) ? amount1 : amount0;
-        tokenFees += pendingTokenFees[token];
+        uint256 newlyCollectedTokenFees = quote == _token0(tokenId) ? amount1 : amount0;
+        uint256 tokenFees = newlyCollectedTokenFees + pendingTokenFees[token];
         pendingTokenFees[token] = 0;
 
         if (quoteFees == 0 && tokenFees == 0) revert NothingToCollect();
 
-        totalTokenFeesCollected += tokenFees;
+        totalTokenFeesCollected += newlyCollectedTokenFees;
 
         uint256 swapped = 0;
         if (tokenFees > 0) {
-            swapped = _swapTokenFees(token, quote, tokenFees);
+            uint256 twapMin = _twapMinQuoteOut(token, quote, tokenFees);
+            uint256 effectiveMinOut = minQuoteOut > twapMin ? minQuoteOut : twapMin;
+            swapped = _swapTokenFees(token, quote, tokenFees, effectiveMinOut, minQuoteOut > 0);
             if (swapped == 0) {
                 pendingTokenFees[token] = tokenFees;
                 emit TokenFeesPending(token, tokenFees);
@@ -175,7 +204,65 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         }
     }
 
-    function _swapTokenFees(address token, address quote, uint256 amount) internal returns (uint256 quoteOut) {
+    /// @notice Compute a 5-minute Uniswap V3 TWAP minimum quote output (5% max slippage).
+    /// @dev Returns 0 if the pool is unavailable or lacks a full TWAP_WINDOW of oracle history.
+    function _twapMinQuoteOut(address token, address quote, uint256 amountIn) internal view returns (uint256) {
+        address v3FactoryAddr = feeRouter.v3Factory();
+        if (v3FactoryAddr == address(0)) return 0;
+        address pool = IUniswapV3Factory(v3FactoryAddr).getPool(token, quote, POOL_FEE);
+        if (pool == address(0)) return 0;
+
+        uint32[] memory secondsAgos = new uint32[](2);
+        secondsAgos[0] = TWAP_WINDOW;
+        secondsAgos[1] = 0;
+
+        try IUniswapV3Pool(pool).observe(secondsAgos) returns (
+            int56[] memory tickCumulatives,
+            uint160[] memory
+        ) {
+            if (tickCumulatives.length < 2) return 0;
+            int56 tickDelta = tickCumulatives[1] - tickCumulatives[0];
+            int56 window = int56(uint56(TWAP_WINDOW));
+            int24 twapTick = int24(tickDelta / window);
+            if (tickDelta < 0 && (tickDelta % window != 0)) {
+                twapTick--;
+            }
+
+            uint160 sqrtPriceX96 = LaunchMath.getSqrtRatioAtTick(twapTick);
+            uint256 expectedQuoteOut = _quoteFromSqrtPrice(amountIn, sqrtPriceX96, token < quote);
+            return (expectedQuoteOut * (BPS_DENOMINATOR - MAX_SLIPPAGE_BPS)) / BPS_DENOMINATOR;
+        } catch {
+            return 0;
+        }
+    }
+
+    function _quoteFromSqrtPrice(uint256 amountIn, uint160 sqrtPriceX96, bool tokenIsToken0)
+        internal
+        pure
+        returns (uint256)
+    {
+        uint256 sp = uint256(sqrtPriceX96);
+        if (sp == 0) return 0;
+        if (tokenIsToken0) {
+            if (sp <= type(uint128).max) {
+                return Math.mulDiv(amountIn, sp * sp, 1 << 192);
+            }
+            uint256 ratioX128 = Math.mulDiv(sp, sp, 1 << 64);
+            return Math.mulDiv(amountIn, ratioX128, 1 << 128);
+        } else {
+            if (sp <= type(uint128).max) {
+                return Math.mulDiv(amountIn, 1 << 192, sp * sp);
+            }
+            uint256 ratioX128 = Math.mulDiv(sp, sp, 1 << 64);
+            if (ratioX128 == 0) return 0;
+            return Math.mulDiv(amountIn, 1 << 128, ratioX128);
+        }
+    }
+
+    function _swapTokenFees(address token, address quote, uint256 amount, uint256 minQuoteOut, bool strict)
+        internal
+        returns (uint256 quoteOut)
+    {
         IERC20(token).forceApprove(address(swapRouter), amount);
         try swapRouter.exactInputSingle(
             ISwapRouter02.ExactInputSingleParams({
@@ -184,13 +271,15 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
                 fee: POOL_FEE,
                 recipient: address(this),
                 amountIn: amount,
-                amountOutMinimum: 0,
+                amountOutMinimum: minQuoteOut,
                 sqrtPriceLimitX96: 0
             })
         ) returns (uint256 amountOut) {
+            if (amountOut < minQuoteOut) revert Slippage();
             quoteOut = amountOut;
         } catch {
             IERC20(token).forceApprove(address(swapRouter), 0);
+            if (strict) revert Slippage();
             quoteOut = 0;
         }
     }

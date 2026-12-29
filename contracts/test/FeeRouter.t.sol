@@ -8,10 +8,15 @@ import {LaunchpadToken} from "../src/LaunchpadToken.sol";
 contract MockFactory {
     mapping(address => bool) public isLaunchToken;
     mapping(address => address) public feeRecipientOf;
+    mapping(address => address) public quoteOf;
 
     function register(address token, address recipient) external {
         isLaunchToken[token] = true;
         feeRecipientOf[token] = recipient;
+    }
+
+    function setQuoteOf(address token, address quote) external {
+        quoteOf[token] = quote;
     }
 }
 
@@ -192,6 +197,7 @@ contract FeeRouterTest is Test {
     }
 
     function test_MainTokenLockIsOneShot() public {
+        factory.setQuoteOf(token, wokb);
         router.setAndLockMainToken(token);
         assertTrue(router.mainTokenLocked());
         vm.expectRevert(FeeRouter.MainTokenAlreadyLocked.selector);

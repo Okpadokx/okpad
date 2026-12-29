@@ -22,23 +22,34 @@ const display = Space_Grotesk({
   display: "swap",
 });
 
-const defaultDescription = `${APP_NAME} launches tokens on X Layer into locked Uniswap V3 liquidity. Site ${"okpad.family"}. X ${"@okpadfamily"}. Fee split is 70% creator, 10% platform treasury, and 20% buyback-and-burn.`;
+const defaultDescription = `Launch tokens on X Layer into permanently locked Uniswap V3 liquidity. 70% creator fees, 10% treasury, and 20% buyback-and-burn.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_SITE_URL),
   title: `${APP_NAME} on X Layer`,
   description: defaultDescription,
-  icons: { icon: "/okpad-logo.svg" },
+  alternates: { canonical: "/" },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/apple-icon.png",
+  },
   openGraph: {
-    title: APP_NAME,
+    title: `${APP_NAME} on X Layer`,
     description: defaultDescription,
+    url: APP_SITE_URL,
     siteName: APP_NAME,
     type: "website",
-    images: [{ url: "/og.jpg", width: 1200, height: 630, type: "image/jpeg" }],
+    images: [{ url: "/og.jpg", width: 1200, height: 630, type: "image/jpeg", alt: `${APP_NAME} on X Layer` }],
   },
   twitter: {
     card: "summary_large_image",
-    title: APP_NAME,
+    site: "@okpadfamily",
+    creator: "@okpadfamily",
+    title: `${APP_NAME} on X Layer`,
     description: defaultDescription,
     images: ["/og.jpg"],
   },

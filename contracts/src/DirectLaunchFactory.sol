@@ -79,6 +79,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     mapping(address => address[]) internal _creatorTokens;
     mapping(address => address[]) internal _recipientTokens;
     mapping(address => QuoteConfig) public quoteConfig;
+    mapping(address => bool) internal _everListedQuote;
 
     error ZeroAddress();
     error EmptyName();
@@ -275,6 +276,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         if (v3Factory.getPool(token0, token1, POOL_FEE) != pool) revert PoolMismatch();
         (uint160 livePrice,,,,,,) = IUniswapV3Pool(pool).slot0();
         if (livePrice != sqrtPriceX96) revert PoolPriceMismatch();
+        IUniswapV3Pool(pool).increaseObservationCardinalityNext(16);
 
         IERC20(token).forceApprove(address(positionManager), TOTAL_SUPPLY);
         (positionId,,,) = positionManager.mint(
@@ -423,7 +425,6 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     function _setQuote(address quote, bool allowed, uint8 decimals, uint256 preset0, uint256 preset1, uint256 preset2)
         internal
     {
-        bool listed = quoteConfig[quote].allowed || quoteConfig[quote].preset0 != 0;
         quoteConfig[quote] = QuoteConfig({
             allowed: allowed,
             decimals: decimals,
@@ -431,7 +432,8 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
             preset1: preset1,
             preset2: preset2
         });
-        if (allowed && !listed) {
+        if (allowed && !_everListedQuote[quote]) {
+            _everListedQuote[quote] = true;
             allowedQuotes.push(quote);
         }
         emit QuoteConfigured(quote, allowed, decimals, preset0, preset1, preset2);

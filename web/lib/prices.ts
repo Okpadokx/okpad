@@ -83,9 +83,9 @@ const multicallAbi = [
 
 export function formatUsdMc(usd: number): string {
   if (!Number.isFinite(usd) || usd <= 0) return "--";
-  if (usd >= 1_000_000) return `~$${(usd / 1_000_000).toFixed(1)}M MC`;
-  if (usd >= 1000) return `~$${(usd / 1000).toFixed(1)}k MC`;
-  return `~$${Math.round(usd).toLocaleString("en-US")} MC`;
+  if (usd >= 1_000_000) return `~$${(usd / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (usd >= 1000) return `~$${(usd / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `~$${Math.round(usd).toLocaleString("en-US")}`;
 }
 
 export function quoteAmountLabel(asset: QuoteAsset, amount: bigint): string {
@@ -103,11 +103,10 @@ export function quoteAmountLabel(asset: QuoteAsset, amount: bigint): string {
 }
 
 export function startingMcLabel(asset: QuoteAsset, amount: bigint, usdPrice: number): string {
-  const amountLabel = quoteAmountLabel(asset, amount);
   const units = Number(amount) / 10 ** asset.decimals;
   const usd = units * usdPrice;
-  if (!Number.isFinite(usdPrice) || usdPrice <= 0 || !Number.isFinite(usd) || usd <= 0) return amountLabel;
-  return `${formatUsdMc(usd)} · ${amountLabel}`;
+  if (!Number.isFinite(usdPrice) || usdPrice <= 0 || !Number.isFinite(usd) || usd <= 0) return quoteAmountLabel(asset, amount);
+  return formatUsdMc(usd);
 }
 
 export function fallbackUsdPrices(): Record<string, number> {
@@ -148,124 +147,67 @@ const MULTICALL_CHUNK = 48;
 async function multicall(chainKey: ChainKey, calls: { target: Address; callData: `0x${string}` }[]) {
   if (calls.length === 0) return [];
   const client = getPublicClient(chainKey);
-  const rows: { success: boolean; returnData: `0x${string}` }[] = [];
+  const chunks: Array<{ target: Address; callData: `0x${string}` }[]> = [];
   for (let offset = 0; offset < calls.length; offset += MULTICALL_CHUNK) {
-    const chunk = calls.slice(offset, offset + MULTICALL_CHUNK);
-    try {
-      const part = (await client.readContract({
-        address: MULTICALL3,
-        abi: multicallAbi,
-        functionName: "aggregate3",
-        args: [chunk.map((call) => ({ target: call.target, allowFailure: true, callData: call.callData }))],
-      })) as { success: boolean; returnData: `0x${string}` }[];
-      rows.push(...part);
-    } catch {
-      for (const call of chunk) {
-        try {
-          const data = await client.call({ to: call.target, data: call.callData });
-          rows.push({ success: true, returnData: (data.data || "0x") as `0x${string}` });
-        } catch {
-          rows.push({ success: false, returnData: "0x" as `0x${string}` });
-        }
-      }
-    }
+    chunks.push(calls.slice(offset, offset + MULTICALL_CHUNK));
   }
-  return rows;
+  const parts = await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        return (await client.readContract({
+          address: MULTICALL3,
+          abi: multicallAbi,
+          functionName: "aggregate3",
+          args: [chunk.map((call) => ({ target: call.target, allowFailure: true, callData: call.callData }))],
+        })) as { success: boolean; returnData: `0x${string}` }[];
+      } catch {
+        return Promise.all(
+          chunk.map(async (call) => {
+            try {
+              const data = await client.call({ to: call.target, data: call.callData });
+              return { success: true, returnData: (data.data || "0x") as `0x${string}` };
+            } catch {
+              return { success: false, returnData: "0x" as `0x${string}` };
+            }
+          }),
+        );
+      }
+    }),
+  );
+  return parts.flat();
 }
 
 type PoolQuote = { usd: number; liquidity: bigint };
 
-async function readBestPoolUsd(
-  chainKey: ChainKey,
-  asset: Address,
-  assetDecimals: number,
-  stables: { address: Address; decimals: number }[],
-): Promise<PoolQuote | null> {
-  const factory = CHAINS[chainKey].v3Factory;
-  if (!factory) return null;
-  const candidates = stables.flatMap((stable) => FEES.map((fee) => ({ stable, fee })));
-  const poolRows = await multicall(
-    chainKey,
-    candidates.map((candidate) => ({
-      target: factory,
-      callData: encodeFunctionData({
-        abi: factoryAbi,
-        functionName: "getPool",
-        args: [asset, candidate.stable.address, candidate.fee],
-      }),
-    })),
-  );
-
-  const live: { pool: Address; stable: { address: Address; decimals: number } }[] = [];
-  poolRows.forEach((row, index) => {
-    if (!row.success || !row.returnData || row.returnData === "0x") return;
-    try {
-      const pool = decodeFunctionResult({ abi: factoryAbi, functionName: "getPool", data: row.returnData }) as Address;
-      if (!pool || pool.toLowerCase() === ZERO) return;
-      live.push({ pool, stable: candidates[index].stable });
-    } catch {
-      /* skip */
-    }
+async function fetchOkxOkbUsd(): Promise<number> {
+  const response = await fetch("https://www.okx.com/api/v5/market/ticker?instId=OKB-USDT", {
+    signal: AbortSignal.timeout(1_500),
   });
-  if (live.length === 0) return null;
+  if (!response.ok) throw new Error("OKX ticker failed");
+  const body = (await response.json()) as { data?: { last?: string }[] };
+  const last = Number(body.data?.[0]?.last);
+  if (!Number.isFinite(last) || last <= 0) throw new Error("Invalid OKX ticker");
+  return last;
+}
 
-  const reads = await multicall(
-    chainKey,
-    live.flatMap((item) => [
-      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "token0" }) },
-      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "slot0" }) },
-      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "liquidity" }) },
-    ]),
-  );
-
-  let best: PoolQuote | null = null;
-  live.forEach((item, index) => {
-    const token0Row = reads[index * 3];
-    const slotRow = reads[index * 3 + 1];
-    const liqRow = reads[index * 3 + 2];
-    if (!token0Row?.success || !slotRow?.success || !liqRow?.success) return;
-    try {
-      const token0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "token0", data: token0Row.returnData }) as Address;
-      const slot0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
-      const liquidity = decodeFunctionResult({ abi: poolReadAbi, functionName: "liquidity", data: liqRow.returnData }) as bigint;
-      if (liquidity === 0n) return;
-      const usd = spotUsd(slot0[0], token0, asset, assetDecimals, item.stable.decimals);
-      if (!Number.isFinite(usd) || usd <= 0) return;
-      if (!best || liquidity > best.liquidity) best = { usd, liquidity };
-    } catch {
-      /* skip */
-    }
+async function fetchCoinGeckoOkbUsd(): Promise<number> {
+  const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=okb&vs_currencies=usd", {
+    signal: AbortSignal.timeout(1_500),
   });
-  return best;
+  if (!response.ok) throw new Error("CoinGecko failed");
+  const body = (await response.json()) as { okb?: { usd?: number } };
+  const usd = Number(body.okb?.usd);
+  if (!Number.isFinite(usd) || usd <= 0) throw new Error("Invalid CoinGecko price");
+  return usd;
 }
 
 async function publicUsdFallback(asset: QuoteAsset): Promise<number | null> {
   if (asset.kind !== "okb") return null;
   try {
-    const response = await fetch("https://www.okx.com/api/v5/market/ticker?instId=OKB-USDT", {
-      signal: AbortSignal.timeout(1500),
-    });
-    if (response.ok) {
-      const body = (await response.json()) as { data?: { last?: string }[] };
-      const last = Number(body.data?.[0]?.last);
-      if (Number.isFinite(last) && last > 0) return last;
-    }
-  } catch {
-    /* try CoinGecko */
-  }
-  try {
-    const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=okb&vs_currencies=usd", {
-      signal: AbortSignal.timeout(1500),
-    });
-    if (response.ok) {
-      const body = (await response.json()) as { okb?: { usd?: number } };
-      const usd = Number(body.okb?.usd);
-      if (Number.isFinite(usd) && usd > 0) return usd;
-    }
+    return await Promise.any([fetchOkxOkbUsd(), fetchCoinGeckoOkbUsd()]);
   } catch {
     return null;
   }
-  return null;
 }
 
 type PoolCandidate = {
@@ -275,72 +217,119 @@ type PoolCandidate = {
   fee: number;
 };
 
+// Uniswap V3 pool addresses and token0 are immutable once deployed; cache them across refreshes.
+const POOL_DISCOVERY_TTL_MS = 10 * 60_000;
+const POOL_MISS_TTL_MS = 60_000;
+const poolDiscoveryCache = new Map<string, { pool: Address | null; expires: number }>();
+const poolToken0Cache = new Map<string, Address>();
+
 async function readBestPoolUsdBatch(chainKey: ChainKey, assets: QuoteAsset[]): Promise<Map<string, PoolQuote>> {
   const factory = CHAINS[chainKey].v3Factory;
   const best = new Map<string, PoolQuote>();
-  if (!factory || assets.length === 0) return best;
+  const nonStableAssets = assets.filter((asset) => asset.kind !== "usdc");
+  if (!factory || nonStableAssets.length === 0) return best;
 
   const candidates: PoolCandidate[] = [];
-  for (const asset of assets) {
+  for (const asset of nonStableAssets) {
     const poolAsset = asset.kind === "okb" ? WOKB : asset.address;
     const stables =
-      asset.kind === "usdc"
-        ? STABLES.filter((item) => item.address.toLowerCase() !== asset.address.toLowerCase())
-        : asset.kind === "stock" && asset.hop
-          ? [...STABLES, { address: asset.hop.token, decimals: STABLES.find((item) => item.address.toLowerCase() === asset.hop?.token.toLowerCase())?.decimals ?? 6 }]
-          : STABLES;
+      asset.kind === "stock" && asset.hop
+        ? [...STABLES, { address: asset.hop.token, decimals: STABLES.find((item) => item.address.toLowerCase() === asset.hop?.token.toLowerCase())?.decimals ?? 6 }]
+        : STABLES;
     for (const stable of stables) {
       for (const fee of FEES) candidates.push({ asset, poolAsset, stable, fee });
     }
   }
 
-  const poolRows = await multicall(
-    chainKey,
-    candidates.map((candidate) => ({
-      target: factory,
-      callData: encodeFunctionData({
-        abi: factoryAbi,
-        functionName: "getPool",
-        args: [candidate.poolAsset, candidate.stable.address, candidate.fee],
-      }),
-    })),
-  );
-
+  const now = Date.now();
   const live: { candidate: PoolCandidate; pool: Address }[] = [];
-  poolRows.forEach((row, index) => {
-    if (!row.success || !row.returnData || row.returnData === "0x") return;
-    try {
-      const pool = decodeFunctionResult({ abi: factoryAbi, functionName: "getPool", data: row.returnData }) as Address;
-      if (!pool || pool.toLowerCase() === ZERO) return;
-      live.push({ candidate: candidates[index], pool });
-    } catch {
-      /* skip */
+  const uncached: PoolCandidate[] = [];
+
+  for (const candidate of candidates) {
+    const dKey = `${chainKey}:${candidate.poolAsset.toLowerCase()}:${candidate.stable.address.toLowerCase()}:${candidate.fee}`;
+    const cached = poolDiscoveryCache.get(dKey);
+    if (cached && cached.expires > now) {
+      if (cached.pool) live.push({ candidate, pool: cached.pool });
+    } else {
+      uncached.push(candidate);
     }
-  });
+  }
+
+  if (uncached.length > 0) {
+    const poolRows = await multicall(
+      chainKey,
+      uncached.map((candidate) => ({
+        target: factory,
+        callData: encodeFunctionData({
+          abi: factoryAbi,
+          functionName: "getPool",
+          args: [candidate.poolAsset, candidate.stable.address, candidate.fee],
+        }),
+      })),
+    );
+
+    const stamped = Date.now();
+    poolRows.forEach((row, index) => {
+      const candidate = uncached[index];
+      const dKey = `${chainKey}:${candidate.poolAsset.toLowerCase()}:${candidate.stable.address.toLowerCase()}:${candidate.fee}`;
+      if (!row.success || !row.returnData || row.returnData === "0x") return;
+      try {
+        const pool = decodeFunctionResult({ abi: factoryAbi, functionName: "getPool", data: row.returnData }) as Address;
+        if (!pool || pool.toLowerCase() === ZERO) {
+          poolDiscoveryCache.set(dKey, { pool: null, expires: stamped + POOL_MISS_TTL_MS });
+          return;
+        }
+        poolDiscoveryCache.set(dKey, { pool, expires: stamped + POOL_DISCOVERY_TTL_MS });
+        live.push({ candidate, pool });
+      } catch {
+        /* skip */
+      }
+    });
+  }
+
   if (live.length === 0) return best;
 
-  const reads = await multicall(
-    chainKey,
-    live.flatMap((item) => [
-      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "token0" }) },
-      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "slot0" }) },
-      { target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "liquidity" }) },
-    ]),
-  );
+  const readCalls: { target: Address; callData: `0x${string}` }[] = [];
+  const meta: Array<{ item: { candidate: PoolCandidate; pool: Address }; cachedToken0?: Address; offset: number }> = [];
+  for (const item of live) {
+    const t0Key = `${chainKey}:${item.pool.toLowerCase()}`;
+    const cachedToken0 = poolToken0Cache.get(t0Key);
+    const offset = readCalls.length;
+    if (!cachedToken0) {
+      readCalls.push({ target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "token0" }) });
+    }
+    readCalls.push({ target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "slot0" }) });
+    readCalls.push({ target: item.pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "liquidity" }) });
+    meta.push({ item, cachedToken0, offset });
+  }
+
+  const reads = await multicall(chainKey, readCalls);
 
   const hopQuotes = new Map<string, PoolQuote>();
-  live.forEach((item, index) => {
-    const token0Row = reads[index * 3];
-    const slotRow = reads[index * 3 + 1];
-    const liqRow = reads[index * 3 + 2];
-    if (!token0Row?.success || !slotRow?.success || !liqRow?.success) return;
+  for (const entry of meta) {
+    const { item, cachedToken0, offset } = entry;
+    const slotRow = cachedToken0 ? reads[offset] : reads[offset + 1];
+    const liqRow = cachedToken0 ? reads[offset + 1] : reads[offset + 2];
+    if (!slotRow?.success || !liqRow?.success) continue;
+
+    let token0 = cachedToken0;
+    if (!token0) {
+      const token0Row = reads[offset];
+      if (!token0Row?.success) continue;
+      try {
+        token0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "token0", data: token0Row.returnData }) as Address;
+        poolToken0Cache.set(`${chainKey}:${item.pool.toLowerCase()}`, token0);
+      } catch {
+        continue;
+      }
+    }
+
     try {
-      const token0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "token0", data: token0Row.returnData }) as Address;
       const slot0 = decodeFunctionResult({ abi: poolReadAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
       const liquidity = decodeFunctionResult({ abi: poolReadAbi, functionName: "liquidity", data: liqRow.returnData }) as bigint;
-      if (liquidity === 0n) return;
+      if (liquidity === 0n) continue;
       const usd = spotUsd(slot0[0], token0, item.candidate.poolAsset, item.candidate.asset.decimals, item.candidate.stable.decimals);
-      if (!Number.isFinite(usd) || usd <= 0) return;
+      if (!Number.isFinite(usd) || usd <= 0) continue;
       const stableIsUsd = STABLES.some((stable) => stable.address.toLowerCase() === item.candidate.stable.address.toLowerCase());
       const key = item.candidate.asset.id;
       if (stableIsUsd) {
@@ -353,9 +342,9 @@ async function readBestPoolUsdBatch(chainKey: ChainKey, assets: QuoteAsset[]): P
     } catch {
       /* skip */
     }
-  });
+  }
 
-  for (const asset of assets) {
+  for (const asset of nonStableAssets) {
     if (best.has(asset.id) || asset.kind !== "stock" || !asset.hop) continue;
     const hop = hopQuotes.get(asset.id);
     if (!hop) continue;
@@ -366,32 +355,61 @@ async function readBestPoolUsdBatch(chainKey: ChainKey, assets: QuoteAsset[]): P
   return best;
 }
 
-const quoteUsdCache = new Map<string, { expires: number; prices: Record<string, number> }>();
+const QUOTE_USD_FRESH_MS = 15_000;
+const QUOTE_USD_STALE_MS = 120_000;
+const quoteUsdCache = new Map<string, { freshUntil: number; staleUntil: number; prices: Record<string, number> }>();
+const quoteUsdInflight = new Map<string, Promise<Record<string, number>>>();
 
 export async function readQuoteUsdPrices(chainKey: ChainKey = "mainnet", assets: QuoteAsset[] = QUOTE_ASSETS): Promise<Record<string, number>> {
   const cacheKey = `${chainKey}:${assets.map((asset) => asset.id).sort().join(",")}`;
+  const now = Date.now();
   const cached = quoteUsdCache.get(cacheKey);
-  if (cached && cached.expires > Date.now()) return { ...cached.prices };
+  if (cached && cached.freshUntil > now) return { ...cached.prices };
 
-  const prices = fallbackUsdPrices();
-  const live = await readBestPoolUsdBatch(chainKey, assets);
-  await Promise.all(
-    assets.map(async (asset) => {
-      const quote = live.get(asset.id);
-      if (quote && plausibleUsd(asset, quote.usd)) {
-        prices[asset.id] = quote.usd;
-        return;
-      }
-      if (asset.kind === "usdc") {
-        prices[asset.id] = 1;
-        return;
-      }
-      const fallback = await publicUsdFallback(asset);
-      if (fallback && plausibleUsd(asset, fallback)) prices[asset.id] = fallback;
-    }),
-  );
-  quoteUsdCache.set(cacheKey, { expires: Date.now() + 15_000, prices: { ...prices } });
-  return prices;
+  const pending = quoteUsdInflight.get(cacheKey);
+  if (pending) {
+    if (cached && cached.staleUntil > now) return { ...cached.prices };
+    return pending.then((prices) => ({ ...prices }));
+  }
+
+  const task = (async () => {
+    const prices = fallbackUsdPrices();
+    for (const asset of assets) {
+      if (asset.kind === "usdc") prices[asset.id] = 1;
+    }
+    const live = await readBestPoolUsdBatch(chainKey, assets);
+    await Promise.all(
+      assets.map(async (asset) => {
+        if (asset.kind === "usdc") {
+          prices[asset.id] = 1;
+          return;
+        }
+        const quote = live.get(asset.id);
+        if (quote && plausibleUsd(asset, quote.usd)) {
+          prices[asset.id] = quote.usd;
+          return;
+        }
+        const fallback = await publicUsdFallback(asset);
+        if (fallback && plausibleUsd(asset, fallback)) prices[asset.id] = fallback;
+      }),
+    );
+    const stamped = Date.now();
+    quoteUsdCache.set(cacheKey, {
+      freshUntil: stamped + QUOTE_USD_FRESH_MS,
+      staleUntil: stamped + QUOTE_USD_STALE_MS,
+      prices: { ...prices },
+    });
+    return prices;
+  })().finally(() => {
+    quoteUsdInflight.delete(cacheKey);
+  });
+
+  quoteUsdInflight.set(cacheKey, task);
+  if (cached && cached.staleUntil > now) {
+    void task.catch(() => undefined);
+    return { ...cached.prices };
+  }
+  return task.then((prices) => ({ ...prices }));
 }
 
 export function quoteUsdFor(token: Pick<TokenRow, "quote" | "quoteSymbol">, prices: Record<string, number>): number {

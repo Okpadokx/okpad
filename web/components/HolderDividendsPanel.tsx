@@ -15,7 +15,9 @@ import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
 export function HolderDividendsBadge() {
   return (
-    <span className="text-[11px] text-mute">Holder Dividends</span>
+    <span className="rounded-md border border-[#00E38A]/30 bg-[#00E38A]/10 px-2 py-0.5 text-[11px] font-medium text-[#00E38A]">
+      Holder Dividends
+    </span>
   );
 }
 
@@ -78,10 +80,10 @@ export function HolderDividendsPanel({
 
   async function deployPool() {
     if (!holderDividendFactoryReady()) {
-      onStatus?.("HolderDividendFactory address is not configured yet.");
+      onStatus?.("Holder dividends are not available on this network yet.");
       return;
     }
-    await run("Confirm Deploy Pool in your wallet.", async (walletClient, account) => {
+    await run("Confirm activation in your wallet.", async (walletClient, account) => {
       const client = getPublicClient(wallet.chainKey);
       await preflightContract(client, {
         account,
@@ -140,6 +142,7 @@ export function HolderDividendsPanel({
         args: [parsed],
       });
       await client.waitForTransactionReceipt({ hash });
+      setAmount("");
     });
   }
 
@@ -164,6 +167,7 @@ export function HolderDividendsPanel({
         args: [parsed],
       });
       await client.waitForTransactionReceipt({ hash });
+      setAmount("");
     });
   }
 
@@ -175,14 +179,14 @@ export function HolderDividendsPanel({
         account,
         address: state.pool as Address,
         abi: holderDividendPoolAbi,
-        functionName: "claimAll",
+        functionName: "claim",
       });
       const hash = await walletClient.writeContract({
         account,
         chain: viemChainFor(wallet.chainKey),
         address: state.pool as Address,
         abi: holderDividendPoolAbi,
-        functionName: "claimAll",
+        functionName: "claim",
       });
       await client.waitForTransactionReceipt({ hash });
     });
@@ -190,7 +194,7 @@ export function HolderDividendsPanel({
 
   async function syncRewards() {
     if (!state?.pool) return;
-    await run("Confirm Sync Rewards in your wallet.", async (walletClient, account) => {
+    await run("Confirm reward refresh in your wallet.", async (walletClient, account) => {
       const client = getPublicClient(wallet.chainKey);
       await preflightContract(client, {
         account,
@@ -206,59 +210,34 @@ export function HolderDividendsPanel({
         functionName: "syncRewards",
       });
       await client.waitForTransactionReceipt({ hash });
-      if (!quoteIsOkb && quote) {
-        const quoteHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(wallet.chainKey),
-          address: state.pool as Address,
-          abi: holderDividendPoolAbi,
-          functionName: "syncRewardsToken",
-          args: [quote.address],
-        });
-        await client.waitForTransactionReceipt({ hash: quoteHash });
-      }
     });
   }
 
   const pendingLabel = quoteIsOkb
     ? `${formatOkb(state.pendingOkb)} OKB`
-    : `${formatOkb(state.pendingOkb)} OKB · ${formatQuote(state.pendingQuote, token.quoteDecimals)} ${token.quoteSymbol}`;
-
-  if (compact) {
-    return (
-      <div className="rounded-xl border border-line bg-raised p-3 text-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <HolderDividendsBadge />
-          <span className="font-medium">
-            {token.name} ({token.symbol})
-          </span>
-        </div>
-        <div className="mt-2 grid gap-1 tabular text-mute">
-          <div>Total Staked {formatTokens(state.totalStaked)}</div>
-          <div>Your Staked {formatTokens(state.yourStaked)}</div>
-          <div>Pending OKB / Quote Dividends {pendingLabel}</div>
-        </div>
-      </div>
-    );
-  }
+    : `${formatOkb(state.pendingOkb)} OKB · ${formatQuote(state.pendingQuote, quote.decimals)} ${quote.symbol}`;
 
   return (
-    <section className="panel rounded-2xl p-3" aria-label="Holder Dividends">
+    <section className={`panel rounded-2xl ${compact ? "p-3" : "p-4"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Holder Dividends</h2>
+        <h3 className="font-display text-sm font-semibold text-white">Holder Dividends</h3>
         <HolderDividendsBadge />
       </div>
-      <p className="mt-1 text-xs text-mute">100% of this launch’s creator fees go to token stakers.</p>
+      <p className="mt-1 text-xs text-mute">
+        Stake {token.symbol} to earn a proportional share of this token&apos;s trading fees.
+      </p>
       {!state.deployed ? (
         <div className="mt-3">
-          <p className="text-sm text-mute">The deterministic HolderDividendPool is not deployed yet.</p>
+          <p className="text-xs text-mute">
+            Activate the dividend pool once to start staking and claiming rewards.
+          </p>
           <button
             type="button"
-            className="mt-2 rounded-lg bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-cta-ink"
+            className="mt-2.5 rounded-xl bg-cta px-3.5 py-2 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
             disabled={busy}
             onClick={deployPool}
           >
-            Deploy Pool
+            Activate dividend pool
           </button>
         </div>
       ) : (
@@ -266,29 +245,51 @@ export function HolderDividendsPanel({
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Stat label="Total Staked" value={formatTokens(state.totalStaked)} />
             <Stat label="Your Staked" value={formatTokens(state.yourStaked)} />
-            <Stat label="Pending OKB / Quote Dividends" value={pendingLabel} />
+            <div className="col-span-2">
+              <Stat label="Claimable Dividends" value={pendingLabel} accent={state.pendingOkb > 0n || state.pendingQuote > 0n} />
+            </div>
           </div>
-          <label className="mt-3 block text-sm text-mute">
-            Stake amount
+          <label className="mt-3 block text-xs text-mute">
+            Stake or unstake amount
             <input
-              className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink"
+              className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-ink"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.0"
             />
           </label>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-sm font-semibold text-cta-ink" disabled={busy} onClick={stake}>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              className="rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
+              disabled={busy}
+              onClick={stake}
+            >
               Stake
             </button>
-            <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-sm" disabled={busy} onClick={unstake}>
+            <button
+              type="button"
+              className="rounded-lg border border-white/[0.1] bg-white/[0.02] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/25"
+              disabled={busy}
+              onClick={unstake}
+            >
               Unstake
             </button>
-            <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-sm" disabled={busy} onClick={claim}>
+            <button
+              type="button"
+              className="rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
+              disabled={busy}
+              onClick={claim}
+            >
               Claim
             </button>
-            <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-xs text-mute" disabled={busy} onClick={syncRewards}>
-              Sync Rewards
+            <button
+              type="button"
+              className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-xs text-mute hover:text-ink"
+              disabled={busy}
+              onClick={syncRewards}
+            >
+              Refresh rewards
             </button>
           </div>
         </>
@@ -297,19 +298,19 @@ export function HolderDividendsPanel({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
+    <div className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2">
       <div className="text-[11px] text-mute">{label}</div>
-      <div className="tabular mt-1 text-sm font-medium text-ink">{value}</div>
+      <div className={`tabular mt-0.5 text-sm font-medium ${accent ? "text-[#00E38A]" : "text-ink"}`}>{value}</div>
     </div>
   );
 }
 
 function parseAmount(value: string): bigint {
-  const trimmed = value.trim();
-  if (!trimmed) throw new Error("Enter a valid amount.");
-  const parsed = parseEther(trimmed);
+  const clean = value.trim();
+  if (!clean) throw new Error("Enter a token amount.");
+  const parsed = parseEther(clean);
   if (parsed <= 0n) throw new Error("Enter an amount greater than zero.");
   return parsed;
 }

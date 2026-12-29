@@ -6,9 +6,11 @@ import { isAddress, recoverMessageAddress, type Address } from "viem";
 import { HolderDividendsPanel } from "@/components/HolderDividendsPanel";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
 import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady } from "@/lib/config";
-import { formatOkb, formatTokens, pillAddr } from "@/lib/format";
+import { formatOkb, formatTokens, formatUsdCompact, pillAddr } from "@/lib/format";
+import { parseMetadata } from "@/lib/metadata";
 import {
   emptyProfile,
   ownershipMessage,
@@ -32,7 +34,7 @@ import {
 } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { assertSelectedChain, personalSign, walletErrorMessage } from "@/lib/wallet";
-import { explorerAddressUrl, viemChainFor } from "@/lib/chains";
+import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
 
 type Tab = "created" | "holdings" | "fees" | "activity";
 
@@ -53,6 +55,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<LocalProfile>(emptyProfile());
   const [owned, setOwned] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -83,7 +86,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         setReady(true);
         setTokens(state.tokens);
         setBalance(okb);
-        const held = [];
+        const held: { token: TokenRow; balance: bigint }[] = [];
         for (const token of state.tokens) {
           try {
             const bal = await readTokenBalance(wallet.chainKey, token.address, address);
@@ -105,7 +108,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
       } catch {
         if (!cancelled) {
           setReady(true);
-          setStatus("Could not read this profile from the current network.");
+          setStatus("Could not load this wallet profile right now.");
         }
       }
     })();
@@ -122,6 +125,11 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     () => (address ? tokens.filter((token) => token.feeRecipient.toLowerCase() === address.toLowerCase()) : []),
     [tokens, address],
   );
+  const tokenByAddress = useMemo(() => {
+    const map = new Map<string, TokenRow>();
+    for (const token of tokens) map.set(token.address.toLowerCase(), token);
+    return map;
+  }, [tokens]);
 
   async function saveProfile() {
     if (!address || !own) return;
@@ -129,6 +137,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
       const clean = sanitizeProfile(profile);
       writeLocalProfile(address, clean);
       setProfile(clean);
+      setEditing(false);
       setStatus("Profile saved on this device.");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Could not save profile.");
@@ -136,24 +145,28 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   }
 
   async function signOwnership() {
-    if (!address || !own || !wallet.provider) return setStatus("Connect this wallet to sign profile ownership.");
+    if (!address || !own || !wallet.provider) return setStatus("Connect this wallet to verify ownership.");
     try {
       const message = ownershipMessage(address);
       const signature = await personalSign(wallet.provider, address, message);
       const recovered = await recoverMessageAddress({ message, signature: signature as `0x${string}` });
-      if (recovered.toLowerCase() !== address.toLowerCase()) throw new Error("Signature does not match this address.");
+      if (recovered.toLowerCase() !== address.toLowerCase()) throw new Error("Signature does not match this wallet.");
       const next = writeLocalProfile(address, { ...profile, signature, signedMessage: message });
       setProfile(next);
       setOwned(true);
-      setStatus("Profile ownership signed.");
+      setStatus("Wallet ownership verified.");
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Could not sign profile ownership."));
+      setStatus(walletErrorMessage(err, "Could not verify wallet ownership."));
     }
   }
 
   async function collectAndClaim() {
-    if (!own || !wallet.account || !wallet.walletClient || !wallet.provider) return setStatus("Connect this wallet to collect and claim.");
-    if (!contractsReady(wallet.chainKey) || !LP_LOCKER_ADDRESS || !FEE_ROUTER_ADDRESS) return setStatus("Awaiting deployment.");
+    if (!own || !wallet.account || !wallet.walletClient || !wallet.provider) {
+      return setStatus("Connect this wallet to collect and claim fees.");
+    }
+    if (!contractsReady(wallet.chainKey) || !LP_LOCKER_ADDRESS || !FEE_ROUTER_ADDRESS) {
+      return setStatus("Fee claiming is not active on this network yet.");
+    }
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const client = getPublicClient(wallet.chainKey);
@@ -195,205 +208,535 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
       await client.waitForTransactionReceipt({ hash: claimHash });
       setStatus("Creator fees collected and claimed.");
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Collect and claim failed"));
+      setStatus(walletErrorMessage(err, "Could not claim creator fees."));
     }
   }
+
+  const tabs: readonly { id: Tab; label: string; count?: number }[] = [
+    { id: "created", label: "Tokens Created", count: ready ? created.length : undefined },
+    { id: "holdings", label: "Holdings", count: ready ? holdings.length : undefined },
+    { id: "fees", label: "Creator Fees", count: ready ? feeTokens.length : undefined },
+    { id: "activity", label: "Activity", count: ready ? created.length + tape.length : undefined },
+  ];
 
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Profile" />
-      <main className="mx-auto max-w-6xl px-3 py-4 sm:px-4">
+      <main className="mx-auto max-w-6xl px-3 py-5 sm:px-4">
         {status || wallet.status ? (
-          <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm" role="status">
+          <p
+            className="mb-4 rounded-xl border border-white/[0.08] bg-[#0C1017] px-3.5 py-2.5 text-sm text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+            role="status"
+          >
             {status || wallet.status}
           </p>
         ) : null}
+
         {!target ? (
-          <section className="panel rounded-2xl p-4">
-            <h1 className="font-display text-lg font-semibold">Profile</h1>
-            <p className="mt-2 text-sm text-mute">Connect a wallet to open your profile, or paste an address in the URL.</p>
+          <section className="panel relative overflow-hidden rounded-2xl p-6">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/50 to-transparent"
+            />
+            <h1 className="font-display text-xl font-semibold text-white">Profile</h1>
+            <p className="mt-2 max-w-md text-sm text-mute">
+              Connect your wallet to view your launches, token holdings, creator fees, and trade activity, or open any wallet address directly.
+            </p>
           </section>
         ) : !valid || !address ? (
-          <section className="panel rounded-2xl p-4">
-            <h1 className="font-display text-lg font-semibold">Invalid address</h1>
-            <p className="mt-2 text-sm text-mute">This profile URL is not a valid EVM address.</p>
+          <section className="panel relative overflow-hidden rounded-2xl p-6">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
+            />
+            <h1 className="font-display text-xl font-semibold text-white">Invalid address</h1>
+            <p className="mt-2 text-sm text-mute">
+              This link does not point to a valid X Layer wallet address. Check the address and try again.
+            </p>
+            <Link
+              href="/"
+              className="mt-4 inline-flex rounded-xl bg-cta px-3.5 py-2 text-sm font-semibold text-cta-ink hover:bg-cta-hover"
+            >
+              Back to Explore
+            </Link>
           </section>
         ) : (
           <>
-            <section className="panel rounded-2xl p-4">
-              <div className="flex items-start gap-3">
-                <Avatar address={address} />
-                <div className="min-w-0">
-                  <h1 className="font-display text-lg font-semibold">{profile.displayName || "Wallet profile"}</h1>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                    <span className="tabular">{pillAddr(address)}</span>
-                    <button
-                      className="rounded border border-line px-2 py-0.5 text-xs"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(address);
-                          setCopied(true);
-                        } catch {
-                          setCopied(false);
-                        }
-                      }}
-                    >
-                      {copied ? "Copied" : "Copy"}
-                    </button>
-                    <a className="text-xs text-cobalt" href={explorerAddressUrl(wallet.chainKey, address)} target="_blank" rel="noopener noreferrer">
-                      OKX Explorer
-                    </a>
+            {/* Wallet Identity & Summary Stats */}
+            <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
+              />
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                <div className="flex items-start gap-3.5">
+                  <WalletAvatar address={address} />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="font-display text-xl font-semibold tracking-tight text-white">
+                        {profile.displayName || "Wallet profile"}
+                      </h1>
+                      {owned ? (
+                        <span className="rounded-full border border-[#00E38A]/35 bg-[#00E38A]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#00E38A]">
+                          Verified owner
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="tabular rounded-lg border border-white/[0.08] bg-black/30 px-2 py-1 text-ink/90">
+                        {pillAddr(address)}
+                      </span>
+                      <button
+                        type="button"
+                        className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs text-mute transition-colors hover:border-white/20 hover:text-ink"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(address);
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 1800);
+                          } catch {
+                            setCopied(false);
+                          }
+                        }}
+                      >
+                        {copied ? "Copied" : "Copy address"}
+                      </button>
+                      <a
+                        className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs text-cobalt transition-colors hover:border-cobalt/40"
+                        href={explorerAddressUrl(wallet.chainKey, address)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        OKX Explorer ↗
+                      </a>
+                    </div>
+
+                    {profile.bio ? (
+                      <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-mute">{profile.bio}</p>
+                    ) : null}
+
+                    {profile.xHandle || profile.telegram ? (
+                      <div className="mt-2 flex flex-wrap gap-2 text-xs text-mute">
+                        {profile.xHandle ? (
+                          <span className="rounded-md border border-white/[0.07] bg-white/[0.02] px-2 py-0.5">
+                            X: {profile.xHandle}
+                          </span>
+                        ) : null}
+                        {profile.telegram ? (
+                          <span className="rounded-md border border-white/[0.07] bg-white/[0.02] px-2 py-0.5">
+                            Telegram: {profile.telegram}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
-                  <div className="mt-2 text-sm tabular">{formatOkb(balance)} OKB</div>
-                  {owned ? <div className="mt-1 text-xs text-emerald">Ownership signed</div> : null}
-                  {profile.bio ? <p className="mt-2 text-sm text-mute">{profile.bio}</p> : null}
                 </div>
+
+                {own ? (
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-white/25"
+                      onClick={() => setEditing((v) => !v)}
+                    >
+                      {editing ? "Close editor" : "Edit profile"}
+                    </button>
+                    {!owned ? (
+                      <button
+                        type="button"
+                        className="rounded-xl border border-[#00E38A]/35 bg-[#00E38A]/10 px-3 py-1.5 text-xs font-medium text-[#00E38A] transition-colors hover:bg-[#00E38A]/20"
+                        onClick={signOwnership}
+                      >
+                        Verify ownership
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-              {own ? (
-                <div className="mt-4 grid gap-2">
-                  <label className="text-sm text-mute">
+
+              {/* Clean Stat Tiles */}
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <ProfileStat label="OKB Balance" value={`${formatOkb(balance)} OKB`} />
+                <ProfileStat label="Tokens Created" value={ready ? String(created.length) : "—"} />
+                <ProfileStat label="Tokens Held" value={ready ? String(holdings.length) : "—"} />
+                <ProfileStat
+                  label="Claimable Fees"
+                  value={`${formatOkb(claimable)} OKB`}
+                  accent={claimable > 0n}
+                />
+              </div>
+
+              {/* Inline Profile Editor */}
+              {own && editing ? (
+                <div className="mt-4 grid gap-3 rounded-xl border border-white/[0.08] bg-black/25 p-4 sm:grid-cols-2">
+                  <label className="text-xs text-mute">
                     Display name
-                    <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={profile.displayName} onChange={(e) => setProfile({ ...profile, displayName: e.target.value })} />
+                    <input
+                      className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-ink"
+                      value={profile.displayName}
+                      placeholder="Your name or handle"
+                      onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
+                    />
                   </label>
-                  <label className="text-sm text-mute">
-                    Bio
-                    <textarea className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" rows={3} value={profile.bio} onChange={(e) => setProfile({ ...profile, bio: e.target.value })} />
-                  </label>
-                  <label className="text-sm text-mute">
+                  <label className="text-xs text-mute">
                     X handle
-                    <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={profile.xHandle} onChange={(e) => setProfile({ ...profile, xHandle: e.target.value })} />
+                    <input
+                      className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-ink"
+                      value={profile.xHandle}
+                      placeholder="@handle"
+                      onChange={(e) => setProfile({ ...profile, xHandle: e.target.value })}
+                    />
                   </label>
-                  <label className="text-sm text-mute">
+                  <label className="text-xs text-mute sm:col-span-2">
+                    Bio
+                    <textarea
+                      className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-ink"
+                      rows={2}
+                      placeholder="Short bio saved locally on this device"
+                      value={profile.bio}
+                      onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                    />
+                  </label>
+                  <label className="text-xs text-mute">
                     Telegram
-                    <input className="mt-1 w-full rounded border border-line px-3 py-2 text-ink" value={profile.telegram} onChange={(e) => setProfile({ ...profile, telegram: e.target.value })} />
+                    <input
+                      className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-ink"
+                      value={profile.telegram}
+                      placeholder="@username"
+                      onChange={(e) => setProfile({ ...profile, telegram: e.target.value })}
+                    />
                   </label>
-                  <div className="flex flex-wrap gap-2">
-                    <button className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-2 text-sm font-semibold text-cta-ink" onClick={saveProfile}>
+                  <div className="flex items-end gap-2">
+                    <button
+                      type="button"
+                      className="rounded-xl bg-cta px-4 py-2 text-sm font-semibold text-cta-ink hover:bg-cta-hover"
+                      onClick={saveProfile}
+                    >
                       Save profile
                     </button>
-                    <button className="rounded border border-line px-3 py-2 text-sm" onClick={signOwnership}>
-                      Sign ownership
+                    <button
+                      type="button"
+                      className="rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-mute hover:text-ink"
+                      onClick={() => setEditing(false)}
+                    >
+                      Cancel
                     </button>
                   </div>
                 </div>
               ) : null}
             </section>
 
-            <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Profile sections">
-              {(
-                [
-                  ["created", "Tokens Created"],
-                  ["holdings", "Holdings"],
-                  ["fees", "Creator Fees"],
-                  ["activity", "Activity"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={tab === id}
-                  className={`rounded-lg px-3 py-1.5 text-sm ${tab === id ? "bg-cta hover:bg-cta-hover text-cta-ink" : "border border-line text-mute"}`}
-                  onClick={() => setTab(id)}
-                >
-                  {label}
-                </button>
-              ))}
+            {/* Section Tabs */}
+            <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Profile sections">
+              {tabs.map((item) => {
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-cta text-cta-ink hover:bg-cta-hover"
+                        : "border border-white/[0.08] bg-[#0C1017] text-mute hover:border-white/20 hover:text-ink"
+                    }`}
+                    onClick={() => setTab(item.id)}
+                  >
+                    <span>{item.label}</span>
+                    {item.count !== undefined ? (
+                      <span
+                        className={`tabular rounded-md px-1.5 py-0.5 text-[11px] ${
+                          active ? "bg-black/15 text-cta-ink" : "bg-white/[0.05] text-mute"
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
 
-            <section className="panel mt-3 rounded-2xl p-3">
+            {/* Active Tab Content */}
+            <section className="panel mt-3 rounded-2xl p-4 sm:p-5">
               {tab === "created" ? (
                 created.length === 0 ? (
-                  <Empty text={!ready ? "Reading live markets." : deployed ? "This address has not launched a token on the current deployment." : "Awaiting deployment. Token count is 0."} />
+                  <Empty
+                    title={!ready ? "Loading tokens…" : "No tokens launched yet"}
+                    text={
+                      !ready
+                        ? "Fetching tokens created by this wallet."
+                        : "This wallet hasn't launched any tokens on OKPad yet."
+                    }
+                    cta={own ? { href: "/", label: "Launch a token" } : undefined}
+                  />
                 ) : (
-                  <ul className="grid gap-2">
-                    {created.map((token) => (
-                      <li key={token.address} className="rounded border border-line bg-raised p-3">
-                        <div className="font-medium">
-                          {token.name} <span className="text-mute">{token.symbol}</span>
-                        </div>
-                        <div className="mt-1 text-sm tabular text-mute">Market cap {formatOkb(token.marketCap)} OKB</div>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          <span className="rounded border border-line px-2 py-0.5 text-[11px] text-mute">Uniswap V3 1%</span>
-                          <Link href={`/token/${token.address}`} className="text-sm text-cobalt">
-                            Open token
-                          </Link>
-                        </div>
-                        <div className="mt-2">
-                          <HolderDividendsPanel token={token} compact onStatus={setStatus} />
-                        </div>
-                      </li>
-                    ))}
+                  <ul className="grid gap-3 sm:grid-cols-2">
+                    {created.map((token) => {
+                      const meta = parseMetadata(token.metadataURI);
+                      return (
+                        <li
+                          key={token.address}
+                          className="rounded-xl border border-white/[0.07] bg-[#101620]/90 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <Link href={`/token/${token.address}`} className="flex min-w-0 items-center gap-3 group">
+                              <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={40} />
+                              <div className="min-w-0">
+                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-[#00E38A]">
+                                  {token.name}
+                                </div>
+                                <div className="text-xs text-mute">{token.symbol}</div>
+                              </div>
+                            </Link>
+                            <Link
+                              href={`/token/${token.address}`}
+                              className="shrink-0 rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
+                            >
+                              Trade
+                            </Link>
+                          </div>
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 text-xs">
+                            <span className="tabular text-mute">
+                              Market cap{" "}
+                              <span className="font-medium text-ink">
+                                {token.marketCapUsd > 0 ? formatUsdCompact(token.marketCapUsd) : `${formatOkb(token.marketCap)} OKB`}
+                              </span>
+                            </span>
+                            <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] text-mute">
+                              Uniswap V3 · 1%
+                            </span>
+                          </div>
+                          <div className="mt-2.5">
+                            <HolderDividendsPanel token={token} compact onStatus={setStatus} />
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )
               ) : null}
+
               {tab === "holdings" ? (
                 holdings.length === 0 ? (
-                  <Empty text={!ready ? "Reading live markets." : deployed ? "This address holds no OKPad token balances in the current read." : "Awaiting deployment. Token count is 0."} />
+                  <Empty
+                    title={!ready ? "Loading holdings…" : "No token balances found"}
+                    text={
+                      !ready
+                        ? "Checking this wallet's balances across OKPad tokens."
+                        : "This wallet doesn't currently hold any OKPad tokens."
+                    }
+                    cta={{ href: "/", label: "Explore tokens" }}
+                  />
                 ) : (
-                  <ul className="grid gap-2">
-                    {holdings.map((row) => (
-                      <li key={row.token.address} className="rounded border border-line bg-raised p-3 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <Link href={`/token/${row.token.address}`} className="text-cobalt">
-                            {row.token.name} ({row.token.symbol})
-                          </Link>
-                          <span className="tabular">{formatTokens(row.balance)}</span>
-                        </div>
-                        <div className="mt-2">
-                          <HolderDividendsPanel token={row.token} compact onStatus={setStatus} />
-                        </div>
-                      </li>
-                    ))}
+                  <ul className="grid gap-3 sm:grid-cols-2">
+                    {holdings.map((row) => {
+                      const meta = parseMetadata(row.token.metadataURI);
+                      return (
+                        <li
+                          key={row.token.address}
+                          className="rounded-xl border border-white/[0.07] bg-[#101620]/90 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <Link href={`/token/${row.token.address}`} className="flex min-w-0 items-center gap-3 group">
+                              <TokenAvatar
+                                symbol={row.token.symbol}
+                                address={row.token.address}
+                                image={meta.image}
+                                size={38}
+                              />
+                              <div className="min-w-0">
+                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-[#00E38A]">
+                                  {row.token.name}
+                                </div>
+                                <div className="tabular text-xs text-mute">
+                                  {formatTokens(row.balance)} {row.token.symbol}
+                                </div>
+                              </div>
+                            </Link>
+                            <Link
+                              href={`/token/${row.token.address}`}
+                              className="shrink-0 rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
+                            >
+                              Trade
+                            </Link>
+                          </div>
+                          <div className="mt-2.5">
+                            <HolderDividendsPanel token={row.token} compact onStatus={setStatus} />
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )
               ) : null}
+
               {tab === "fees" ? (
-                <div>
-                  <div className="text-sm text-mute">Claimable 70% creator fees</div>
-                  <div className="tabular text-xl font-semibold">{formatOkb(claimable)} OKB</div>
-                  {own ? (
-                    <button className="mt-2 rounded bg-ink px-3 py-2 text-sm text-paper" onClick={collectAndClaim}>
-                      Collect & Claim
-                    </button>
-                  ) : null}
-                  <ul className="mt-3 grid gap-2">
-                    {feeTokens.length === 0 ? (
-                      <Empty text={!ready ? "Reading live markets." : deployed ? "This address is not a fee recipient on the current deployment." : "Awaiting deployment. Token count is 0."} />
-                    ) : (
-                      feeTokens.map((token) => {
-                        const share = feeShares.find((row) => row.token.toLowerCase() === token.address.toLowerCase())?.creatorShare ?? 0n;
+                <div className="space-y-4">
+                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-black/25 p-4 sm:flex-row sm:items-center">
+                    <div>
+                      <div className="text-xs uppercase tracking-[0.14em] text-mute">Claimable creator fees</div>
+                      <div className="tabular mt-1 text-2xl font-semibold text-white">{formatOkb(claimable)} OKB</div>
+                      <p className="mt-1 text-xs text-mute">
+                        Creators earn 70% of collected trading fees in OKB.
+                      </p>
+                    </div>
+                    {own ? (
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover"
+                        onClick={collectAndClaim}
+                      >
+                        Collect & Claim
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {feeTokens.length === 0 ? (
+                    <Empty
+                      title={!ready ? "Loading fee shares…" : "No fee-earning tokens yet"}
+                      text={
+                        !ready
+                          ? "Checking tokens configured to pay fees to this wallet."
+                          : "This wallet isn't set as the fee recipient for any OKPad tokens yet."
+                      }
+                    />
+                  ) : (
+                    <ul className="grid gap-2.5 sm:grid-cols-2">
+                      {feeTokens.map((token) => {
+                        const meta = parseMetadata(token.metadataURI);
+                        const share =
+                          feeShares.find((row) => row.token.toLowerCase() === token.address.toLowerCase())?.creatorShare ??
+                          0n;
                         return (
-                          <li key={token.address} className="rounded border border-line bg-raised p-3 text-sm">
-                            <Link href={`/token/${token.address}`} className="text-cobalt">
-                              {token.name} ({token.symbol})
+                          <li
+                            key={token.address}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#101620]/90 p-3.5"
+                          >
+                            <Link href={`/token/${token.address}`} className="flex min-w-0 items-center gap-3 group">
+                              <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={36} />
+                              <div className="min-w-0">
+                                <div className="truncate font-display text-sm font-medium text-white group-hover:text-[#00E38A]">
+                                  {token.name}
+                                </div>
+                                <div className="text-xs text-mute">{token.symbol}</div>
+                              </div>
                             </Link>
-                            <div className="mt-1 tabular text-mute">Accrued 70% share {formatOkb(share)} OKB</div>
+                            <div className="text-right">
+                              <div className="tabular text-sm font-semibold text-[#00E38A]">{formatOkb(share)} OKB</div>
+                              <div className="text-[11px] text-mute">Accrued share</div>
+                            </div>
                           </li>
                         );
-                      })
-                    )}
-                  </ul>
+                      })}
+                    </ul>
+                  )}
                 </div>
               ) : null}
+
               {tab === "activity" ? (
-                <div className="grid gap-2 text-sm">
-                  {created.map((token) => (
-                    <div key={`launch-${token.address}`} className="rounded border border-line bg-raised p-3">
-                      Launched {token.name} ({token.symbol})
-                    </div>
-                  ))}
-                  {tape.map((item) => (
-                    <div key={`${item.txHash}-${item.kind}`} className="rounded border border-line bg-raised p-3 tabular">
-                      {item.kind === "buy" ? "Buy" : "Sell"} {formatOkb(item.okb)} OKB
-                    </div>
-                  ))}
-                  {created.length === 0 && tape.length === 0 ? (
-                    <Empty text={!ready ? "Reading live markets." : deployed ? "No launches, buys, or sells for this address in the current read window." : "Awaiting deployment. Token count is 0."} />
-                  ) : null}
-                </div>
+                created.length === 0 && tape.length === 0 ? (
+                  <Empty
+                    title={!ready ? "Loading activity…" : "No recent activity"}
+                    text={
+                      !ready
+                        ? "Fetching recent launches and trades for this wallet."
+                        : "No recent launches, buys, or sells found for this wallet."
+                    }
+                  />
+                ) : (
+                  <ul className="divide-y divide-white/[0.06]">
+                    {created.map((token) => {
+                      const meta = parseMetadata(token.metadataURI);
+                      return (
+                        <li
+                          key={`launch-${token.address}`}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="inline-flex w-16 shrink-0 justify-center rounded-md border border-cobalt/30 bg-cobalt/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-cobalt">
+                              Launch
+                            </span>
+                            <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={28} />
+                            <Link
+                              href={`/token/${token.address}`}
+                              className="truncate text-sm font-medium text-white hover:text-[#00E38A]"
+                            >
+                              {token.name} <span className="text-mute">{token.symbol}</span>
+                            </Link>
+                          </div>
+                          <Link
+                            href={`/token/${token.address}`}
+                            className="text-xs font-medium text-cobalt hover:underline"
+                          >
+                            View token ↗
+                          </Link>
+                        </li>
+                      );
+                    })}
+                    {tape.map((item) => {
+                      const token = tokenByAddress.get(item.token.toLowerCase());
+                      const meta = token ? parseMetadata(token.metadataURI) : null;
+                      const isBuy = item.kind === "buy";
+                      return (
+                        <li
+                          key={`${item.txHash}-${item.kind}`}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={`inline-flex w-16 shrink-0 justify-center rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                                isBuy
+                                  ? "border-[#00E38A]/35 bg-[#00E38A]/10 text-[#00E38A]"
+                                  : "border-sell/35 bg-sell/10 text-sell"
+                              }`}
+                            >
+                              {isBuy ? "Buy" : "Sell"}
+                            </span>
+                            {token ? (
+                              <>
+                                <TokenAvatar
+                                  symbol={token.symbol}
+                                  address={token.address}
+                                  image={meta?.image}
+                                  size={28}
+                                />
+                                <Link
+                                  href={`/token/${token.address}`}
+                                  className="truncate text-sm font-medium text-white hover:text-[#00E38A]"
+                                >
+                                  {token.name} <span className="text-mute">{token.symbol}</span>
+                                </Link>
+                              </>
+                            ) : (
+                              <span className="text-sm text-mute">{pillAddr(item.token)}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className={`tabular text-sm font-medium ${isBuy ? "text-[#00E38A]" : "text-sell"}`}>
+                              {formatOkb(item.okb)} OKB
+                            </span>
+                            <a
+                              href={`${CHAINS[wallet.chainKey].explorer}/tx/${item.txHash}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-mute hover:text-cobalt"
+                            >
+                              Tx ↗
+                            </a>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
               ) : null}
             </section>
-            {ready && !deployed ? <p className="mt-3 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p> : null}
+            {ready && !deployed ? (
+              <p className="mt-3 text-xs text-mute">Network data is syncing. Counters will update automatically.</p>
+            ) : null}
           </>
         )}
       </main>
@@ -402,18 +745,65 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   );
 }
 
-function Avatar({ address }: { address: string }) {
+function WalletAvatar({ address }: { address: string }) {
   const hue = Number.parseInt(address.slice(2, 8), 16) % 360;
+  const hue2 = (hue + 46) % 360;
+  const initials = address.slice(2, 4).toUpperCase();
   return (
     <div
-      className="flex h-12 w-12 shrink-0 items-center justify-center rounded border border-line text-xs font-semibold tabular"
-      style={{ background: `hsl(${hue} 28% 18%)` }}
+      className="relative shrink-0 rounded-2xl p-[1.5px]"
+      style={{
+        width: 52,
+        height: 52,
+        background: `linear-gradient(140deg, hsl(${hue} 88% 62%), hsl(${hue2} 85% 56%))`,
+        boxShadow: `0 4px 16px hsla(${hue} 85% 50% / 0.2)`,
+      }}
+      aria-hidden="true"
     >
-      {address.slice(2, 4).toUpperCase()}
+      <div
+        className="flex h-full w-full items-center justify-center rounded-[14px] font-mono text-sm font-bold tracking-wider text-white"
+        style={{
+          background: `radial-gradient(120% 120% at 20% 0%, hsl(${hue} 44% 20%) 0%, #090d14 100%)`,
+        }}
+      >
+        {initials}
+      </div>
     </div>
   );
 }
 
-function Empty({ text }: { text: string }) {
-  return <p className="text-sm text-mute">{text}</p>;
+function ProfileStat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+      <div className="text-[11px] uppercase tracking-[0.12em] text-mute">{label}</div>
+      <div className={`tabular mt-1 text-base font-semibold ${accent ? "text-[#00E38A]" : "text-white"}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function Empty({
+  title,
+  text,
+  cta,
+}: {
+  title: string;
+  text: string;
+  cta?: { href: string; label: string };
+}) {
+  return (
+    <div className="rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
+      <div className="font-display text-sm font-semibold text-white">{title}</div>
+      <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-mute">{text}</p>
+      {cta ? (
+        <Link
+          href={cta.href}
+          className="mt-3.5 inline-flex rounded-xl bg-cta px-3.5 py-2 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
+        >
+          {cta.label}
+        </Link>
+      ) : null}
+    </div>
+  );
 }

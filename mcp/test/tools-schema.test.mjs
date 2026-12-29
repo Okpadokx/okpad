@@ -9,7 +9,7 @@ import { TOOLS, callTool, jsonReplacer, ToolInputError } from "../dist/tools.js"
 import { handleMessage, handleRaw, SERVER_NAME } from "../dist/server.js";
 
 const CREATOR = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A";
-const POOL = "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675";
+const POOL = "0x55E83fdbEc49Ed22a901C843b3c66f888568F91b";
 const plain = (v) => JSON.parse(JSON.stringify(v, jsonReplacer));
 
 async function expectInputError(name, args, pattern) {
@@ -113,7 +113,7 @@ test("okpad_list_quotes rejects unknown categories and filters valid ones", asyn
   await expectInputError("okpad_list_quotes", { category: "nope" }, /category must be one of/);
   await expectInputError("okpad_list_quotes", { category: 3 }, /category/);
   const all = plain(await callTool("okpad_list_quotes", undefined));
-  assert.equal(all.count, 32);
+  assert.equal(all.count, 29);
   assert.equal(all.quotes.length, QUOTE_ASSETS.length);
   let sum = 0;
   for (const category of ["native", "stable", "bluechip", "xstock"]) {
@@ -121,7 +121,7 @@ test("okpad_list_quotes rejects unknown categories and filters valid ones", asyn
     assert.ok(part.quotes.every((q) => q.category === category));
     sum += part.count;
   }
-  assert.equal(sum, 32);
+  assert.equal(sum, 29);
 });
 
 test("address inputs are validated on every token/pool tool", async () => {
