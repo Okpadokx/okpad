@@ -69,6 +69,7 @@ import {
   MIN_SLIPPAGE_PCT,
   parseSlippageBps,
   quoteTrade,
+  readHopSpotQuotePerOkb,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
 import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
@@ -1650,6 +1651,7 @@ function TradeView({
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState(0n);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [hopQuotePerOkb, setHopQuotePerOkb] = useState<bigint | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0n);
   const [holders, setHolders] = useState<{ address: Address; balance: bigint }[]>([]);
   const [payWithOkb, setPayWithOkb] = useState(true);
@@ -1661,6 +1663,29 @@ function TradeView({
   const hopDisabledForTax = Boolean(token && isNonOkb && token.extraTaxBps > 0);
   const effectivePayWithOkb = hopDisabledForTax ? false : payWithOkb;
   const useHop = Boolean(effectivePayWithOkb && isNonOkb);
+
+  // Spot rate of the OKB <-> quote leg(s), so price impact can be shown on the OKB multi-hop route.
+  useEffect(() => {
+    if (!token || !useHop) {
+      setHopQuotePerOkb(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () =>
+      readHopSpotQuotePerOkb(chainKey, token.quote)
+        .then((rate) => {
+          if (!cancelled) setHopQuotePerOkb(rate);
+        })
+        .catch(() => {
+          if (!cancelled) setHopQuotePerOkb(null);
+        });
+    void refresh();
+    const timer = setInterval(refresh, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [token, useHop, chainKey]);
 
   useEffect(() => {
     if (hopDisabledForTax && payWithOkb) {
@@ -1865,6 +1890,7 @@ function TradeView({
         tokenDecimals: token.tokenDecimals ?? 18,
         extraTaxBps: token.extraTaxBps,
         useHop,
+        hopQuotePerOkb,
       });
     }
   } catch {
