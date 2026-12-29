@@ -428,7 +428,7 @@ export default function DocsPage() {
                   <div className="tabular text-sm font-semibold leading-6 text-ink">20%</div>
                   <div className="text-sm font-semibold leading-6 text-ink">Buyback Reserve</div>
                   <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Accumulates in <code className="text-ink">pendingBuybackOKB</code> to permissionlessly buy back
+                    Accumulates in <code className="text-ink">pendingBuybackOKB</code> for the buyback executor to buy back
                     and burn the Main Platform Token once deployed and locked on-chain.
                   </p>
                 </div>

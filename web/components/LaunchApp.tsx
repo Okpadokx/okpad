@@ -1831,7 +1831,7 @@ function EarnView({
       }
       setStatus(
         parkedCount > 0
-          ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) remain parked until TWAP settles or are swapped in chunks."
+          ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) are parked until the pool TWAP is available or an authorized collector swaps them."
           : "Pool fees collected.",
       );
       onDone();
@@ -2095,7 +2095,7 @@ function BurnView({
           <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
             <div className="font-display text-sm font-semibold text-white">No burns yet</div>
             <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-mute">
-              Once the platform token launches, anyone can trigger a buyback and every burn transaction will appear here.
+              Once the platform token launches, the buyback executor runs buybacks and every burn transaction will appear here.
             </p>
           </div>
         ) : (

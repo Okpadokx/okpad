@@ -4,7 +4,7 @@ Technical specification of the OKPad protocol on X Layer. Every constant, formul
 
 OKPad has two generations:
 
-- **V1.2 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Six core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).
+- **V1.3 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Six core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).
 - **V2 (in the repository, not deployed):** a Uniswap V4 hook design (`contracts/src/v2/`). Nothing in V2 holds mainnet funds today.
 
 ## 1. Components
@@ -59,11 +59,11 @@ DirectLaunchFactory
 ### 2.3 Deterministic token address
 
 ```
-deploySalt = keccak256(abi.encode(creator, salt, launchNonce))
+deploySalt = keccak256(abi.encode(creator, salt, creatorNonce[creator]))
 token      = CREATE2(factory, deploySalt, keccak256(creationCode ‖ abi.encode(name, symbol, factory)))
 ```
 
-`launchNonce` increments on every launch, so a salt mined for a predicted address becomes invalid if another launch lands first. `predictToken` is a view helper for this calculation. If the predicted address already has code, the launch reverts with `SaltUsed`.
+`creatorNonce[creator]` increments on each launch by that creator, so launches by other creators cannot change a mined salt; only the same creator launching first changes it. `predictToken` is a view helper for this calculation. If the predicted address already has code, the launch reverts with `SaltUsed`.
 
 ### 2.4 Pool and price
 
@@ -125,7 +125,7 @@ The 20% share accumulates in `pendingBuybackOKB` or `pendingBuybackQuote[quote]`
 - `executeBuybackAndBurn(minTokensOut)`: wraps the pending OKB into WOKB, swaps WOKB → `mainToken` on the 1% pool, and burns the bought tokens with `LaunchpadToken.burn`.
 - `executeBuybackAndBurnQuote(quote, minTokensOut)`: swaps the pending quote into WOKB (`_swapQuoteToWokb` tries fee tiers 500, 3000, 10,000 directly, then two-hop routes through USDC, USDG, or USDT0), unwraps WOKB to native OKB, then buys and burns.
 
-Both functions are permissionless and take a caller-supplied `minTokensOut`. Live state: `mainToken == address(0)` and `mainTokenLocked == false`, so no buyback has executed.
+Both functions are restricted to the owner-set `buybackExecutor` and take a caller-supplied `amountIn` plus nonzero minimum outputs. Live state: `mainToken == address(0)` and `mainTokenLocked == false`, so no buyback has executed.
 
 Known limitation in the deployed `FeeRouter`: `executeBuybackAndBurnQuote` calls `IWOKB.withdraw`, which sends native OKB to `FeeRouter`, but `FeeRouter` has no `receive()` or payable `fallback()`. The unwrap therefore reverts, and the quote buyback path cannot complete until a new `FeeRouter` is deployed. The deployed contracts are immutable, so this is documented rather than patched in place.
 

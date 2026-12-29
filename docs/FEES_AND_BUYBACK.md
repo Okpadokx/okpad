@@ -28,7 +28,7 @@ At launch time, a creator may configure `extraTaxBps` between `0` and `500` bps 
 - Routed into `FeeRouter` with the exact same `70% / 10% / 20%` split.
 - Note: Launch-time initial buys execute atomically inside `DirectLaunchFactory` and do not incur `extraTaxBps`.
 
-Current V1.2 fee-split and dividend proofs are recorded in [`docs/V1_2_MAINNET_VERIFICATION.md`](./V1_2_MAINNET_VERIFICATION.md).
+Current V1.3 fee-split and dividend proofs are recorded in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
 
 ### Historical V1 Mainnet `196` Verified Split Proof (`OKTAX3`, 300 bps)
 - **50% Sell via `TaxRouter.sellForQuote`** (`0xc0bb093d25572e5102e3438f21e85bdd00a9ba8956df1b38ab4e7c9e7d2edb86`):
@@ -42,4 +42,4 @@ Current V1.2 fee-split and dividend proofs are recorded in [`docs/V1_2_MAINNET_V
 ## 4. Buyback & Burn Reserve
 - The 20% buyback share accumulates in `FeeRouter.pendingBuybackOKB` (or `pendingBuybackQuote[quote]` for non-OKB quotes).
 - While `mainTokenLocked == false`, `executeBuybackAndBurn()` reverts with `MainTokenNotLocked()` and funds remain safely segregated on `FeeRouter`.
-- Once the platform main token is locked via one-shot `setAndLockMainToken(address)`, anyone can permissionlessly call `executeBuybackAndBurn(minTokensOut)` to market-buy and burn the main token on Uniswap V3.
+- Once the platform main token is locked via one-shot `setAndLockMainToken(address)`, only the owner-set `buybackExecutor` can call `executeBuybackAndBurn(amountIn, minTokensOut)` to market-buy and burn the main token on Uniswap V3.
