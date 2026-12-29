@@ -6,6 +6,13 @@ All notable changes to OKPad are documented in this file.
 
 ---
 
+## [1.5.2] - 2026-12-28
+
+### Changed
+- **Clean Explore and Leaderboard feeds:** The two internal pre-launch E2E verification tokens, `V11TEST` (`0x744fa9A12B62393Af0557af5CC71821B78Cd066a`) and `V11DIV` (`0x10393dE19F9964a47C320EC6A208574e43611603`), are now filtered out of the default Explore feed, its live trade tape and token count, the Leaderboard (Top Markets, Top Creators, and Top Traders), and the jump-search token list, so the public launchpad shows no test entries. They are listed in `HIDDEN_EXPLORE_TOKENS` in [`web/lib/config.ts`](./web/lib/config.ts). Both tokens remain live on X Layer Mainnet `196` and fully accessible through their direct `/token/<address>` pages, and `/api/snapshot` and `/api/token/<address>/market` still return them unchanged. The empty Explore state now reads "No tokens launched yet" with a Launch Token button. See [Explore Feed Visibility](./docs/V1_1_MAINNET_VERIFICATION.md#explore-feed-visibility).
+
+---
+
 ## [1.5.1] - 2026-12-28
 
 **Quote registry alignment, verification scripts, and share preview refresh**

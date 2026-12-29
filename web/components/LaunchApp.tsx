@@ -29,6 +29,8 @@ import {
   LAUNCHPAD_ADDRESS,
   LP_LOCKER_ADDRESS,
   holderDividendFactoryReady,
+  isHiddenExploreToken,
+  visibleExploreTokens,
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
 import { findXbtcSafeLaunchSalt, isTokenBelowQuote, isXbtcQuote, predictLaunchTokenAddress } from "@/lib/vanity";
@@ -298,9 +300,17 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
     readCreatorFees(chainKey, account).then(setCreatorClaim).catch(() => setCreatorClaim(0n));
   }, [account, chainKey, feeRouter]);
 
+  // Internal pre-launch verification tokens stay out of the Explore feed (see HIDDEN_EXPLORE_TOKENS).
+  const exploreTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
+  const exploreTape = useMemo(() => tape.filter((item) => !isHiddenExploreToken(item.token)), [tape]);
+  const exploreStats = useMemo(
+    () => ({ ...stats, tokensLaunched: exploreTokens.length }),
+    [stats, exploreTokens],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    let rows = tokens.filter(
+    let rows = exploreTokens.filter(
       (t) => !q || t.name.toLowerCase().includes(q) || t.symbol.toLowerCase().includes(q) || t.address.toLowerCase().includes(q),
     );
     if (filter === "watch") rows = rows.filter((token) => watchlist.includes(token.address.toLowerCase()));
@@ -335,7 +345,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
       rows = [...rows].sort((a, b) => move(b) - move(a));
     } else rows = [...rows].sort((a, b) => Number(b.createdAt - a.createdAt));
     return rows;
-  }, [tokens, query, filter, swaps, watchlist, quoteFilter, dividendTokens]);
+  }, [exploreTokens, query, filter, swaps, watchlist, quoteFilter, dividendTokens]);
 
   const active = tokens.find((t) => t.address === selected) || tokens[0] || null;
   const rawStatus = status || session.status;
@@ -415,8 +425,8 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             setQuery={setQuery}
             filter={filter}
             setFilter={setFilter}
-            tape={tape}
-            stats={stats}
+            tape={exploreTape}
+            stats={exploreStats}
             watchlist={watchlist}
             dividendsChecked={dividendsChecked}
             onToggleWatch={(addr) => setWatchlist(toggleWatchlist(addr))}
@@ -758,7 +768,7 @@ function ExploreView({
                       ? "No dividend tokens"
                       : query
                         ? "No matching tokens"
-                        : "No live markets"}
+                        : "No tokens launched yet"}
               </div>
               <p className="mt-1 text-sm text-mute">
                 {filter === "watch"
@@ -770,9 +780,18 @@ function ExploreView({
                       : query
                         ? "Try another name, ticker, or contract address."
                         : deployed
-                    ? "No tokens launched on this deployment yet."
+                    ? "Be the first to launch a token on X Layer."
                     : "Awaiting deployment. Token count is 0."}
               </p>
+              {deployed && !query && filter !== "watch" && filter !== "tax" && filter !== "dividends" ? (
+                <button
+                  type="button"
+                  onClick={onLaunch}
+                  className="mt-4 inline-flex h-8 items-center justify-center rounded-lg bg-cta px-3.5 text-xs font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-cta-glow sm:text-sm"
+                >
+                  Launch Token
+                </button>
+              ) : null}
             </div>
           ) : (
             <div className="grid gap-1.5">

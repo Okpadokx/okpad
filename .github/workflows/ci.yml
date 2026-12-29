@@ -107,7 +107,7 @@ jobs:
         run: npm ci
       - name: Run web security & market data unit tests
         working-directory: web
-        run: node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts
+        run: node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts lib/__tests__/hiddenExploreTokens.test.ts
       - name: Check frontend ABIs against compiled contracts
         working-directory: web
         run: node scripts/check-abi.mjs
