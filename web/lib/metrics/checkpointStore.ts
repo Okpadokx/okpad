@@ -22,7 +22,21 @@ export type MetricsCheckpoint = {
   buybacks: Array<[string, DecodedBuybackEvent]>;
   launchFeeUpdates: Array<[string, DecodedLaunchFeeEvent]>;
   dividendEvents: Array<[string, DecodedDividendEvent]>;
+  /** Daily swap totals for swaps older than the raw retention window (compact snapshots). */
+  swapRollups?: SwapRollup[];
   savedAtMs: number;
+};
+
+/**
+ * Aggregated swaps for one UTC day, one launched token. Used so published snapshots stay
+ * small: raw swaps are only kept for the recent window needed by the 24h figures.
+ */
+export type SwapRollup = {
+  date: string;
+  token: string;
+  quote: string;
+  quoteVolume: bigint;
+  trades: number;
 };
 
 export interface MetricsCheckpointStore {
@@ -62,6 +76,7 @@ type SerializedCheckpoint = {
     amount: string;
     blockNumber: string;
   }]>;
+  swapRollups?: Array<Omit<SwapRollup, "quoteVolume"> & { quoteVolume: string }>;
   savedAtMs: number;
 };
 
@@ -117,6 +132,7 @@ export function serializeCheckpoint(cp: MetricsCheckpoint): string {
         blockNumber: ev.blockNumber.toString(),
       },
     ]),
+    swapRollups: (cp.swapRollups ?? []).map((r) => ({ ...r, quoteVolume: r.quoteVolume.toString() })),
     savedAtMs: cp.savedAtMs,
   };
   return JSON.stringify(payload);
@@ -178,6 +194,15 @@ export function deserializeCheckpoint(raw: string, expectedScopeKey: string): Me
           blockNumber: BigInt(ev.blockNumber),
         },
       ]),
+      swapRollups: (parsed.swapRollups ?? [])
+        .filter((r) => r && typeof r.date === "string" && typeof r.token === "string" && typeof r.quote === "string")
+        .map((r) => ({
+          date: r.date,
+          token: r.token,
+          quote: r.quote,
+          quoteVolume: BigInt(r.quoteVolume),
+          trades: Number(r.trades) || 0,
+        })),
       savedAtMs: typeof parsed.savedAtMs === "number" ? parsed.savedAtMs : 0,
     };
   } catch {
@@ -289,6 +314,101 @@ export class MemoryMetricsCheckpointStore implements MetricsCheckpointStore {
   }
 }
 
+export type PublishedSnapshotStoreOptions = {
+  url: string;
+  /** Local file cache used to remember the last download and this instance's own progress. */
+  fileCache?: FileMetricsCheckpointStore;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+  /** Re-download the published snapshot at most this often per instance. */
+  refreshMs?: number;
+};
+
+function rangeSpan(cp: MetricsCheckpoint): bigint {
+  if (cp.oldestScanned > cp.newestScanned) return 0n;
+  return cp.newestScanned - cp.oldestScanned + 1n;
+}
+
+/**
+ * Durable history without a paid store: a scheduled GitHub Actions job writes a compact
+ * checkpoint to the `metrics-data` branch of the public repo, and the API downloads it
+ * (raw.githubusercontent.com) and tops it up with recent blocks.
+ *
+ * Load order: the published snapshot and the local file cache are both read; whichever
+ * covers more blocks wins, and when both cover the same range the one scanned closer to
+ * the head wins. Saves only go to the local file cache (serverless instances cannot write
+ * to GitHub), which keeps warm instances fast between snapshot refreshes.
+ */
+export class PublishedSnapshotMetricsStore implements MetricsCheckpointStore {
+  readonly kind: MetricsStorageKind = "snapshot";
+  private readonly url: string;
+  private readonly fileCache: FileMetricsCheckpointStore | null;
+  private readonly fetchFn: typeof fetch;
+  private readonly timeoutMs: number;
+  private readonly refreshMs: number;
+  private downloaded: { scopeKey: string; checkpoint: MetricsCheckpoint | null; atMs: number } | null = null;
+
+  constructor(options: PublishedSnapshotStoreOptions) {
+    this.url = options.url;
+    this.fileCache = options.fileCache ?? null;
+    this.fetchFn = options.fetchFn ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? 4_000;
+    this.refreshMs = options.refreshMs ?? 5 * 60_000;
+  }
+
+  private async download(scopeKey: string): Promise<MetricsCheckpoint | null> {
+    const now = Date.now();
+    if (
+      this.downloaded &&
+      this.downloaded.scopeKey === scopeKey &&
+      now - this.downloaded.atMs < this.refreshMs
+    ) {
+      return this.downloaded.checkpoint;
+    }
+    let checkpoint: MetricsCheckpoint | null = null;
+    try {
+      const sep = this.url.includes("?") ? "&" : "?";
+      const res = await this.fetchFn(`${this.url}${sep}t=${Math.floor(now / this.refreshMs)}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (res.ok) {
+        checkpoint = deserializeCheckpoint(await res.text(), scopeKey);
+      }
+    } catch {
+      checkpoint = null;
+    }
+    if (checkpoint) {
+      this.downloaded = { scopeKey, checkpoint, atMs: now };
+    } else if (this.downloaded?.scopeKey === scopeKey) {
+      // Keep serving the last good download if a refresh fails.
+      return this.downloaded.checkpoint;
+    }
+    return checkpoint;
+  }
+
+  async load(scopeKey: string): Promise<MetricsCheckpoint | null> {
+    const [published, local] = await Promise.all([
+      this.download(scopeKey),
+      this.fileCache ? this.fileCache.load(scopeKey) : Promise.resolve(null),
+    ]);
+    if (!published) return local;
+    if (!local) return published;
+    const pubSpan = rangeSpan(published);
+    const locSpan = rangeSpan(local);
+    if (locSpan > pubSpan) return local;
+    if (pubSpan > locSpan) return published;
+    return local.newestScanned > published.newestScanned ? local : published;
+  }
+
+  async save(checkpoint: MetricsCheckpoint): Promise<void> {
+    if (this.fileCache) await this.fileCache.save(checkpoint);
+  }
+}
+
+export const DEFAULT_METRICS_SNAPSHOT_URL =
+  "https://raw.githubusercontent.com/Okpadokx/okpad/metrics-data/metrics/mainnet.json";
+
 let cachedStore: MetricsCheckpointStore | null = null;
 
 export function getMetricsCheckpointStore(): MetricsCheckpointStore {
@@ -301,7 +421,13 @@ export function getMetricsCheckpointStore(): MetricsCheckpointStore {
   }
   const customDir = (process.env.METRICS_CHECKPOINT_DIR || "").trim();
   const dir = customDir || path.join(os.tmpdir(), "okpad-metrics");
-  cachedStore = new FileMetricsCheckpointStore(dir);
+  const fileCache = new FileMetricsCheckpointStore(dir);
+  const snapshotUrl = (process.env.METRICS_SNAPSHOT_URL ?? DEFAULT_METRICS_SNAPSHOT_URL).trim();
+  if (snapshotUrl && snapshotUrl.toLowerCase() !== "off") {
+    cachedStore = new PublishedSnapshotMetricsStore({ url: snapshotUrl, fileCache });
+    return cachedStore;
+  }
+  cachedStore = fileCache;
   return cachedStore;
 }
 

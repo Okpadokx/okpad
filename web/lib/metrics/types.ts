@@ -62,7 +62,7 @@ export type MetricsSplit = {
   buybackBps: number;
 };
 
-export type MetricsStorageKind = "kv" | "file" | "memory";
+export type MetricsStorageKind = "kv" | "file" | "memory" | "snapshot";
 
 export type MetricsCoverage = {
   complete: boolean;
@@ -196,12 +196,22 @@ export type DecodedDividendEvent = {
   logIndex: number;
 };
 
+export type SwapDailyRollup = {
+  date: string;
+  token: string;
+  quote: string;
+  quoteVolume: bigint;
+  trades: number;
+};
+
 export type IndexedMetricsEvents = {
   feeRouted: DecodedFeeRoutedEvent[];
   swaps: DecodedSwapEvent[];
   buybacks: DecodedBuybackEvent[];
   launchFeeUpdates: DecodedLaunchFeeEvent[];
   dividendEvents: DecodedDividendEvent[];
+  /** Daily swap totals for older swaps that are no longer stored raw. */
+  swapRollups?: SwapDailyRollup[];
   scannedFromBlock: bigint;
   scannedToBlock: bigint;
   deployBlock?: bigint;

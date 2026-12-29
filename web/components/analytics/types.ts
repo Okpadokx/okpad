@@ -59,7 +59,7 @@ export interface MetricsCoverage {
   scannedBlocks: number;
   totalBlocks: number;
   percentScanned: number;
-  storage: "kv" | "file" | "memory";
+  storage: "kv" | "file" | "memory" | "snapshot";
   note: string | null;
 }
 
@@ -211,7 +211,7 @@ function parseCoverage(raw: unknown): MetricsCoverage | undefined {
   const c = raw as Record<string, unknown>;
   const storageRaw = asString(c.storage, "memory");
   const storage: MetricsCoverage["storage"] =
-    storageRaw === "kv" || storageRaw === "file" ? storageRaw : "memory";
+    storageRaw === "kv" || storageRaw === "file" || storageRaw === "snapshot" ? storageRaw : "memory";
   return {
     complete: Boolean(c.complete),
     fromBlock: asString(c.fromBlock, "0"),

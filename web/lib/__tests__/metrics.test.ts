@@ -34,7 +34,8 @@ function baseState(overrides: Partial<OnChainProtocolState> = {}): OnChainProtoc
     mainToken: ZERO,
     mainTokenLocked: false,
     mainTokenDecimals: 18,
-    pendingBuybackOKB: 5n * 10n ** 17n, // 0.5 OKB
+    // 0.5 OKB from visible tokens + 2 OKB buyback share of the hidden 10 OKB fee below
+    pendingBuybackOKB: 25n * 10n ** 17n,
     pendingBuybackByQuote: { [USDC.toLowerCase()]: 25_000_000n }, // 25 USDC
     totalOkbSpentOnBuybacks: 0n,
     totalMainTokenBurned: 0n,
@@ -657,7 +658,6 @@ test("dividend ABIs align with HolderDividendPool.sol and IHolderDividendFactory
     metricsDividendPoolAbi.filter((i) => "name" in i).map((i) => String(i.name)),
   );
   for (const required of [
-    "streamInfo",
     "roundCount",
     "roundInfo",
     "currentRoundInfo",
@@ -700,4 +700,74 @@ test("scanLogsAdaptive tracks only contiguous completed chunks on budget cutoff 
   assert.equal(res.hasScanned, true);
   assert.equal(res.scannedToBlock, 1000n);
   assert.ok(res.scannedFromBlock > 1n);
+});
+
+test("public buyback reserve excludes hidden verification tokens and matches zero public fees", () => {
+  const hiddenOnly = baseState({
+    tokens: baseState().tokens.filter((t) => t.address === HIDDEN_V14),
+    pendingBuybackOKB: 331_236_241_109_530n,
+    pendingBuybackByQuote: {},
+    dividendPools: [],
+  });
+  const hiddenFee = {
+    kind: "okb" as const,
+    token: HIDDEN_V14,
+    quote: WOKB,
+    feeRecipient: CREATOR,
+    totalFee: 1_656_181_205_547_650n,
+    creatorShare: 1_159_326_843_883_355n,
+    treasuryShare: 165_618_120_554_765n,
+    buybackShare: 331_236_241_109_530n,
+    blockNumber: 79_796_187n,
+    timestamp: ONE_HOUR_AGO,
+    txHash: "0x00000000000000000000000000000000000000000000000000000000000000aa" as const,
+    logIndex: 0,
+  };
+  const prices = { [WOKB.toLowerCase()]: 85, [USDC.toLowerCase()]: 1 };
+  const pub = computeMetricsResponse({
+    state: hiddenOnly,
+    events: baseEvents({ feeRouted: [hiddenFee], swaps: [] }),
+    usdPricesByAddress: prices,
+    nowMs: NOW_MS,
+  });
+  assert.equal(pub.totals.feesUsd, 0);
+  assert.equal(pub.totals.launches, 0);
+  assert.equal(pub.buyback.reserveUsd, 0);
+  assert.equal(pub.byAsset.find((a) => a.symbol === "OKB")?.buybackReserve, "0");
+
+  const all = computeMetricsResponse({
+    state: hiddenOnly,
+    events: baseEvents({ feeRouted: [hiddenFee], swaps: [] }),
+    usdPricesByAddress: prices,
+    nowMs: NOW_MS,
+    includeHiddenTokens: true,
+  });
+  assert.equal(all.byAsset.find((a) => a.symbol === "OKB")?.buybackReserve, "0.00033123624110953");
+
+  const partial = computeMetricsResponse({
+    state: hiddenOnly,
+    events: baseEvents({ feeRouted: [], swaps: [], completeHistory: false }),
+    usdPricesByAddress: prices,
+    nowMs: NOW_MS,
+  });
+  assert.equal(partial.buyback.reserveUsd, 0);
+});
+
+test("swap rollups from compact snapshots count toward total and daily volume but not hidden tokens", () => {
+  const date = new Date(TWO_DAYS_AGO * 1000).toISOString().slice(0, 10);
+  const res = computeMetricsResponse({
+    state: baseState(),
+    events: baseEvents({
+      swapRollups: [
+        { date, token: TOKEN_STD, quote: WOKB, quoteVolume: 4n * 10n ** 18n, trades: 3 },
+        { date, token: HIDDEN_V14, quote: WOKB, quoteVolume: 9n * 10n ** 18n, trades: 5 },
+      ],
+    }),
+    usdPricesByAddress: { [WOKB.toLowerCase()]: 50, [USDC.toLowerCase()]: 1 },
+    nowMs: NOW_MS,
+  });
+  assert.equal(res.totals.volumeUsd, 900);
+  assert.equal(res.totals.trades, 5);
+  assert.equal(res.daily.find((d) => d.date === date)?.volumeUsd, 700);
+  assert.equal(res.last24h.volumeUsd, 200);
 });

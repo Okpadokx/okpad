@@ -31,7 +31,7 @@ import {
   metricsV3PoolAbi,
 } from "./abis.ts";
 import { computeMetricsResponse } from "./aggregate.ts";
-import { getMetricsCheckpointStore } from "./checkpointStore.ts";
+import { getMetricsCheckpointStore, type SwapRollup } from "./checkpointStore.ts";
 import {
   MetricsRpcClient,
   metricsRpcUrlsFor,
@@ -77,6 +77,7 @@ type EventCacheState = {
   buybacks: Map<string, DecodedBuybackEvent>;
   launchFeeUpdates: Map<string, DecodedLaunchFeeEvent>;
   dividendEvents: Map<string, DecodedDividendEvent>;
+  swapRollups: SwapRollup[];
 };
 
 const responseCache = new Map<ChainKey, ResponseCacheEntry>();
@@ -387,7 +388,15 @@ export async function readOnChainProtocolState(
   for (const dp of visibleDivPools) {
     extraCalls.push({
       target: dp.pool,
-      callData: encodeFunctionData({ abi: metricsDividendPoolAbi, functionName: "streamInfo" }),
+      callData: encodeFunctionData({ abi: metricsDividendPoolAbi, functionName: "rewardAsset" }),
+    });
+    extraCalls.push({
+      target: dp.pool,
+      callData: encodeFunctionData({ abi: metricsDividendPoolAbi, functionName: "totalReceived" }),
+    });
+    extraCalls.push({
+      target: dp.pool,
+      callData: encodeFunctionData({ abi: metricsDividendPoolAbi, functionName: "totalClaimed" }),
     });
     extraCalls.push({
       target: dp.pool,
@@ -405,33 +414,19 @@ export async function readOnChainProtocolState(
 
   const dividendPools: DividendPoolSnapshot[] = [];
   for (const dp of visibleDivPools) {
-    const streamRow = extraRows[extraCursor++];
-    const roundRow = extraRows[extraCursor++];
-    const stream = decodeRow<readonly [Address, bigint, bigint, bigint, number, number, bigint, bigint, bigint, bigint]>(
-      streamRow,
-      metricsDividendPoolAbi,
-      "streamInfo",
-    );
-    const roundCount = decodeRow<bigint>(roundRow, metricsDividendPoolAbi, "roundCount") ?? 0n;
-    if (stream) {
-      dividendPools.push({
-        launchToken: dp.launchToken,
-        pool: dp.pool,
-        rewardAsset: stream[0],
-        totalReceived: stream[7],
-        totalClaimed: stream[8],
-        roundCount,
-      });
-    } else {
-      dividendPools.push({
-        launchToken: dp.launchToken,
-        pool: dp.pool,
-        rewardAsset: dp.quote.toLowerCase() === wokb.toLowerCase() ? ZERO_ADDRESS : dp.quote,
-        totalReceived: 0n,
-        totalClaimed: 0n,
-        roundCount,
-      });
-    }
+    const rewardAsset = decodeRow<Address>(extraRows[extraCursor++], metricsDividendPoolAbi, "rewardAsset");
+    const totalReceived = decodeRow<bigint>(extraRows[extraCursor++], metricsDividendPoolAbi, "totalReceived");
+    const totalClaimed = decodeRow<bigint>(extraRows[extraCursor++], metricsDividendPoolAbi, "totalClaimed");
+    const roundCount = decodeRow<bigint>(extraRows[extraCursor++], metricsDividendPoolAbi, "roundCount") ?? 0n;
+    dividendPools.push({
+      launchToken: dp.launchToken,
+      pool: dp.pool,
+      rewardAsset:
+        rewardAsset ?? (dp.quote.toLowerCase() === wokb.toLowerCase() ? ZERO_ADDRESS : dp.quote),
+      totalReceived: totalReceived ?? 0n,
+      totalClaimed: totalClaimed ?? 0n,
+      roundCount,
+    });
   }
 
   return {
@@ -467,14 +462,14 @@ function ingestRawLogs(
   timestamps: Map<bigint, number>,
   state: OnChainProtocolState,
   cache: EventCacheState,
-  includeHiddenTokens = false,
+  _includeHiddenTokens = false,
 ): void {
+  void _includeHiddenTokens;
   const feeRouterLower = FEE_ROUTER_ADDRESS.toLowerCase();
   const launchpadLower = LAUNCHPAD_ADDRESS.toLowerCase();
   const poolToToken = new Map<string, TokenMetricsInfo>();
   const divPoolToToken = new Map<string, TokenMetricsInfo>();
   for (const t of state.tokens) {
-    if (!includeHiddenTokens && isHiddenExploreToken(t.address)) continue;
     poolToToken.set(t.pool.toLowerCase(), t);
     if (t.dividendPool) divPoolToToken.set(t.dividendPool.toLowerCase(), t);
   }
@@ -647,6 +642,10 @@ function ingestRawLogs(
   }
 }
 
+export function metricsScopeKey(chainKey: ChainKey): string {
+  return `${chainKey}:${FEE_ROUTER_ADDRESS.toLowerCase()}:${LAUNCHPAD_ADDRESS.toLowerCase()}:${DEPLOY_BLOCK.toString()}:all`;
+}
+
 export async function syncProtocolEvents(
   client: MetricsRpcClient,
   chainKey: ChainKey,
@@ -658,7 +657,10 @@ export async function syncProtocolEvents(
   const chunkSize = options?.chunkSize ?? DEFAULT_LOG_CHUNK_SIZE;
   const concurrency = options?.concurrency ?? DEFAULT_SCAN_CONCURRENCY;
   const store = getMetricsCheckpointStore();
-  const scopeKey = `${chainKey}:${FEE_ROUTER_ADDRESS.toLowerCase()}:${LAUNCHPAD_ADDRESS.toLowerCase()}:${DEPLOY_BLOCK.toString()}:${includeHiddenTokens ? "all" : "public"}`;
+  // One scope for public and internal views: hidden verification tokens are indexed too so the
+  // public view can subtract their share of the buyback reserve, and filtered at aggregation.
+  void includeHiddenTokens;
+  const scopeKey = metricsScopeKey(chainKey);
 
   let cache = eventCacheByChain.get(chainKey);
   if (!cache || cache.scopeKey !== scopeKey) {
@@ -674,6 +676,7 @@ export async function syncProtocolEvents(
         buybacks: new Map(persisted.buybacks),
         launchFeeUpdates: new Map(persisted.launchFeeUpdates),
         dividendEvents: new Map(persisted.dividendEvents),
+        swapRollups: persisted.swapRollups ?? [],
       };
     } else {
       cache = {
@@ -686,33 +689,18 @@ export async function syncProtocolEvents(
         buybacks: new Map(),
         launchFeeUpdates: new Map(),
         dividendEvents: new Map(),
+        swapRollups: [],
       };
     }
     eventCacheByChain.set(chainKey, cache);
-  }
-
-  const visibleTokens = state.tokens.filter((t) => includeHiddenTokens || !isHiddenExploreToken(t.address));
-  if (visibleTokens.length === 0 && !state.mainTokenLocked) {
-    // No visible tokens exist and buyback is inactive: no public FeeRouted, Swap, or Buyback events can exist.
-    return {
-      feeRouted: [],
-      swaps: [],
-      buybacks: [],
-      launchFeeUpdates: [],
-      dividendEvents: [],
-      scannedFromBlock: DEPLOY_BLOCK,
-      scannedToBlock: state.latestBlock,
-      deployBlock: DEPLOY_BLOCK,
-      completeHistory: true,
-      storageKind: store.kind,
-    };
   }
 
   const addressSet = new Set<string>([
     FEE_ROUTER_ADDRESS.toLowerCase(),
     LAUNCHPAD_ADDRESS.toLowerCase(),
   ]);
-  for (const t of visibleTokens) {
+  // Hidden tokens' pools are indexed as well; aggregate.ts drops their swaps from the public view.
+  for (const t of state.tokens) {
     addressSet.add(t.pool.toLowerCase());
     if (t.dividendPool) addressSet.add(t.dividendPool.toLowerCase());
   }
@@ -809,6 +797,7 @@ export async function syncProtocolEvents(
       buybacks: [...cache.buybacks.entries()],
       launchFeeUpdates: [...cache.launchFeeUpdates.entries()],
       dividendEvents: [...cache.dividendEvents.entries()],
+      swapRollups: cache.swapRollups,
       savedAtMs: Date.now(),
     });
   }
@@ -819,6 +808,7 @@ export async function syncProtocolEvents(
     buybacks: [...cache.buybacks.values()],
     launchFeeUpdates: [...cache.launchFeeUpdates.values()],
     dividendEvents: [...cache.dividendEvents.values()],
+    swapRollups: cache.swapRollups,
     scannedFromBlock: cache.oldestScanned,
     scannedToBlock: cache.newestScanned,
     deployBlock: DEPLOY_BLOCK,
