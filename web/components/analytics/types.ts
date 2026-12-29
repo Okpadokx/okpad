@@ -19,6 +19,7 @@ export interface DailyMetricPoint {
   creatorUsd: number | null;
   holderUsd: number | null;
   launches: number;
+  launchFeesUsd?: number | null;
 }
 
 export interface AssetMetricRow {
@@ -144,6 +145,7 @@ export function parseMetricsResponse(raw: unknown): MetricsResponse {
       creatorUsd: asNullableNumber(item.creatorUsd),
       holderUsd: asNullableNumber(item.holderUsd),
       launches: asInt(item.launches),
+      launchFeesUsd: asNullableNumber(item.launchFeesUsd),
     }))
     .filter((item) => item.date.length > 0)
     .sort((a, b) => a.date.localeCompare(b.date));

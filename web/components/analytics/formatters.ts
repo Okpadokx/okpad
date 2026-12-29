@@ -19,11 +19,14 @@ export function computeProtocolRevenue(totals: Pick<MetricsTotals, "treasuryUsd"
 }
 
 /**
- * Daily protocol revenue (treasury + buyback flow).
- * Returns null when both USD components are unavailable.
+ * Daily protocol revenue = treasury fees + buyback & burn flow + launch fees,
+ * the same definition as the headline Total Revenue.
+ * Returns null when none of the USD components are available.
  */
-export function computeDailyRevenue(point: Pick<DailyMetricPoint, "treasuryUsd" | "buybackUsd">): number | null {
-  const parts = [point.treasuryUsd, point.buybackUsd].filter(
+export function computeDailyRevenue(
+  point: Pick<DailyMetricPoint, "treasuryUsd" | "buybackUsd"> & { launchFeesUsd?: number | null },
+): number | null {
+  const parts = [point.treasuryUsd, point.buybackUsd, point.launchFeesUsd ?? null].filter(
     (v): v is number => v !== null && Number.isFinite(v),
   );
   if (parts.length === 0) return null;

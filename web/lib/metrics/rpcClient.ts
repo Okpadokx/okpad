@@ -366,7 +366,8 @@ export async function scanLogsAdaptive(
   const complete = !hitBudget && contiguousCount === ranges.length;
   if (contiguousCount === 0) {
     return {
-      logs: collected,
+      // Nothing is recorded as scanned, so no logs may be kept (they would be refetched later).
+      logs: [],
       scannedFromBlock: toBlock + 1n,
       scannedToBlock: fromBlock - 1n,
       hasScanned: false,
@@ -382,8 +383,16 @@ export async function scanLogsAdaptive(
     ? ranges[0]!.to
     : ranges[contiguousCount - 1]!.to;
 
+  // Workers can finish chunks past a hole, or one half of a split chunk, before the budget
+  // runs out. Keep only logs inside the contiguous range recorded as scanned; anything else
+  // is fetched again on the next scan and would otherwise be counted twice.
+  const inRange = collected.filter((log) => {
+    const bn = BigInt(log.blockNumber);
+    return bn >= scannedFromBlock && bn <= scannedToBlock;
+  });
+
   return {
-    logs: collected,
+    logs: inRange,
     scannedFromBlock,
     scannedToBlock,
     hasScanned: true,

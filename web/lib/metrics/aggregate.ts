@@ -107,6 +107,7 @@ type DailyAccum = {
   creatorUsd: UsdAccumulator;
   holderUsd: UsdAccumulator;
   launches: number;
+  launchFeesUsd: UsdAccumulator;
 };
 
 function utcDateKey(timestampSec: number): string {
@@ -320,19 +321,35 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     return usdPricesByAddress[key];
   };
 
-  const metaFor = (addr: string, fallbackDecimals = 18): QuoteMeta => {
+  /**
+   * Quote metadata, or null when the quote is unknown. Unknown quotes are skipped rather than
+   * priced with assumed 18 decimals, which would misprice 6- or 8-decimal assets.
+   */
+  const metaFor = (
+    addr: string,
+    tokenInfo?: { quote: string; quoteDecimals: number },
+  ): QuoteMeta | null => {
     const key = addr.toLowerCase();
     if (key === ZERO_ADDRESS || key === wokbLower) {
       return quoteByAddr.get(wokbLower)!;
     }
     const existing = quoteByAddr.get(key);
     if (existing) return existing;
-    return {
-      address: addr as `0x${string}`,
-      symbol: `${addr.slice(0, 6)}…${addr.slice(-4)}`,
-      decimals: fallbackDecimals,
-      isNativeOkb: false,
-    };
+    if (
+      tokenInfo &&
+      tokenInfo.quote.toLowerCase() === key &&
+      Number.isInteger(tokenInfo.quoteDecimals) &&
+      tokenInfo.quoteDecimals > 0
+    ) {
+      // Decimals recorded on-chain for this token's own quote.
+      return {
+        address: addr as `0x${string}`,
+        symbol: `${addr.slice(0, 6)}…${addr.slice(-4)}`,
+        decimals: tokenInfo.quoteDecimals,
+        isNativeOkb: false,
+      };
+    }
+    return null;
   };
 
   // Filter out hidden pre-launch verification tokens (unless explicitly overridden for local reconciliation)
@@ -368,6 +385,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
         buybackUsd: new UsdAccumulator(),
         creatorUsd: new UsdAccumulator(),
         holderUsd: new UsdAccumulator(),
+        launchFeesUsd: new UsdAccumulator(),
         launches: 0,
       };
       dailyMap.set(date, row);
@@ -386,6 +404,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
         buybackUsd: new UsdAccumulator(),
         creatorUsd: new UsdAccumulator(),
         holderUsd: new UsdAccumulator(),
+        launchFeesUsd: new UsdAccumulator(),
         launches: 0,
       };
       dailyMap.set(date, row);
@@ -401,7 +420,9 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     totals.launches += 1;
     totals.launchFeesUsd.add(fee, 18, okbPrice);
     if (token.createdAt > 0) {
-      getDaily(token.createdAt).launches += 1;
+      const day = getDaily(token.createdAt);
+      day.launches += 1;
+      day.launchFeesUsd.add(fee, 18, okbPrice);
     }
     if (token.createdAt >= cutoff24h) {
       last24h.launches += 1;
@@ -411,8 +432,9 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
 
   // 2. FeeRouted / QuoteFeeRouted events (LP fees + TaxRouter extra tax)
   const assetTotals = new Map<string, { meta: QuoteMeta; fees: bigint; treasury: bigint; buybackReserve: bigint }>();
-  const ensureAsset = (addr: string, fallbackDecimals = 18) => {
-    const meta = metaFor(addr, fallbackDecimals);
+  const ensureAsset = (addr: string) => {
+    const meta = metaFor(addr);
+    if (!meta) return null;
     const key = meta.address.toLowerCase();
     let entry = assetTotals.get(key);
     if (!entry) {
@@ -431,13 +453,15 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     includeHiddenTokens,
     wokbLower,
     priceFor,
-    decimalsFor: (addr) => metaFor(addr).decimals,
+    decimalsFor: (addr) => metaFor(addr)?.decimals ?? 18,
   });
-  ensureAsset(state.wokb, 18).buybackReserve = publicReserveByAsset.get(wokbLower) ?? 0n;
+  const okbAsset = ensureAsset(state.wokb);
+  if (okbAsset) okbAsset.buybackReserve = publicReserveByAsset.get(wokbLower) ?? 0n;
   for (const [quoteAddr, reserve] of publicReserveByAsset) {
     if (quoteAddr === wokbLower) continue;
     if (reserve > 0n) {
-      ensureAsset(quoteAddr, metaFor(quoteAddr).decimals).buybackReserve = reserve;
+      const entry = ensureAsset(quoteAddr);
+      if (entry) entry.buybackReserve = reserve;
     }
   }
 
@@ -448,15 +472,18 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     const tokenKey = ev.token.toLowerCase();
     const tokenInfo = tokenMetaByAddr.get(tokenKey);
     const quoteAddr = ev.kind === "okb" ? state.wokb : ev.quote;
-    const meta = metaFor(quoteAddr, tokenInfo?.quoteDecimals ?? 18);
+    const meta = metaFor(quoteAddr, tokenInfo);
+    if (!meta) continue; // unknown quote: skip rather than assume decimals
     const price = priceFor(meta.address);
 
     const isHolderDividend = dividendPoolByToken.get(tokenKey) === ev.feeRecipient.toLowerCase();
 
     // Asset table
-    const assetEntry = ensureAsset(meta.address, meta.decimals);
-    assetEntry.fees += ev.totalFee;
-    assetEntry.treasury += ev.treasuryShare;
+    const assetEntry = ensureAsset(meta.address);
+    if (assetEntry) {
+      assetEntry.fees += ev.totalFee;
+      assetEntry.treasury += ev.treasuryShare;
+    }
 
     // Totals (treasuryUsd strictly reflects trading-fee treasury share only)
     totals.feesUsd.add(ev.totalFee, meta.decimals, price);
@@ -503,7 +530,8 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     if (dp.totalReceived > routed) {
       const delta = dp.totalReceived - routed;
       const assetAddr = dp.rewardAsset.toLowerCase() === ZERO_ADDRESS ? state.wokb : dp.rewardAsset;
-      const meta = metaFor(assetAddr, tokenMetaByAddr.get(tokenKey)?.quoteDecimals ?? 18);
+      const meta = metaFor(assetAddr, tokenMetaByAddr.get(tokenKey));
+      if (!meta) continue;
       totals.holderUsd.add(delta, meta.decimals, priceFor(meta.address));
     }
   }
@@ -512,7 +540,8 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   for (const rollup of events.swapRollups ?? []) {
     if (isExcludedToken(rollup.token)) continue;
     const tokenInfo = tokenMetaByAddr.get(rollup.token.toLowerCase());
-    const meta = metaFor(rollup.quote, tokenInfo?.quoteDecimals ?? 18);
+    const meta = metaFor(rollup.quote, tokenInfo);
+    if (!meta) continue;
     const price = priceFor(meta.address);
     totals.trades += rollup.trades;
     totals.volumeUsd.add(rollup.quoteVolume, meta.decimals, price);
@@ -523,7 +552,8 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   for (const swap of events.swaps) {
     if (isExcludedToken(swap.token)) continue;
     const tokenInfo = tokenMetaByAddr.get(swap.token.toLowerCase());
-    const meta = metaFor(swap.quote, tokenInfo?.quoteDecimals ?? 18);
+    const meta = metaFor(swap.quote, tokenInfo);
+    if (!meta) continue;
     const price = priceFor(meta.address);
 
     totals.trades += 1;
@@ -551,6 +581,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       creatorUsd: d.creatorUsd.value(),
       holderUsd: d.holderUsd.value(),
       launches: d.launches,
+      launchFeesUsd: d.launchFeesUsd.value(),
     }));
 
   // 5. byAsset table
@@ -581,6 +612,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   for (const [assetAddr, reserve] of publicReserveByAsset) {
     if (reserve <= 0n) continue;
     const meta = metaFor(assetAddr);
+    if (!meta) continue;
     reserveAcc.add(reserve, meta.decimals, priceFor(meta.address));
   }
 
@@ -620,15 +652,16 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     const circulatingSupply = formatUnitsTrimmed(circulatingWei, state.mainTokenDecimals);
 
     const deduped = deduplicateBuybackEvents(events.buybacks).slice(0, 25);
-    const recent: BuybackRecentItem[] = deduped.map((ev) => {
+    const recent: BuybackRecentItem[] = deduped.flatMap((ev) => {
       const meta = metaFor(ev.kind === "okb" ? state.wokb : ev.quote);
-      return {
+      if (!meta) return [];
+      return [{
         txHash: ev.txHash,
         timestamp: ev.timestamp,
         spent: formatUnitsTrimmed(ev.spent, meta.decimals),
         spentSymbol: meta.symbol,
         tokensBurned: formatUnitsTrimmed(ev.tokensBurned, state.mainTokenDecimals),
-      };
+      }];
     });
 
     buyback = {
