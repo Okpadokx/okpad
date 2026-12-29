@@ -8,7 +8,7 @@ import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 
-/// @notice Deploys OKPad V1.3 direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
+/// @notice Deploys OKPad V1.5 (Cancun EVM) direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
 /// @dev Configures 29 liquid quote pairs (WOKB + 28 deep ERC-20 quotes).
 ///      Excludes 3 ultra-thin xStocks (<$600 pool depth): wHOODx, wCOINx, wAMZNx.
 contract DeployMainnet is Script {
@@ -44,6 +44,14 @@ contract DeployMainnet is Script {
         _configureQuotes(factory);
 
         vm.stopBroadcast();
+
+        // Post-deploy invariants (one-shot wiring & quote count)
+        require(address(locker.factory()) == address(factory), "DeployMainnet: locker.factory mismatch");
+        require(address(feeRouter.factory()) == address(factory), "DeployMainnet: feeRouter.factory mismatch");
+        require(feeRouter.locker() == address(locker), "DeployMainnet: feeRouter.locker mismatch");
+        require(feeRouter.taxRouter() == address(taxRouter), "DeployMainnet: feeRouter.taxRouter mismatch");
+        require(factory.dividendFactory() == address(dividendFactory), "DeployMainnet: dividendFactory mismatch");
+        require(factory.allowedQuoteCount() == 29, "DeployMainnet: expected 29 allowlisted quotes");
 
         console2.log("chainId", block.chainid);
         console2.log("owner", owner);

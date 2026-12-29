@@ -28,6 +28,9 @@ jobs:
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge build
+      - name: Guard EVM hardfork & X Layer 196 opcode compatibility
+        working-directory: .
+        run: node scripts/check-evm-opcodes.mjs
       - name: Run Foundry tests
         run: |
           set -o pipefail

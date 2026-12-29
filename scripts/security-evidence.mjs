@@ -417,7 +417,7 @@ async function main() {
   const build = run("forge", ["build"], { cwd: path.join(repoRoot, "contracts") });
   if (build.exitCode !== 0) fail("forge build failed");
   const nonFork = runForgeSuite("Non-fork suite", ["test", "--no-match-path", "*Fork*"], "forge-non-fork");
-  const fork = RUN_FORK ? runForgeSuite("Fork suites", ["test", "--match-path", "*Fork*", "--fork-url", RPC_URL], "forge-fork") : null;
+  const fork = RUN_FORK ? runForgeSuite("Fork suites", ["test", "--match-path", "*Fork*", "--fork-url", RPC_URL, "--hardfork", "cancun"], "forge-fork") : null;
 
   // Map verification against executed results
   const executed = new Map();
