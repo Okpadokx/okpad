@@ -54,13 +54,14 @@ node scripts/verify-live-mainnet.mjs
 
 Queries `https://rpc.xlayer.tech` directly (zero external dependencies) to confirm:
 - Chain ID `196`
-- Deployed bytecode on all 4 core contracts
+- Deployed bytecode on all 6 core contracts
 - Locked wiring (`FeeRouter.wiringLocked`, `FeeRouter.taxRouterLocked`, `LpLocker.factory`)
-- `tokenCount >= 2`, `allowedQuoteCount == 29`, `launchFeeOKB == 0.01 OKB`
-- Every LP NFT launched by the live V1.3 factory (including `#99742` and `#99743`) is owned by `LpLocker`
+- `tokenCount >= 1`, `allowedQuoteCount == 29`, `launchFeeOKB == 0.01 OKB`
+- Every LP NFT launched by the live V1.4 factory (including `#99915`) is owned by `LpLocker`
 
 ## 5. Live Mainnet Test Receipts
 
-- **V1.3:** The `V13STD` and atomic `V13DIV` verification launches are recorded in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md). The deployment transactions are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
+- **V1.4:** The `V14STD` verification launch is recorded in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md). The deployment transactions are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
+- **V1.3 (superseded):** The `V13STD` and atomic `V13DIV` verification launches are recorded in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
 - **V1.2 (superseded):** The `V12TEST` and `V12DIV` launches and all 21 verification transactions are recorded in [`docs/V1_2_MAINNET_VERIFICATION.md`](./V1_2_MAINNET_VERIFICATION.md).
 - **Historical V1:** The six earlier launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`), with transaction hashes, pool addresses, LP NFT IDs, and fee splits, are archived in [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json).

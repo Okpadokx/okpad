@@ -58,7 +58,7 @@ effectiveFeePips = baseFeePips + (launchFeePips - baseFeePips) * (duration - ela
 
 ## Holder Dividends rule
 
-Holder Dividends are binary (all-or-nothing). When enabled, the launch `feeRecipient` is the `HolderDividendFactory` (V1.3): `DirectLaunchFactory` deploys and attaches the token's deterministic `HolderDividendPool` in the same transaction, so **100% of the 70% creator share** goes to holders automatically, paid in rounds based on how much and how long they hold (no staking). `predictedDividendPool` is still reported in the plan but is no longer used as the `feeRecipient`, and offline dividend launches no longer require it. The 10% treasury and 20% buyback & burn shares are unchanged. There is no partial split.
+Holder Dividends are binary (all-or-nothing). When enabled, the launch `feeRecipient` is the `HolderDividendFactory`: `DirectLaunchFactory` deploys and attaches the token's deterministic `HolderDividendPool` in the same transaction, so **100% of the 70% creator share** goes to holders automatically, paid in rounds based on how much and how long they hold (no staking). `predictedDividendPool` is still reported in the plan but is no longer used as the `feeRecipient`, and offline dividend launches no longer require it. The 10% treasury and 20% buyback & burn shares are unchanged. There is no partial split.
 
 ## Example
 

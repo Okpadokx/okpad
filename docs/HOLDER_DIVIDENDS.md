@@ -9,7 +9,7 @@ OKPad's **Holder Dividends** add-on lets any token creator route **100% of their
 | **Standard Launch** | **70%** | 0% | 10% | 20% |
 | **Holder Dividends Enabled** | 0% | **70%** (100% of creator share) | 10% | 20% |
 
-There is no partial split (no 50/50). When a creator enables Holder Dividends at launch, the launch's `feeRecipient` is set to the token's deterministic `HolderDividendPool` address so 100% of the 70% creator share flows straight to stakers.
+There is no partial split (no 50/50). When a creator enables Holder Dividends at launch, the launch's `feeRecipient` is set to the `HolderDividendFactory`, which deploys and attaches the token's deterministic `HolderDividendPool` in the launch transaction, so 100% of the 70% creator share flows straight to stakers.
 
 ## Architecture
 
@@ -17,9 +17,8 @@ There is no partial split (no 50/50). When a creator enables Holder Dividends at
 - **Pre-launch deterministic addressing:**
   1. Predict the launch token address via `DirectLaunchFactory.predictToken(creator, name, symbol, salt)`.
   2. Predict the dividend vault address via `HolderDividendFactory.predictPool(predictedToken)`.
-  3. Call `DirectLaunchFactory.launch(..., feeRecipient = predictedPool, ...)` or `launchQuoted(...)`.
-  4. Call `HolderDividendFactory.deployPool(token)` (permissionless, zero griefable constructor/init arguments).
-- **V1 & V2 compatibility:** Works natively with live X Layer Mainnet (`196`) V1.3 `FeeRouter` (`0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8`) and `DirectLaunchFactory` (`0xB168b75fb978f0133A414F75a351142eF78Af874`), and reuses the exact same contract surface in V2.
+  3. Call `DirectLaunchFactory.launch(..., feeRecipient = dividendFactory, ...)` or `launchQuoted(...)`. `DirectLaunchFactory` detects `feeRecipient == dividendFactory()` (once the dividend factory is locked) and deploys and attaches the token's `HolderDividendPool` in the same transaction via `ensurePool(token)`, so the stored `feeRecipientOf(token)` is the pool.
+- **V1 & V2 compatibility:** Works natively with live X Layer Mainnet (`196`) V1.4 `FeeRouter` (`0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8`) and `DirectLaunchFactory` (`0xB168b75fb978f0133A414F75a351142eF78Af874`), and reuses the exact same contract surface in V2.
 
 ## Security Guarantees
 

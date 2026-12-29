@@ -20,7 +20,7 @@ Event names and signatures match `abis/*.json` and `contracts/src/`. The factory
 allow-listing with `QuoteConfigured(address indexed quote, bool allowed, uint8 decimals, uint256 preset0, uint256 preset1, uint256 preset2)`;
 there is no `QuoteAllowed` event.
 
-- Start block: `79791453` (factory deployment)
+- Start block: `79791453` (V1.4 deployment block; `FeeRouter` was created in this block, `DirectLaunchFactory` in block `79791458`)
 - RPC endpoints: `https://rpc.xlayer.tech`, `https://xlayerrpc.okx.com`
 
 ## Usage
