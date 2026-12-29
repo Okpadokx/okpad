@@ -27,6 +27,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
       - run: forge build
       - name: Guard EVM hardfork & X Layer 196 opcode compatibility
         working-directory: .
@@ -97,6 +99,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
       - name: Build contracts for ABI check
         working-directory: contracts
         run: forge build
