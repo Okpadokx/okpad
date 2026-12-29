@@ -5,6 +5,15 @@ on:
     branches: [main, develop]
   pull_request:
 
+# Least privilege: no job in this workflow writes to the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs on the same PR/branch to avoid duplicate work.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   contracts:
     name: Contracts (Foundry)
@@ -16,6 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge build
       - name: Run Foundry tests
@@ -56,6 +66,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -81,6 +92,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
       - name: Build contracts for ABI check
         working-directory: contracts
@@ -110,6 +122,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 20
