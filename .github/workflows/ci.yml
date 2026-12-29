@@ -135,6 +135,10 @@ jobs:
           node-version: 20
       - name: Verify manifest, SDK, and web address/quote parity
         run: node scripts/check-manifests.mjs
+      - name: Verify LaunchpadToken creation bytecode matches the deployed suite
+        run: node scripts/token-creation-code.mjs --check
+      - name: Test deploy and migration tooling
+        run: node --test scripts/test/*.test.mjs
       - name: Verify generated contract address tables match deployments/xlayer-196.json
         run: node scripts/sync-addresses.mjs --check
       - name: Verify documentation links and README constraints

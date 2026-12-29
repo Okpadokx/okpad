@@ -16,7 +16,11 @@
  *   node scripts/v16-migrate/migrate-v16.mjs --deployment <v16-deploy.json> [--e2e <results.json|dir>]
  *        [--repo <checkout>] [--dry-run] [--rehearsal] [--include-contracts-scripts] [--test]
  *
- *   --e2e        optional live e2e results; its launched test tokens are added to HIDDEN_EXPLORE_TOKENS.
+ * Also replaces LAUNCHPAD_TOKEN_CREATION_CODE (web, sdk) with the bytecode recorded in the deployment JSON, so custom
+ * token addresses are predicted for the V1.6 suite.
+ *
+ *   --e2e        optional live e2e results; its launched test tokens are added to HIDDEN_EXPLORE_TOKENS (web) and
+ *                HIDDEN_TEST_TOKENS (keeper, scripts/verify-production.mjs).
  *   --dry-run    print the planned changes without writing.
  *   --rehearsal  allow a fork/sample deployment and fork e2e results (never for the real switch).
  *   --include-contracts-scripts  also replace V1.5 addresses in contracts/script/*.s.sol (off by default).
@@ -28,6 +32,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { ARTIFACT, CREATION_CODE_FILES, codeFromArtifact, codeSha256, readConstant, replaceConstant } from "../token-creation-code.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CONTRACT_KEYS = [
@@ -174,6 +179,21 @@ async function main() {
     }
   }
 
+  // Creation bytecode for custom token addresses. deploy-v16.mjs records it after finding it in the deployed
+  // LaunchpadTokenDeployer; a local build alone is no proof, so it is accepted for rehearsals only.
+  let tokenCode = dep.launchpadTokenCreationCode || null;
+  if (!tokenCode) {
+    const artifact = path.join(repo, ARTIFACT);
+    if (!o.rehearsal) {
+      fail(
+        "deployment JSON has no launchpadTokenCreationCode, so custom token addresses cannot be tied to the deployed LaunchpadTokenDeployer. " +
+          "Deploy with the current scripts/v16/deploy-v16.mjs, or add that field after checking the build with eth_getCode.",
+      );
+    }
+    if (fs.existsSync(artifact)) tokenCode = codeFromArtifact(artifact);
+    log("WARN: rehearsal without launchpadTokenCreationCode; " + (tokenCode ? "using the local build" : "creation code left unchanged"));
+  }
+
   let tokens = [];
   if (o.e2e) {
     let p = path.resolve(o.e2e);
@@ -240,6 +260,7 @@ async function main() {
         deploymentBlock: manifest.deploymentBlock,
         contracts: manifest.contracts,
       };
+      if (manifest.launchpadTokenCreationCodeSha256) archive.launchpadTokenCreationCodeSha256 = manifest.launchpadTokenCreationCodeSha256;
       if (manifest.deploymentTransactions) archive.deploymentTransactions = manifest.deploymentTransactions;
       if (manifest.v15Deployments) archive.v15Deployments = manifest.v15Deployments;
       const rebuilt = {};
@@ -262,6 +283,7 @@ async function main() {
     for (const k of CONTRACT_KEYS) contracts[k] = C[k];
     for (const [k, v] of Object.entries(m.contracts || {})) if (!(k in contracts)) contracts[k] = v;
     m.contracts = contracts;
+    if (tokenCode) m.launchpadTokenCreationCodeSha256 = codeSha256(tokenCode);
     if (Array.isArray(dep.deploymentTransactions)) m.deploymentTransactions = dep.deploymentTransactions;
     if (dep.deployments) {
       m.v16Deployments = dep.deployments;
@@ -312,21 +334,39 @@ async function main() {
     }
   }
 
+  // ---------- 2b. LaunchpadToken creation bytecode ----------
+  if (tokenCode) {
+    for (const rel of CREATION_CODE_FILES) {
+      const txt = current(rel);
+      if (readConstant(txt, rel) === tokenCode.toLowerCase()) continue;
+      stage(rel, replaceConstant(txt, tokenCode, rel));
+      changes.push(rel + ": LAUNCHPAD_TOKEN_CREATION_CODE -> " + codeSha256(tokenCode).slice(0, 12));
+    }
+  }
+
   // ---------- 3. hidden live e2e test tokens ----------
   if (tokens.length) {
     const rel = "web/lib/config.ts";
-    let txt = current(rel);
-    const start = txt.indexOf("export const HIDDEN_EXPLORE_TOKENS");
-    const end = txt.indexOf("]);", start);
-    if (start < 0 || end < 0) fail("HIDDEN_EXPLORE_TOKENS not found in " + rel);
-    const add = tokens.filter((t) => !txt.slice(start, end).toLowerCase().includes(t.address));
-    if (add.length) {
-      txt =
+    for (const [file, marker, close] of [
+      [rel, "export const HIDDEN_EXPLORE_TOKENS", "]);"],
+      ["keeper/src/oracle.ts", "export const HIDDEN_TEST_TOKENS", "]);"],
+      ["scripts/verify-production.mjs", "const HIDDEN_TEST_TOKENS", "].map("],
+    ]) {
+      const txt = current(file);
+      const start = txt.indexOf(marker);
+      const closeAt = txt.indexOf(close, start);
+      if (start < 0 || closeAt < 0) fail(marker + " not found in " + file);
+      const add = tokens.filter((t) => !txt.slice(start, closeAt).toLowerCase().includes(t.address));
+      if (!add.length) continue;
+      const end = txt.lastIndexOf("\n", closeAt) + 1; // start of the closing line
+      const indent = txt.slice(end, closeAt) + "  ";
+      stage(
+        file,
         txt.slice(0, end) +
-        add.map((t) => '  "' + t.address + '", // ' + t.symbol + " (V1.6 live E2E " + t.mode + ")\n").join("") +
-        txt.slice(end);
-      stage(rel, txt);
-      changes.push(rel + ": hid " + add.map((t) => t.symbol).join(", "));
+          add.map((t) => indent + '"' + t.address + '", // ' + String(t.symbol).replace(/[^\w.$ -]/g, "") + " (V1.6 live E2E " + String(t.mode).replace(/[^\w.$ -]/g, "") + ")\n").join("") +
+          txt.slice(end),
+      );
+      changes.push(file + ": hid " + add.map((t) => t.symbol).join(", "));
     }
     const nb = current(rel);
     const s2 = nb.indexOf("export const HIDDEN_EXPLORE_TOKENS");
@@ -421,6 +461,7 @@ async function main() {
 function runTests(repo, auditFailed) {
   const suites = [
     ["manifests", ".", "node scripts/check-manifests.mjs"],
+    ["creation-code", ".", "node scripts/token-creation-code.mjs --check"],
     ["sdk", "sdk", "npm run typecheck && npm test"],
     ["cli", "cli", "npm run typecheck && npm test"],
     ["mcp", "mcp", "npm run typecheck && npm test"],

@@ -11,7 +11,13 @@ in a temporary detached worktree and runs contracts/script/DeployMainnet.s.sol.
 - --broadcast sends transactions. Against a non-local RPC it also needs --allow-live.
 - The deployer key is read only from XLAYER_DEPLOYER_PRIVATE_KEY and is never printed.
 - Output defaults to /workspace/okpad-v16-tools/okpad-v16-deploy.json, a separate V1.6 file in the
-  same schema as the V1.5 deployment JSON. --resume continues an interrupted broadcast.
+  same schema as the V1.5 deployment JSON.
+- An interrupted broadcast is kept in <out>.broadcast and continues with --resume, using the same commit and
+  deployer. If the run stopped before sending anything, the next run (with or without --resume) starts over.
+- <out>.broadcast is readable only by you and ignored by git. Its cache part holds the RPC URL, which can contain
+  an API key; it is deleted when the deployment file is written.
+- The deployment file records launchpadTokenCreationCode after finding it in the deployed LaunchpadTokenDeployer.
+  The migration needs it for custom token addresses.
 
 ~~~bash
 # simulation on a local fork

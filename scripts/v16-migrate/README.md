@@ -12,8 +12,8 @@ node scripts/v16-migrate/migrate-v16.mjs --deployment <v16-deploy.json> --e2e <l
 ```
 
 `--e2e` is optional. When given, the results must be PASS, not a dry run, and must come from the same
-deployment; the tokens launched by that run are added to `HIDDEN_EXPLORE_TOKENS` in `web/lib/config.ts`
-and the size assertion in `web/lib/__tests__/hiddenExploreTokens.test.ts` is updated.
+deployment; the tokens launched by that run are added to `HIDDEN_EXPLORE_TOKENS` in `web/lib/config.ts` and
+`HIDDEN_TEST_TOKENS` in `keeper/src/oracle.ts` and `scripts/verify-production.mjs`, and the size assertion in `web/lib/__tests__/hiddenExploreTokens.test.ts` is updated.
 
 ## What it changes
 
@@ -24,6 +24,9 @@ and the size assertion in `web/lib/__tests__/hiddenExploreTokens.test.ts` is upd
   `scripts/e2e-ui.mjs`, tests.
 - sdk: `src/addresses.ts`, tests, README labels. cli: README. mcp: tests.
 - indexer: `src/config.ts`, `src/handlers.ts`, `config.yaml`, README, tests.
+- web and sdk: `LAUNCHPAD_TOKEN_CREATION_CODE`, taken from `launchpadTokenCreationCode` in the deployment JSON (see
+  `scripts/token-creation-code.mjs`). Its SHA-256 is pinned in the manifest and checked in CI. A deployment JSON
+  without it is refused, except with `--rehearsal`.
 - keeper: fallback `DEFAULT_ADDRESSES` and `DEFAULT_START_BLOCK` in `src/config.ts`.
 - `scripts/verify-production.mjs`.
 
@@ -32,8 +35,9 @@ The deployment block is replaced in both plain (`79809137`) and underscore (`79_
 
 ## What it does not change
 
-- `contracts/` is never edited. Four Foundry scripts under `contracts/script/` still name V1.5 addresses;
-  they are listed by the audit. `--include-contracts-scripts` updates them if wanted.
+- `contracts/` is never edited. `VerifyMainnet196.s.sol`, `InspectFactory.s.sol` and `CollectFees.s.sol` read their
+  addresses from `deployments/xlayer-196.json`, so they follow the switch. The audit lists any other script that still
+  names a V1.5 address; `--include-contracts-scripts` updates those if wanted.
 - `docs/` and root markdown (`README.md`, `SECURITY.md`, `ARCHITECTURE.md`) are not edited, because they
   also carry V1.5 transaction hashes, per-contract blocks and wording. They are listed at the end for a manual update.
 - Historical records (`CHANGELOG.md`, `docs/V1_*_MAINNET_VERIFICATION.md`, review reports,

@@ -5,6 +5,7 @@ Repository maintenance and verification scripts. All of them run on Node 20+ wit
 | Script | Purpose |
 | --- | --- |
 | `check-manifests.mjs` | Checks deployment manifest, SDK, and web address/quote parity (run in CI). |
+| `token-creation-code.mjs` | Checks or regenerates the LaunchpadToken creation bytecode used for custom token addresses (checked in CI). |
 | `export-abis.mjs` | Exports compiled contract ABIs. |
 | `check-rpc-health.mjs` | Checks X Layer RPC endpoint health. |
 | `verify-live-mainnet.mjs` | Read-only on-chain checks of the X Layer Mainnet (196) deployment. |
