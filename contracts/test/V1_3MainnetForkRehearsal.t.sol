@@ -241,10 +241,14 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         assertGt(locker.pendingTokenFees(tok), 0, "tokenFees safely parked without TWAP");
         vm.stopPrank();
 
-        // 3) Creator CAN safely collect the parked tokenFees with explicit minQuoteOut
+        // 3) V1.4: Creator CANNOT bypass missing TWAP either; only owner may collect without TWAP
         vm.prank(creator);
-        uint256 routedCreator = locker.collectFees(posId, 1);
-        assertGt(routedCreator, 0);
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.collectFees(posId, 1);
+
+        vm.prank(owner);
+        uint256 routedOwner = locker.collectFees(posId, 1);
+        assertGt(routedOwner, 0);
         assertEq(locker.pendingTokenFees(tok), 0);
     }
 
@@ -420,17 +424,23 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
         locker.swapPendingTokenFees(token, 5_000_000 ether, 1);
 
-        // Creator chunks 50M+ in 5M tranches cleanly through FeeRouter!
+        // V1.4: Full 50M swap in one shot exceeds 5% TWAP floor and reverts Slippage even for creator!
+        vm.prank(creator);
+        vm.expectRevert(LpLocker.Slippage.selector);
+        locker.swapPendingTokenFees(token, stuck, 1);
+
+        // Creator chunks 50M+ in TWAP-safe tranches with time spacing so each tranche respects the 5% TWAP floor!
         uint256 creatorFeesBefore = feeRouter.creatorFees(creator);
         uint256 chunk = 5_000_000 ether;
-        vm.startPrank(creator);
         while (locker.pendingTokenFees(token) > 0) {
             uint256 rem = locker.pendingTokenFees(token);
             uint256 amt = rem < chunk ? rem : chunk;
+            vm.prank(creator);
             uint256 out = locker.swapPendingTokenFees(token, amt, 1);
             assertGt(out, 0);
+            vm.warp(vm.getBlockTimestamp() + 301);
+            vm.roll(vm.getBlockNumber() + 301);
         }
-        vm.stopPrank();
         assertEq(locker.pendingTokenFees(token), 0, "all parked fees unstuck");
         assertGt(feeRouter.creatorFees(creator), creatorFeesBefore, "routed through FeeRouter");
     }

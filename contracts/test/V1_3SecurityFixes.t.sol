@@ -304,8 +304,12 @@ contract V1_3SecurityFixesTest is Test {
         assertEq(routed, wokbFees, "quote fees routed safely");
         assertEq(locker.pendingTokenFees(token), tokenFees, "token fees NOT swapped without TWAP");
 
-        // 3) Creator CAN collect pending tokenFees with explicit minQuoteOut even without TWAP
+        // 3) V1.4: Creator CANNOT bypass missing TWAP either; only owner may swap without a TWAP floor
         vm.prank(creator);
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.collectFeesForToken(token, tokenFees / 10_000);
+
+        vm.prank(owner);
         uint256 routed2 = locker.collectFeesForToken(token, tokenFees / 10_000);
         assertEq(routed2, tokenFees / 10_000);
         assertEq(locker.pendingTokenFees(token), 0);
@@ -381,6 +385,15 @@ contract V1_3SecurityFixesTest is Test {
         vm.expectRevert(LpLocker.ZeroMinOut.selector);
         locker.swapPendingTokenFees(token, 40_000 ether, 0);
 
+        // V1.4: Without TWAP, creator reverts TwapUnavailable; once TWAP is available, creator chunk succeeds with floor
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.swapPendingTokenFees(token, 40_000 ether, 4 ether);
+
+        // Set TWAP at fair rate (10_000 tokens = 1 WOKB) with 90s age
+        address poolAddr = v3Factory.getPool(token, address(wokb), 10_000);
+        int24 fairTick = token < address(wokb) ? int24(-92_103) : int24(92_103);
+        MockV3Pool(poolAddr).setTwapWithAge(fairTick, 90);
+
         // Chunk 1 by creator: 40_000 ether -> 4 ether OKB routed 70/10/20
         uint256 out1 = locker.swapPendingTokenFees(token, 40_000 ether, 4 ether);
         assertEq(out1, 4 ether);
@@ -416,7 +429,12 @@ contract V1_3SecurityFixesTest is Test {
         assertEq(locker.pendingTokenFees(qToken), qTokenFees);
 
         quote.mint(address(swapRouter), 100_000);
+        // Without TWAP, creator reverts TwapUnavailable; owner can execute emergency no-TWAP recovery
         vm.prank(creator);
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.swapPendingTokenFees(qToken, 50_000_000, 5_000);
+
+        vm.prank(owner);
         uint256 qOut = locker.swapPendingTokenFees(qToken, 50_000_000, 5_000);
         assertEq(qOut, 5_000);
         assertEq(locker.pendingTokenFees(qToken), 50_000_000);

@@ -154,6 +154,7 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     }
 
     /// @notice Authorized chunked swap of parked token-side fees when full-balance swap exceeds TWAP slippage.
+    /// @dev Enforces max(minQuoteOut, twapMin) whenever TWAP is available; only owner may swap without a TWAP floor.
     function swapPendingTokenFees(address token, uint256 amountIn, uint256 minQuoteOut)
         external
         nonReentrant
@@ -169,8 +170,17 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         address quote = factory.quoteOf(token);
         if (quote == address(0)) quote = wokb;
 
+        (uint256 twapMin, bool twapAvailable) = _twapMinQuoteOut(token, quote, amountIn);
+        uint256 effectiveMinOut;
+        if (!twapAvailable) {
+            if (msg.sender != owner()) revert TwapUnavailable();
+            effectiveMinOut = minQuoteOut;
+        } else {
+            effectiveMinOut = minQuoteOut > twapMin ? minQuoteOut : twapMin;
+        }
+
         pendingTokenFees[token] = pending - amountIn;
-        quoteOut = _swapTokenFees(token, quote, amountIn, minQuoteOut, true);
+        quoteOut = _swapTokenFees(token, quote, amountIn, effectiveMinOut, true);
         totalTokenFeesSwapped += amountIn;
 
         if (quote == wokb) {
@@ -225,7 +235,7 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
             (uint256 twapMin, bool twapAvailable) = _twapMinQuoteOut(token, quote, tokenFees);
             if (!twapAvailable) {
                 if (minQuoteOut > 0) {
-                    if (!_isAuthorizedCollector(token, msg.sender)) revert TwapUnavailable();
+                    if (msg.sender != owner()) revert TwapUnavailable();
                     swapped = _swapTokenFees(token, quote, tokenFees, minQuoteOut, true);
                 }
             } else {
