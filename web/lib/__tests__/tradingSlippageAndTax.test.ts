@@ -22,6 +22,19 @@ function simPoolOut(amountIn: bigint, reserveIn: bigint, reserveOut: bigint): bi
   return (afterPoolFee * reserveOut) / (reserveIn + afterPoolFee);
 }
 
+
+/** sqrtPriceX96 for a pool whose raw price token1/token0 equals num/den. */
+function sqrtX96(num: bigint, den: bigint): bigint {
+  const target = (num * 2n ** 192n) / den;
+  let x = target;
+  let y = (x + 1n) / 2n;
+  while (y < x) {
+    x = y;
+    y = (x + target / x) / 2n;
+  }
+  return x;
+}
+
 test("Bug 1: tax-aware slippage succeeds across 0-5% tax, buys & sells, OKB and non-OKB pairs at 0.5% slippage", () => {
   const slippageBps = 50; // 0.5%
   const taxRates = [0, 100, 200, 300, 400, 500]; // 0%..5%
@@ -111,15 +124,15 @@ test("Bug 4: custom slippage bounds and >5% price impact warning", () => {
   assert.equal(parseSlippageBps(""), null);
 
   // Spot price: 1 OKB per 1,000,000 tokens -> 1e12 quote wei per 1e18 token wei
-  const spotPrice = 10n ** 12n;
+  // Pool spot price from slot0: token is token0, raw quote/token = 1e12 / 1e18.
+  const poolSpot = { sqrtPriceX96: sqrtX96(10n ** 12n, 10n ** 18n), tokenIsToken0: true };
   // 2% tax buy of 1 OKB -> 0.98 OKB enters pool -> spotOut = 980,000 tokens
   // If pool returns 970,200 tokens (1% pool fee, ~0% slippage), price impact is 100 bps (1.00%), NOT 3%
   const lowImpact = computePriceImpactBps({
     side: "buy",
     amountIn: 10n ** 18n,
     quoteOut: 970_200n * 10n ** 18n,
-    spotPrice,
-    tokenDecimals: 18,
+    poolSpot,
     extraTaxBps: 200,
     useHop: false,
   });
@@ -131,8 +144,7 @@ test("Bug 4: custom slippage bounds and >5% price impact warning", () => {
     side: "buy",
     amountIn: 10n ** 18n,
     quoteOut: 901_600n * 10n ** 18n,
-    spotPrice,
-    tokenDecimals: 18,
+    poolSpot,
     extraTaxBps: 200,
     useHop: false,
   });
@@ -146,8 +158,7 @@ test("Bug 4: custom slippage bounds and >5% price impact warning", () => {
     side: "sell",
     amountIn: 10_000n * 10n ** 18n,
     quoteOut: 8_550_000n,
-    spotPrice: 1000n,
-    tokenDecimals: 18,
+    poolSpot: { sqrtPriceX96: sqrtX96(1000n, 10n ** 18n), tokenIsToken0: true },
     extraTaxBps: 500,
     useHop: false,
   });
@@ -159,7 +170,7 @@ test("Bug 4: custom slippage bounds and >5% price impact warning", () => {
       side: "buy",
       amountIn: 10n ** 18n,
       quoteOut: 900_000n * 10n ** 18n,
-      spotPrice: 1000n,
+      poolSpot: { sqrtPriceX96: sqrtX96(1000n, 10n ** 18n), tokenIsToken0: true },
       useHop: true,
     }),
     null,

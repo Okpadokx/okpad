@@ -1,7 +1,7 @@
 import { encodeFunctionData, encodePacked, type Address, type Hex, type WalletClient } from "viem";
 import { CHAINS, viemChainFor, type ChainKey } from "./chains";
 import { POOL_FEE, TAX_ROUTER_ADDRESS } from "./config";
-import { erc20Abi, quoterPathAbi, swapRouterAbi, taxRouterAbi } from "./abi";
+import { erc20Abi, poolAbi, quoterPathAbi, swapRouterAbi, taxRouterAbi } from "./abi";
 import { getPublicClient, quoteSwap } from "./rpc";
 import { quoteByAddress } from "./quotes";
 import { bufferedContractGas } from "./gasBuffer";
@@ -13,6 +13,8 @@ import {
   computeMinAmountOut,
   computePriceImpactBps,
   HIGH_PRICE_IMPACT_BPS,
+  hopConversionLegs,
+  hopSpotQuotePerOkb,
   isTaxedHopBlocked,
   MAX_SLIPPAGE_PCT,
   MIN_SLIPPAGE_PCT,
@@ -26,6 +28,8 @@ export {
   computeMinAmountOut,
   computePriceImpactBps,
   HIGH_PRICE_IMPACT_BPS,
+  hopConversionLegs,
+  hopSpotQuotePerOkb,
   isTaxedHopBlocked,
   MAX_SLIPPAGE_PCT,
   MIN_SLIPPAGE_PCT,
@@ -54,6 +58,81 @@ export function hopPath(quote: Address, token: Address, buy: boolean): `0x${stri
         ["address", "uint24", "address", "uint24", "address", "uint24", "address"],
         [token, POOL_FEE, quote, asset.hop.feeOut, asset.hop.token, asset.hop.feeIn, wokb],
       );
+}
+
+const v3FactoryAbi = [
+  {
+    type: "function",
+    name: "getPool",
+    stateMutability: "view",
+    inputs: [
+      { name: "tokenA", type: "address" },
+      { name: "tokenB", type: "address" },
+      { name: "fee", type: "uint24" },
+    ],
+    outputs: [{ type: "address" }],
+  },
+] as const;
+
+const poolToken0Abi = [
+  { type: "function", name: "token0", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+] as const;
+
+/**
+ * Reads the spot rate of the OKB conversion leg(s) for a non-OKB quote: quote smallest-units per 1 OKB.
+ * Returns null when the quote is OKB, has no hop route, or a pool cannot be read.
+ */
+export async function readHopSpotQuotePerOkb(chainKey: ChainKey, quote: Address): Promise<bigint | null> {
+  const legs = hopConversionLegs(quoteByAddress(quote));
+  const factory = CHAINS[chainKey].v3Factory;
+  if (!legs || !factory) return null;
+  const client = getPublicClient(chainKey);
+  try {
+    const priced: { sqrtPriceX96: bigint; tokenInIsToken0: boolean }[] = [];
+    for (const leg of legs) {
+      const pool = (await client.readContract({
+        address: factory,
+        abi: v3FactoryAbi,
+        functionName: "getPool",
+        args: [leg.tokenIn, leg.tokenOut, leg.fee],
+      })) as Address;
+      if (!pool || /^0x0{40}$/i.test(pool)) return null;
+      const [slot0, token0] = await Promise.all([
+        client.readContract({ address: pool, abi: poolAbi, functionName: "slot0" }) as Promise<readonly [bigint, ...unknown[]]>,
+        client.readContract({ address: pool, abi: poolToken0Abi, functionName: "token0" }) as Promise<Address>,
+      ]);
+      priced.push({
+        sqrtPriceX96: slot0[0],
+        tokenInIsToken0: token0.toLowerCase() === leg.tokenIn.toLowerCase(),
+      });
+    }
+    return hopSpotQuotePerOkb(priced);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the token pool's full-precision spot price (slot0 sqrtPriceX96) and token ordering, used for
+ * price impact. Returns null when the pool cannot be read.
+ */
+export async function readPoolSpotPrice(
+  chainKey: ChainKey,
+  pool: Address,
+  token: Address,
+): Promise<{ sqrtPriceX96: bigint; tokenIsToken0: boolean } | null> {
+  if (!pool || /^0x0{40}$/i.test(pool)) return null;
+  const client = getPublicClient(chainKey);
+  try {
+    const [slot0, token0] = await Promise.all([
+      client.readContract({ address: pool, abi: poolAbi, functionName: "slot0" }) as Promise<readonly [bigint, ...unknown[]]>,
+      client.readContract({ address: pool, abi: poolToken0Abi, functionName: "token0" }) as Promise<Address>,
+    ]);
+    if (!slot0[0] || slot0[0] <= 0n) return null;
+    return { sqrtPriceX96: slot0[0], tokenIsToken0: token0.toLowerCase() === token.toLowerCase() };
+  } catch {
+    return null;
+  }
 }
 
 export async function quoteTrade(opts: {
