@@ -168,6 +168,11 @@ export interface DividendPredictionResolver {
 export interface PartnerLauncherOptions {
   readonly client?: PublicClient;
   readonly resolver?: DividendPredictionResolver;
+  /**
+   * HolderDividendFactory passed as feeRecipient for Holder Dividends launches (V1.3).
+   * Defaults to XLAYER_MAINNET_ADDRESSES.HolderDividendFactory.
+   */
+  readonly dividendFactory?: Address;
 }
 
 const PARTNER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -376,22 +381,29 @@ export function createPartnerLauncher(config: PartnerConfig, options: PartnerLau
           );
         }
         if (!predictedDividendPool) {
-          if (!predictedToken) {
-            predictedToken = await getResolver().predictToken(creator, request.name, request.symbol, salt);
+          // Predictions are informational on V1.3 (the feeRecipient is the dividend factory),
+          // so an unavailable resolver leaves them null instead of blocking the launch plan.
+          try {
+            if (!predictedToken) {
+              predictedToken = await getResolver().predictToken(creator, request.name, request.symbol, salt);
+            }
+            predictedDividendPool = await getResolver().predictPool(predictedToken);
+          } catch {
+            predictedDividendPool = null;
           }
-          predictedDividendPool = await getResolver().predictPool(predictedToken);
         }
         const mode = resolveDividendFeeRecipient({
           holderDividendsEnabled: true,
           creatorFeeRecipient: creator,
-          predictedDividendPool,
+          predictedDividendPool: predictedDividendPool ?? ZERO_ADDRESS,
+          dividendFactory: options.dividendFactory,
         });
         feeRecipient = mode.feeRecipient;
         feeRecipientSource = "holder-dividend-pool";
         notes.push(
-          "Holder Dividends enabled: 100% of the 70% creator share routes to the deterministic HolderDividendPool.",
-          "Call HolderDividendFactory.deployPool(token) after launch (permissionless) so stakers can stake and claim.",
-          "predictedToken assumes the creator's launchNonce is unchanged between prediction and execution.",
+          "Holder Dividends enabled: feeRecipient is the HolderDividendFactory, so DirectLaunchFactory deploys and attaches the token's HolderDividendPool in the launch transaction.",
+          "100% of the 70% creator share routes to that HolderDividendPool; no separate deployPool call is needed.",
+          "predictedToken assumes the creator's creatorNonce is unchanged between prediction and execution.",
         );
       } else {
         let creatorRecipient: Address;

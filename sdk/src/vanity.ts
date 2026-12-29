@@ -96,6 +96,9 @@ export function computeCreate2Address(
 /**
  * Computes the `deploySalt` used by DirectLaunchFactory:
  * `keccak256(abi.encode(creator, userSalt, launchNonce))`
+ *
+ * V1.3 replaced the global `launchNonce()` with a per-creator `creatorNonce(creator)`.
+ * Pass the creator's current `creatorNonce(creator)` as `launchNonce`; the encoding is unchanged.
  */
 export function computeDirectLaunchDeploySalt(
   creator: Address,
@@ -228,7 +231,7 @@ export interface XbtcSafeSaltOptions {
   creator: Address;
   name: string;
   symbol: string;
-  /** Current `launchNonce()` of the factory. */
+  /** Current per-creator `creatorNonce(creator)` of the factory (V1.2: global `launchNonce()`). */
   launchNonce: bigint;
   /** Starting user salt (bytes32). Returned unchanged when it is already safe. */
   salt: Hex;

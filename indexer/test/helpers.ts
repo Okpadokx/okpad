@@ -2,12 +2,28 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import type { RpcLog } from "../src/rpc.js";
+import { CONTRACTS } from "../src/config.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Real logs emitted by the OKPad contracts on X Layer Mainnet, captured read-only via eth_getLogs. */
+/**
+ * The fixture was captured from the V1.2 deployment. Its emitter addresses are remapped to the
+ * current (V1.3) contract addresses so decoding and scanning tests follow indexer/src/config.ts.
+ */
+const V12_TO_CURRENT: Record<string, string> = {
+  "0x9f86ee6bfb1a2b2f987e50b1278bed04abc6571b": CONTRACTS.DirectLaunchFactory,
+  "0x14489bc7ed406bb64c21632fb2a8b0c29c581ef1": CONTRACTS.FeeRouter,
+  "0x2b04be3ad0a6fef5fea96f23490d693c3d68529c": CONTRACTS.LpLocker,
+  "0x67f693f774667ee555c088ed2aa28c46cb969ba5": CONTRACTS.TaxRouter,
+};
+
 export function mainnetLogs(): RpcLog[] {
-  return JSON.parse(readFileSync(join(here, "..", "..", "test", "fixtures", "mainnet-logs.json"), "utf8")) as RpcLog[];
+  const logs = JSON.parse(readFileSync(join(here, "..", "..", "test", "fixtures", "mainnet-logs.json"), "utf8")) as RpcLog[];
+  return logs.map((log) => {
+    const mapped = V12_TO_CURRENT[log.address.toLowerCase()];
+    return mapped ? { ...log, address: mapped } : log;
+  });
 }
 
 export interface FakeChainOptions {
