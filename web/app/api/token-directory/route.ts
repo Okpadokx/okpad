@@ -1,10 +1,22 @@
-import { NextRequest, NextResponse } from "next/server";
-import { fetchImageContentHash } from "@/lib/imageHash";
+import { after, NextRequest, NextResponse } from "next/server";
+import { cachedImageContentHash, fetchImageContentHash } from "@/lib/imageHash";
 import { parseMetadata } from "@/lib/metadata";
 import { readCachedLaunchSnapshotFull } from "@/lib/snapshotCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const HASH_CONCURRENCY = 4;
+const MAX_HASHES_PER_REQUEST = 40;
+
+async function hashImages(images: string[]): Promise<void> {
+  const queue = images.slice(0, MAX_HASHES_PER_REQUEST);
+  await Promise.all(
+    Array.from({ length: Math.min(HASH_CONCURRENCY, queue.length) }, async () => {
+      for (let img = queue.shift(); img; img = queue.shift()) await fetchImageContentHash(img).catch(() => null);
+    }),
+  );
+}
 
 /**
  * Names, tickers, artwork references and content hashes of every OKPad launch, including
@@ -18,18 +30,12 @@ export async function GET(request: NextRequest) {
   try {
     const snapshot = await readCachedLaunchSnapshotFull(chain);
     const items = snapshot.tokens;
-    const hashes = new Array<string | null>(items.length).fill(null);
-    const concurrency = 4;
-    let cursor = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-        while (cursor < items.length) {
-          const i = cursor++;
-          const img = parseMetadata(items[i]!.metadataURI).image;
-          if (img) hashes[i] = await fetchImageContentHash(img).catch(() => null);
-        }
-      }),
-    );
+    // Names, tickers and image links go out at once. Artwork that has no hash yet is downloaded after the
+    // response, so a slow image host can never hold up the copycat check.
+    const images = items.map((t) => parseMetadata(t.metadataURI).image);
+    const hashes = images.map((img) => cachedImageContentHash(img));
+    const missing = [...new Set(images.filter((img, i) => img && hashes[i] === undefined))];
+    if (missing.length > 0) after(() => hashImages(missing));
     return NextResponse.json(
       {
         tokens: items.map((t, i) => ({

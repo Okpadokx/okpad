@@ -424,17 +424,10 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <button
-              type="button"
-              className={`hidden rounded-lg px-2 py-1.5 text-xs sm:inline-flex md:hidden ${tab === "burn" ? "text-ink" : "text-mute hover:text-ink"}`}
-              onClick={() => setTab("burn")}
-            >
-              Burn
-            </button>
-            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm">
+            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Analytics
             </Link>
-            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm">
+            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Leaderboard
             </Link>
             <Link
@@ -442,7 +435,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Docs (opens in a new tab)"
-              className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm"
+              className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm"
             >
               Docs ↗
             </Link>
@@ -451,21 +444,21 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           </div>
         </div>
         <CommandJump trigger={false} />
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:hidden" aria-label="Quick links">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs text-mute sm:px-3 lg:hidden" aria-label="Quick links">
           <button
             type="button"
-            className={`rounded border border-line px-2 py-1 ${tab === "burn" ? "text-ink" : ""}`}
+            className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
             onClick={() => setTab("burn")}
           >
             Burn
           </button>
-          <Link href="/analytics" className="rounded border border-line px-2 py-1">
+          <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink">
             Analytics
           </Link>
-          <Link href="/leaderboard" className="rounded border border-line px-2 py-1">
+          <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink">
             Leaderboard
           </Link>
-          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1">
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink">
             Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
           </Link>
         </div>

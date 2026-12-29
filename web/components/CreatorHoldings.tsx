@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
 
 type Holdings = {
-  boughtAtLaunch: boolean;
+  boughtAtLaunch: boolean | null;
   launchBuyTokens: string;
   launchBuyPaid: string;
   launchTxHash: string | null;
@@ -98,6 +98,8 @@ export function CreatorHoldings({
                     </>
                   ) : null}
                 </>
+              ) : data.boughtAtLaunch === null ? (
+                "Unknown. The launch transaction could not be read."
               ) : (
                 "Nothing"
               )}

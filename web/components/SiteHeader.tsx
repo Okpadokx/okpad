@@ -15,8 +15,21 @@ const APP_NAV = [
   { href: "/?tab=earn", label: "Earn" },
 ] as const;
 
+const MORE_NAV = [
+  { href: "/analytics", label: "Analytics" },
+  { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/referrals", label: "Referrals" },
+] as const;
+
+const quickLink = "shrink-0 rounded px-2 py-1.5 transition-colors hover:text-ink";
+
+/**
+ * Header for every page except the home app. The top row only holds what always fits next to the
+ * wallet button; below the lg breakpoint the other links move to a second row.
+ */
 export function SiteHeader({ title }: { title?: string }) {
   const wallet = useWalletSession();
+  const wrongNetwork = Boolean(wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196);
   return (
     <header className="sticky top-0 z-30 glass-bar border-b">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
@@ -25,7 +38,7 @@ export function SiteHeader({ title }: { title?: string }) {
             <BrandMark size={26} />
             {APP_NAME}
           </Link>
-          {title ? <span className="hidden truncate text-xs text-mute sm:inline">{title}</span> : null}
+          {title ? <span className="hidden truncate text-xs text-mute sm:inline md:hidden">{title}</span> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <CommandJump trigger={false} />
@@ -40,57 +53,53 @@ export function SiteHeader({ title }: { title?: string }) {
               </Link>
             ))}
           </nav>
-          <Link href="/analytics" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex sm:text-sm">
-            Analytics
-          </Link>
-          <Link href="/leaderboard" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex sm:text-sm">
-            Leaderboard
-          </Link>
-          <Link href="/referrals" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute sm:inline-flex sm:text-sm">
-            Referrals
-          </Link>
-          <Link href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Docs (opens in a new tab)" className="hidden rounded px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex sm:text-sm">
-            Docs ↗
-          </Link>
+          <nav className="hidden items-center lg:flex" aria-label="More pages">
+            {MORE_NAV.map((item) => (
+              <Link key={item.href} href={item.href} className="rounded-lg px-2 py-1.5 text-sm text-mute transition-colors hover:text-ink">
+                {item.label}
+              </Link>
+            ))}
+            <Link
+              href="/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Docs (opens in a new tab)"
+              className="rounded-lg px-2 py-1.5 text-sm text-mute transition-colors hover:text-ink"
+            >
+              Docs ↗
+            </Link>
+          </nav>
           <ProfileButton />
           <WalletControls />
         </div>
       </div>
-      <div
-        className={`mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:px-4 ${
-          wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? "" : "md:hidden"
-        }`}
-      >
-        {wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? (
-          <span className="flex flex-wrap items-center gap-2 text-sell" role="status">
-            Switch back to X Layer 196.
-            <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => wallet.switchMainnet()}>
-              Switch to 196
-            </button>
-          </span>
-        ) : null}
-        <div className="flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
+      {wrongNetwork ? (
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-sell sm:px-4" role="status">
+          Switch back to X Layer 196.
+          <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => wallet.switchMainnet()}>
+            Switch to 196
+          </button>
+        </div>
+      ) : null}
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs text-mute sm:px-3 lg:hidden">
+        <div className="flex flex-wrap gap-x-1 md:hidden" aria-label="Quick links">
           {APP_NAV.map((item) => (
-            <Link key={item.href} href={item.href} className="rounded px-2 py-1 text-ink" data-testid="site-nav-mobile">
+            <Link key={item.href} href={item.href} className={quickLink + " text-ink"} data-testid="site-nav-mobile">
               {item.label}
             </Link>
           ))}
-          <Link href="/?tab=burn" className="rounded border border-line px-2 py-1">
+          <Link href="/?tab=burn" className={quickLink}>
             Burn
           </Link>
-          <Link href="/analytics" className="rounded border border-line px-2 py-1">
-            Analytics
-          </Link>
-          <Link href="/leaderboard" className="rounded border border-line px-2 py-1">
-            Leaderboard
-          </Link>
-          <Link href="/referrals" className="rounded border border-line px-2 py-1">
-            Referrals
-          </Link>
-          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1">
-            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
-          </Link>
         </div>
+        {MORE_NAV.map((item) => (
+          <Link key={item.href} href={item.href} className={quickLink}>
+            {item.label}
+          </Link>
+        ))}
+        <Link href="/docs" target="_blank" rel="noopener noreferrer" className={quickLink}>
+          Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
+        </Link>
       </div>
     </header>
   );

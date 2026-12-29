@@ -3,8 +3,9 @@
  *
  * The launch transaction can include an initial buy by the creator. The factory emits
  * InitialBuy (OKB pairs) or InitialQuoteBuy (ERC-20 quote pairs) in that transaction.
- * The launch block is found by binary search on block timestamps using the token's
- * on-chain createdAt, then the factory logs in a small window around it are decoded.
+ * The launch block is found by a bounded search on block timestamps using the token's on-chain
+ * createdAt, then the factory logs in a small window around it are decoded. When that log is not
+ * found the launch buy is reported as unknown, never as zero.
  */
 import {
   decodeEventLog,
@@ -15,6 +16,7 @@ import {
   type PublicClient,
 } from "viem";
 import { launchpadAbi } from "./abi";
+import { withDeadline } from "./deadline";
 import { DEPLOY_BLOCK, LAUNCHPAD_ADDRESS } from "./config";
 
 const INITIAL_BUY_EVENTS = [
@@ -29,8 +31,8 @@ const TOKEN_LAUNCHED = parseAbiItem(
 export interface CreatorHoldings {
   token: Address;
   creator: Address;
-  /** True when the launch transaction included a creator buy. */
-  boughtAtLaunch: boolean;
+  /** Whether the launch transaction included a creator buy. Null when that transaction could not be found. */
+  boughtAtLaunch: boolean | null;
   /** Tokens the creator received from the launch buy (0 when there was none). */
   launchBuyTokens: string;
   /** Amount paid for the launch buy, in the quote asset's smallest unit. */
@@ -45,22 +47,49 @@ export interface CreatorHoldings {
   launchBuyShareBps: number;
 }
 
-/** First block whose timestamp is >= target, searched between lo and hi. */
-export async function findBlockAtOrAfter(
-  client: Pick<PublicClient, "getBlock">,
+/** Public X Layer nodes answer eth_getLogs for at most 100 blocks at a time. */
+const LOG_WINDOW = 90n;
+const MAX_ESTIMATES = 6;
+const MAX_BLOCK_READS = 30;
+
+/**
+ * Narrows the first block with timestamp >= target to a range short enough for one log query.
+ * X Layer block times are close to even, so estimating by time usually takes two steps. After
+ * a few estimates it halves the range instead, which bounds the worst case. Null when the read limit
+ * runs out or the target is newer than `hi`.
+ */
+export async function findLaunchRange(
+  timestampOf: (block: bigint) => Promise<bigint>,
   target: bigint,
   lo: bigint,
   hi: bigint,
-): Promise<bigint> {
+  span = LOG_WINDOW,
+  maxReads = MAX_BLOCK_READS,
+): Promise<{ from: bigint; to: bigint } | null> {
+  if (lo > hi) return null;
+  if (hi - lo <= span) return { from: lo, to: hi };
   let low = lo;
   let high = hi;
-  while (low < high) {
-    const mid = (low + high) / 2n;
-    const block = await client.getBlock({ blockNumber: mid });
-    if (block.timestamp < target) low = mid + 1n;
-    else high = mid;
+  let [lowTime, highTime] = await Promise.all([timestampOf(low), timestampOf(high)]);
+  if (lowTime >= target) return { from: low, to: low };
+  if (highTime < target) return null;
+  let highMoved = false;
+  // Invariant: low is before the target time and high is at or after it.
+  for (let reads = 2; high - low > span; reads += 1) {
+    if (reads >= maxReads) return null;
+    let probe = (low + high) / 2n;
+    if (reads < 2 + MAX_ESTIMATES && highTime > lowTime) {
+      // Aim a little to one side of the estimate, then to the other, so the two reads close in on it.
+      const offset = highMoved ? -span / 3n : span / 3n;
+      const guess = low + ((target - lowTime) * (high - low)) / (highTime - lowTime) + offset;
+      if (guess > low && guess < high) probe = guess;
+    }
+    const time = await timestampOf(probe);
+    highMoved = time >= target;
+    if (highMoved) [high, highTime] = [probe, time];
+    else [low, lowTime] = [probe, time];
   }
-  return low;
+  return { from: low, to: high };
 }
 
 function bps(part: bigint, total: bigint): number {
@@ -70,6 +99,63 @@ function bps(part: bigint, total: bigint): number {
 
 const cache = new Map<string, { value: CreatorHoldings; expires: number }>();
 const CACHE_MS = 15_000;
+const MAX_CACHED = 500;
+
+type LaunchBuy = { bought: boolean; tokens: bigint; paid: bigint; txHash: Hex };
+/** A launch never changes, so a found one is kept. A missing one is looked up again after a minute. */
+const launchCache = new Map<string, { value: LaunchBuy | null; expires: number }>();
+const LAUNCH_MISS_MS = 60_000;
+
+function remember<T>(map: Map<string, T>, key: string, value: T) {
+  if (map.size >= MAX_CACHED && !map.has(key)) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+/** Reads the launch transaction. Null when its log cannot be found within the read limit. */
+async function readLaunchBuy(
+  client: PublicClient,
+  factory: Address,
+  token: Address,
+  createdAt: bigint,
+  deployBlock: bigint,
+): Promise<LaunchBuy | null> {
+  const latest = await client.getBlockNumber();
+  const range = await findLaunchRange(
+    async (blockNumber) => (await client.getBlock({ blockNumber })).timestamp,
+    createdAt,
+    deployBlock,
+    latest,
+  );
+  if (!range) return null;
+  const launched = await client.getLogs({
+    address: factory,
+    event: TOKEN_LAUNCHED,
+    args: { token },
+    fromBlock: range.from,
+    // A few blocks can share the launch second, so look slightly past the first of them.
+    toBlock: range.to + 5n < latest ? range.to + 5n : latest,
+  });
+  const txHash = launched[0]?.transactionHash;
+  if (!txHash) return null;
+  const receipt = await client.getTransactionReceipt({ hash: txHash });
+  const buy: LaunchBuy = { bought: false, tokens: 0n, paid: 0n, txHash };
+  for (const log of receipt.logs) {
+    if (log.address.toLowerCase() !== factory.toLowerCase()) continue;
+    try {
+      const decoded = decodeEventLog({ abi: INITIAL_BUY_EVENTS, data: log.data, topics: log.topics });
+      if (decoded.args.token.toLowerCase() !== token.toLowerCase()) continue;
+      buy.bought = true;
+      buy.tokens = decoded.args.tokensOut;
+      buy.paid = "okbIn" in decoded.args ? decoded.args.okbIn : decoded.args.quoteIn;
+    } catch {
+      /* not an initial buy event */
+    }
+  }
+  return buy;
+}
 
 export async function readCreatorHoldings(
   client: PublicClient,
@@ -89,38 +175,12 @@ export async function readCreatorHoldings(
   })) as { creator: Address; createdAt: bigint; token?: Address };
   if (!info.creator || /^0x0{40}$/i.test(info.creator)) throw new Error("Token not found");
 
-  const latest = await client.getBlockNumber();
   const deployBlock = options.deployBlock ?? DEPLOY_BLOCK;
-  const launchBlock = await findBlockAtOrAfter(client, info.createdAt, deployBlock, latest);
-  const fromBlock = launchBlock > deployBlock + 3n ? launchBlock - 3n : deployBlock;
-  const toBlock = launchBlock + 3n < latest ? launchBlock + 3n : latest;
-
-  const launched = await client.getLogs({
-    address: factory,
-    event: TOKEN_LAUNCHED,
-    args: { token },
-    fromBlock,
-    toBlock,
-  });
-
-  let boughtAtLaunch = false;
-  let launchBuyTokens = 0n;
-  let launchBuyPaid = 0n;
-  let launchTxHash: Hex | null = launched[0]?.transactionHash ?? null;
-  if (launched[0]) {
-    const receipt = await client.getTransactionReceipt({ hash: launched[0].transactionHash });
-    for (const log of receipt.logs) {
-      if (log.address.toLowerCase() !== factory.toLowerCase()) continue;
-      try {
-        const decoded = decodeEventLog({ abi: INITIAL_BUY_EVENTS, data: log.data, topics: log.topics });
-        if (decoded.args.token.toLowerCase() !== token.toLowerCase()) continue;
-        boughtAtLaunch = true;
-        launchBuyTokens = decoded.args.tokensOut;
-        launchBuyPaid = "okbIn" in decoded.args ? decoded.args.okbIn : decoded.args.quoteIn;
-      } catch {
-        /* not an initial buy event */
-      }
-    }
+  const knownLaunch = launchCache.get(key);
+  let launch = knownLaunch && knownLaunch.expires > Date.now() ? knownLaunch.value : undefined;
+  if (launch === undefined) {
+    launch = await withDeadline(readLaunchBuy(client, factory, token, info.createdAt, deployBlock), 6_000).catch(() => null);
+    remember(launchCache, key, { value: launch, expires: launch ? Infinity : Date.now() + LAUNCH_MISS_MS });
   }
 
   const [currentBalance, totalSupply] = await Promise.all([
@@ -131,15 +191,28 @@ export async function readCreatorHoldings(
   const value: CreatorHoldings = {
     token,
     creator: info.creator,
-    boughtAtLaunch,
-    launchBuyTokens: launchBuyTokens.toString(),
-    launchBuyPaid: launchBuyPaid.toString(),
-    launchTxHash,
+    boughtAtLaunch: launch ? launch.bought : null,
+    launchBuyTokens: (launch?.tokens ?? 0n).toString(),
+    launchBuyPaid: (launch?.paid ?? 0n).toString(),
+    launchTxHash: launch?.txHash ?? null,
     currentBalance: currentBalance.toString(),
     totalSupply: totalSupply.toString(),
     currentShareBps: bps(currentBalance, totalSupply),
-    launchBuyShareBps: bps(launchBuyTokens, totalSupply),
+    launchBuyShareBps: bps(launch?.tokens ?? 0n, totalSupply),
   };
-  cache.set(key, { value, expires: Date.now() + CACHE_MS });
+  remember(cache, key, { value, expires: Date.now() + CACHE_MS });
   return value;
+}
+
+const inflight = new Map<string, Promise<CreatorHoldings>>();
+
+/** Same as readCreatorHoldings, but visitors who open the page together share one set of chain reads. */
+export function getCreatorHoldings(client: PublicClient, token: Address, scope = "mainnet"): Promise<CreatorHoldings> {
+  const key = scope + ":" + token.toLowerCase();
+  let pending = inflight.get(key);
+  if (!pending) {
+    pending = readCreatorHoldings(client, token).finally(() => inflight.delete(key));
+    inflight.set(key, pending);
+  }
+  return withDeadline(pending, 12_000, "Creator holdings");
 }

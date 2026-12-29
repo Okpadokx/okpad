@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAddress, isAddress, type Address } from "viem";
-import { readCreatorHoldings } from "@/lib/creatorHoldings";
+import { getCreatorHoldings } from "@/lib/creatorHoldings";
 import { isHiddenExploreToken } from "@/lib/config";
 import { getPublicClient } from "@/lib/rpc";
 
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ add
     return NextResponse.json({ error: "Unknown chain" }, { status: 400 });
   }
   try {
-    const holdings = await readCreatorHoldings(getPublicClient(chain), getAddress(address) as Address);
+    const holdings = await getCreatorHoldings(getPublicClient(chain), getAddress(address) as Address, chain);
     return NextResponse.json(holdings, { headers: { "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30" } });
   } catch {
     return NextResponse.json({ error: "Creator holdings unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
