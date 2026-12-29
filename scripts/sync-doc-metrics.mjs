@@ -53,12 +53,21 @@ function parseForgeLog(file) {
   const text = fs.readFileSync(file, "utf8");
   const suites = [...text.matchAll(/^Ran \d+ tests? for /gm)].length;
   const total = /(\d+) tests passed, (\d+) failed, (\d+) skipped/.exec(text);
-  if (!total) throw new Error("Could not find a Foundry summary line in " + file);
+  if (total) {
+    return {
+      suites,
+      passed: Number(total[1]),
+      failed: Number(total[2]),
+      skipped: Number(total[3]),
+    };
+  }
+  const rows = [...text.matchAll(/Suite result: \w+\. (\d+) passed; (\d+) failed; (\d+) skipped/g)];
+  if (rows.length === 0) throw new Error("Could not find Foundry suite results in " + file);
   return {
-    suites,
-    passed: Number(total[1]),
-    failed: Number(total[2]),
-    skipped: Number(total[3]),
+    suites: rows.length,
+    passed: rows.reduce((n, r) => n + Number(r[1]), 0),
+    failed: rows.reduce((n, r) => n + Number(r[2]), 0),
+    skipped: rows.reduce((n, r) => n + Number(r[3]), 0),
   };
 }
 

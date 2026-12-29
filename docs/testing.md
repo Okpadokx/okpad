@@ -5,8 +5,8 @@ All numbers below come from real command runs on this repository. Never hand-edi
 ## Recorded Baseline
 
 <!-- BEGIN:GENERATED_TEST_BASELINE -->
-- **Commit:** `d63846b` (branch `develop`, V1.5 contracts)
-- **Toolchain:** `forge 1.10.1` (`solc 0.8.28`, `evm_version = "paris"`, `via_ir = true`, `optimizer_runs = 200`)
+- **Commit:** `07da855` (V1.5 contracts)
+- **Toolchain:** `forge 1.10.1` (`solc 0.8.33`, `evm_version = "cancun"`, `via_ir = true`, `optimizer_runs = 200`)
 - **Command:** `cd contracts && forge test --no-match-path "*Fork*" --summary`
 - **Result:** **301 passed, 0 failed, 0 skipped** across **32 test suites**.
 <!-- END:GENERATED_TEST_BASELINE -->
