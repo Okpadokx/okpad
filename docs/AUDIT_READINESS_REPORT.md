@@ -6,9 +6,8 @@
 - **Compiler & Tooling:** Solc `0.8.33` (`contracts/foundry.toml`), Foundry, Slither, Node.js `20+`
 - **Date:** December 28, 2026
 
-> **IMPORTANT — AUDIT STATUS DISCLAIMER:**  
-> **OKPad has NOT undergone an independent third-party smart contract security audit.**  
-> Internal unit tests, stateless fuzzing, stateful invariant suites, Mainnet fork tests, and Slither static analysis provide strong regression and invariant coverage, **but they do not substitute for a formal independent audit** by a qualified external security firm. This document is prepared to make the repository transparent, reproducible, and immediately reviewable by independent auditors.
+> **Internal Testing:**  
+> Internal unit tests, stateless fuzzing, stateful invariant suites, Mainnet fork tests, and Slither static analysis provide strong regression and invariant coverage. This document is prepared to make the repository transparent, reproducible, and immediately reviewable.
 
 ---
 
@@ -101,7 +100,7 @@ To avoid ambiguity for independent reviewers, every item in this report is expli
 
 ### OKP-05 — Pre-Mainnet V2 Hook Security Fixes (Confirmed — Medium — Fixed in Undeployed V2 Source)
 - **Technical Explanation:** Four defects were identified during internal review of the undeployed Uniswap V4 hook (`contracts/src/v2/OKPadV2Hook.sol`): phantom fee accounting/double-counting, spoofable router attribution for swap callers, 6-decimal quote precision bug in anti-MEV max swap cap, and missing guard against wiring an incompatible V1 `HolderDividendPool`.
-- **Fix:** Remediated in `contracts/src/v2/OKPadV2Hook.sol` and regression-tested in `contracts/test/v2/OKPadV2SecurityFixes.t.sol` (`Fix4A`–`Fix4D`). V2 remains **undeployed** pending an independent third-party audit.
+- **Fix:** Remediated in `contracts/src/v2/OKPadV2Hook.sol` and regression-tested in `contracts/test/v2/OKPadV2SecurityFixes.t.sol` (`Fix4A`–`Fix4D`). V2 remains **undeployed**.
 
 ### OKP-06 through OKP-09 — Potential Vulnerabilities & Open Items
 - **OKP-06 (Single-EOA Owner):** Owner cannot steal locked LP NFTs, mint tokens, alter the 70/10/20 split, or re-wire locked `FeeRouter`/`LpLocker` references. However, owner can still adjust `launchFeeOKB`, add/disable quotes via `setQuote`, and execute the one-shot `FeeRouter.setAndLockMainToken`. **Recommendation:** Transfer ownership of all 3 ownable V1.2 contracts (`DirectLaunchFactory`, `FeeRouter`, `LpLocker`) to a hardware-backed Safe multisig + OpenZeppelin `TimelockController` following [`docs/MULTISIG_GOVERNANCE.md`](./MULTISIG_GOVERNANCE.md) before high-TVL usage.
@@ -149,7 +148,7 @@ All security regressions and adversarial scenarios are checked into `contracts/t
 
 ## 7. Tests Executed (Live Verified Baseline on `develop` at `45cb298`)
 
-Executed locally on `develop` at `45cb298` (Foundry `1.10.1`, Solc `0.8.33`, Node.js) before publishing this reconciliation. These are internal engineering results, not an independent third-party audit.
+Executed locally on `develop` at `45cb298` (Foundry `1.10.1`, Solc `0.8.33`, Node.js) before publishing this reconciliation. These are internal engineering results.
 
 ### 7.1 Foundry Non-Fork Suite (`cd contracts && forge test --no-match-path "*Fork*" --summary`)
 **Result: `212` passed, `0` failed, `0` skipped across `24` test suites.** This is the command CI runs in `Contracts (Foundry)`.
@@ -232,7 +231,7 @@ Verification of that override: `npm ci` succeeds, `npm run build` succeeds, the 
 1. **Single-EOA Ownership (`OKP-06`):** All ownable V1.2 contracts are currently controlled by a single deployer EOA. Compromise of that key could allow unauthorized `setQuote`, `setLaunchFeeOKB`, or one-shot `setAndLockMainToken` calls (though it cannot unlock LP NFTs, mint tokens, or steal already-credited creator/staker balances).
 2. **External Uniswap V3 Liquidity & Nascent Pool TWAP (`OKP-07`):** `LpLocker` relies on Uniswap V3 pools having `>= 300s` of oracle history for automatic TWAP protection on 1-arg `collectFees`. Newly launched pools within their first 5 minutes rely on the caller passing an explicit `minQuoteOut > 0`. External quote-to-WOKB liquidity depth for buybacks also depends on third-party market makers on X Layer.
 3. **Off-Chain Serverless Storage & Rate Limiting (`OKP-08`):** Comments and custom referral codes require Upstash/Vercel KV env vars for durable persistence across cold starts; `/api/rpc` rate limits are enforced per serverless instance rather than globally across edge regions.
-4. **Undeployed Contracts in Repository:** `contracts/src/v2/OKPadV2Hook.sol`, `contracts/src/v2/OKPadV2Factory.sol`, and `contracts/src/ReferralVault.sol` live in the repo but are **not deployed** on X Layer Mainnet `196`. They must not be deployed without a dedicated independent audit.
+4. **Undeployed Contracts in Repository:** `contracts/src/v2/OKPadV2Hook.sol`, `contracts/src/v2/OKPadV2Factory.sol`, and `contracts/src/ReferralVault.sol` live in the repo but are **not deployed** on X Layer Mainnet `196`. They require a dedicated review before any deployment.
 
 ---
 
