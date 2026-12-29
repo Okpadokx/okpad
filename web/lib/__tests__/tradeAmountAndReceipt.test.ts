@@ -43,6 +43,6 @@ test("trade execution checks receipt status before reporting confirmation", () =
 test("profile and earn claims include ERC-20 quote creator fees", () => {
   const profile = readFileSync(new URL("../../components/ProfileView.tsx", import.meta.url), "utf8");
   const earn = readFileSync(new URL("../../components/LaunchApp.tsx", import.meta.url), "utf8");
-  assert.equal(profile.includes('functionName: "claimCreatorFeesQuote"'), true);
-  assert.equal(earn.includes('functionName: "claimCreatorFeesQuote"'), true);
+  assert.match(profile, /planCreatorClaims\(okbFees, quoteFees\.rows\)/);
+  assert.match(earn, /planCreatorClaims\(claimable, quoteFeeResult\.rows\)/);
 });

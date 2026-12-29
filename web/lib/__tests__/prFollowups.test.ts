@@ -35,7 +35,7 @@ test("ProfileView uses batched readCreatorQuoteFees and reports the result befor
   const src = readWeb("components/ProfileView.tsx");
   assert.ok(src.includes("readCreatorQuoteFees"));
   assert.ok(!src.includes('functionName: "creatorFeesQuote"'));
-  const statusIdx = src.indexOf("note(\n        quoteReadFailed");
+  const statusIdx = src.indexOf("claimResultNote(outcome, readFailed)");
   const refreshIdx = src.indexOf("await refreshClaimableQuotes(lastClaimBlock);", statusIdx);
   assert.ok(statusIdx > 0 && refreshIdx > statusIdx, "the claim result must be reported before best-effort refreshClaimableQuotes");
 });

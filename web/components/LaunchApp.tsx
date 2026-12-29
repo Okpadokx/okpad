@@ -44,10 +44,8 @@ import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import {
   APP_NAME,
   DEFAULT_MC_PRESET,
-  FEE_ROUTER_ADDRESS,
   LAUNCH_FEE_OKB,
   LAUNCHPAD_ADDRESS,
-  LP_LOCKER_ADDRESS,
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   holderDividendFactoryReady,
   defaultPublicTradeToken,
@@ -57,6 +55,8 @@ import {
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
+import { claimableNote, claimCreatorBalances, claimResultNote, collectPoolFees, planCreatorClaims, preflightPoolFees } from "@/lib/creatorClaims";
+import { suiteForToken } from "@/lib/suites";
 import { predictLaunchDividendPool, resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatPctChange, formatPoolQuoteLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount,
@@ -79,7 +79,7 @@ import {
 import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
-import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
+import { erc20Abi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
 import {
   getPublicClient,
   quoteSwap,
@@ -92,6 +92,7 @@ import {
   readSwapHistory,
   readTelemetry,
   readTradeTape,
+  type CreatorOkbFees,
   type ProtocolStats,
   type BurnTapeItem,
   type FeeRouterState,
@@ -100,6 +101,8 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+
+const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
 
 type Tab = "explore" | "launch" | "trade" | "earn" | "burn";
 type Filter = "all" | "trending" | "volume" | "newest" | "tax" | "dividends" | "mcap" | "movers" | "last" | "watch";
@@ -181,7 +184,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   const [quoteFilter, setQuoteFilter] = useState<"all" | "okb" | "usdc" | "stock">("all");
   const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
   const [status, setStatus] = useState("");
-  const [creatorClaim, setCreatorClaim] = useState(0n);
+  const [creatorClaim, setCreatorClaim] = useState<CreatorOkbFees>(NO_CREATOR_FEES);
   const [quoteUsdPrices, setQuoteUsdPrices] = useState<Record<string, number>>(boot?.quoteUsdPrices ?? {});
   const [dividendTokens, setDividendTokens] = useState<Set<string>>(new Set());
   const [dividendsChecked, setDividendsChecked] = useState(false);
@@ -343,10 +346,10 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
 
   useEffect(() => {
     if (!account) {
-      setCreatorClaim(0n);
+      setCreatorClaim(NO_CREATOR_FEES);
       return;
     }
-    readCreatorFees(chainKey, account).then(setCreatorClaim).catch(() => setCreatorClaim(0n));
+    readCreatorFees(chainKey, account).then(setCreatorClaim).catch(() => setCreatorClaim({ ...NO_CREATOR_FEES, failed: true }));
   }, [account, chainKey, feeRouter]);
 
   // Internal pre-launch verification tokens stay out of the Explore feed (see HIDDEN_EXPLORE_TOKENS).
@@ -1811,6 +1814,7 @@ function TradeView({
     quoteTrade({
       chainKey,
       token: token.address,
+      factory: token.factory,
       quote: token.quote,
       extraTaxBps: token.extraTaxBps,
       side,
@@ -1898,6 +1902,7 @@ function TradeView({
         liveQuote = await quoteTrade({
           chainKey,
           token: token.address,
+          factory: token.factory,
           quote: token.quote,
           extraTaxBps: token.extraTaxBps,
           side,
@@ -1924,6 +1929,7 @@ function TradeView({
         walletClient,
         account,
         token: token.address,
+        factory: token.factory,
         quote: token.quote,
         extraTaxBps: token.extraTaxBps,
         side,
@@ -2255,7 +2261,7 @@ function EarnView({
   walletClient: WalletClient | null;
   provider: EthereumProvider | null;
   chainKey: ChainKey;
-  creatorClaim: bigint;
+  creatorClaim: CreatorOkbFees;
   tokens: TokenRow[];
   deployed: boolean;
   setStatus: (v: string) => void;
@@ -2276,7 +2282,6 @@ function EarnView({
   async function collect() {
     if (!deployed) return report("Fee actions are paused until the network is ready. Try again in a moment.", "error");
     if (!walletClient || !account || !provider) { session.openLogin(); return report("Connect a wallet to collect fees.", "error"); }
-    if (!LP_LOCKER_ADDRESS) return report("Fee actions are paused until the network is ready. Try again in a moment.", "error");
     if (earnLock.current) return;
     earnLock.current = true;
     setEarnBusy("collect");
@@ -2315,28 +2320,12 @@ function EarnView({
           continue;
         }
         try {
-          await preflightContract(client, {
-            account,
-            address: LP_LOCKER_ADDRESS as Address,
-            abi: lpLockerAbi,
-            functionName: "collectFeesForToken",
-            args: [token.address],
-          });
+          await preflightPoolFees({ client, account }, token);
         } catch (err) {
           lastRevert = err instanceof Error ? err.message : lastRevert;
           continue;
         }
-        const gas = await bufferedContractGas(client, { account, address: LP_LOCKER_ADDRESS as Address, abi: lpLockerAbi, functionName: "collectFeesForToken", args: [token.address] });
-        const hash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: LP_LOCKER_ADDRESS as Address,
-          abi: lpLockerAbi,
-          functionName: "collectFeesForToken",
-          args: [token.address],
-          gas,
-        });
-        await waitForSuccessfulReceipt(client, hash, "Transaction");
+        await collectPoolFees({ chainKey, client, walletClient, account }, token);
         collected += 1;
       }
       if (collected === 0) {
@@ -2351,7 +2340,7 @@ function EarnView({
       for (const token of targets) {
         try {
           const parked = (await client.readContract({
-            address: LP_LOCKER_ADDRESS as Address,
+            address: suiteForToken(token).lpLocker,
             abi: lpLockerAbi,
             functionName: "pendingTokenFees",
             args: [token.address],
@@ -2386,57 +2375,22 @@ function EarnView({
         readCreatorFees(chainKey, account),
         readCreatorQuoteFees(chainKey, account),
       ]);
-      const quoteClaims = quoteFeeResult.rows.map((r) => r.address);
-      const quoteReadFailed = quoteFeeResult.failed;
-      if (claimable === 0n && quoteClaims.length === 0) {
-        if (quoteReadFailed) {
+      const readFailed = claimable.failed || quoteFeeResult.failed;
+      const claims = planCreatorClaims(claimable, quoteFeeResult.rows);
+      if (claims.length === 0) {
+        if (claimable.failed) {
+          report("Some fee balances could not be read. Try claiming again in a moment.", "error");
+          return;
+        }
+        if (quoteFeeResult.failed) {
           report("Some quote-token fee balances could not be read. Try claiming again in a moment.", "error");
           return;
         }
         throw new Error("No creator fees to claim.");
       }
-      if (claimable > 0n) {
-        await preflightContract(client, {
-          account,
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFees",
-        });
-        const gas = await bufferedContractGas(client, { account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFees" });
-        const hash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFees",
-          gas,
-        });
-        await waitForSuccessfulReceipt(client, hash, "Claim");
-      }
-      for (const quote of quoteClaims) {
-        await preflightContract(client, {
-          account,
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFeesQuote",
-          args: [quote],
-        });
-        const gas = await bufferedContractGas(client, { account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFeesQuote", args: [quote] });
-        const quoteHash = await walletClient.writeContract({
-          account,
-          chain: viemChainFor(chainKey),
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFeesQuote",
-          args: [quote],
-          gas,
-        });
-        await waitForSuccessfulReceipt(client, quoteHash, "Claim");
-      }
-      report(
-        quoteReadFailed
-          ? "Creator fee claim submitted, but some quote-token fee balances could not be read. Try claiming again in a moment."
-          : "Creator fee claim submitted.", "success");
+      const outcome = await claimCreatorBalances({ chainKey, client, walletClient, account }, claims, (message) => report(message));
+      const result = claimResultNote(outcome, readFailed);
+      report(result.message, result.tone);
       onDone();
     } catch (err) {
       report(plainActionError(err, "Claiming fees failed. Try again."), "error");
@@ -2462,7 +2416,10 @@ function EarnView({
           </div>
           <div className="rounded-xl border border-white/[0.08] bg-black/25 px-3.5 py-2.5 sm:min-w-[200px] sm:text-right">
             <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Claimable creator fees</div>
-            <div className="tabular mt-1 text-2xl font-semibold text-[#00E38A]">{formatOkb(creatorClaim)} OKB</div>
+            <div className="tabular mt-1 text-2xl font-semibold text-[#00E38A]">{formatOkb(creatorClaim.total)} OKB</div>
+            {claimableNote(creatorClaim) ? (
+              <p className="mt-1 max-w-[260px] text-[11px] leading-relaxed text-mute sm:ml-auto">{claimableNote(creatorClaim)}</p>
+            ) : null}
           </div>
         </div>
 

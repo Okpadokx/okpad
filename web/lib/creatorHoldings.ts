@@ -15,7 +15,7 @@ import {
   type PublicClient,
 } from "viem";
 import { launchpadAbi } from "./abi";
-import { DEPLOY_BLOCK, LAUNCHPAD_ADDRESS } from "./config";
+import { ALL_SUITES } from "./suites";
 
 const INITIAL_BUY_EVENTS = [
   parseAbiItem("event InitialBuy(address indexed token, address indexed buyer, uint256 okbIn, uint256 tokensOut)"),
@@ -76,21 +76,39 @@ export async function readCreatorHoldings(
   token: Address,
   options: { factory?: Address; deployBlock?: bigint } = {},
 ): Promise<CreatorHoldings> {
-  const factory = (options.factory ?? LAUNCHPAD_ADDRESS) as Address;
-  const key = factory.toLowerCase() + ":" + token.toLowerCase();
-  const cached = cache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.value;
+  const suites: readonly { factory: Address; deployBlock: bigint }[] = options.factory
+    ? [{ factory: options.factory, deployBlock: ALL_SUITES[0].deployBlock }]
+    : ALL_SUITES;
+  for (const suite of suites) {
+    const cached = cache.get(suite.factory.toLowerCase() + ":" + token.toLowerCase());
+    if (cached && cached.expires > Date.now()) return cached.value;
+  }
 
-  const info = (await client.readContract({
-    address: factory,
-    abi: launchpadAbi,
-    functionName: "getTokenInfo",
-    args: [token],
-  })) as { creator: Address; createdAt: bigint; token?: Address };
-  if (!info.creator || /^0x0{40}$/i.test(info.creator)) throw new Error("Token not found");
+  // Unknown tokens revert on a factory, so try the current suite first, then earlier ones.
+  let found: { suite: (typeof suites)[number]; info: { creator: Address; createdAt: bigint } } | null = null;
+  let lastError: unknown = new Error("Token not found");
+  for (const suite of suites) {
+    try {
+      const info = (await client.readContract({
+        address: suite.factory,
+        abi: launchpadAbi,
+        functionName: "getTokenInfo",
+        args: [token],
+      })) as { creator: Address; createdAt: bigint };
+      if (!info.creator || /^0x0{40}$/i.test(info.creator)) continue;
+      found = { suite, info };
+      break;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (!found) throw lastError;
+  const { info } = found;
+  const factory = found.suite.factory;
+  const key = factory.toLowerCase() + ":" + token.toLowerCase();
 
   const latest = await client.getBlockNumber();
-  const deployBlock = options.deployBlock ?? DEPLOY_BLOCK;
+  const deployBlock = options.deployBlock ?? found.suite.deployBlock;
   const launchBlock = await findBlockAtOrAfter(client, info.createdAt, deployBlock, latest);
   const fromBlock = launchBlock > deployBlock + 3n ? launchBlock - 3n : deployBlock;
   const toBlock = launchBlock + 3n < latest ? launchBlock + 3n : latest;

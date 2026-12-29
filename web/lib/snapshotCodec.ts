@@ -53,6 +53,8 @@ export type LaunchSnapshot = {
   feeRouter: SnapshotFeeRouter | null;
   tokens: SnapshotToken[];
   quoteUsdPrices: Record<string, string>;
+  /** Factories of earlier suites whose tokens may be missing from this snapshot. Absent when complete. */
+  incompleteSuites?: string[];
 };
 
 export type TokenSnapshot = {
@@ -189,6 +191,7 @@ export function snapshotToJson(input: {
   feeRouter: FeeRouterState | null;
   tokens: TokenRow[];
   quoteUsdPrices?: Record<string, number>;
+  incompleteSuites?: readonly string[];
 }): LaunchSnapshot {
   return {
     chainKey: input.chainKey,
@@ -199,5 +202,6 @@ export function snapshotToJson(input: {
     feeRouter: feeToJson(input.feeRouter),
     tokens: input.tokens.map(tokenToJson),
     quoteUsdPrices: quoteUsdPricesToJson(input.quoteUsdPrices ?? {}),
+    ...(input.incompleteSuites?.length ? { incompleteSuites: [...input.incompleteSuites] } : {}),
   };
 }

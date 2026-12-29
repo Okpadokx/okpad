@@ -60,6 +60,7 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
     feeRouter: state.feeRouter,
     tokens,
     quoteUsdPrices: live,
+    incompleteSuites: state.incompleteSuites,
   });
 }
 
@@ -107,6 +108,10 @@ export async function getTokenSnapshot(chainKey: ChainKey, address: string): Pro
   const token = isHiddenExploreToken(address)
     ? null
     : snapshot.tokens.find((row) => row.address.toLowerCase() === address.toLowerCase()) ?? null;
+  // The token may belong to an earlier suite that could not be read just now: report an error, not "not found".
+  if (!token && !isHiddenExploreToken(address) && snapshot.incompleteSuites?.length) {
+    throw new Error("Token list is incomplete right now.");
+  }
   return {
     chainKey,
     deployed: snapshot.deployed,

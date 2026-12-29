@@ -38,6 +38,8 @@ The deployment block is replaced in both plain (`79809137`) and underscore (`79_
   also carry V1.5 transaction hashes, per-contract blocks and wording. They are listed at the end for a manual update.
 - Historical records (`CHANGELOG.md`, `docs/V1_*_MAINNET_VERIFICATION.md`, review reports,
   `deployments/xlayer-196-live-tests.json`) are left alone.
+- `web/lib/suites.ts` keeps the V1.5 addresses and deployment block, so tokens launched on V1.5 still show,
+  trade and pay out after the switch. `scripts/check-manifests.mjs` checks them against the manifest.
 
 ## Safety
 

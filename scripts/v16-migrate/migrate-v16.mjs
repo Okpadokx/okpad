@@ -4,7 +4,7 @@
  *
  * Fills the V1.6 contract addresses, deployment block and deployment transactions from the
  * deployment JSON written by scripts/v16/deploy-v16.mjs into every place the site and tools
- * hardcode them:
+ * hardcode them (web/lib/suites.ts keeps the V1.5 addresses on purpose, so V1.5 tokens still work):
  *   deployments/xlayer-196.json (manifest; the V1.5 deployment is archived as previousV1_5)
  *   deployments/xlayer-196-quotes.json (factory)
  *   web (lib/config.ts, lib/marketDataParsers.ts, components/SiteFooter.tsx, public/llms.txt, scripts, tests)
@@ -46,6 +46,9 @@ const HISTORICAL = [
   /^docs\/AUDIT_READINESS_REPORT\.md$/,
   /^docs\/SECURITY_AUDIT_REPORT\.md$/,
   /^deployments\/xlayer-196-live-tests\.json$/,
+  // Permanent record of earlier suites: V1.5 tokens keep trading and paying out through it.
+  /^web\/lib\/suites\.ts$/,
+  /^web\/lib\/__tests__\/suites(Single)?\.test\.ts$/,
 ];
 const SKIP_DIRS = new Set(["node_modules", ".git", "out", "cache", "dist", ".next", ".test-dist", "broadcast", "coverage"]);
 const TEXT_EXT = /\.(ts|tsx|mjs|cjs|js|json|md|txt|yaml|yml)$/;

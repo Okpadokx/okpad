@@ -11,12 +11,16 @@ test("fee gas buffer adds 30 percent, rounding up", () => {
 });
 
 test("collect and claim writes send the buffered gas limit", () => {
+  // LaunchApp and ProfileView both collect and claim through lib/creatorClaims.ts.
+  const src = readFileSync(new URL("../creatorClaims.ts", import.meta.url), "utf8");
+  const writes = src.split("writeContract({").slice(1);
+  assert.equal(writes.length, 2);
+  for (const w of writes) assert.match(w.slice(0, 320), /\n\s+gas,\n/);
   for (const file of ["../../components/LaunchApp.tsx", "../../components/ProfileView.tsx"]) {
-    const src = readFileSync(new URL(file, import.meta.url), "utf8");
-    const writes = src.split("writeContract({").slice(1);
-    const feeWrites = writes.filter((w) => /collectFeesForToken|claimCreatorFees/.test(w.slice(0, 260)));
-    assert.equal(feeWrites.length, 3, file);
-    for (const w of feeWrites) assert.match(w.slice(0, 320), /\n\s+gas,\n/, file);
+    const view = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.match(view, /collectPoolFees\(/, file);
+    assert.match(view, /claimCreatorBalances\(/, file);
+    assert.doesNotMatch(view, /functionName: "(collectFeesForToken|claimCreatorFees\w*)"/, file);
   }
 });
 
@@ -37,7 +41,7 @@ test("all user writeContract calls pass a buffered gas limit", () => {
   const files = [
     "../trade.ts",
     "../../components/LaunchApp.tsx",
-    "../../components/ProfileView.tsx",
+    "../creatorClaims.ts",
     "../../components/ReferralsPanel.tsx",
     "../../components/HolderDividendsPanel.tsx",
   ];

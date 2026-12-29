@@ -6,7 +6,7 @@ import {
 } from "viem";
 import { erc20Abi, multicall3Abi } from "./abi";
 import type { ChainKey } from "./chains";
-import { DEPLOY_BLOCK, LP_LOCKER_ADDRESS, MULTICALL3, ZERO_ADDRESS } from "./config";
+import { MULTICALL3, ZERO_ADDRESS } from "./config";
 import {
   DEFAULT_TIMEFRAME,
   computeTopHolders,
@@ -24,6 +24,7 @@ import {
   type TokenHolder,
 } from "./marketDataParsers";
 import { getPublicClient, priceFromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
+import { CURRENT_SUITE, findSuite, type ProtocolSuite } from "./suites";
 
 export {
   candlesFromTrades,
@@ -270,13 +271,18 @@ export async function fetchPoolTrades(
   );
 }
 
+function marketSuite(token: TokenRow): ProtocolSuite {
+  return findSuite(token.factory) ?? CURRENT_SUITE;
+}
+
 async function findLaunchBlock(
   chainKey: ChainKey,
+  deployBlock: bigint,
   createdAtSec: bigint,
   latestBlock: bigint,
 ): Promise<bigint> {
-  if (createdAtSec <= 0n) return DEPLOY_BLOCK;
-  const cacheKey = `${chainKey}:${createdAtSec.toString()}`;
+  if (createdAtSec <= 0n) return deployBlock;
+  const cacheKey = `${chainKey}:${deployBlock}:${createdAtSec.toString()}`;
   const cached = launchBlockCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
@@ -285,7 +291,7 @@ async function findLaunchBlock(
 
   const task = (async (): Promise<bigint> => {
     const client = getPublicClient(chainKey);
-    let low = DEPLOY_BLOCK > latestBlock ? 0n : DEPLOY_BLOCK;
+    let low = deployBlock > latestBlock ? 0n : deployBlock;
     let high = latestBlock;
     let best = low;
 
@@ -425,7 +431,7 @@ export async function readTokenHoldersFull(
     async () => {
       const client = getPublicClient(chainKey);
       const latest = precomputed?.latestBlock ?? (await client.getBlockNumber());
-      const launchBlock = precomputed?.launchBlock ?? (await findLaunchBlock(chainKey, token.createdAt, latest));
+      const launchBlock = precomputed?.launchBlock ?? (await findLaunchBlock(chainKey, marketSuite(token).deployBlock, token.createdAt, latest));
       const chunks = buildScanChunks(launchBlock, latest, tradeBlocks);
       const transferEvent = erc20Abi.find((x) => x.type === "event" && x.name === "Transfer");
 
@@ -440,7 +446,7 @@ export async function readTokenHoldersFull(
       addCandidate(token.pool);
       addCandidate(token.creator);
       addCandidate(token.feeRecipient);
-      addCandidate(LP_LOCKER_ADDRESS);
+      addCandidate(marketSuite(token).lpLocker);
       addCandidate(DEAD_ADDRESS);
       for (const extra of extraCandidates) addCandidate(extra);
 
@@ -502,7 +508,7 @@ export async function readTokenHoldersFull(
         pool: token.pool,
         creator: token.creator,
         feeRecipient: token.feeRecipient,
-        lpLocker: LP_LOCKER_ADDRESS,
+        lpLocker: marketSuite(token).lpLocker,
       });
     },
     { holders: [], top10Pct: 0 },
@@ -520,7 +526,7 @@ async function buildTokenMarketData(
     .getBlockNumber()
     .then(async (latestBlock) => ({
       latestBlock,
-      launchBlock: await findLaunchBlock(chainKey, token.createdAt, latestBlock),
+      launchBlock: await findLaunchBlock(chainKey, marketSuite(token).deployBlock, token.createdAt, latestBlock),
     }))
     .catch(() => undefined);
 

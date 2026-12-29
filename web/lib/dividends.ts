@@ -10,10 +10,8 @@ import {
   nonfungiblePositionManagerAbi,
 } from "./abi";
 import {
-  FEE_ROUTER_ADDRESS,
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   LAUNCHPAD_ADDRESS,
-  LP_LOCKER_ADDRESS,
   NONFUNGIBLE_POSITION_MANAGER_ADDRESS,
   ZERO_ADDRESS,
   holderDividendFactoryReady,
@@ -24,6 +22,7 @@ import { preflightContract } from "./preflight";
 import { waitForSuccessfulReceipt } from "./receipts";
 import { getPublicClient } from "./rpc";
 import type { TokenRow } from "./rpc";
+import { findSuite } from "./suites";
 
 export const DIVIDEND_NATIVE_ASSET = ZERO_ADDRESS;
 
@@ -249,15 +248,16 @@ async function poolLaunchToken(client: PublicClient, pool: Address): Promise<Add
 
 export async function resolveDividendPool(
   chainKey: ChainKey,
-  token: Pick<TokenRow, "address" | "feeRecipient">,
+  token: Pick<TokenRow, "address" | "feeRecipient" | "factory">,
 ): Promise<{ enabled: boolean; pool: Address | null; deployed: boolean }> {
   const client = getPublicClient(chainKey);
   let predicted: Address | null = null;
   let mapped: Address | null = null;
-  if (holderDividendFactoryReady()) {
+  const dividendFactory = findSuite(token.factory)?.dividendFactory ?? "";
+  if (/^0x[a-fA-F0-9]{40}$/.test(dividendFactory)) {
     try {
       mapped = (await client.readContract({
-        address: HOLDER_DIVIDEND_FACTORY_ADDRESS as Address,
+        address: dividendFactory as Address,
         abi: holderDividendFactoryAbi,
         functionName: "poolOf",
         args: [token.address],
@@ -267,7 +267,7 @@ export async function resolveDividendPool(
     }
     try {
       predicted = (await client.readContract({
-        address: HOLDER_DIVIDEND_FACTORY_ADDRESS as Address,
+        address: dividendFactory as Address,
         abi: holderDividendFactoryAbi,
         functionName: "predictPool",
         args: [token.address],
@@ -291,7 +291,8 @@ export async function resolveDividendPool(
   }
   if (!matchesFactory && !matchesPool) return { enabled: false, pool: null, deployed: false };
 
-  const pool = (mapped && mapped !== ZERO_ADDRESS ? mapped : predicted || feeRecipient) as Address;
+  // A pool matched by its own launchToken() is the fee recipient, not this factory's prediction.
+  const pool = (matchesPool ? feeRecipient : mapped && mapped !== ZERO_ADDRESS ? mapped : predicted || feeRecipient) as Address;
   const code = await client.getBytecode({ address: pool });
   return { enabled: true, pool, deployed: Boolean(code && code !== "0x") };
 }
@@ -302,13 +303,14 @@ export async function resolveDividendPool(
  */
 async function readUncollectedLpQuoteShare(
   client: PublicClient,
+  lpLocker: Address | undefined,
   tokenAddress: Address,
   quoteAddress: Address,
 ): Promise<bigint> {
-  if (!LP_LOCKER_ADDRESS || !NONFUNGIBLE_POSITION_MANAGER_ADDRESS) return 0n;
+  if (!lpLocker || !NONFUNGIBLE_POSITION_MANAGER_ADDRESS) return 0n;
   try {
     const positionId = (await client.readContract({
-      address: LP_LOCKER_ADDRESS as Address,
+      address: lpLocker,
       abi: lpLockerAbi,
       functionName: "positionOf",
       args: [tokenAddress],
@@ -323,14 +325,14 @@ async function readUncollectedLpQuoteShare(
         args: [positionId],
       }),
       client.simulateContract({
-        account: LP_LOCKER_ADDRESS as Address,
+        account: lpLocker,
         address: NONFUNGIBLE_POSITION_MANAGER_ADDRESS as Address,
         abi: nonfungiblePositionManagerAbi,
         functionName: "collect",
         args: [
           {
             tokenId: positionId,
-            recipient: LP_LOCKER_ADDRESS as Address,
+            recipient: lpLocker,
             amount0Max: MAX_UINT128,
             amount1Max: MAX_UINT128,
           },
@@ -355,7 +357,7 @@ async function readUncollectedLpQuoteShare(
 
 export async function readDividendState(
   chainKey: ChainKey,
-  token: Pick<TokenRow, "address" | "feeRecipient" | "quote" | "quoteSymbol">,
+  token: Pick<TokenRow, "address" | "feeRecipient" | "factory" | "quote" | "quoteSymbol">,
   user?: Address | null,
 ): Promise<DividendPoolState> {
   const empty: DividendPoolState = {
@@ -380,6 +382,7 @@ export async function readDividendState(
 
   const client = getPublicClient(chainKey);
   const pool = resolved.pool;
+  const suite = findSuite(token.factory);
   const [
     roundsPaid,
     currentRoundTuple,
@@ -460,7 +463,7 @@ export async function readDividendState(
           }) as Promise<readonly [bigint, number | bigint]>
         ).catch(() => null)
       : Promise.resolve(null),
-    readUncollectedLpQuoteShare(client, token.address, token.quote),
+    readUncollectedLpQuoteShare(client, suite?.lpLocker, token.address, token.quote),
     (client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "minRoundReward" }) as Promise<bigint>).catch(
       () => 0n,
     ),
@@ -468,16 +471,16 @@ export async function readDividendState(
   const parkedStream = await readParkedReleaseStream(client, pool);
 
   const [uncollectedFeeRouter, lastRoundSnapshot] = await Promise.all([
-    FEE_ROUTER_ADDRESS
+    suite?.feeRouter
       ? (sameAddress(rewardAsset, ZERO_ADDRESS)
           ? (client.readContract({
-              address: FEE_ROUTER_ADDRESS as Address,
+              address: suite.feeRouter,
               abi: feeRouterAbi,
               functionName: "creatorFees",
               args: [pool],
             }) as Promise<bigint>)
           : (client.readContract({
-              address: FEE_ROUTER_ADDRESS as Address,
+              address: suite.feeRouter,
               abi: feeRouterAbi,
               functionName: "creatorFeesQuote",
               args: [pool, rewardAsset],

@@ -1,9 +1,10 @@
 import { encodeFunctionData, encodePacked, type Address, type Hex, type WalletClient } from "viem";
 import { CHAINS, viemChainFor, type ChainKey } from "./chains";
-import { POOL_FEE, TAX_ROUTER_ADDRESS } from "./config";
+import { POOL_FEE } from "./config";
 import { erc20Abi, poolAbi, quoterPathAbi, swapRouterAbi, taxRouterAbi } from "./abi";
 import { getPublicClient, quoteSwap } from "./rpc";
 import { quoteByAddress } from "./quotes";
+import { findSuite, suiteForToken } from "./suites";
 import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { waitForSuccessfulReceipt } from "./receipts";
@@ -135,9 +136,19 @@ export async function readPoolSpotPrice(
   }
 }
 
+/**
+ * TaxRouter of the suite that launched the token. Only taxed trades go through it, so an unknown
+ * suite stops those here and leaves plain Uniswap swaps working.
+ */
+function taxRouterFor(opts: { factory: Address | undefined; extraTaxBps?: number }): Address | undefined {
+  return (opts.extraTaxBps ?? 0) > 0 ? suiteForToken(opts).taxRouter : findSuite(opts.factory)?.taxRouter;
+}
+
 export async function quoteTrade(opts: {
   chainKey: ChainKey;
   token: Address;
+  /** Launch factory of the token (TokenRow.factory). */
+  factory: Address | undefined;
   quote: Address;
   extraTaxBps?: number;
   side: "buy" | "sell";
@@ -148,12 +159,13 @@ export async function quoteTrade(opts: {
   if (!chain.quoterV2 || opts.amountIn <= 0n) return 0n;
   const asset = quoteByAddress(opts.quote);
   const extraTaxBps = opts.extraTaxBps ?? 0;
-  const taxed = extraTaxBps > 0 && Boolean(TAX_ROUTER_ADDRESS);
+  const taxRouter = taxRouterFor(opts);
+  const taxed = extraTaxBps > 0 && Boolean(taxRouter);
   const quoteIsOkb = asset?.kind === "okb";
   if (
     isTaxedHopBlocked({
       extraTaxBps,
-      hasTaxRouter: Boolean(TAX_ROUTER_ADDRESS),
+      hasTaxRouter: Boolean(taxRouter),
       payWithOkb: opts.payWithOkb,
       quoteIsOkb,
     })
@@ -190,6 +202,8 @@ export async function executeTrade(opts: {
   walletClient: WalletClient;
   account: Address;
   token: Address;
+  /** Launch factory of the token (TokenRow.factory). */
+  factory: Address | undefined;
   quote: Address;
   extraTaxBps: number;
   side: "buy" | "sell";
@@ -202,12 +216,13 @@ export async function executeTrade(opts: {
   if (!chain.swapRouter02 || !chain.wokb) throw new Error("Uniswap V3 is available on X Layer Mainnet 196.");
   const client = getPublicClient(opts.chainKey);
   const asset = quoteByAddress(opts.quote);
-  const taxed = opts.extraTaxBps > 0 && Boolean(TAX_ROUTER_ADDRESS);
+  const taxRouter = taxRouterFor(opts);
+  const taxed = opts.extraTaxBps > 0 && Boolean(taxRouter);
   const quoteIsOkb = asset?.kind === "okb";
   if (
     isTaxedHopBlocked({
       extraTaxBps: opts.extraTaxBps,
-      hasTaxRouter: Boolean(TAX_ROUTER_ADDRESS),
+      hasTaxRouter: Boolean(taxRouter),
       payWithOkb: opts.payWithOkb,
       quoteIsOkb,
     })
@@ -227,7 +242,7 @@ export async function executeTrade(opts: {
       if (balance < opts.amountIn) throw new Error("Insufficient OKB balance.");
       await preflightContract(client, {
         account: opts.account,
-        address: TAX_ROUTER_ADDRESS as Address,
+        address: taxRouter as Address,
         abi: taxRouterAbi,
         functionName: "buyWithOkb",
         args: [opts.token, minAmountOut],
@@ -236,7 +251,7 @@ export async function executeTrade(opts: {
       opts.onProgress?.("Confirm buy in wallet…");
       const gas = await bufferedContractGas(client, {
         account: opts.account,
-        address: TAX_ROUTER_ADDRESS as Address,
+        address: taxRouter as Address,
         abi: taxRouterAbi,
         functionName: "buyWithOkb",
         args: [opts.token, minAmountOut],
@@ -245,7 +260,7 @@ export async function executeTrade(opts: {
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
-        address: TAX_ROUTER_ADDRESS as Address,
+        address: taxRouter as Address,
         abi: taxRouterAbi,
         functionName: "buyWithOkb",
         args: [opts.token, minAmountOut],
@@ -258,10 +273,10 @@ export async function executeTrade(opts: {
     }
     if (opts.side === "buy") {
       await ensureBalance(client, opts.quote, opts.account, opts.amountIn, `Insufficient ${asset?.symbol ?? "quote"} balance.`);
-      await ensureAllowance(opts, opts.quote, TAX_ROUTER_ADDRESS as Address, opts.amountIn);
+      await ensureAllowance(opts, opts.quote, taxRouter as Address, opts.amountIn);
       await preflightContract(client, {
         account: opts.account,
-        address: TAX_ROUTER_ADDRESS as Address,
+        address: taxRouter as Address,
         abi: taxRouterAbi,
         functionName: "buyWithQuote",
         args: [opts.token, opts.amountIn, minAmountOut],
@@ -269,7 +284,7 @@ export async function executeTrade(opts: {
       opts.onProgress?.("Confirm buy in wallet…");
       const gas = await bufferedContractGas(client, {
         account: opts.account,
-        address: TAX_ROUTER_ADDRESS as Address,
+        address: taxRouter as Address,
         abi: taxRouterAbi,
         functionName: "buyWithQuote",
         args: [opts.token, opts.amountIn, minAmountOut],
@@ -277,7 +292,7 @@ export async function executeTrade(opts: {
       const hash = await opts.walletClient.writeContract({
         account: opts.account,
         chain: viemChainFor(opts.chainKey),
-        address: TAX_ROUTER_ADDRESS as Address,
+        address: taxRouter as Address,
         abi: taxRouterAbi,
         functionName: "buyWithQuote",
         args: [opts.token, opts.amountIn, minAmountOut],
@@ -288,10 +303,10 @@ export async function executeTrade(opts: {
       return hash;
     }
     await ensureBalance(client, opts.token, opts.account, opts.amountIn, "Insufficient token balance.");
-    await ensureAllowance(opts, opts.token, TAX_ROUTER_ADDRESS as Address, opts.amountIn);
+    await ensureAllowance(opts, opts.token, taxRouter as Address, opts.amountIn);
     await preflightContract(client, {
       account: opts.account,
-      address: TAX_ROUTER_ADDRESS as Address,
+      address: taxRouter as Address,
       abi: taxRouterAbi,
       functionName: "sellForQuote",
       args: [opts.token, opts.amountIn, minAmountOut],
@@ -299,7 +314,7 @@ export async function executeTrade(opts: {
     opts.onProgress?.("Confirm sell in wallet…");
     const gas = await bufferedContractGas(client, {
       account: opts.account,
-      address: TAX_ROUTER_ADDRESS as Address,
+      address: taxRouter as Address,
       abi: taxRouterAbi,
       functionName: "sellForQuote",
       args: [opts.token, opts.amountIn, minAmountOut],
@@ -307,7 +322,7 @@ export async function executeTrade(opts: {
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
-      address: TAX_ROUTER_ADDRESS as Address,
+      address: taxRouter as Address,
       abi: taxRouterAbi,
       functionName: "sellForQuote",
       args: [opts.token, opts.amountIn, minAmountOut],

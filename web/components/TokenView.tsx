@@ -16,7 +16,8 @@ import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { plainActionError } from "@/lib/formErrors";
-import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, isHiddenExploreToken } from "@/lib/config";
+import { APP_SITE_URL, isHiddenExploreToken } from "@/lib/config";
+import { CURRENT_SUITE, findSuite } from "@/lib/suites";
 import { CreatorHoldings } from "@/components/CreatorHoldings";
 import { ReportTokenButton } from "@/components/ReportTokenButton";
 import { TokenCopycatWarning } from "@/components/CopycatWarning";
@@ -93,7 +94,9 @@ export function TokenView({
   const [marketLoading, setMarketLoading] = useState(false);
   const [watched, setWatched] = useState(false);
   const [holderDividends, setHolderDividends] = useState(false);
+  const [lookupFailed, setLookupFailed] = useState(false);
   const chain = CHAINS[wallet.chainKey];
+  const suite = findSuite(token?.factory) ?? CURRENT_SUITE;
 
   useEffect(() => {
     if (!valid) {
@@ -116,8 +119,12 @@ export function TokenView({
           found = isHiddenExploreToken(rawAddress)
             ? null
             : priced.find((row) => row.address.toLowerCase() === rawAddress.toLowerCase()) || null;
+          if (!found && !isHiddenExploreToken(rawAddress) && state.incompleteSuites?.length) {
+            throw new Error("Token list is incomplete right now.");
+          }
         }
         if (cancelled) return;
+        setLookupFailed(false);
         setDeployed(deployedNow);
         setToken(found);
         setLoaded(true);
@@ -153,7 +160,10 @@ export function TokenView({
           }, 0);
         }
       } catch {
-        if (!cancelled) setStatus("Could not read this token from the current network.");
+        if (!cancelled) {
+          setLookupFailed(true);
+          setStatus("Could not read this token from the current network.");
+        }
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -284,6 +294,7 @@ export function TokenView({
     quoteTrade({
       chainKey: wallet.chainKey,
       token: token.address,
+      factory: token.factory,
       quote: token.quote,
       extraTaxBps: token.extraTaxBps,
       side,
@@ -371,6 +382,7 @@ export function TokenView({
         liveQuote = await quoteTrade({
           chainKey: wallet.chainKey,
           token: token.address,
+          factory: token.factory,
           quote: token.quote,
           extraTaxBps: token.extraTaxBps,
           side,
@@ -397,6 +409,7 @@ export function TokenView({
         walletClient: wallet.walletClient,
         account: wallet.account,
         token: token.address,
+        factory: token.factory,
         quote: token.quote,
         extraTaxBps: token.extraTaxBps,
         side,
@@ -454,7 +467,7 @@ export function TokenView({
     if (market && market.holders.length > 0) return market.top10Pct.toFixed(2);
     if (!token || token.totalSupply === 0n || holders.length === 0) return "0";
     const excluded = new Set(
-      [token.pool, LP_LOCKER_ADDRESS, "0x000000000000000000000000000000000000dEaD", "0x0000000000000000000000000000000000000000"].map((a) => a.toLowerCase()),
+      [token.pool, suite.lpLocker, "0x000000000000000000000000000000000000dEaD", "0x0000000000000000000000000000000000000000"].map((a) => a.toLowerCase()),
     );
     const top = holders
       .filter((holder) => !excluded.has(holder.address.toLowerCase()))
@@ -517,9 +530,9 @@ export function TokenView({
           <p className="text-sm text-mute">Reading token.</p>
         ) : !token ? (
           <section className="panel rounded-2xl p-4">
-            <h1 className="font-display text-lg font-semibold">Token not found</h1>
+            <h1 className="font-display text-lg font-semibold">{lookupFailed ? "Token unavailable right now" : "Token not found"}</h1>
             <p className="mt-2 text-sm text-mute">
-              {deployed ? "This token is not listed on OKPad." : "Awaiting deployment."}
+              {lookupFailed ? "We couldn't check this token. Reload the page in a moment." : deployed ? "This token is not listed on OKPad." : "Awaiting deployment."}
             </p>
           </section>
         ) : (
@@ -644,7 +657,7 @@ export function TokenView({
                 <span>·</span>
                 <a
                   className="inline-flex items-center gap-1 text-cobalt hover:underline"
-                  href={`https://repo.sourcify.dev/196/${LAUNCHPAD_ADDRESS}`}
+                  href={`https://repo.sourcify.dev/196/${suite.factory}`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -654,7 +667,7 @@ export function TokenView({
                 <span>·</span>
                 <a
                   className="text-cobalt hover:underline"
-                  href={`https://repo.sourcify.dev/196/${LP_LOCKER_ADDRESS}`}
+                  href={`https://repo.sourcify.dev/196/${suite.lpLocker}`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

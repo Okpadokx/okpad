@@ -180,14 +180,17 @@ export function publicPendingBuybackOkb(
  * empty list when the contracts look unconfigured, and skips token rows whose reads fail.
  * Merging instead of replacing means an incomplete chain read can never drop a token the
  * page already knows about, so normal creators keep collecting exactly as before. Rows are
- * matched case-insensitively; the loaded row is kept when both lists contain a token.
+ * matched case-insensitively; the loaded row is kept when both lists contain a token, taking the
+ * launch factory from the chain row when the loaded one lacks it.
  */
-export function mergeCollectTokens<T extends { address: string }>(loaded: readonly T[], fromChain: readonly T[]): T[] {
+export function mergeCollectTokens<T extends { address: string; factory?: string }>(loaded: readonly T[], fromChain: readonly T[]): T[] {
   const merged = new Map<string, T>();
   for (const token of loaded) merged.set(token.address.toLowerCase(), token);
   for (const token of fromChain) {
     const key = token.address.toLowerCase();
-    if (!merged.has(key)) merged.set(key, token);
+    const known = merged.get(key);
+    if (!known) merged.set(key, token);
+    else if (!known.factory && token.factory) merged.set(key, { ...known, factory: token.factory });
   }
   return [...merged.values()];
 }

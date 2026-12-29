@@ -1,8 +1,5 @@
 "use client";
 
-import { bufferedContractGas } from "@/lib/gasBuffer";
-import { waitForSuccessfulReceipt } from "@/lib/receipts";
-
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import { isAddress, recoverMessageAddress, type Address } from "viem";
@@ -14,7 +11,7 @@ import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
 import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
 import { plainActionError } from "@/lib/formErrors";
-import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady, mergeCollectTokens, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
+import { contractsReady, mergeCollectTokens, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
 import { formatOkb, formatTokens, formatUsdCompact, pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import {
@@ -25,10 +22,17 @@ import {
   writeLocalProfile,
   type LocalProfile,
 } from "@/lib/profile";
-import { feeRouterAbi, lpLockerAbi } from "@/lib/abi";
 import { QUOTE_ASSETS, quoteKind } from "@/lib/quotes";
 import { formatQuote } from "@/lib/format";
-import { preflightContract } from "@/lib/preflight";
+import {
+  claimableNote,
+  claimCreatorBalances,
+  claimResultNote,
+  collectPoolFees,
+  combineQuoteFees,
+  planCreatorClaims,
+  preflightPoolFees,
+} from "@/lib/creatorClaims";
 import {
   getPublicClient,
   readCreatorFeeShares,
@@ -38,12 +42,15 @@ import {
   readOkbBalance,
   readTokenBalance,
   readTradeTape,
+  type CreatorOkbFees,
   type TokenRow,
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { assertSelectedChain, personalSign, walletErrorMessage } from "@/lib/wallet";
-import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
+import { CHAINS, explorerAddressUrl } from "@/lib/chains";
+
+const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
 
 type Tab = "created" | "holdings" | "fees" | "activity";
 
@@ -60,7 +67,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const [tokens, setTokens] = useState<TokenRow[]>([]);
   const [holdings, setHoldings] = useState<{ token: TokenRow; balance: bigint }[]>([]);
   const [feeShares, setFeeShares] = useState<{ token: Address; creatorShare: bigint }[]>([]);
-  const [claimable, setClaimable] = useState(0n);
+  const [claimable, setClaimable] = useState<CreatorOkbFees>(NO_CREATOR_FEES);
   const [claimableQuotes, setClaimableQuotes] = useState<{ symbol: string; decimals: number; amount: bigint }[]>([]);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [balance, setBalance] = useState(0n);
@@ -117,7 +124,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         if (!cancelled) setHoldings(held);
         const [shares, fees, trades] = await Promise.all([
           readCreatorFeeShares(wallet.chainKey, address).catch(() => []),
-          readCreatorFees(wallet.chainKey, address).catch(() => 0n),
+          readCreatorFees(wallet.chainKey, address).catch(() => ({ ...NO_CREATOR_FEES, failed: true })),
           readTradeTape(wallet.chainKey, publicTokens).catch(() => []),
         ]);
         if (cancelled) return;
@@ -180,12 +187,12 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   }
 
   const refreshClaimableQuotes = useCallback(async (blockNumber?: bigint) => {
-    if (!address || !contractsReady(wallet.chainKey) || !FEE_ROUTER_ADDRESS) {
+    if (!address || !contractsReady(wallet.chainKey)) {
       setClaimableQuotes([]);
       return;
     }
     const { rows } = await readCreatorQuoteFees(wallet.chainKey, address, blockNumber);
-    setClaimableQuotes(rows.map((r) => ({ symbol: r.symbol, decimals: r.decimals, amount: r.amount })));
+    setClaimableQuotes(combineQuoteFees(rows));
   }, [address, wallet.chainKey]);
 
   useEffect(() => {
@@ -200,7 +207,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     if (!own || !wallet.account || !wallet.walletClient || !wallet.provider) {
       wallet.openLogin(); note("Connect this wallet to collect and claim fees.", "error"); return;
     }
-    if (!contractsReady(wallet.chainKey) || !LP_LOCKER_ADDRESS || !FEE_ROUTER_ADDRESS) {
+    if (!contractsReady(wallet.chainKey)) {
       note("Fee claiming is not active on this network yet.", "error"); return;
     }
     if (claimLock.current) return;
@@ -210,6 +217,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const client = getPublicClient(wallet.chainKey);
+      const fees = { chainKey: wallet.chainKey, client, walletClient: wallet.walletClient, account: wallet.account };
       // Collect from the launchpad's full token list so fees on tokens that are not
       // listed publicly (internal verification tokens) can still be collected here.
       // Merge rather than replace: an incomplete chain read (empty or partial list without an
@@ -240,105 +248,36 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           continue;
         }
         try {
-          await preflightContract(client, {
-            account: wallet.account,
-            address: LP_LOCKER_ADDRESS as Address,
-            abi: lpLockerAbi,
-            functionName: "collectFeesForToken",
-            args: [token.address],
-          });
+          await preflightPoolFees(fees, token);
         } catch {
           continue;
         }
-        const gas = await bufferedContractGas(client, { account: wallet.account, address: LP_LOCKER_ADDRESS as Address, abi: lpLockerAbi, functionName: "collectFeesForToken", args: [token.address] });
-        const hash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: LP_LOCKER_ADDRESS as Address,
-          abi: lpLockerAbi,
-          functionName: "collectFeesForToken",
-          args: [token.address],
-          gas,
-        });
-        await waitForSuccessfulReceipt(client, hash, "Transaction");
+        await collectPoolFees(fees, token);
       }
-      let claimed = 0;
-      let lastClaimBlock: bigint | undefined;
-      const okbClaimable = (await client.readContract({
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "creatorFees",
-        args: [wallet.account],
-      })) as bigint;
-      if (okbClaimable > 0n) {
-        await preflightContract(client, {
-          account: wallet.account,
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFees",
-        });
-        const gas = await bufferedContractGas(client, { account: wallet.account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFees" });
-        const claimHash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFees",
-          gas,
-        });
-        const claimReceipt = await waitForSuccessfulReceipt(client, claimHash, "Claim");
-        lastClaimBlock = claimReceipt.blockNumber;
-        setClaimable(0n);
-        claimed += 1;
+      const [okbFees, quoteFees] = await Promise.all([
+        readCreatorFees(wallet.chainKey, wallet.account),
+        // Tokens paired with an ERC-20 quote accrue creator fees in that quote token.
+        readCreatorQuoteFees(wallet.chainKey, wallet.account),
+      ]);
+      const readFailed = okbFees.failed || quoteFees.failed;
+      const claims = planCreatorClaims(okbFees, quoteFees.rows);
+      const outcome = await claimCreatorBalances(fees, claims, (message) => note(message, "info"));
+      const lastClaimBlock = outcome.lastBlock;
+      if (claims.length > 0) {
+        const result = claimResultNote(outcome, readFailed);
+        note(result.message, result.tone);
+      } else if (readFailed) {
+        note("Pool fees collected, but some fee balances could not be read. Try claiming again in a moment.", "error");
+      } else {
+        note("Pool fees collected. No creator fees are claimable yet.");
       }
-      // Tokens paired with an ERC-20 quote accrue creator fees in that quote token (batched in one multicall).
-      const { rows: quoteRows, failed: quoteReadFailed } = await readCreatorQuoteFees(wallet.chainKey, wallet.account);
-      for (const quote of quoteRows) {
-        await preflightContract(client, {
-          account: wallet.account,
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFeesQuote",
-          args: [quote.address],
-        });
-        const gas = await bufferedContractGas(client, { account: wallet.account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFeesQuote", args: [quote.address] });
-        const quoteClaimHash = await wallet.walletClient.writeContract({
-          account: wallet.account,
-          chain: viemChainFor(wallet.chainKey),
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "claimCreatorFeesQuote",
-          args: [quote.address],
-          gas,
-        });
-        const quoteReceipt = await waitForSuccessfulReceipt(client, quoteClaimHash, "Claim");
-        lastClaimBlock = quoteReceipt.blockNumber;
-        setClaimableQuotes((prev) => prev.filter((item) => item.symbol !== quote.symbol));
-        claimed += 1;
-      }
-      note(
-        quoteReadFailed
-          ? claimed > 0
-            ? "Creator fees claimed, but some quote-token fee balances could not be read. Try claiming again in a moment."
-            : "Pool fees collected, but some quote-token fee balances could not be read. Try claiming again in a moment."
-          : claimed > 0
-            ? "Creator fees collected and claimed."
-            : "Pool fees collected. No creator fees are claimable yet.",
-      );
       try {
         await refreshClaimableQuotes(lastClaimBlock);
       } catch {
         /* best-effort post-claim UI refresh */
       }
       try {
-        const okbAfter = (await client.readContract({
-          address: FEE_ROUTER_ADDRESS as Address,
-          abi: feeRouterAbi,
-          functionName: "creatorFees",
-          args: [wallet.account],
-          ...(lastClaimBlock !== undefined ? { blockNumber: lastClaimBlock } : {}),
-        })) as bigint;
-        setClaimable(okbAfter);
+        setClaimable(await readCreatorFees(wallet.chainKey, wallet.account, lastClaimBlock));
       } catch {
         /* best-effort post-claim UI refresh */
       }
@@ -500,8 +439,8 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                 <ProfileStat label="Tokens Held" value={ready ? String(holdings.length) : "—"} />
                 <ProfileStat
                   label="Claimable Fees"
-                  value={`${formatOkb(claimable)} OKB`}
-                  accent={claimable > 0n}
+                  value={`${formatOkb(claimable.total)} OKB`}
+                  accent={claimable.total > 0n}
                 />
               </div>
 
@@ -716,7 +655,8 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                   <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-black/25 p-4 sm:flex-row sm:items-center">
                     <div>
                       <div className="text-xs uppercase tracking-[0.14em] text-mute">Claimable creator fees</div>
-                      <div className="tabular mt-1 text-2xl font-semibold text-white">{formatOkb(claimable)} OKB</div>
+                      <div className="tabular mt-1 text-2xl font-semibold text-white">{formatOkb(claimable.total)} OKB</div>
+                      {claimableNote(claimable) ? <p className="mt-1 max-w-md text-xs text-mute">{claimableNote(claimable)}</p> : null}
                       <p className="mt-1 text-xs text-mute">
                         Creators earn 70% of collected trading fees in OKB.
                       </p>
