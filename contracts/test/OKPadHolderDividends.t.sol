@@ -257,6 +257,23 @@ contract ReentrantRecipient {
 // Main Unit, Fuzz, Adversarial, Regression & Gas Benchmark Suite
 // ═══════════════════════════════════════════════════════════════════════════
 
+contract MockLaunchFactoryWithPresets {
+    uint256 public nativePreset0 = 32 ether;
+    mapping(address => uint256) public quotePreset0;
+
+    function setQuotePreset0(address quote, uint256 p0) external {
+        quotePreset0[quote] = p0;
+    }
+
+    function startingMcForPreset(uint8) external view returns (uint256) {
+        return nativePreset0;
+    }
+
+    function startingMcForQuotePreset(address quote, uint8) external view returns (uint256) {
+        return quotePreset0[quote];
+    }
+}
+
 contract OKPadHolderDividendsTest is Test {
     uint256 internal constant MIN_ROUND = 300;
 
@@ -990,6 +1007,101 @@ contract OKPadHolderDividendsTest is Test {
     function test_1000Syncs_8Dec_1e27Supply_StrictSolvency() public { _run1000SyncsForDecimal(8); }
     function test_1000Syncs_9Dec_1e27Supply_StrictSolvency() public { _run1000SyncsForDecimal(9); }
     function test_1000Syncs_18Dec_1e27Supply_StrictSolvency() public { _run1000SyncsForDecimal(18); }
+
+    // ── 10b. Second-Audit Regressions (M-1 & M-2) ──────────────────────
+
+    function test_M1_BatchClaimFor_SkipsZeroPayoutUsers_PreservesSubWeiAccrual() public {
+        // 8-dec xBTC quote: Alice holds 0.089% of supply, 100 rounds of 1000 satoshis each
+        // Each round Alice earns 0.89 satoshis (< 1 wei). Repeated batchClaimFor must NOT destroy her accrual!
+        MockQuoteERC20 xbtc = new MockQuoteERC20("xBTC", "xBTC", 8);
+        MockHookedLaunchToken t2 = new MockHookedLaunchToken(v3Pool);
+        vm.prank(launchFactory);
+        HolderDividendPool p2 = HolderDividendPool(payable(divFactory.deployPoolForLaunch(address(t2), v3Pool, address(xbtc))));
+        t2.setDividendPool(address(p2));
+
+        vm.startPrank(v3Pool);
+        t2.transfer(alice, 890_000 ether);       // 0.089%
+        t2.transfer(bob, 999_110_000 ether);     // 99.911%
+        vm.stopPrank();
+
+        address[] memory griefBatch = new address[](1);
+        griefBatch[0] = alice;
+
+        for (uint256 i = 0; i < 100; ++i) {
+            skip(MIN_ROUND);
+            xbtc.mint(address(p2), 1000);
+            p2.syncRewards();
+            // Attacker spams batchClaimFor([alice]) every round while her pending < 1 satoshi
+            if (p2.pendingRewards(alice) == 0) {
+                (uint256 paid,) = p2.batchClaimFor(griefBatch);
+                assertEq(paid, 0);
+            }
+        }
+
+        // Across 100 rounds, Alice accumulated ~89 satoshis (instead of 0 before M-1 fix)
+        uint256 aliceTotal = p2.pendingRewards(alice) + xbtc.balanceOf(alice);
+        assertGe(aliceTotal, 88, "M-1: sub-1-wei accrual across rounds must be preserved");
+    }
+
+    function test_M2_MinRoundRewardFloor_DerivedFromPresets_BlocksOneWeiReset_StillCollectsFees() public {
+        MockLaunchFactoryWithPresets presetFactory = new MockLaunchFactoryWithPresets();
+        MockQuoteERC20 usdc = new MockQuoteERC20("USDC", "USDC", 6);
+        presetFactory.setQuotePreset0(address(usdc), 3_000e6); // $3,000 preset0 -> floor = 750_000 ($0.75)
+
+        HolderDividendFactory fPreset = new HolderDividendFactory(
+            owner,
+            address(feeRouter),
+            address(presetFactory),
+            address(lpLocker),
+            swapRouter,
+            positionManager,
+            v3Factory,
+            wokb
+        );
+        vm.prank(owner);
+        fPreset.setTaxRouter(taxRouter);
+
+        // 1. Native OKB pool: 32 ether / 4000 = 0.008 ether (~$0.68, < keeper 0.01756 OKB)
+        MockHookedLaunchToken tOkb = new MockHookedLaunchToken(v3Pool);
+        vm.prank(address(presetFactory));
+        HolderDividendPool pOkb = HolderDividendPool(
+            payable(fPreset.deployPoolForLaunch(address(tOkb), v3Pool, wokb))
+        );
+        tOkb.setDividendPool(address(pOkb));
+        assertEq(pOkb.minRoundReward(), 0.008 ether);
+
+        // 2. USDC pool: 3_000e6 / 4000 = 750_000 ($0.75, < keeper $1.50)
+        MockHookedLaunchToken tUsdc = new MockHookedLaunchToken(v3Pool);
+        vm.prank(address(presetFactory));
+        HolderDividendPool pUsdc = HolderDividendPool(
+            payable(fPreset.deployPoolForLaunch(address(tUsdc), v3Pool, address(usdc)))
+        );
+        tUsdc.setDividendPool(address(pUsdc));
+        assertEq(pUsdc.minRoundReward(), 750_000);
+
+        // 3. Alice holds for 1 day; Eve sends 1 wei + calls syncRewards() -> must NOT close round or erase weight!
+        vm.prank(v3Pool);
+        tOkb.transfer(alice, 100 ether);
+        skip(1 days);
+
+        // Queue small LP fee below floor (0.002 OKB) in LpLocker: syncRewards MUST still collect it without reverting!
+        lpLocker.queueNativeFee{value: 0.002 ether}(address(pOkb));
+        (bool ok,) = address(pOkb).call{value: 1}(""); // Eve's 1-wei grief donation
+        assertTrue(ok);
+
+        uint256 arrived = pOkb.syncRewards();
+        assertEq(arrived, 0.002 ether + 1, "must still collect LpLocker + FeeRouter below floor");
+        assertEq(pOkb.roundCount(), 0, "must NOT close round below minRoundReward");
+        assertEq(pOkb.undistributed(), 0.002 ether + 1, "collected funds carried for next close");
+        (uint256 aliceW,) = pOkb.roundWeight(alice);
+        assertEq(aliceW, 100 ether * 1 days, "incumbent weight preserved");
+
+        // 4. Once cumulative undistributed reaches >= 0.008 ether, round closes cleanly
+        feeRouter.creditNative{value: 0.006 ether}(address(pOkb));
+        pOkb.syncRewards();
+        assertEq(pOkb.roundCount(), 1);
+        assertApproxEqAbs(pOkb.pendingRewards(alice), 0.008 ether + 1, 1);
+    }
 
     // ── 11. Gas Measurements (Transfer Hook & 100-Holder Batch) ─────────
 

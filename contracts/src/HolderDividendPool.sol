@@ -13,6 +13,11 @@ interface ILpLockerCollect {
     function collectFeesForToken(address token) external returns (uint256 routedOkb);
 }
 
+interface ILaunchFactoryPresets {
+    function startingMcForPreset(uint8 preset) external view returns (uint256);
+    function startingMcForQuotePreset(address quote, uint8 preset) external view returns (uint256);
+}
+
 /// @title HolderDividendPool
 /// @notice Automatic, no-staking, time-weighted holder fee-sharing pool deployed as an EIP-1167 clone
 ///         per LaunchpadToken. Tracks holder weight (balance * seconds held) on-chain via the token's
@@ -54,6 +59,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     ///      automatically estimates >= MIN_COLLECT_GAS.
     uint256 public constant MIN_COLLECT_GAS = 1_500_000;
     uint256 public constant EXPIRY_DURATION = 90 days;
+    /// @notice Divisor applied to launchFactory preset-0 starting MC (~$3,000) to derive per-pool minRoundReward (~$0.55-$0.75).
+    uint256 public constant MIN_ROUND_REWARD_DIVISOR = 4_000;
     bytes4 private constant NOTHING_TO_COLLECT_SELECTOR = bytes4(keccak256("NothingToCollect()"));
 
     // ── Clone Guard ─────────────────────────────────────────────────────
@@ -66,6 +73,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     address public feeRouter;
     address public launchFactory;
     address public dividendFactory;
+    /// @notice Minimum undistributed reward required to close a round (derived at init from launchFactory preset 0).
+    uint256 public minRoundReward;
 
     // ── Eligible Supply & Exclusions ────────────────────────────────────
     uint256 public totalEligibleSupply;
@@ -157,6 +166,23 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
                 _markExcluded(ex);
             }
         }
+
+        // Derive per-pool minimum round-close reward floor from launchFactory's preset 0 (~$3,000 / 4,000 ≈ $0.55-$0.75).
+        // Stays strictly below keeper's ~$1.50 threshold across all 29 allowlisted quotes and any future quotes.
+        uint256 preset0Mc = 0;
+        if (launchFactory_.code.length > 0) {
+            if (rewardAsset_ == NATIVE_ASSET) {
+                try ILaunchFactoryPresets(launchFactory_).startingMcForPreset(0) returns (uint256 mc) {
+                    preset0Mc = mc;
+                } catch {}
+            } else {
+                try ILaunchFactoryPresets(launchFactory_).startingMcForQuotePreset(rewardAsset_, 0) returns (uint256 mc) {
+                    preset0Mc = mc;
+                } catch {}
+            }
+        }
+        uint256 derivedFloor = preset0Mc / MIN_ROUND_REWARD_DIVISOR;
+        minRoundReward = derivedFloor > 0 ? derivedFloor : 1;
 
         currentRound = 1;
         currentRoundStart = uint64(block.timestamp);
@@ -261,7 +287,7 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         uint256 distributedNow = 0;
         uint256 minCloseTime = uint256(currentRoundStart) + MIN_ROUND_DURATION;
         if (block.timestamp >= minCloseTime) {
-            if (undistributed > 0 && currentRoundTotalWeight > 0) {
+            if (undistributed >= minRoundReward && currentRoundTotalWeight > 0) {
                 uint256 rId = currentRound;
                 uint64 rStart = currentRoundStart;
                 uint64 nowTs = uint64(block.timestamp);
@@ -352,6 +378,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         for (uint256 i = 0; i < len; ++i) {
             address user = users[i];
             if (user == address(0) || isExcluded[user]) continue;
+            // M-1: Skip users with 0 integer wei pending BEFORE settling to preserve sub-1-wei accrual across rounds.
+            if (pendingRewards(user) == 0) continue;
 
             _settleAndTouchUser(user);
             uint256 fresh = _accruedRewards[user];
