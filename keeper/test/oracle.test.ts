@@ -169,7 +169,7 @@ test("config defaults: target 300, one oracle growth per run, both phases on", (
   assert.equal(c.clearParkedFees, true);
 });
 
-test("oracle growth: dividend first, traded standard included, idle standard and hidden skipped, cap 1 per run", async () => {
+test("oracle growth: every launch pool below 300, dividend first, hidden skipped, cap 1 per run", async () => {
   const chain = new Chain([
     base({ token: A(0x5701), pool: A(0xaaa1), symbol: "STDTRADED", dividend: false, traded: true }),
     base({ token: A(0x5702), pool: A(0xaaa2), symbol: "STDIDLE", dividend: false }),
@@ -195,7 +195,7 @@ test("oracle growth: dividend first, traded standard included, idle standard and
   const rec2 = recorder();
   await growPoolOracles({ rpc, config: cfg({ KEEPER_MAX_ORACLE_GROWS_PER_RUN: "5" }), snapshot: 100n, pools, runCall: rec2.runCall, outcomes: [], log: () => {} });
   const targets = rec2.calls.map((c) => c.to.toLowerCase()).sort();
-  assert.deepEqual(targets, [A(0xaaa1).toLowerCase(), A(0xaaa3).toLowerCase()].sort(), "only DIV and traded standard");
+  assert.deepEqual(targets, [A(0xaaa1).toLowerCase(), A(0xaaa2).toLowerCase(), A(0xaaa3).toLowerCase()].sort(), "DIV, traded standard and idle standard; hidden and already-300 skipped");
 });
 
 test("parked fees: cleared only when TWAP available, via syncRewards (dividend) or collectFeesForToken (standard), hidden skipped", async () => {
@@ -215,7 +215,14 @@ test("parked fees: cleared only when TWAP available, via syncRewards (dividend) 
   assert.equal(await twapAvailable(rpc, A(0xaaa3), 100n), true);
   assert.equal(await twapAvailable(rpc, A(0xaaa6), 100n), false);
   const rec = recorder();
-  await clearParkedTokenFees({ rpc, config, pools, runCall: rec.runCall, outcomes: [], log: () => {} });
+  const parkedWarnings: string[] = [];
+  await clearParkedTokenFees({ rpc, config, pools, runCall: rec.runCall, outcomes: [], log: () => {}, warnings: parkedWarnings });
+  assert.deepEqual(parkedWarnings.filter((w) => w.includes("STDBUSY")).length, 1, parkedWarnings.join(" | "));
+  assert.ok(parkedWarnings.every((w) => w.includes("STDBUSY")), "simulated clears do not warn: " + parkedWarnings.join(" | "));
+  const recFail = recorder("reverted");
+  const failWarnings: string[] = [];
+  await clearParkedTokenFees({ rpc, config, pools, runCall: recFail.runCall, outcomes: [], log: () => {}, warnings: failWarnings });
+  assert.equal(failWarnings.length, 3, failWarnings.join(" | "));
   const labels = rec.calls.map((c) => c.label);
   assert.equal(rec.calls.length, 2, labels.join(" | "));
   const div = rec.calls.find((c) => c.label.startsWith("syncRewards (clear parked"));

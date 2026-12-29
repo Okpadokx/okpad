@@ -207,7 +207,8 @@ export interface CliFlags {
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env, flags: CliFlags = {}): KeeperConfig {
-  const rpcUrls = (env.KEEPER_RPC_URLS ?? env.XLAYER_RPC_URLS ?? DEFAULT_RPC_URLS.join(","))
+  const rpcEnv = [env.KEEPER_RPC_URLS, env.XLAYER_RPC_URLS].find((v) => v !== undefined && v.trim() !== "");
+  const rpcUrls = (rpcEnv ?? DEFAULT_RPC_URLS.join(","))
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
