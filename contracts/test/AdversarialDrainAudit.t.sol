@@ -729,9 +729,13 @@ contract AdversarialDrainAuditTest is Test {
         uint256 tShare = feeRouter.treasuryFees();
         uint256 bShare = feeRouter.pendingBuybackOKB();
 
+        // Tiny fees can round an individual share down to zero.
+        bytes4 nothingToClaim = bytes4(keccak256("NothingToClaim()"));
         vm.prank(creator);
+        if (cShare == 0) vm.expectRevert(nothingToClaim);
         feeRouter.claimCreatorFees();
         vm.prank(treasury);
+        if (tShare == 0) vm.expectRevert(nothingToClaim);
         feeRouter.claimTreasuryFees();
 
         assertEq(address(feeRouter).balance, bShare);
