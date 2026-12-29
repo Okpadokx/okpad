@@ -1,6 +1,13 @@
 import { isAddress } from "viem";
 import { parseQuoteUnits } from "./format.ts";
-import { sanitizeLaunchText, sanitizeText, sanitizeUrl } from "./metadata.ts";
+import {
+  sanitizeLaunchText,
+  sanitizeText,
+  sanitizeUrl,
+  tryNormalizeTelegramLink,
+  tryNormalizeWebsite,
+  tryNormalizeXLink,
+} from "./metadata.ts";
 
 /**
  * Plain-language form validation and error text for the launch form and the
@@ -86,18 +93,21 @@ export function validateLaunchForm(input: LaunchFormInput): LaunchFieldErrors {
     if (problem) errors.symbol = problem;
   }
 
-  const image = urlProblem(input.image, "Artwork URL");
+  const image = urlProblem(input.image, "Image link");
   if (image) errors.image = image;
 
   const description = textProblem(input.description, 500, "Description");
   if (description) errors.description = description;
 
-  const twitter = urlProblem(input.twitter, "X profile URL");
-  if (twitter) errors.twitter = twitter;
-  const telegram = urlProblem(input.telegram, "Telegram link");
-  if (telegram) errors.telegram = telegram;
-  const website = urlProblem(input.website, "Website");
-  if (website) errors.website = website;
+  if (input.twitter.trim() && tryNormalizeXLink(input.twitter) === null) {
+    errors.twitter = "Enter an X link, like x.com/yourname, a post or community link, or @yourname.";
+  }
+  if (input.telegram.trim() && tryNormalizeTelegramLink(input.telegram) === null) {
+    errors.telegram = "Enter a Telegram link, like t.me/yourname, or @yourname.";
+  }
+  if (input.website.trim() && tryNormalizeWebsite(input.website) === null) {
+    errors.website = "Enter a website, like example.com.";
+  }
 
   if (!input.holderDividends && input.feeRecipient.trim() && !isAddress(input.feeRecipient.trim())) {
     errors.feeRecipient = "Enter a wallet address starting with 0x, or leave this blank to use your own wallet.";

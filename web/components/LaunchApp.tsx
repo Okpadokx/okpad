@@ -10,6 +10,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
+import { ArtworkField } from "@/components/ArtworkField";
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import { CommandJump } from "@/components/CommandJump";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
@@ -71,7 +72,7 @@ import {
   quoteTrade,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
-import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
+import { encodeMetadata, isTelegramLink, isXLink, parseMetadata, resolveImageUrl, sanitizeLaunchText, sanitizeText } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
@@ -593,6 +594,8 @@ function Stat({
   pill,
 }: {
   label: string;
+  optional?: boolean;
+  placeholder?: string;
   value: string;
   hint?: string;
   variant?: "tile" | "hero" | "metric";
@@ -861,10 +864,10 @@ function ExploreView({
                             />
                           </div>
                           {meta.description ? <p className="mt-1 line-clamp-2 text-sm text-mute">{meta.description}</p> : null}
-                          {meta.twitter || meta.telegram || meta.website ? (
+                          {isXLink(meta.twitter) || isTelegramLink(meta.telegram) || meta.website ? (
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                              {meta.twitter ? <a className="text-cobalt hover:underline" href={meta.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
-                              {meta.telegram ? <a className="text-cobalt hover:underline" href={meta.telegram} target="_blank" rel="noopener noreferrer">Telegram</a> : null}
+                              {isXLink(meta.twitter) ? <a className="text-cobalt hover:underline" href={meta.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
+                              {isTelegramLink(meta.telegram) ? <a className="text-cobalt hover:underline" href={meta.telegram} target="_blank" rel="noopener noreferrer">Telegram</a> : null}
                               {meta.website ? <a className="text-cobalt hover:underline" href={meta.website} target="_blank" rel="noopener noreferrer">Website</a> : null}
                             </div>
                           ) : null}
@@ -1008,6 +1011,7 @@ function LaunchView({
   const [symbol, setSymbol] = useState("");
   const [description, setDescription] = useState("");
   const [image, setImage] = useState("");
+  const [imageUploading, setImageUploading] = useState(false);
   const [twitter, setTwitter] = useState("");
   const [telegram, setTelegram] = useState("");
   const [website, setWebsite] = useState("");
@@ -1139,6 +1143,11 @@ function LaunchView({
         launchLock.current = false;
         setLaunching(false);
       }
+      return;
+    }
+
+    if (imageUploading) {
+      setNote({ tone: "info", message: "Wait for the image to finish uploading, then launch." });
       return;
     }
 
@@ -1358,12 +1367,7 @@ function LaunchView({
     }
   }
 
-  let previewImage = "";
-  try {
-    previewImage = sanitizeUrl(image);
-  } catch {
-    previewImage = "";
-  }
+  const previewImage = resolveImageUrl(image);
   const presetMeta = quoteAsset.presets.find((item) => item.id === preset) ?? quoteAsset.presets[0];
   const quoteUsd = usdPrices[quoteAsset.id] ?? fallbackUsdPrices()[quoteAsset.id] ?? 0;
   const presetLabel = startingMcLabel(quoteAsset, presetMeta.amount, quoteUsd);
@@ -1377,12 +1381,13 @@ function LaunchView({
           1B fixed supply · 100% LP permanently locked · {LAUNCH_FEE_OKB} OKB fee
         </p>
         <div className="grid gap-3">
-          <Field label="Name" value={name} onChange={(v) => { setName(v); clearFixedError("name", { name: v }); }} error={fieldErrors.name} inputRef={(el) => { fieldRefs.current.name = el; }} fieldId="launch-name" />
-          <Field label="Ticker" value={symbol} onChange={(v) => { setSymbol(v); clearFixedError("symbol", { symbol: v }); }} error={fieldErrors.symbol} inputRef={(el) => { fieldRefs.current.symbol = el; }} fieldId="launch-symbol" />
-          <Field label="Artwork URL" value={image} onChange={(v) => { setImage(v); clearFixedError("image", { image: v }); }} error={fieldErrors.image} inputRef={(el) => { fieldRefs.current.image = el; }} fieldId="launch-image" />
+          <Field label="Name" placeholder="e.g. Moon Cat" value={name} onChange={(v) => { setName(v); clearFixedError("name", { name: v }); }} error={fieldErrors.name} inputRef={(el) => { fieldRefs.current.name = el; }} fieldId="launch-name" />
+          <Field label="Ticker" placeholder="e.g. MCAT" value={symbol} onChange={(v) => { setSymbol(v); clearFixedError("symbol", { symbol: v }); }} error={fieldErrors.symbol} inputRef={(el) => { fieldRefs.current.symbol = el; }} fieldId="launch-symbol" />
+          <ArtworkField value={image} onChange={(v) => { setImage(v); clearFixedError("image", { image: v }); }} error={fieldErrors.image} inputRef={(el) => { fieldRefs.current.image = el; }} onBusyChange={setImageUploading} />
           <label className="text-sm text-mute">
-            Description
+            Description <span className="text-xs">(optional)</span>
             <textarea
+              placeholder="What is your token about?"
               ref={(el) => { fieldRefs.current.description = el; }}
               id="launch-description"
               aria-invalid={fieldErrors.description ? true : undefined}
@@ -1394,9 +1399,9 @@ function LaunchView({
             />
             {fieldErrors.description ? <span id="launch-description-error" className="mt-1 block text-xs text-sell">{fieldErrors.description}</span> : null}
           </label>
-          <Field label="X profile URL" value={twitter} onChange={(v) => { setTwitter(v); clearFixedError("twitter", { twitter: v }); }} error={fieldErrors.twitter} inputRef={(el) => { fieldRefs.current.twitter = el; }} fieldId="launch-twitter" />
-          <Field label="Telegram" value={telegram} onChange={(v) => { setTelegram(v); clearFixedError("telegram", { telegram: v }); }} error={fieldErrors.telegram} inputRef={(el) => { fieldRefs.current.telegram = el; }} fieldId="launch-telegram" />
-          <Field label="Website" value={website} onChange={(v) => { setWebsite(v); clearFixedError("website", { website: v }); }} error={fieldErrors.website} inputRef={(el) => { fieldRefs.current.website = el; }} fieldId="launch-website" />
+          <Field label="X link" optional placeholder="@yourname or x.com/yourname" value={twitter} onChange={(v) => { setTwitter(v); clearFixedError("twitter", { twitter: v }); }} error={fieldErrors.twitter} inputRef={(el) => { fieldRefs.current.twitter = el; }} fieldId="launch-twitter" />
+          <Field label="Telegram" optional placeholder="@yourname or t.me/yourname" value={telegram} onChange={(v) => { setTelegram(v); clearFixedError("telegram", { telegram: v }); }} error={fieldErrors.telegram} inputRef={(el) => { fieldRefs.current.telegram = el; }} fieldId="launch-telegram" />
+          <Field label="Website" optional placeholder="example.com" value={website} onChange={(v) => { setWebsite(v); clearFixedError("website", { website: v }); }} error={fieldErrors.website} inputRef={(el) => { fieldRefs.current.website = el; }} fieldId="launch-website" />
           <div className="scroll-mb-32 space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-5">
             <button
               type="button"
@@ -1587,6 +1592,8 @@ function LaunchView({
 
 function Field({
   label,
+  optional,
+  placeholder,
   value,
   onChange,
   error,
@@ -1594,6 +1601,8 @@ function Field({
   fieldId,
 }: {
   label: string;
+  optional?: boolean;
+  placeholder?: string;
   value: string;
   onChange: (v: string) => void;
   error?: string;
@@ -1603,13 +1612,14 @@ function Field({
   const errorId = fieldId ? fieldId + "-error" : undefined;
   return (
     <label className="text-sm text-mute">
-      {label}
+      {label}{optional ? <span className="text-xs"> (optional)</span> : null}
       <input
         ref={inputRef}
         id={fieldId}
+        placeholder={placeholder}
         aria-invalid={error ? true : undefined}
         aria-describedby={error && errorId ? errorId : undefined}
-        className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors " + (error ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
+        className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors placeholder:text-zinc-600 " + (error ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

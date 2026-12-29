@@ -31,7 +31,7 @@ import {
   quoteTrade,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
-import { parseMetadata } from "@/lib/metadata";
+import { isTelegramLink, isXLink, parseMetadata } from "@/lib/metadata";
 import { erc20Abi } from "@/lib/abi";
 import {
   getPublicClient,
@@ -516,10 +516,10 @@ export function TokenView({
                 </div>
               </div>
               {meta?.description ? <p className="mt-3 text-sm text-mute">{meta.description}</p> : null}
-              {meta?.twitter || meta?.telegram || meta?.website ? (
+              {isXLink(meta?.twitter) || isTelegramLink(meta?.telegram) || meta?.website ? (
                 <div className="mt-3 flex flex-wrap gap-3 text-sm">
-                  {meta?.twitter ? <a className="text-cobalt hover:underline" href={meta.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
-                  {meta?.telegram ? <a className="text-cobalt hover:underline" href={meta.telegram} target="_blank" rel="noopener noreferrer">Telegram</a> : null}
+                  {isXLink(meta?.twitter) ? <a className="text-cobalt hover:underline" href={meta?.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
+                  {isTelegramLink(meta?.telegram) ? <a className="text-cobalt hover:underline" href={meta?.telegram} target="_blank" rel="noopener noreferrer">Telegram</a> : null}
                   {meta?.website ? <a className="text-cobalt hover:underline" href={meta.website} target="_blank" rel="noopener noreferrer">Website</a> : null}
                 </div>
               ) : null}

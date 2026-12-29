@@ -160,7 +160,7 @@ async function fillLaunch(page, fields) {
   await clickTab(page, "Launch");
   await page.getByLabel("Name", { exact: true }).fill(fields.name ?? "");
   await page.getByLabel("Ticker", { exact: true }).fill(fields.symbol ?? "");
-  if (fields.image !== undefined) await page.getByLabel("Artwork URL").fill(fields.image);
+  if (fields.image !== undefined) await page.getByLabel("Image link").fill(fields.image);
   if (fields.description !== undefined) await page.getByLabel("Description").fill(fields.description);
   if (fields.website !== undefined) await page.getByLabel("Website").fill(fields.website);
   if (fields.devBuy !== undefined) await page.getByLabel("Initial buy in OKB (optional)").fill(fields.devBuy);
