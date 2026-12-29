@@ -15,7 +15,7 @@ test("mainnet address book matches the deployment manifest", () => {
   );
   assert.equal(XLAYER_MAINNET_CHAIN_ID, 196);
   assert.equal(manifest.chainId, 196);
-  assert.equal(XLAYER_MAINNET_ADDRESSES.deployBlock, 79_646_597n);
+  assert.equal(XLAYER_MAINNET_ADDRESSES.deployBlock, 79_733_501n);
   assert.equal(
     XLAYER_MAINNET_ADDRESSES.DirectLaunchFactory.toLowerCase(),
     manifest.contracts.DirectLaunchFactory.toLowerCase(),
@@ -35,6 +35,6 @@ test("explorer links point at the X Layer explorer", () => {
   const url = explorerAddressUrl(XLAYER_MAINNET_ADDRESSES.DirectLaunchFactory);
   assert.equal(
     url,
-    "https://www.okx.com/web3/explorer/xlayer/address/0x404d34F44eE7774d87b2de1F67553b3B94b756bc",
+    "https://www.okx.com/web3/explorer/xlayer/address/0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
   );
 });

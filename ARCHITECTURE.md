@@ -6,10 +6,10 @@ OKPad V1 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain 
 
 | Contract | Role | Mainnet address |
 | --- | --- | --- |
-| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0x404d34F44eE7774d87b2de1F67553b3B94b756bc` |
-| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0xF843eB7764B600ed269A7268eAAf5148449ABa79` |
-| `FeeRouter` | Splits collected fees and holds claimable balances | `0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A` |
-| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0x9916b85f6fcf412290fBc3Fd3262d510727da922` |
+| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` |
+| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` |
+| `FeeRouter` | Splits collected fees and holds claimable balances | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` |
+| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` |
 | Platform Treasury | Receives the 10% treasury share and the launch fee | `0x3679a78B588e75877017875Da74ea62ea966239A` |
 
 See [`deployments/xlayer-196.json`](deployments/xlayer-196.json) for deployment transactions.

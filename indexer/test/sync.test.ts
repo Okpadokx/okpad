@@ -18,7 +18,7 @@ async function tempState(): Promise<string> {
 
 test("syncOnce indexes fixture logs, checkpoints, and resumes without duplicates", async () => {
   const statePath = await tempState();
-  const config = { ...loadConfig({}), statePath };
+  const config = { ...loadConfig({ INDEXER_START_BLOCK: "79646597" }), statePath };
   const chain = { head: 79_684_400, logs: mainnetLogs() };
   const first = fakeFetch(chain);
   const client = new RpcClient({ urls: [A, B], fetchFn: first.fetchFn, sleep: async () => {} });
@@ -47,7 +47,7 @@ test("syncOnce indexes fixture logs, checkpoints, and resumes without duplicates
 
 test("syncOnce fails over when the primary RPC is unavailable", async () => {
   const statePath = await tempState();
-  const config = { ...loadConfig({}), statePath };
+  const config = { ...loadConfig({ INDEXER_START_BLOCK: "79646597" }), statePath };
   const { fetchFn } = fakeFetch({ head: 79_647_000, logs: mainnetLogs(), downUrls: [A] });
   const client = new RpcClient({ urls: [A, B], fetchFn, sleep: async () => {} });
   const { state } = await syncOnce({ config, client });
@@ -57,7 +57,7 @@ test("syncOnce fails over when the primary RPC is unavailable", async () => {
 
 test("syncOnce rejects an RPC on the wrong chain", async () => {
   const statePath = await tempState();
-  const config = { ...loadConfig({}), statePath };
+  const config = { ...loadConfig({ INDEXER_START_BLOCK: "79646597" }), statePath };
   const { fetchFn } = fakeFetch({ head: 100, logs: [], chainId: 1 });
   const client = new RpcClient({ urls: [A], fetchFn, sleep: async () => {} });
   await assert.rejects(syncOnce({ config, client }), /chain id 1, expected 196/);
@@ -65,7 +65,7 @@ test("syncOnce rejects an RPC on the wrong chain", async () => {
 
 test("syncOnce rolls back and rescans after a reorg at the cursor", async () => {
   const statePath = await tempState();
-  const config = { ...loadConfig({}), statePath };
+  const config = { ...loadConfig({ INDEXER_START_BLOCK: "79646597" }), statePath };
   const logs = mainnetLogs();
   const first = fakeFetch({ head: 79_684_400, logs });
   await syncOnce({ config, client: new RpcClient({ urls: [A], fetchFn: first.fetchFn, sleep: async () => {} }) });
@@ -86,7 +86,7 @@ test("syncOnce rolls back and rescans after a reorg at the cursor", async () => 
 
 test("reset ignores the stored checkpoint", async () => {
   const statePath = await tempState();
-  const config = { ...loadConfig({}), statePath };
+  const config = { ...loadConfig({ INDEXER_START_BLOCK: "79646597" }), statePath };
   const { fetchFn } = fakeFetch({ head: 79_647_000, logs: mainnetLogs() });
   const client = new RpcClient({ urls: [A], fetchFn, sleep: async () => {} });
   await syncOnce({ config, client });

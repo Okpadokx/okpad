@@ -282,16 +282,16 @@ test("rpcCandidates: explicit URL wins; defaults include the public X Layer RPC"
 // Read-only commands against the mock RPC (offline)
 // ---------------------------------------------------------------------------
 
-test("quotes reads all 32 quotes from the mock RPC using only read methods", async () => {
+test("quotes reads all 29 quotes from the mock RPC using only read methods", async () => {
   mock.methods.length = 0;
   const out = await run(["quotes", "--json", "--rpc", rpcUrl]);
   assert.equal(out.exitCode, 0, out.stderr || out.stdout);
   const body = JSON.parse(out.stdout);
   assert.equal(body.ok, true);
   assert.equal(body.chainId, 196);
-  assert.equal(body.allowedQuoteCount, "32");
-  assert.equal(body.enabledCount, 32);
-  assert.equal(body.quotes.length, 32);
+  assert.equal(body.allowedQuoteCount, "29");
+  assert.equal(body.enabledCount, 29);
+  assert.equal(body.quotes.length, 29);
   assert.equal(body.factory, A.DirectLaunchFactory);
   assert.deepEqual(
     body.quotes.map((q) => q.address.toLowerCase()),
@@ -303,7 +303,7 @@ test("quotes reads all 32 quotes from the mock RPC using only read methods", asy
 
   const text = await run(["quotes", "--rpc", rpcUrl]);
   assert.equal(text.exitCode, 0);
-  assert.match(text.stdout, /allowedQuoteCount=32/);
+  assert.match(text.stdout, /allowedQuoteCount=29/);
   assert.match(text.stdout, /USDC/);
 });
 
@@ -352,7 +352,7 @@ test("live X Layer 196: okpad quotes and fee-router (read-only, optional)", asyn
   assert.equal(quotes.exitCode, 0, quotes.stdout + quotes.stderr);
   const body = JSON.parse(quotes.stdout);
   assert.equal(body.chainId, 196);
-  assert.equal(body.allowedQuoteCount, "32");
+  assert.equal(body.allowedQuoteCount, "29");
 
   const fees = await run(["fee-router", "--json"]);
   assert.equal(fees.exitCode, 0, fees.stdout + fees.stderr);

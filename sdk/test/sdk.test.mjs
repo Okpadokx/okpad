@@ -58,11 +58,11 @@ test("X Layer Mainnet 196 addresses are valid, checksummed, and distinct", () =>
   }
 });
 
-test("QUOTE_ASSETS exposes all 32 verified X Layer 196 quote pairs", () => {
-  assert.equal(QUOTE_ASSETS.length, 32);
+test("QUOTE_ASSETS exposes all 29 verified X Layer 196 quote pairs", () => {
+  assert.equal(QUOTE_ASSETS.length, 29);
   assert.equal(QUOTE_ASSETS.filter((q) => q.kind === "okb").length, 1);
   assert.equal(QUOTE_ASSETS.filter((q) => q.kind === "usdc").length, 3);
-  assert.equal(QUOTE_ASSETS.filter((q) => q.kind === "stock").length, 28);
+  assert.equal(QUOTE_ASSETS.filter((q) => q.kind === "stock").length, 25);
 
   const seenAddrs = new Set();
   for (const q of QUOTE_ASSETS) {

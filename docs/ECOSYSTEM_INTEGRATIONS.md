@@ -19,12 +19,12 @@ All addresses below are taken from [`deployments/xlayer-196.json`](../deployment
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
-| `DirectLaunchFactory` | `0x404d34F44eE7774d87b2de1F67553b3B94b756bc` | [exact match](https://repo.sourcify.dev/196/0x404d34F44eE7774d87b2de1F67553b3B94b756bc) |
-| `FeeRouter` | `0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A` | [exact match](https://repo.sourcify.dev/196/0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A) |
-| `LpLocker` | `0xF843eB7764B600ed269A7268eAAf5148449ABa79` | [exact match](https://repo.sourcify.dev/196/0xF843eB7764B600ed269A7268eAAf5148449ABa79) |
-| `TaxRouter` | `0x9916b85f6fcf412290fBc3Fd3262d510727da922` | [exact match](https://repo.sourcify.dev/196/0x9916b85f6fcf412290fBc3Fd3262d510727da922) |
-| `HolderDividendFactory` | `0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675` | [exact match](https://repo.sourcify.dev/196/0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675) |
-| `HolderDividendPool` implementation | `0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC` | [exact match](https://repo.sourcify.dev/196/0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC) |
+| `DirectLaunchFactory` | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | [exact match](https://repo.sourcify.dev/196/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) |
+| `FeeRouter` | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | [exact match](https://repo.sourcify.dev/196/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) |
+| `LpLocker` | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | [exact match](https://repo.sourcify.dev/196/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) |
+| `TaxRouter` | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | [exact match](https://repo.sourcify.dev/196/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) |
+| `HolderDividendFactory` | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` | [exact match](https://repo.sourcify.dev/196/0x55E83fdbEc49Ed22a901C843b3c66f888568F91b) |
+| `HolderDividendPool` implementation | `0x0d640057570704Df3258E54C72049e12C2CACe59` | [exact match](https://repo.sourcify.dev/196/0x0d640057570704Df3258E54C72049e12C2CACe59) |
 | Platform treasury | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / receiver |
 
 ## Uniswap V3 on X Layer
@@ -70,7 +70,7 @@ Note: the OKB quote entry uses the WOKB ERC-20 address, because pools hold wrapp
 
 ## Discovering launches on-chain
 
-Index `DirectLaunchFactory` (`0x404d34F44eE7774d87b2de1F67553b3B94b756bc`) from block `79646597`:
+Index `DirectLaunchFactory` (`0x6312F9f362d13fc18b1CD38ADECf451175b55b74`) from block `79646597`:
 
 ```solidity
 event TokenLaunched(

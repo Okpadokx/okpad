@@ -8,12 +8,12 @@ All six addresses below returned Sourcify `exact_match` for both creation and ru
 
 | # | Contract | Address | Created in block | Creation tx |
 | --- | --- | --- | --- | --- |
-| 1 | `FeeRouter` | `0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A` | 79646593 | `0x0da541f2b640df191da8d9eaf7f342c5156660bf9a769b03ffd6ac1389e56d2f` |
-| 2 | `LpLocker` | `0xF843eB7764B600ed269A7268eAAf5148449ABa79` | 79646595 | `0x3cdd34b4b402bde4a51297656859965b6d2318178fead4e038b3af5a67d99711` |
-| 3 | `DirectLaunchFactory` | `0x404d34F44eE7774d87b2de1F67553b3B94b756bc` | 79646597 | `0x113b3aee27e3382e3bb9020b6f078f3fb1af8cdd55a54df3836b58538e36aede` |
-| 4 | `TaxRouter` | `0x9916b85f6fcf412290fBc3Fd3262d510727da922` | 79646599 | `0xf9823cf0f45ba265476f03df74a96bfa774e070a8e146c1cd81ea62ede426015` |
-| 5 | `HolderDividendFactory` | `0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675` | 79687464 | `0xf1b8a6e69761c12a2b44a0376ad978cb7099c01305d534a1298bf827102282c8` |
-| 6 | `HolderDividendPool` implementation | `0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC` | 79687464 (created inside the factory constructor) | same as #5 |
+| 1 | `FeeRouter` | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | 79646593 | `0x0da541f2b640df191da8d9eaf7f342c5156660bf9a769b03ffd6ac1389e56d2f` |
+| 2 | `LpLocker` | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | 79646595 | `0x3cdd34b4b402bde4a51297656859965b6d2318178fead4e038b3af5a67d99711` |
+| 3 | `DirectLaunchFactory` | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | 79646597 | `0x113b3aee27e3382e3bb9020b6f078f3fb1af8cdd55a54df3836b58538e36aede` |
+| 4 | `TaxRouter` | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | 79646599 | `0xf9823cf0f45ba265476f03df74a96bfa774e070a8e146c1cd81ea62ede426015` |
+| 5 | `HolderDividendFactory` | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` | 79687464 | `0xf1b8a6e69761c12a2b44a0376ad978cb7099c01305d534a1298bf827102282c8` |
+| 6 | `HolderDividendPool` implementation | `0x0d640057570704Df3258E54C72049e12C2CACe59` | 79687464 (created inside the factory constructor) | same as #5 |
 
 Sourcify lookup pages: `https://repo.sourcify.dev/196/<address>`.
 

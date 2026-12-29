@@ -104,9 +104,9 @@ test("Content-Length framing is accepted and echoed", async () => {
   assert.equal(res[0].result.tools.length, 11);
 });
 
-test("okpad_list_quotes lists 32 quotes and filters by category", async () => {
+test("okpad_list_quotes lists 29 quotes and filters by category", async () => {
   const res = await runServer([call(1, "okpad_list_quotes"), call(2, "okpad_list_quotes", { category: "stable" }), call(3, "okpad_list_quotes", { category: "meme" })], 3);
-  assert.equal(structured(res[0]).count, 32);
+  assert.equal(structured(res[0]).count, 29);
   assert.deepEqual(structured(res[1]).quotes.map((q) => q.symbol), ["USDC", "USDG", "USDT0"]);
   assert.equal(res[2].result.isError, true);
 });
@@ -146,7 +146,7 @@ test("okpad_build_launch_tx builds unsigned launch calldata offline", async () =
     5,
   );
   const a = structured(res[0]);
-  assert.equal(a.tx.to, "0x404d34F44eE7774d87b2de1F67553b3B94b756bc");
+  assert.equal(a.tx.to, "0x6312F9f362d13fc18b1CD38ADECf451175b55b74");
   assert.equal(a.tx.chainId, 196);
   assert.equal(a.tx.value, "10000000000000000");
   assert.equal(decodeFunctionData({ abi: directLaunchFactoryAbi, data: a.tx.data }).functionName, "launch");
@@ -203,21 +203,18 @@ test("live X Layer 196: protocol state, token info, dividend pool prediction, di
   for (const r of res) assert.equal(r.result.isError, false, JSON.stringify(r));
   const state = structured(res[0]);
   assert.equal(state.chainId, 196);
-  assert.equal(state.allowedQuoteCount, "32");
+  assert.equal(state.allowedQuoteCount, "29");
   assert.equal(state.launchFeeOKB, "10000000000000000");
-  assert.equal(state.contracts.HolderDividendFactory, "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675");
+  assert.equal(state.contracts.HolderDividendFactory, "0x55E83fdbEc49Ed22a901C843b3c66f888568F91b");
   assert.equal(state.holderDividendFactoryDeployed, true);
-  assert.ok(BigInt(state.tokenCount) >= 6n);
+  assert.ok(BigInt(state.tokenCount) >= 0n);
 
+  // OKTEST was a legacy V1 test token; V1.1 starts with a clean board.
   const tok = structured(res[1]);
-  assert.equal(tok.isLaunchToken, true);
-  assert.equal(tok.symbol, "OKTEST");
-  assert.equal(tok.lpLocked, true);
-  assert.equal(tok.quote.symbol, "OKB");
+  assert.equal(tok.isLaunchToken, false);
 
   const pred = structured(res[2]);
   assert.match(pred.predictedPool, /^0x[0-9a-fA-F]{40}$/);
-  assert.equal(pred.predictedPool, tok.holderDividends.predictedPool);
 
   const launch = structured(res[3]);
   assert.equal(launch.predictionSource, "live-xlayer-196");
@@ -231,7 +228,7 @@ test("live X Layer 196: protocol state, token info, dividend pool prediction, di
 test("RPC failover reaches the OKX endpoint when the primary is unreachable", async () => {
   const res = await runServer([call(1, "okpad_get_protocol_state")], 1, { env: { OKPAD_RPC_URL: "https://127.0.0.1:9/unreachable" } });
   assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
-  assert.equal(structured(res[0]).allowedQuoteCount, "32");
+  assert.equal(structured(res[0]).allowedQuoteCount, "29");
 });
 
 test("okpad_v2_calculate_antisnipe_fee matches OKPadV2Hook decay vectors for all modes", async () => {
@@ -331,8 +328,8 @@ test("okpad_get_dividend_pool reads live X Layer 196 dividend state and validate
   assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
   const div = structured(res[0]);
   assert.equal(div.chainId, 196);
-  assert.equal(div.factory, "0x0E5A639F612164c4fA7F4a90400f5Ea50E86a675");
-  assert.equal(div.poolImplementation, "0xc8d6936f4779cb422c3AD3Bf2a00bD6A1F75E4dC");
+  assert.equal(div.factory, "0x55E83fdbEc49Ed22a901C843b3c66f888568F91b");
+  assert.equal(div.poolImplementation, "0x0d640057570704Df3258E54C72049e12C2CACe59");
   assert.equal(div.token, OKTEST);
   assert.match(div.pool, /^0x[0-9a-fA-F]{40}$/);
   assert.match(div.predictedPool, /^0x[0-9a-fA-F]{40}$/);

@@ -85,7 +85,7 @@ function launched(token: string, symbol: string, block: number, logIndex = 1): I
 test("indexer config targets X Layer 196 and defaults to the 100-block public RPC chunk", () => {
   assert.equal(CHAIN_ID, 196);
   assert.equal(DEFAULT_CHUNK_SIZE, 100n);
-  assert.equal(START_BLOCK, 79_646_597n);
+  assert.equal(START_BLOCK, 79_733_501n);
   assert.equal(Object.keys(CONTRACTS).length, 5);
   for (const [name, address] of Object.entries(CONTRACTS)) {
     assert.equal(CONTRACT_BY_ADDRESS.get(address), name);
@@ -194,6 +194,8 @@ test("compareEvents orders by block, then transaction index, then log index", ()
   assert.deepEqual(list.map((e) => [e.blockNumber, e.transactionIndex, e.logIndex]), [[1, 0, 1], [1, 0, 5], [1, 1, 0], [2, 0, 0]]);
 });
 
+const FIXTURE_START_BLOCK = 79_646_597n;
+
 function client(fetchFn: unknown) {
   return new RpcClient({ urls: ["http://fake.local"], fetchFn: fetchFn as never, maxRetries: 1, timeoutMs: 5_000 });
 }
@@ -204,7 +206,7 @@ test("scanner never requests more than 100 blocks per eth_getLogs call", async (
   const { fetchFn, calls } = fakeFetch({ head, logs, maxRange: 100 });
   const ranges: [bigint, bigint][] = [];
   const result = await scanLogs(client(fetchFn), {
-    fromBlock: START_BLOCK,
+    fromBlock: FIXTURE_START_BLOCK,
     toBlock: BigInt(head),
     addresses: Object.values(CONTRACTS),
     chunkSize: DEFAULT_CHUNK_SIZE,
@@ -219,7 +221,7 @@ test("scanner never requests more than 100 blocks per eth_getLogs call", async (
     const span = BigInt(f.toBlock) - BigInt(f.fromBlock) + 1n;
     assert.ok(span <= 100n, "range span " + span);
   }
-  assert.equal(ranges[0]![0], START_BLOCK);
+  assert.equal(ranges[0]![0], FIXTURE_START_BLOCK);
   assert.equal(ranges[ranges.length - 1]![1], BigInt(head));
   for (let i = 1; i < ranges.length; i++) assert.equal(ranges[i]![0], ranges[i - 1]![1] + 1n);
   assert.equal(result.logs.length, logs.length);
@@ -233,7 +235,7 @@ test("scanner adapts down when configured above the 100-block limit, then still 
   const head = Math.max(...logs.map((l) => Number(BigInt(l.blockNumber)))) + 5;
   const { fetchFn } = fakeFetch({ head, logs, maxRange: 100 });
   const result = await scanLogs(client(fetchFn), {
-    fromBlock: START_BLOCK,
+    fromBlock: FIXTURE_START_BLOCK,
     toBlock: BigInt(head),
     addresses: Object.values(CONTRACTS),
     chunkSize: 500n,
@@ -247,9 +249,9 @@ test("scanner adapts down when configured above the 100-block limit, then still 
 
 test("scanner handles a single-block range and an empty range", async () => {
   const { fetchFn } = fakeFetch({ head: START, logs: [], maxRange: 100 });
-  const single = await scanLogs(client(fetchFn), { fromBlock: START_BLOCK, toBlock: START_BLOCK, addresses: Object.values(CONTRACTS), chunkSize: 100n });
+  const single = await scanLogs(client(fetchFn), { fromBlock: FIXTURE_START_BLOCK, toBlock: FIXTURE_START_BLOCK, addresses: Object.values(CONTRACTS), chunkSize: 100n });
   assert.equal(single.requests, 1);
-  const empty = await scanLogs(client(fetchFn), { fromBlock: START_BLOCK + 1n, toBlock: START_BLOCK, addresses: Object.values(CONTRACTS), chunkSize: 100n });
+  const empty = await scanLogs(client(fetchFn), { fromBlock: START_BLOCK + 1n, toBlock: FIXTURE_START_BLOCK, addresses: Object.values(CONTRACTS), chunkSize: 100n });
   assert.equal(empty.requests, 0);
   assert.deepEqual(empty.logs, []);
 });
@@ -259,7 +261,7 @@ test("scanner drops removed logs (reorged out)", async () => {
   const removed = logs.map((l, i) => (i === 0 ? { ...l, removed: true } : l));
   const head = Math.max(...logs.map((l) => Number(BigInt(l.blockNumber))));
   const { fetchFn } = fakeFetch({ head, logs: removed, maxRange: 100 });
-  const result = await scanLogs(client(fetchFn), { fromBlock: START_BLOCK, toBlock: BigInt(head), addresses: Object.values(CONTRACTS), chunkSize: 100n });
+  const result = await scanLogs(client(fetchFn), { fromBlock: FIXTURE_START_BLOCK, toBlock: BigInt(head), addresses: Object.values(CONTRACTS), chunkSize: 100n });
   assert.equal(result.logs.length, logs.length - 1);
   assert.ok(result.logs.every((l) => !l.removed));
 });

@@ -6,10 +6,10 @@
 export const DEPLOY_BLOCK = 79_646_597n;
 
 export const CONTRACTS = {
-  DirectLaunchFactory: "0x404d34f44ee7774d87b2de1f67553b3b94b756bc",
-  FeeRouter: "0x56dabe3f35d95770f858ebd23bdae7aebda8ce9a",
-  LpLocker: "0xf843eb7764b600ed269a7268eaaf5148449aba79",
-  TaxRouter: "0x9916b85f6fcf412290fbc3fd3262d510727da922",
+  DirectLaunchFactory: "0x6312f9f362d13fc18b1cd38adecf451175b55b74",
+  FeeRouter: "0x29af442e4b6eb624b5d32e96ac6c76c7dc911a87",
+  LpLocker: "0xa4863cafbd7b000920481de217a37bf024d1ad30",
+  TaxRouter: "0xb3f5400d5af6ae431d3a4783f34ec7b24ad2b3ed",
 } as const;
 
 export interface TokenRecord {

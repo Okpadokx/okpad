@@ -13,9 +13,9 @@ import {HolderDividendPool} from "../src/HolderDividendPool.sol";
 /// @notice End-to-end fork test against LIVE deployed OKPad V1 contracts on X Layer Mainnet (196).
 contract OKPadHolderDividendsForkTest is Test {
     // Live deployed OKPad V1 Mainnet (196) contracts
-    address internal constant LIVE_FACTORY = 0x404d34F44eE7774d87b2de1F67553b3B94b756bc;
-    address internal constant LIVE_FEE_ROUTER = 0x56DaBe3f35D95770f858eBD23bDAE7aeBda8ce9A;
-    address internal constant LIVE_LP_LOCKER = 0xF843eB7764B600ed269A7268eAAf5148449ABa79;
+    address internal constant LIVE_FACTORY = 0x6312F9f362d13fc18b1CD38ADECf451175b55b74;
+    address internal constant LIVE_FEE_ROUTER = 0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87;
+    address internal constant LIVE_LP_LOCKER = 0xA4863CAFbD7B000920481DE217A37bF024D1AD30;
 
     // Live X Layer Mainnet (196) canonical infrastructure
     address internal constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
