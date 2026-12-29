@@ -42,7 +42,7 @@
   - Added `if (minTokensOut == 0) revert ZeroMinOut();` to both `executeBuybackAndBurn` and `executeBuybackAndBurnQuote`.
 
 ### 1.4 `DeployMainnet.s.sol` — Liquid 29-Quote Allowlist
-- **Root Cause:** Three xStock quote pairs had under $600 pool depth on X Layer Mainnet `196`:
+- **Root Cause:** Three xStock quote pairs had very thin stablecoin-side liquidity on X Layer Mainnet `196` (`wHOODx` and `wCOINx` held only a few dollars; `wAMZNx` held about 601 USDG):
   - `wHOODx` (`0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8`)
   - `wCOINx` (`0x44C7eD7fFDF8465c9d27F60AEC845EEd3d49d56e`)
   - `wAMZNx` (`0x910cabdE3EBa7Fc1Ce64fD14bD680b9f60fA0F90`)

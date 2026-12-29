@@ -1,8 +1,8 @@
 {
   "schema": "okpad.risk-test-map/1",
-  "title": "OKPad V1.3 risk-to-test map (internal verification)",
+  "title": "OKPad V1.4 risk-to-test map (internal verification)",
   "source": "docs/THREAT_MODEL.md",
-  "scope": "Deployed OKPad V1.3 contracts on X Layer Mainnet (196). V2 is out of scope.",
+  "scope": "Deployed OKPad V1.4 contracts on X Layer Mainnet (196). V2 is out of scope.",
   "coverageLevels": {
     "covered": "Existing tests exercise the mitigation or guarantee described for this item.",
     "partial": "Existing tests exercise part of the item; the note says what is not tested.",
@@ -271,7 +271,7 @@
       "item": "Sniping at launch",
       "coverage": "untested",
       "tests": [],
-      "note": "The threat model states V1.3 has no anti-sniper opening fee and early buyers can buy in the launch block. No test measures this residual."
+      "note": "The threat model states V1.4 has no anti-sniper opening fee and early buyers can buy in the launch block. No test measures this residual."
     },
     {
       "id": "T-02",
