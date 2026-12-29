@@ -272,20 +272,49 @@ contract V1_1LiveForkVerification is Test {
         uint256 pendingUsdc = freshFeeRouter.pendingBuybackQuote(USDC);
         assertGt(pendingUsdc, 0);
 
-        bytes memory usdcPath = abi.encodePacked(USDC, uint24(500), WOKB);
+        // Unconfigured quote route reverts QuoteRouteNotConfigured
+        vm.expectRevert(FeeRouter.QuoteRouteNotConfigured.selector);
+        freshFeeRouter.convertQuoteToBuyback(USDC);
 
-        // ZeroMinOut guard reverts when minTokensOut == 0
+        // Configure USDC -> WOKB(500) route and convert permissionlessly
         vm.prank(freshOwner);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        freshFeeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdc, usdcPath, 1, 0);
+        freshFeeRouter.setQuoteConversionRoute(USDC, 500, address(0), 0, 50, 1e6, 2_500e6);
+        deal(USDC, address(freshLocker), 50e6);
+        vm.startPrank(address(freshLocker));
+        IERC20(USDC).approve(address(freshFeeRouter), 50e6);
+        freshFeeRouter.routeFeeToken(usdcToken, alice, USDC, 50e6);
+        vm.stopPrank();
 
-        // Execute live USDC -> WOKB -> withdraw() -> receive() -> mainToken -> dEaD
+        (uint256 usdcSpent, uint256 okbAdded,) = freshFeeRouter.convertQuoteToBuyback(USDC);
+        assertGt(usdcSpent, 0);
+        assertGt(okbAdded, 0);
+
+        // Ensure pendingBuybackOKB >= minBuybackOkb and mainToken has >= 5m TWAP, then pokeBuyback -> dEaD
+        if (freshFeeRouter.pendingBuybackOKB() < freshFeeRouter.minBuybackOkb()) {
+            vm.deal(address(freshLocker), 1 ether);
+            vm.prank(address(freshLocker));
+            freshFeeRouter.routeFee{value: 1 ether}(mainToken, alice);
+        }
+        vm.startPrank(bob);
+        IWOKB(WOKB).deposit{value: 0.02 ether}();
+        IERC20(WOKB).approve(SWAP_ROUTER, 0.02 ether);
+        ISwapRouter02(SWAP_ROUTER).exactInputSingle(
+            ISwapRouter02.ExactInputSingleParams({
+                tokenIn: WOKB,
+                tokenOut: mainToken,
+                fee: 10_000,
+                recipient: bob,
+                amountIn: 0.02 ether,
+                amountOutMinimum: 1,
+                sqrtPriceLimitX96: 0
+            })
+        );
+        vm.stopPrank();
+
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
         uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(freshFeeRouter.BURN_ADDRESS());
-        vm.prank(freshOwner);
-        uint256 burned = freshFeeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdc, usdcPath, 1, 1);
+        (, uint256 burned,) = freshFeeRouter.pokeBuyback();
         assertGt(burned, 0);
-        assertEq(freshFeeRouter.pendingBuybackQuote(USDC), 0);
         assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
         assertEq(LaunchpadToken(mainToken).balanceOf(freshFeeRouter.BURN_ADDRESS()), deadBefore + burned);
     }

@@ -124,19 +124,20 @@ contract OKPadV1_1SecurityFixesTest is Test {
         // 20% of 50_000_000 = 10_000_000 pendingBuybackQuote
         assertEq(feeRouter.pendingBuybackQuote(address(quote)), 10_000_000);
 
-        uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
-        // MockSwapRouter: 10_000_000 quote -> 1_000 WOKB -> unwrapped to 1_000 wei OKB -> re-wrapped -> 10_000_000 mainToken
-        bytes memory path = abi.encodePacked(address(quote), uint24(500), address(wokb));
-        vm.prank(owner);
-        uint256 burned = feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, path, 1, 1);
+        // Verify receive() accepts WOKB unwraps and rejects arbitrary direct ETH transfers
+        vm.deal(address(wokb), 1 ether);
+        vm.prank(address(wokb));
+        (bool okFromWokb,) = address(feeRouter).call{value: 1_000}("");
+        assertTrue(okFromWokb, "receive must accept WOKB");
 
-        assertGt(burned, 0);
-        assertEq(feeRouter.pendingBuybackQuote(address(quote)), 0);
-        assertEq(feeRouter.totalOkbSpentOnBuybacks(), 1_000);
-        assertEq(feeRouter.totalMainTokenBurned(), burned);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
-        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
+        vm.deal(stranger, 1 ether);
+        vm.prank(stranger);
+        (bool okFromStranger,) = address(feeRouter).call{value: 1_000}("");
+        assertFalse(okFromStranger, "receive must reject non-WOKB");
+
+        // Unconfigured quote route reverts QuoteRouteNotConfigured on permissionless convertQuoteToBuyback
+        vm.expectRevert(FeeRouter.QuoteRouteNotConfigured.selector);
+        feeRouter.convertQuoteToBuyback(address(quote));
     }
 
     // -------------------------------------------------------------------------
@@ -152,9 +153,9 @@ contract OKPadV1_1SecurityFixesTest is Test {
         vm.prank(address(locker));
         feeRouter.routeFee{value: 1 ether}(mainToken, creator);
 
-        vm.prank(owner);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurn(0.2 ether, 0);
+        // Permissionless pokeBuyback enforces TWAP guard (reverts TwapUnavailable on mock pool without oracle history)
+        vm.expectRevert(FeeRouter.TwapUnavailable.selector);
+        feeRouter.pokeBuyback();
     }
 
     function test_FeeRouter_ExecuteBuybackAndBurnQuote_RevertsOnZeroMinOut() public {
@@ -169,9 +170,8 @@ contract OKPadV1_1SecurityFixesTest is Test {
         feeRouter.routeFeeToken(quoteToken, creator, address(quote), 10_000_000);
         vm.stopPrank();
 
-        vm.prank(owner);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 2_000_000, abi.encodePacked(address(quote), uint24(500), address(wokb)), 1, 0);
+        vm.expectRevert(FeeRouter.QuoteRouteNotConfigured.selector);
+        feeRouter.convertQuoteToBuyback(address(quote));
     }
 
     // -------------------------------------------------------------------------

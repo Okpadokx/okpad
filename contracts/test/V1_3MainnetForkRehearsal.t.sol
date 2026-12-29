@@ -31,7 +31,6 @@ import {
 ///         - Tests ERC-20 quote buyback (USDC & xBTC) + proves Bug 1 rigged 500-bps pool hijack fails
 contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
     address internal constant XBTC = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
-    address internal constant USDT0 = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
     address internal constant TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
 
     address internal owner = makeAddr("v13Owner");
@@ -87,7 +86,6 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         assertEq(feeRouter.TREASURY_BPS(), 1000);
         assertEq(feeRouter.BUYBACK_BPS(), 2000);
         assertEq(feeRouter.POOL_FEE(), 10_000);
-        assertEq(feeRouter.buybackExecutor(), owner);
         assertEq(factory.launchFeeOKB(), 0.01 ether);
         assertEq(factory.allowedQuoteCount(), 29);
         assertTrue(factory.dividendFactoryLocked());
@@ -273,25 +271,23 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         vm.prank(owner);
         feeRouter.setAndLockMainToken(mainToken);
 
-        // Collect fees on mainToken -> populates pendingBuybackOKB
-        vm.warp(vm.getBlockTimestamp() + 120);
-        vm.roll(vm.getBlockNumber() + 120);
+        // Collect fees on mainToken -> populates pendingBuybackOKB (advance > 5m for TWAP warm-up)
+        vm.warp(vm.getBlockTimestamp() + 310);
+        vm.roll(vm.getBlockNumber() + 310);
         locker.collectFees(mainPosId);
         uint256 pendingOkb = feeRouter.pendingBuybackOKB();
         assertGt(pendingOkb, 0);
+        if (pendingOkb < feeRouter.minBuybackOkb()) {
+            vm.deal(address(locker), 1 ether);
+            vm.prank(address(locker));
+            feeRouter.routeFee{value: 1 ether}(mainToken, creator);
+        }
 
-        // Bug 2 attack fails: attacker cannot call executeBuybackAndBurn
-        vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurn(pendingOkb, 1);
-
-        // Executor executes OKB buyback cleanly
+        // Permissionless TWAP-guarded pokeBuyback burns to dEaD cleanly
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
         uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
-        vm.prank(owner);
-        uint256 burnedOkb = feeRouter.executeBuybackAndBurn(pendingOkb, 1);
+        (, uint256 burnedOkb,) = feeRouter.pokeBuyback();
         assertGt(burnedOkb, 0);
-        assertEq(feeRouter.pendingBuybackOKB(), 0);
         assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
         assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burnedOkb);
 
@@ -341,24 +337,22 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         uint256 pendingXbtc = feeRouter.pendingBuybackQuote(XBTC);
         assertGt(pendingXbtc, 0, "pendingBuybackQuote(XBTC) > 0");
 
-        // Bug 1 attack fails: attacker cannot call executeBuybackAndBurnQuote (even with rigged 500-bps path)
-        bytes memory riggedPath = abi.encodePacked(XBTC, uint24(500), WOKB);
+        // Bug 1 attack fails: attacker cannot configure the rigged 500-bps pool
         vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurnQuote(XBTC, pendingXbtc, riggedPath, 1, 1);
+        vm.expectRevert();
+        feeRouter.setQuoteConversionRoute(XBTC, 500, address(0), 0, 100, 10_000, 3_000_000);
 
-        // Executor uses real canonical deep route (xBTC -(3000)-> WOKB or xBTC -(500)-> USDC -(500)-> WOKB)
-        // with a real nonzero minWokbOut (> 0.01 OKB for 0.0002 xBTC!)
-        bytes memory realXbtcPath = abi.encodePacked(XBTC, uint24(500), USDT0, uint24(500), WOKB);
+        // Owner configures canonical deep 2-hop route xBTC -> USDG(500) -> WOKB(500) and converts permissionlessly
+        vm.startPrank(owner);
+        feeRouter.setQuoteConversionRoute(USDG, 500, address(0), 0, 50, 5e6, 2_500e6);
+        feeRouter.setQuoteConversionRoute(XBTC, 500, USDG, 500, 100, 1_000, 3_000_000);
+        vm.stopPrank();
 
-        uint256 supplyBeforeXbtc = LaunchpadToken(mainToken).totalSupply();
-        uint256 deadBeforeXbtc = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
-        vm.prank(owner);
-        uint256 burnedXbtc = feeRouter.executeBuybackAndBurnQuote(XBTC, pendingXbtc, realXbtcPath, 1e14, 1);
-        assertGt(burnedXbtc, 0);
-        assertEq(feeRouter.pendingBuybackQuote(XBTC), 0);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBeforeXbtc);
-        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBeforeXbtc + burnedXbtc);
+        uint256 okbBeforeXbtc = feeRouter.pendingBuybackOKB();
+        (uint256 xbtcSpent, uint256 okbFromXbtc,) = feeRouter.convertQuoteToBuyback(XBTC);
+        assertGt(xbtcSpent, 0);
+        assertGt(okbFromXbtc, 0);
+        assertEq(feeRouter.pendingBuybackOKB(), okbBeforeXbtc + okbFromXbtc);
 
         // Also test USDC quote buyback over USDC -(500)-> WOKB
         vm.prank(creator);
@@ -385,11 +379,13 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         uint256 pendingUsdc = feeRouter.pendingBuybackQuote(USDC);
         assertGt(pendingUsdc, 0);
 
-        bytes memory usdcPath = abi.encodePacked(USDC, uint24(500), WOKB);
         vm.prank(owner);
-        uint256 burnedUsdc = feeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdc, usdcPath, 1e14, 1);
-        assertGt(burnedUsdc, 0);
-        assertEq(feeRouter.pendingBuybackQuote(USDC), 0);
+        feeRouter.setQuoteConversionRoute(USDC, 500, address(0), 0, 50, 500_000, 2_500e6);
+        uint256 okbBeforeUsdc = feeRouter.pendingBuybackOKB();
+        (uint256 usdcSpent, uint256 okbFromUsdc,) = feeRouter.convertQuoteToBuyback(USDC);
+        assertGt(usdcSpent, 0);
+        assertGt(okbFromUsdc, 0);
+        assertEq(feeRouter.pendingBuybackOKB(), okbBeforeUsdc + okbFromUsdc);
     }
 
     /// @notice Regression for review PoC: high-impact pendingTokenFees unstuck via authorized swapPendingTokenFees.

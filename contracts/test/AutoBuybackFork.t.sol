@@ -103,7 +103,15 @@ contract AutoBuybackForkTest is Test, DeployMainnet {
 
         address pool = IUniswapV3Factory(V3_FACTORY).getPool(WOKB, mainToken, 10_000);
         (,,,, uint16 cardNext,,) = IUniswapV3Pool(pool).slot0();
-        assertGe(cardNext, feeRouter.DEFAULT_ORACLE_CARDINALITY(), "oracle cardinality expanded");
+        assertGe(cardNext, feeRouter.DEFAULT_ORACLE_CARDINALITY(), "oracle cardinality expanded to >= 600");
+
+        // Top up oracle to full 30m coverage on 1s blocks (2000 slots) permissionlessly as keeper
+        vm.prank(keeper);
+        feeRouter.growMainPoolOracle(1300);
+        vm.prank(keeper);
+        feeRouter.growMainPoolOracle(feeRouter.TARGET_ORACLE_CARDINALITY());
+        (,,,, cardNext,,) = IUniswapV3Pool(pool).slot0();
+        assertGe(cardNext, 2000, "oracle cardinality topped up to 2000");
 
         // Perform small swaps spaced across 35 minutes so real V3 oracle has > 30m history
         for (uint256 i = 0; i < 7; i++) {
@@ -205,9 +213,8 @@ contract AutoBuybackForkTest is Test, DeployMainnet {
         vm.stopPrank();
         assertEq(feeRouter.pendingBuybackQuote(USDC), 40e6);
 
-        // Configure live X Layer 500-bps USDC/WOKB pool
         vm.prank(owner);
-        feeRouter.setQuoteConversionRoute(USDC, 500, 10e6, 500e6);
+        feeRouter.setQuoteConversionRoute(USDC, 500, address(0), 0, 50, 5e6, 2_500e6);
 
         uint256 pendingOkbBefore = feeRouter.pendingBuybackOKB();
         vm.prank(keeper);
@@ -295,5 +302,65 @@ contract AutoBuybackForkTest is Test, DeployMainnet {
         assertGt(totalPaid, 0);
         assertGt(creator.balance, creatorBalBefore);
         assertGt(trader.balance, traderBalBefore);
+    }
+
+    function test_Fork_ConvertQuoteToBuyback_LiveTwoHopXbtcAndWtslax() public onlyMainnetFork {
+        (address mainToken,) = _launchAndBuild30MinTwap(keccak256("ab-fork-4"), 0);
+        assertTrue(mainToken != address(0));
+
+        address XBTC = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
+        vm.startPrank(owner);
+        feeRouter.setQuoteConversionRoute(USDC, 500, address(0), 0, 50, 5e6, 2_500e6);
+        feeRouter.setQuoteConversionRoute(USDG, 500, address(0), 0, 50, 5e6, 2_500e6);
+        feeRouter.setQuoteConversionRoute(XBTC, 500, USDG, 500, 100, 10_000, 3_000_000);
+        feeRouter.setQuoteConversionRoute(0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171, 500, USDC, 500, 150, 0.012 ether, 4 ether);
+        vm.stopPrank();
+        address WTSLAX = 0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171;
+
+        // 1. Live 2-hop: xBTC -> USDG(500) -> WOKB(500)
+        vm.prank(creator);
+        (address btcTok,,) = factory.launchQuoted{value: 0.01 ether}(
+            "BTC Meme", "BMEM", "", creator, 0, keccak256("ab-fork-xbtc"), 0, XBTC, 0, 0
+        );
+        // 0.005 xBTC fee -> 0.001 xBTC (100_000 sats) pending buyback (>= min 10_000 sats)
+        deal(XBTC, address(locker), 500_000);
+        vm.startPrank(address(locker));
+        IERC20(XBTC).approve(address(feeRouter), 500_000);
+        feeRouter.routeFeeToken(btcTok, creator, XBTC, 500_000);
+        vm.stopPrank();
+
+        uint256 usdgBefore = IERC20(USDG).balanceOf(address(feeRouter));
+        uint256 okbBefore = feeRouter.pendingBuybackOKB();
+        vm.prank(keeper);
+        (uint256 btcSpent, uint256 okbFromBtc, uint256 rewardBtc) = feeRouter.convertQuoteToBuyback(XBTC);
+        console2.log("Fork 2-hop xBTC->USDG->WOKB spent:", btcSpent, "okbAdded:", okbFromBtc);
+        assertGt(btcSpent, 0);
+        assertGt(okbFromBtc, 0);
+        assertLe(rewardBtc, feeRouter.buybackCallerReward());
+        assertEq(IERC20(USDG).balanceOf(address(feeRouter)), usdgBefore, "no stranded USDG");
+        assertEq(feeRouter.pendingBuybackOKB(), okbBefore + okbFromBtc);
+
+        // 2. Live 2-hop: wTSLAx -> USDC(500) -> WOKB(500)
+        vm.prank(creator);
+        (address tslaTok,,) = factory.launchQuoted{value: 0.01 ether}(
+            "TSLA Meme", "TMEM", "", creator, 0, keccak256("ab-fork-tsla"), 0, WTSLAX, 0, 0
+        );
+        // 1 wTSLAx fee -> 0.2 wTSLAx pending buyback (>= min 0.012 wTSLAx)
+        deal(WTSLAX, address(locker), 1 ether);
+        vm.startPrank(address(locker));
+        IERC20(WTSLAX).approve(address(feeRouter), 1 ether);
+        feeRouter.routeFeeToken(tslaTok, creator, WTSLAX, 1 ether);
+        vm.stopPrank();
+
+        uint256 usdcBefore = IERC20(USDC).balanceOf(address(feeRouter));
+        okbBefore = feeRouter.pendingBuybackOKB();
+        vm.prank(keeper);
+        (uint256 tslaSpent, uint256 okbFromTsla, uint256 rewardTsla) = feeRouter.convertQuoteToBuyback(WTSLAX);
+        console2.log("Fork 2-hop wTSLAx->USDC->WOKB spent:", tslaSpent, "okbAdded:", okbFromTsla);
+        assertGt(tslaSpent, 0);
+        assertGt(okbFromTsla, 0);
+        assertLe(rewardTsla, feeRouter.buybackCallerReward());
+        assertEq(IERC20(USDC).balanceOf(address(feeRouter)), usdcBefore, "no stranded USDC");
+        assertEq(feeRouter.pendingBuybackOKB(), okbBefore + okbFromTsla);
     }
 }

@@ -143,6 +143,21 @@ function requirePositive(value: bigint, label: string): void {
 }
 
 /**
+ * Permissionless TWAP-guarded buyback and burn of the locked main token.
+ */
+export function encodePokeBuybackCall(): CallPayload {
+  return {
+    to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
+    data: encodeFunctionData({
+      abi: feeRouterAbi,
+      functionName: "pokeBuyback",
+      args: [],
+    }),
+    value: 0n,
+  };
+}
+
+/**
  * Validates a Uniswap V3 encoded path for a quote -> WOKB buyback leg, mirroring
  * FeeRouter._validateQuoteToWokbPath: 1 to 3 hops (43, 66 or 89 bytes), first token
  * is `quote`, last token is WOKB, no zero token, no self-hop, no zero fee.
@@ -186,6 +201,24 @@ export function encodeV3Path(tokens: readonly Address[], fees: readonly number[]
     }
   });
   return out as Hex;
+}
+
+/**
+ * Permissionless TWAP-guarded conversion of pendingBuybackQuote[quote] into native OKB buyback reserve.
+ */
+export function encodeConvertQuoteToBuybackCall(quote: Address): CallPayload {
+  if (quote.toLowerCase() === ZERO_ADDRESS || quote.toLowerCase() === XLAYER_MAINNET_ADDRESSES.WOKB.toLowerCase()) {
+    throw new Error("QuoteMismatch: quote must be a non-OKB ERC-20 quote");
+  }
+  return {
+    to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
+    data: encodeFunctionData({
+      abi: feeRouterAbi,
+      functionName: "convertQuoteToBuyback",
+      args: [quote],
+    }),
+    value: 0n,
+  };
 }
 
 /**

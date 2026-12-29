@@ -398,11 +398,11 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_BuybackExecutorAccessAndRotation"
+          "name": "test_V13_AutoBuybackRouteAndParameterAccessControl"
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+          "name": "test_V13_QuoteConversionRouteValidation"
         },
         {
           "suite": "fork",
@@ -431,7 +431,7 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+          "name": "test_V13_QuoteConversionRouteValidation"
         }
       ],
       "note": "FeeRouter has receive() that accepts only WOKB, and executeBuybackAndBurnQuote swaps along an explicit validated V3 path with a caller-supplied minWokbOut. The mapped tests exercise the ERC-20 quote buyback and the V1.3 path validation. Live bytecode parity is covered by the source-parity check."
@@ -642,11 +642,11 @@
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_V13_BuybackExecutorAccessAndRotation"
+          "name": "test_V13_AutoBuybackRouteAndParameterAccessControl"
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+          "name": "test_V13_QuoteConversionRouteValidation"
         },
         {
           "suite": "fork",

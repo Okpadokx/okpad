@@ -518,18 +518,20 @@ contract PlatformFeeCaptureTest is Test {
 
         // Cannot execute buyback before mainTokenLocked
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        feeRouter.executeBuybackAndBurn(1 ether, 1);
+        feeRouter.pokeBuyback();
 
-        // Lock main token and execute buyback & burn
+        // Lock main token and execute permissionless TWAP-guarded buyback & burn
         feeRouter.setAndLockMainToken(mainTok);
         uint256 supplyBefore = LaunchpadToken(mainTok).totalSupply();
-        uint256 burned = feeRouter.executeBuybackAndBurn(1 ether, 1);
+        vm.prank(keeper);
+        (uint256 okbSpent, uint256 burned,) = feeRouter.pokeBuyback();
 
-        assertEq(burned, 10_000 ether, "1 OKB buys and burns 10,000 main tokens in mock");
+        assertGt(okbSpent, 0, "positive OKB clip spent");
+        assertGt(burned, 0, "main tokens bought and burned");
         assertEq(LaunchpadToken(mainTok).totalSupply(), supplyBefore, "fixed 1B supply preserved on 0xdead burn");
         assertEq(LaunchpadToken(mainTok).balanceOf(feeRouter.BURN_ADDRESS()), burned, "burned tokens sent to 0xdead");
-        assertEq(feeRouter.pendingBuybackOKB(), 0);
-        assertEq(feeRouter.totalOkbSpentOnBuybacks(), 1 ether);
+        assertEq(feeRouter.pendingBuybackOKB(), 1 ether - okbSpent);
+        assertEq(feeRouter.totalOkbSpentOnBuybacks(), okbSpent);
         assertEq(feeRouter.totalMainTokenBurned(), burned);
     }
 

@@ -88,7 +88,7 @@ contract OKPadFeeRouterTest is Test {
         assertEq(router.treasuryFees(), 0.1 ether);
 
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        router.executeBuybackAndBurn(0.2 ether, 1);
+        router.pokeBuyback();
         assertEq(router.pendingBuybackOKB(), 0.2 ether);
         assertEq(address(router).balance, 1 ether);
     }
@@ -148,7 +148,7 @@ contract OKPadFeeRouterTest is Test {
         assertEq(quote.balanceOf(treasury), 100_000);
 
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        router.executeBuybackAndBurnQuote(address(quote), 200_000, abi.encodePacked(address(quote), uint24(3000), address(wokb)), 1, 1);
+        router.convertQuoteToBuyback(address(quote));
         assertEq(router.pendingBuybackQuote(address(quote)), 200_000);
     }
 

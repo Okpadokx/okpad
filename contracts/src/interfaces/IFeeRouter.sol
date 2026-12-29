@@ -28,6 +28,14 @@ interface IFeeRouter {
 
     function BPS_DENOMINATOR() external view returns (uint256);
 
+    function DEFAULT_ORACLE_CARDINALITY() external view returns (uint16);
+
+    function TARGET_ORACLE_CARDINALITY() external view returns (uint16);
+
+    function SHORT_TWAP_WINDOW() external view returns (uint32);
+
+    function MIN_ROUTE_DEVIATION_BPS_BOUND() external view returns (uint16);
+
     function factory() external view returns (address);
 
     function locker() external view returns (address);
@@ -80,45 +88,34 @@ interface IFeeRouter {
 
     function lastBuybackTime() external view returns (uint64);
 
+    function buybackEpochStart() external view returns (uint64);
+
+    function buybackEpochBudget() external view returns (uint256);
+
     function quoteConversionRoutes(address quote)
         external
         view
-        returns (uint24 poolFee, uint256 minQuoteAmount, uint256 maxQuoteAmount, uint64 lastConvertTime);
+        returns (
+            address intermediate,
+            uint24 poolFee,
+            uint24 secondPoolFee,
+            uint16 maxDeviationBps,
+            uint64 lastConvertTime,
+            uint256 minQuoteAmount,
+            uint256 maxQuoteAmount
+        );
 
     function nextBuybackAmount() external view returns (uint256);
 
     function canPokeBuyback() external view returns (bool ready, uint256 clipAmount, uint256 nextEligibleTime);
 
-    function pokeBuyback() external returns (uint256 okbSpent, uint256 tokensBurned, uint256 callerReward);
-
-    function convertQuoteToBuyback(address quote)
-        external
-        returns (uint256 quoteSpent, uint256 okbAdded, uint256 callerReward);
-
-    function growMainPoolOracle(uint16 targetCardinality) external;
-
-    function previewSplit(uint256 feeAmount)
-        external
-        pure
-        returns (uint256 creatorShare, uint256 treasuryShare, uint256 buybackShare);
-
-    function claimCreatorFees() external;
-
-    function claimCreatorFeesQuote(address quote) external;
-
-    function claimTreasuryFees() external;
-
-    function claimTreasuryFeesQuote(address quote) external;
-
     function setWiring(address factory_, address locker_) external;
 
     function setTaxRouter(address taxRouter_) external;
 
-    function setAndLockMainToken(address mainToken_) external;
+    function setAndLockMainToken(address _mainToken) external;
 
-    function buybackExecutor() external view returns (address);
-
-    function setBuybackExecutor(address executor_) external;
+    function growMainPoolOracle(uint16 targetCardinality) external;
 
     function setBuybackSchedule(
         uint32 cooldown_,
@@ -131,16 +128,32 @@ interface IFeeRouter {
 
     function setBuybackPriceGuard(uint32 twapWindow_, uint32 minTwapWindow_, uint16 maxDeviationBps_) external;
 
-    function setQuoteConversionRoute(address quote, uint24 poolFee, uint256 minQuoteAmount, uint256 maxQuoteAmount)
-        external;
-
-    function executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut) external returns (uint256 tokensBurned);
-
-    function executeBuybackAndBurnQuote(
+    function setQuoteConversionRoute(
         address quote,
-        uint256 amountIn,
-        bytes calldata path,
-        uint256 minWokbOut,
-        uint256 minTokensOut
-    ) external returns (uint256 tokensBurned);
+        uint24 poolFee,
+        address intermediate,
+        uint24 secondPoolFee,
+        uint16 maxDeviationBps,
+        uint256 minQuoteAmount,
+        uint256 maxQuoteAmount
+    ) external;
+
+    function claimCreatorFees() external;
+
+    function claimCreatorFeesQuote(address quote) external;
+
+    function claimTreasuryFees() external;
+
+    function claimTreasuryFeesQuote(address quote) external;
+
+    function pokeBuyback() external returns (uint256 okbSpent, uint256 tokensBurned, uint256 callerReward);
+
+    function convertQuoteToBuyback(address quote)
+        external
+        returns (uint256 quoteSpent, uint256 okbAdded, uint256 callerReward);
+
+    function previewSplit(uint256 feeAmount)
+        external
+        pure
+        returns (uint256 creatorShare, uint256 treasuryShare, uint256 buybackShare);
 }

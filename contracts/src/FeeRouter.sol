@@ -34,18 +34,24 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     uint16 public constant MAX_CALLER_REWARD_BPS_BOUND = 200; // 2.00% max share of executed buy
     uint32 public constant MIN_TWAP_WINDOW_BOUND = 5 minutes;
     uint32 public constant MAX_TWAP_WINDOW_BOUND = 2 hours;
-    uint16 public constant MIN_DEVIATION_BPS_BOUND = 100; // 1.00%
+    uint32 public constant SHORT_TWAP_WINDOW = 3 minutes;
+    uint16 public constant MIN_DEVIATION_BPS_BOUND = 100; // 1.00% for mainToken 1%-fee pool
+    uint16 public constant MIN_ROUTE_DEVIATION_BPS_BOUND = 25; // 0.25% floor for per-route quote pools
     uint16 public constant MAX_DEVIATION_BPS_BOUND = 1000; // 10.00%
-    uint16 public constant DEFAULT_ORACLE_CARDINALITY = 180;
+    uint16 public constant DEFAULT_ORACLE_CARDINALITY = 600; // 10m at 1s/block (~13M gas, wallet-friendly)
+    uint16 public constant TARGET_ORACLE_CARDINALITY = 2000; // 33.3m at 1s/block (full 30m TWAP coverage)
 
     uint160 internal constant MIN_SQRT_RATIO = 4295128739;
     uint160 internal constant MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342;
 
     struct QuoteConversionRoute {
-        uint24 poolFee;
+        address intermediate; // address(0) for direct quote/WOKB, or canonical stablecoin (USDC/USDG/USDT0) for 2-hop
+        uint24 poolFee; // Hop 1 fee: quote -> WOKB (1-hop) or quote -> intermediate (2-hop)
+        uint24 secondPoolFee; // Hop 2 fee: intermediate -> WOKB (0 for 1-hop)
+        uint16 maxDeviationBps; // Per-route max TWAP deviation per hop (25..1000 bps)
+        uint64 lastConvertTime;
         uint256 minQuoteAmount;
         uint256 maxQuoteAmount;
-        uint64 lastConvertTime;
     }
 
     address public immutable platformTreasury;
@@ -59,7 +65,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     bool public wiringLocked;
     bool public taxRouterLocked;
 
-    address public buybackExecutor;
     address public mainToken;
     bool public mainTokenLocked;
 
@@ -68,12 +73,16 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     uint32 public buybackPacingWindow = 5 days;
     uint256 public minBuybackOkb = 0.05 ether;
     uint256 public maxBuybackOkb = 25 ether;
-    uint256 public buybackCallerReward = 0.0005 ether;
-    uint16 public buybackCallerRewardMaxBps = 100; // 1.00% cap of executed buy
+    uint256 public buybackCallerReward = 0.00005 ether;
+    uint16 public buybackCallerRewardMaxBps = 50; // 0.50% cap of executed buy
     uint32 public buybackTwapWindow = 30 minutes;
     uint32 public buybackMinTwapWindow = 5 minutes;
     uint16 public buybackMaxDeviationBps = 300; // 3.00% from TWAP
     uint64 public lastBuybackTime;
+
+    // Linear 5-day epoch pacing state for pendingBuybackOKB.
+    uint64 public buybackEpochStart;
+    uint256 public buybackEpochBudget;
 
     mapping(address => QuoteConversionRoute) public quoteConversionRoutes;
 
@@ -94,7 +103,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
 
     error ZeroAddress();
     error OnlyFeeSource();
-    error OnlyBuybackExecutor();
     error WiringAlreadyLocked();
     error WiringIncomplete();
     error TaxRouterAlreadyLocked();
@@ -105,17 +113,15 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     error RecipientMismatch();
     error NothingToClaim();
     error ClaimFailed();
-    error NothingToBuyback();
     error InvalidAmount();
-    error InvalidRoute();
     error Slippage();
     error ZeroFee();
     error QuoteMismatch();
     error NoRoute();
     error OnlyWokb();
-    error ZeroMinOut();
     error CooldownNotElapsed();
     error BelowBuybackThreshold();
+    error PartialFillTooSmall();
     error TwapUnavailable();
     error PriceOutOfRange();
     error InvalidParameter();
@@ -123,14 +129,19 @@ contract FeeRouter is Ownable, ReentrancyGuard {
 
     event WiringLocked(address indexed factory, address indexed locker);
     event TaxRouterLocked(address indexed taxRouter);
-    event BuybackExecutorUpdated(address indexed oldExecutor, address indexed newExecutor);
     event BuybackScheduleUpdated(
         uint32 cooldown, uint32 pacingWindow, uint256 minBuybackOkb, uint256 maxBuybackOkb
     );
     event BuybackCallerRewardUpdated(uint256 callerRewardOkb, uint16 callerRewardMaxBps);
     event BuybackPriceGuardUpdated(uint32 twapWindow, uint32 minTwapWindow, uint16 maxDeviationBps);
     event QuoteConversionRouteUpdated(
-        address indexed quote, uint24 poolFee, uint256 minQuoteAmount, uint256 maxQuoteAmount
+        address indexed quote,
+        uint24 poolFee,
+        address indexed intermediate,
+        uint24 secondPoolFee,
+        uint16 maxDeviationBps,
+        uint256 minQuoteAmount,
+        uint256 maxQuoteAmount
     );
     event FeeRouted(
         address indexed token,
@@ -163,7 +174,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         uint256 callerReward,
         uint256 remainingPendingOkb
     );
-    event QuoteBuybackAndBurn(address indexed quote, uint256 quoteSpent, uint256 okbOut, uint256 tokensBurned);
     event QuoteConvertedToBuyback(
         address indexed quote, address indexed caller, uint256 quoteSpent, uint256 okbAdded, uint256 callerReward
     );
@@ -179,7 +189,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         wokb = wokb_;
         swapRouter = ISwapRouter02(swapRouter_);
         v3Factory = IUniswapV3Factory(v3Factory_);
-        buybackExecutor = owner_;
     }
 
     function setWiring(address factory_, address locker_) external onlyOwner {
@@ -197,13 +206,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         taxRouter = taxRouter_;
         taxRouterLocked = true;
         emit TaxRouterLocked(taxRouter_);
-    }
-
-    function setBuybackExecutor(address executor_) external onlyOwner {
-        if (executor_ == address(0)) revert ZeroAddress();
-        address old = buybackExecutor;
-        buybackExecutor = executor_;
-        emit BuybackExecutorUpdated(old, executor_);
     }
 
     /// @notice Update automatic buyback cadence, pacing window, and per-clip OKB bounds.
@@ -258,32 +260,59 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit BuybackPriceGuardUpdated(twapWindow_, minTwapWindow_, maxDeviationBps_);
     }
 
-    /// @notice Configure or disable a direct quote/WOKB V3 pool for permissionless quote-to-buyback conversion.
-    ///         Passing poolFee == 0 disables permissionless conversion for the quote.
-    function setQuoteConversionRoute(address quote, uint24 poolFee, uint256 minQuoteAmount, uint256 maxQuoteAmount)
-        external
-        onlyOwner
-    {
+    /// @notice Configure or disable a 1-hop (quote -> WOKB) or 2-hop (quote -> intermediate -> WOKB)
+    ///         TWAP-guarded V3 conversion route. Passing poolFee == 0 disables conversion for the quote.
+    function setQuoteConversionRoute(
+        address quote,
+        uint24 poolFee,
+        address intermediate,
+        uint24 secondPoolFee,
+        uint16 maxDeviationBps,
+        uint256 minQuoteAmount,
+        uint256 maxQuoteAmount
+    ) external onlyOwner {
         if (quote == address(0) || quote == wokb) revert QuoteMismatch();
         QuoteConversionRoute storage route = quoteConversionRoutes[quote];
         if (poolFee == 0) {
             route.poolFee = 0;
+            route.intermediate = address(0);
+            route.secondPoolFee = 0;
+            route.maxDeviationBps = 0;
             route.minQuoteAmount = 0;
             route.maxQuoteAmount = 0;
-            emit QuoteConversionRouteUpdated(quote, 0, 0, 0);
+            emit QuoteConversionRouteUpdated(quote, 0, address(0), 0, 0, 0, 0);
             return;
         }
         if (minQuoteAmount == 0 || (maxQuoteAmount != 0 && maxQuoteAmount < minQuoteAmount)) {
             revert InvalidParameter();
         }
-        address pool = v3Factory.getPool(quote, wokb, poolFee);
-        if (pool == address(0)) revert NoRoute();
-        try IUniswapV3Pool(pool).increaseObservationCardinalityNext(DEFAULT_ORACLE_CARDINALITY) {} catch {}
+        if (maxDeviationBps < MIN_ROUTE_DEVIATION_BPS_BOUND || maxDeviationBps > MAX_DEVIATION_BPS_BOUND) {
+            revert InvalidParameter();
+        }
+
+        if (intermediate == address(0)) {
+            if (secondPoolFee != 0) revert InvalidParameter();
+            address pool = v3Factory.getPool(quote, wokb, poolFee);
+            if (pool == address(0)) revert NoRoute();
+            _bestEffortGrowOracle(pool, DEFAULT_ORACLE_CARDINALITY);
+        } else {
+            if (intermediate == quote || intermediate == wokb || secondPoolFee == 0) revert InvalidParameter();
+            address pool1 = v3Factory.getPool(quote, intermediate, poolFee);
+            address pool2 = v3Factory.getPool(intermediate, wokb, secondPoolFee);
+            if (pool1 == address(0) || pool2 == address(0)) revert NoRoute();
+            _bestEffortGrowOracle(pool1, DEFAULT_ORACLE_CARDINALITY);
+            _bestEffortGrowOracle(pool2, DEFAULT_ORACLE_CARDINALITY);
+        }
 
         route.poolFee = poolFee;
+        route.intermediate = intermediate;
+        route.secondPoolFee = secondPoolFee;
+        route.maxDeviationBps = maxDeviationBps;
         route.minQuoteAmount = minQuoteAmount;
         route.maxQuoteAmount = maxQuoteAmount;
-        emit QuoteConversionRouteUpdated(quote, poolFee, minQuoteAmount, maxQuoteAmount);
+        emit QuoteConversionRouteUpdated(
+            quote, poolFee, intermediate, secondPoolFee, maxDeviationBps, minQuoteAmount, maxQuoteAmount
+        );
     }
 
     /// @notice Accrue a collected native OKB fee. 10% treasury, 20% buyback, remainder to `feeRecipient`.
@@ -378,17 +407,18 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         mainTokenLocked = true;
         emit MainTokenLocked(_mainToken);
 
-        // Best-effort oracle cardinality expansion so a 30-minute TWAP fits on active pools.
+        // Expand oracle cardinality to DEFAULT_ORACLE_CARDINALITY (600 = 10m at 1s/block, wallet-friendly gas).
+        // Keepers or post-lock setup can top up to TARGET_ORACLE_CARDINALITY (2000 = 33.3m) via growMainPoolOracle().
         if (address(v3Factory).code.length > 0) {
             try v3Factory.getPool(wokb, _mainToken, POOL_FEE) returns (address pool) {
                 if (pool != address(0) && pool.code.length > 0) {
-                    try IUniswapV3Pool(pool).increaseObservationCardinalityNext(DEFAULT_ORACLE_CARDINALITY) {} catch {}
+                    _bestEffortGrowOracle(pool, DEFAULT_ORACLE_CARDINALITY);
                 }
             } catch {}
         }
     }
 
-    /// @notice Permissionlessly expand the mainToken/WOKB pool oracle observation slots.
+    /// @notice Permissionlessly expand the mainToken/WOKB pool oracle observation slots (e.g. up to TARGET_ORACLE_CARDINALITY).
     function growMainPoolOracle(uint16 targetCardinality) external {
         if (!mainTokenLocked) revert MainTokenNotLocked();
         address pool = v3Factory.getPool(wokb, mainToken, POOL_FEE);
@@ -396,13 +426,24 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         IUniswapV3Pool(pool).increaseObservationCardinalityNext(targetCardinality);
     }
 
-    /// @notice Preview the next paced OKB buyback clip (0 if below minBuybackOkb).
+    /// @notice Preview the next linearly paced OKB buyback clip (0 if below minBuybackOkb).
+    ///         Uses a fixed epoch budget snapshotted per buybackPacingWindow so reserves spend linearly over ~5 days.
     function nextBuybackAmount() public view returns (uint256) {
         uint256 pending = pendingBuybackOKB;
         if (pending < minBuybackOkb) return 0;
+
+        uint256 budget = pending;
+        if (
+            buybackEpochStart != 0
+                && block.timestamp < uint256(buybackEpochStart) + uint256(buybackPacingWindow)
+                && buybackEpochBudget > budget
+        ) {
+            budget = buybackEpochBudget;
+        }
+
         uint256 intervals = uint256(buybackPacingWindow) / uint256(buybackCooldown);
         if (intervals == 0) intervals = 1;
-        uint256 clip = pending / intervals;
+        uint256 clip = budget / intervals;
         if (clip < minBuybackOkb) clip = minBuybackOkb;
         if (clip > maxBuybackOkb) clip = maxBuybackOkb;
         if (clip > pending) clip = pending;
@@ -423,19 +464,19 @@ contract FeeRouter is Ownable, ReentrancyGuard {
 
         address pool = v3Factory.getPool(wokb, mainToken, POOL_FEE);
         if (pool == address(0)) return (false, clipAmount, block.timestamp);
-        (uint160 twapSqrtPriceX96, bool ok) = _readPoolTwapSqrtPrice(pool);
+        bool zeroForOne = wokb < mainToken;
+        (uint160 anchorSqrtPriceX96, bool ok) = _readPoolAnchorSqrtPrice(pool, zeroForOne);
         if (!ok) return (false, clipAmount, block.timestamp);
 
-        bool zeroForOne = wokb < mainToken;
-        uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(twapSqrtPriceX96, zeroForOne, buybackMaxDeviationBps);
+        uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(anchorSqrtPriceX96, zeroForOne, buybackMaxDeviationBps);
         (uint160 spotSqrtPriceX96,,,,,,) = IUniswapV3Pool(pool).slot0();
         bool inRange = zeroForOne ? spotSqrtPriceX96 > sqrtPriceLimitX96 : spotSqrtPriceX96 < sqrtPriceLimitX96;
         return (inRange, clipAmount, block.timestamp);
     }
 
     /// @notice Permissionless TWAP-guarded buyback and burn of the locked main token.
-    ///         Uses sqrtPriceLimitX96 derived from the pool's TWAP so partial fills stay within the
-    ///         allowed deviation band and any unspent OKB remains in pendingBuybackOKB.
+    ///         Anchors sqrtPriceLimitX96 to the more conservative of the 30-min and 3-min TWAPs
+    ///         and requires a minimum executed fill before consuming the cooldown.
     function pokeBuyback()
         external
         nonReentrant
@@ -452,21 +493,33 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         address pool = v3Factory.getPool(wokb, mainToken, POOL_FEE);
         if (pool == address(0)) revert NoRoute();
 
-        (uint160 twapSqrtPriceX96, bool ok) = _readPoolTwapSqrtPrice(pool);
+        bool zeroForOne = wokb < mainToken;
+        (uint160 anchorSqrtPriceX96, bool ok) = _readPoolAnchorSqrtPrice(pool, zeroForOne);
         if (!ok) revert TwapUnavailable();
 
-        bool zeroForOne = wokb < mainToken;
-        uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(twapSqrtPriceX96, zeroForOne, buybackMaxDeviationBps);
+        uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(anchorSqrtPriceX96, zeroForOne, buybackMaxDeviationBps);
         (uint160 spotSqrtPriceX96,,,,,,) = IUniswapV3Pool(pool).slot0();
         if (zeroForOne ? spotSqrtPriceX96 <= sqrtPriceLimitX96 : spotSqrtPriceX96 >= sqrtPriceLimitX96) {
             revert PriceOutOfRange();
+        }
+
+        // Snapshot or top up linear epoch budget before deducting targetClip.
+        uint256 pendingBefore = pendingBuybackOKB;
+        if (
+            buybackEpochStart == 0
+                || block.timestamp >= uint256(buybackEpochStart) + uint256(buybackPacingWindow)
+        ) {
+            buybackEpochStart = uint64(block.timestamp);
+            buybackEpochBudget = pendingBefore;
+        } else if (pendingBefore > buybackEpochBudget) {
+            buybackEpochBudget = pendingBefore;
         }
 
         uint256 maxReward = _computeCallerReward(targetClip);
         uint256 swapAmount = targetClip - maxReward;
         if (swapAmount == 0) revert InvalidAmount();
 
-        pendingBuybackOKB -= targetClip;
+        pendingBuybackOKB = pendingBefore - targetClip;
 
         IWOKB(wokb).deposit{value: swapAmount}();
         uint256 wokbBefore = IERC20(wokb).balanceOf(address(this));
@@ -486,12 +539,15 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         );
         IERC20(wokb).forceApprove(address(swapRouter), 0);
 
-        uint256 wokbAfter = IERC20(wokb).balanceOf(address(this));
-        okbSpent = wokbBefore - wokbAfter;
+        okbSpent = wokbBefore - IERC20(wokb).balanceOf(address(this));
         tokensBurned = IERC20(mainToken).balanceOf(address(this)) - mainBefore;
-        if (okbSpent == 0 || tokensBurned == 0) revert Slippage();
 
-        uint256 minOut = _minOutFromTwap(okbSpent, twapSqrtPriceX96, zeroForOne, POOL_FEE, buybackMaxDeviationBps);
+        uint256 minFill = minBuybackOkb / 4;
+        if (minFill > swapAmount) minFill = swapAmount;
+        if (okbSpent < minFill) revert PartialFillTooSmall();
+        if (tokensBurned == 0) revert Slippage();
+
+        uint256 minOut = _minOutFromTwap(okbSpent, anchorSqrtPriceX96, zeroForOne, POOL_FEE, buybackMaxDeviationBps);
         if (tokensBurned < minOut) revert Slippage();
 
         uint256 unspentSwap = swapAmount - okbSpent;
@@ -527,7 +583,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     }
 
     /// @notice Permissionlessly convert a pending ERC-20 quote buyback reserve into native OKB along
-    ///         an owner-configured direct quote/WOKB V3 pool, guarded by TWAP and sqrtPriceLimitX96.
+    ///         an owner-configured 1-hop or 2-hop TWAP-guarded V3 route.
     function convertQuoteToBuyback(address quote)
         external
         nonReentrant
@@ -556,42 +612,34 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (route.maxQuoteAmount > 0 && targetQuote > route.maxQuoteAmount) targetQuote = route.maxQuoteAmount;
         if (targetQuote > pending) targetQuote = pending;
 
-        address pool = v3Factory.getPool(quote, wokb, poolFee);
-        if (pool == address(0)) revert NoRoute();
+        address intermediate = route.intermediate;
+        uint16 devBps1 = route.maxDeviationBps;
+        address hop1OutToken = intermediate == address(0) ? wokb : intermediate;
 
-        (uint160 twapSqrtPriceX96, bool ok) = _readPoolTwapSqrtPrice(pool);
-        if (!ok) revert TwapUnavailable();
+        uint256 hop1Out;
+        (quoteSpent, hop1Out) = _executeGuardedHop(quote, hop1OutToken, poolFee, targetQuote, devBps1);
 
-        bool zeroForOne = quote < wokb;
-        uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(twapSqrtPriceX96, zeroForOne, buybackMaxDeviationBps);
-        (uint160 spotSqrtPriceX96,,,,,,) = IUniswapV3Pool(pool).slot0();
-        if (zeroForOne ? spotSqrtPriceX96 <= sqrtPriceLimitX96 : spotSqrtPriceX96 >= sqrtPriceLimitX96) {
-            revert PriceOutOfRange();
+        uint256 minQuoteFill = route.minQuoteAmount / 4;
+        if (minQuoteFill == 0) minQuoteFill = 1;
+        if (minQuoteFill > targetQuote) minQuoteFill = targetQuote;
+        if (quoteSpent < minQuoteFill) revert PartialFillTooSmall();
+
+        uint256 wokbReceived;
+        if (intermediate == address(0)) {
+            wokbReceived = hop1Out;
+        } else {
+            uint16 devBps2 = devBps1;
+            QuoteConversionRoute storage interRoute = quoteConversionRoutes[intermediate];
+            if (
+                interRoute.poolFee != 0 && interRoute.intermediate == address(0)
+                    && interRoute.maxDeviationBps > 0 && interRoute.maxDeviationBps < devBps2
+            ) {
+                devBps2 = interRoute.maxDeviationBps;
+            }
+            uint256 interSpent;
+            (interSpent, wokbReceived) = _executeGuardedHop(intermediate, wokb, route.secondPoolFee, hop1Out, devBps2);
+            if (interSpent < hop1Out) revert PartialFillTooSmall();
         }
-
-        uint256 quoteBefore = IERC20(quote).balanceOf(address(this));
-        uint256 wokbBefore = IERC20(wokb).balanceOf(address(this));
-        IERC20(quote).forceApprove(address(swapRouter), targetQuote);
-
-        swapRouter.exactInputSingle(
-            ISwapRouter02.ExactInputSingleParams({
-                tokenIn: quote,
-                tokenOut: wokb,
-                fee: poolFee,
-                recipient: address(this),
-                amountIn: targetQuote,
-                amountOutMinimum: 1,
-                sqrtPriceLimitX96: sqrtPriceLimitX96
-            })
-        );
-        IERC20(quote).forceApprove(address(swapRouter), 0);
-
-        quoteSpent = quoteBefore - IERC20(quote).balanceOf(address(this));
-        uint256 wokbReceived = IERC20(wokb).balanceOf(address(this)) - wokbBefore;
-        if (quoteSpent == 0 || wokbReceived == 0) revert Slippage();
-
-        uint256 minWokbOut = _minOutFromTwap(quoteSpent, twapSqrtPriceX96, zeroForOne, poolFee, buybackMaxDeviationBps);
-        if (wokbReceived < minWokbOut) revert Slippage();
 
         pendingBuybackQuote[quote] = pending - quoteSpent;
         route.lastConvertTime = uint64(block.timestamp);
@@ -618,65 +666,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         }
     }
 
-    /// @notice Executor-only fallback buyback of the locked main token through canonical Uniswap V3, then burn.
-    function executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut)
-        external
-        nonReentrant
-        returns (uint256 tokensBurned)
-    {
-        if (msg.sender != buybackExecutor) revert OnlyBuybackExecutor();
-        if (!mainTokenLocked) revert MainTokenNotLocked();
-        if (amountIn == 0) revert InvalidAmount();
-        if (minTokensOut == 0) revert ZeroMinOut();
-        uint256 pending = pendingBuybackOKB;
-        if (pending == 0) revert NothingToBuyback();
-        if (amountIn > pending) revert InvalidAmount();
-        pendingBuybackOKB = pending - amountIn;
-        tokensBurned = _buyMainAndBurn(amountIn, minTokensOut);
-    }
-
-    /// @notice Executor-only conversion of a pending ERC-20 buyback balance to WOKB along an explicit V3 path,
-    ///         then buy and burn the locked main token with nonzero minimums on both legs.
-    function executeBuybackAndBurnQuote(
-        address quote,
-        uint256 amountIn,
-        bytes calldata path,
-        uint256 minWokbOut,
-        uint256 minTokensOut
-    ) external nonReentrant returns (uint256 tokensBurned) {
-        if (msg.sender != buybackExecutor) revert OnlyBuybackExecutor();
-        if (!mainTokenLocked) revert MainTokenNotLocked();
-        if (quote == address(0) || quote == wokb) revert QuoteMismatch();
-        if (amountIn == 0) revert InvalidAmount();
-        if (minWokbOut == 0 || minTokensOut == 0) revert ZeroMinOut();
-        uint256 pending = pendingBuybackQuote[quote];
-        if (pending == 0) revert NothingToBuyback();
-        if (amountIn > pending) revert InvalidAmount();
-
-        _validateQuoteToWokbPath(quote, path);
-
-        pendingBuybackQuote[quote] = pending - amountIn;
-
-        uint256 wokbBefore = IERC20(wokb).balanceOf(address(this));
-        IERC20(quote).forceApprove(address(swapRouter), amountIn);
-        uint256 wokbOut = swapRouter.exactInput(
-            ISwapRouter02.ExactInputParams({
-                path: path,
-                recipient: address(this),
-                amountIn: amountIn,
-                amountOutMinimum: minWokbOut
-            })
-        );
-        IERC20(quote).forceApprove(address(swapRouter), 0);
-
-        uint256 wokbReceived = IERC20(wokb).balanceOf(address(this)) - wokbBefore;
-        if (wokbOut < minWokbOut || wokbReceived < minWokbOut) revert Slippage();
-
-        IWOKB(wokb).withdraw(wokbReceived);
-        tokensBurned = _buyMainAndBurn(wokbReceived, minTokensOut);
-        emit QuoteBuybackAndBurn(quote, amountIn, wokbReceived, tokensBurned);
-    }
-
     function previewSplit(uint256 feeAmount)
         external
         pure
@@ -687,31 +676,59 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         creatorShare = feeAmount - treasuryShare - buybackShare;
     }
 
-    function _buyMainAndBurn(uint256 amount, uint256 minTokensOut) internal returns (uint256 tokensBurned) {
-        IWOKB(wokb).deposit{value: amount}();
-        uint256 mainBefore = IERC20(mainToken).balanceOf(address(this));
-        IERC20(wokb).forceApprove(address(swapRouter), amount);
+    function _executeGuardedHop(
+        address tokenIn,
+        address tokenOut,
+        uint24 poolFee,
+        uint256 amountIn,
+        uint16 maxDeviationBps
+    ) internal returns (uint256 spent, uint256 received) {
+        address pool = v3Factory.getPool(tokenIn, tokenOut, poolFee);
+        if (pool == address(0)) revert NoRoute();
 
-        uint256 reportedOut = swapRouter.exactInputSingle(
+        bool zeroForOne = tokenIn < tokenOut;
+        (uint160 anchorSqrtPriceX96, bool ok) = _readPoolAnchorSqrtPrice(pool, zeroForOne);
+        if (!ok) revert TwapUnavailable();
+
+        uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(anchorSqrtPriceX96, zeroForOne, maxDeviationBps);
+        (uint160 spotSqrtPriceX96,,,,,,) = IUniswapV3Pool(pool).slot0();
+        if (zeroForOne ? spotSqrtPriceX96 <= sqrtPriceLimitX96 : spotSqrtPriceX96 >= sqrtPriceLimitX96) {
+            revert PriceOutOfRange();
+        }
+
+        uint256 inBefore = IERC20(tokenIn).balanceOf(address(this));
+        uint256 outBefore = IERC20(tokenOut).balanceOf(address(this));
+        IERC20(tokenIn).forceApprove(address(swapRouter), amountIn);
+
+        swapRouter.exactInputSingle(
             ISwapRouter02.ExactInputSingleParams({
-                tokenIn: wokb,
-                tokenOut: mainToken,
-                fee: POOL_FEE,
+                tokenIn: tokenIn,
+                tokenOut: tokenOut,
+                fee: poolFee,
                 recipient: address(this),
-                amountIn: amount,
-                amountOutMinimum: minTokensOut,
-                sqrtPriceLimitX96: 0
+                amountIn: amountIn,
+                amountOutMinimum: 1,
+                sqrtPriceLimitX96: sqrtPriceLimitX96
             })
         );
-        IERC20(wokb).forceApprove(address(swapRouter), 0);
-        tokensBurned = IERC20(mainToken).balanceOf(address(this)) - mainBefore;
-        if (reportedOut < minTokensOut || tokensBurned < minTokensOut) revert Slippage();
+        IERC20(tokenIn).forceApprove(address(swapRouter), 0);
 
-        IERC20(mainToken).safeTransfer(BURN_ADDRESS, tokensBurned);
+        spent = inBefore - IERC20(tokenIn).balanceOf(address(this));
+        received = IERC20(tokenOut).balanceOf(address(this)) - outBefore;
+        if (spent == 0 || received == 0) revert Slippage();
 
-        totalOkbSpentOnBuybacks += amount;
-        totalMainTokenBurned += tokensBurned;
-        emit BuybackAndBurn(amount, tokensBurned);
+        uint256 minOut = _minOutFromTwap(spent, anchorSqrtPriceX96, zeroForOne, poolFee, maxDeviationBps);
+        if (received < minOut) revert Slippage();
+    }
+
+    function _bestEffortGrowOracle(address pool, uint16 target) internal {
+        if (pool.code.length == 0) return;
+        try IUniswapV3Pool(pool).slot0() returns (uint160, int24, uint16, uint16, uint16 cardNext, uint8, bool) {
+            if (cardNext >= target) return;
+        } catch {
+            return;
+        }
+        try IUniswapV3Pool(pool).increaseObservationCardinalityNext(target) {} catch {}
     }
 
     function _computeCallerReward(uint256 okbAmount) internal view returns (uint256) {
@@ -721,7 +738,14 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         return flat < pctCap ? flat : pctCap;
     }
 
-    function _readPoolTwapSqrtPrice(address pool) internal view returns (uint160 twapSqrtPriceX96, bool ok) {
+    /// @notice Reads both the long TWAP (up to buybackTwapWindow) and the short TWAP (SHORT_TWAP_WINDOW)
+    ///         in a single observe() call, returning the more conservative (buyer-favorable) anchor
+    ///         so post-dump stale 30-min TWAPs cannot be sandwiched across a wide gap.
+    function _readPoolAnchorSqrtPrice(address pool, bool zeroForOne)
+        internal
+        view
+        returns (uint160 anchorSqrtPriceX96, bool ok)
+    {
         uint16 obsIndex;
         uint16 obsCardinality;
         try IUniswapV3Pool(pool).slot0() returns (uint160, int24, uint16 idx, uint16 card, uint16, uint8, bool) {
@@ -757,27 +781,38 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         }
         if (availableAge < buybackMinTwapWindow) return (0, false);
 
-        uint32 window = availableAge < buybackTwapWindow ? availableAge : buybackTwapWindow;
+        uint32 longWindow = availableAge < buybackTwapWindow ? availableAge : buybackTwapWindow;
+        uint32 shortWindow = SHORT_TWAP_WINDOW;
 
-        uint32[] memory secondsAgos = new uint32[](2);
-        secondsAgos[0] = window;
-        secondsAgos[1] = 0;
+        uint32[] memory secondsAgos = new uint32[](3);
+        secondsAgos[0] = longWindow;
+        secondsAgos[1] = shortWindow;
+        secondsAgos[2] = 0;
 
         try IUniswapV3Pool(pool).observe(secondsAgos) returns (
             int56[] memory tickCumulatives,
             uint160[] memory
         ) {
-            if (tickCumulatives.length < 2) return (0, false);
-            int56 tickDelta = tickCumulatives[1] - tickCumulatives[0];
-            int56 w = int56(uint56(window));
-            int24 twapTick = int24(tickDelta / w);
-            if (tickDelta < 0 && (tickDelta % w != 0)) {
-                twapTick--;
-            }
-            return (LaunchMath.getSqrtRatioAtTick(twapTick), true);
+            if (tickCumulatives.length < 3) return (0, false);
+            uint160 longSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[0], longWindow);
+            uint160 shortSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[1], shortWindow);
+            // For zeroForOne (selling token0 for token1), higher sqrtPriceX96 = more token1 per token0 = cheaper output.
+            // For !zeroForOne (selling token1 for token0), lower sqrtPriceX96 = more token0 per token1 = cheaper output.
+            anchorSqrtPriceX96 =
+                zeroForOne ? (shortSqrt > longSqrt ? shortSqrt : longSqrt) : (shortSqrt < longSqrt ? shortSqrt : longSqrt);
+            return (anchorSqrtPriceX96, true);
         } catch {
             return (0, false);
         }
+    }
+
+    function _sqrtFromCumulative(int56 tickDelta, uint32 window) internal pure returns (uint160) {
+        int56 w = int56(uint56(window));
+        int24 twapTick = int24(tickDelta / w);
+        if (tickDelta < 0 && (tickDelta % w != 0)) {
+            twapTick--;
+        }
+        return LaunchMath.getSqrtRatioAtTick(twapTick);
     }
 
     function _computeSqrtPriceLimit(uint160 twapSqrtPriceX96, bool zeroForOne, uint16 maxDeviationBps)
@@ -785,8 +820,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         pure
         returns (uint160)
     {
-        // sqrt((BPS_DENOMINATOR - maxDeviationBps) / BPS_DENOMINATOR) scaled by 1e9, rounded up so the
-        // price limit sits strictly inside the maxDeviationBps band.
         uint256 sqrtFactor = Math.sqrt(Math.mulDiv(BPS_DENOMINATOR - uint256(maxDeviationBps), 1e18, BPS_DENOMINATOR))
             + 1;
         if (sqrtFactor > 1e9) sqrtFactor = 1e9;
@@ -836,29 +869,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
             uint256 ratioX128 = Math.mulDiv(sp, sp, 1 << 64);
             if (ratioX128 == 0) return 0;
             return Math.mulDiv(amountIn, 1 << 128, ratioX128);
-        }
-    }
-
-    function _validateQuoteToWokbPath(address quote, bytes calldata path) internal view {
-        uint256 len = path.length;
-        // 1 to 3 hops: 20 + 23*1 = 43, 20 + 23*2 = 66, 20 + 23*3 = 89
-        if (len < 43 || len > 89 || (len - 20) % 23 != 0) revert InvalidRoute();
-        address firstToken = address(bytes20(path[0:20]));
-        address lastToken = address(bytes20(path[len - 20:len]));
-        if (firstToken != quote || lastToken != wokb) revert InvalidRoute();
-
-        uint256 offset = 0;
-        while (offset + 43 <= len) {
-            address tokenA = address(bytes20(path[offset:offset + 20]));
-            uint24 fee = uint24(bytes3(path[offset + 20:offset + 23]));
-            address tokenB = address(bytes20(path[offset + 23:offset + 43]));
-            if (tokenA == address(0) || tokenB == address(0) || tokenA == tokenB || fee == 0) {
-                revert InvalidRoute();
-            }
-            if (v3Factory.getPool(tokenA, tokenB, fee) == address(0)) {
-                revert NoRoute();
-            }
-            offset += 23;
         }
     }
 
