@@ -46,7 +46,21 @@ export interface BuybackMetrics {
   tokensBought: string;
   tokensBurned: string;
   percentSupplyBurned: number | null;
+  circulatingSupply?: string | null;
   recent: RecentBuyback[];
+}
+
+export interface MetricsCoverage {
+  complete: boolean;
+  fromBlock: string;
+  toBlock: string;
+  deployBlock: string;
+  latestBlock: string;
+  scannedBlocks: number;
+  totalBlocks: number;
+  percentScanned: number;
+  storage: "kv" | "file" | "memory";
+  note: string | null;
 }
 
 export interface FeeSplitConfig {
@@ -64,6 +78,7 @@ export interface MetricsResponse {
   byAsset: AssetMetricRow[];
   buyback: BuybackMetrics;
   split: FeeSplitConfig;
+  coverage?: MetricsCoverage;
 }
 
 export type ChartRange = "7d" | "30d" | "90d" | "all";
@@ -175,6 +190,10 @@ export function parseMetricsResponse(raw: unknown): MetricsResponse {
       tokensBought: asString(buybackObj.tokensBought, "0"),
       tokensBurned: asString(buybackObj.tokensBurned, "0"),
       percentSupplyBurned: asNullableNumber(buybackObj.percentSupplyBurned),
+      circulatingSupply:
+        typeof buybackObj.circulatingSupply === "string" && buybackObj.circulatingSupply.trim()
+          ? buybackObj.circulatingSupply.trim()
+          : null,
       recent,
     },
     split: {
@@ -183,5 +202,26 @@ export function parseMetricsResponse(raw: unknown): MetricsResponse {
       treasuryBps: asInt(splitObj.treasuryBps) || 1000,
       buybackBps: asInt(splitObj.buybackBps) || 2000,
     },
+    coverage: parseCoverage(obj.coverage),
+  };
+}
+
+function parseCoverage(raw: unknown): MetricsCoverage | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const c = raw as Record<string, unknown>;
+  const storageRaw = asString(c.storage, "memory");
+  const storage: MetricsCoverage["storage"] =
+    storageRaw === "kv" || storageRaw === "file" ? storageRaw : "memory";
+  return {
+    complete: Boolean(c.complete),
+    fromBlock: asString(c.fromBlock, "0"),
+    toBlock: asString(c.toBlock, "0"),
+    deployBlock: asString(c.deployBlock, "0"),
+    latestBlock: asString(c.latestBlock, "0"),
+    scannedBlocks: asInt(c.scannedBlocks),
+    totalBlocks: asInt(c.totalBlocks),
+    percentScanned: asNullableNumber(c.percentScanned) ?? 0,
+    storage,
+    note: typeof c.note === "string" && c.note.trim() ? c.note.trim() : null,
   };
 }

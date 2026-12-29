@@ -55,21 +55,33 @@ export const metricsTaxRouterAbi = parseAbi([
 export const metricsDividendFactoryAbi = parseAbi([
   "function poolOf(address launchToken) view returns (address)",
   "function predictPool(address launchToken) view returns (address)",
-  "event PoolDeployed(address indexed launchToken, address indexed pool)",
+  "function poolCount() view returns (uint256)",
+  "function poolAt(uint256 index) view returns (address)",
+  "event PoolDeployed(address indexed launchToken, address indexed pool, address indexed v3Pool, address rewardAsset)",
 ]);
 
 /**
- * Supports both V1.4 staking HolderDividendPool and V1.5 automatic round-based
- * HolderDividendPool (see IHolderDividendPool.sol + CHANGES.md).
+ * Aligned with HolderDividendPool.sol (automatic time-weighted rounds, no staking)
+ * while retaining ABI-compatible streamInfo() reads.
  */
 export const metricsDividendPoolAbi = parseAbi([
   "function launchToken() view returns (address)",
   "function rewardAsset() view returns (address)",
+  "function v3Pool() view returns (address)",
+  "function totalEligibleSupply() view returns (uint256)",
+  "function currentRound() view returns (uint256)",
   "function roundCount() view returns (uint256)",
+  "function totalReceived() view returns (uint256)",
+  "function totalClaimed() view returns (uint256)",
+  "function undistributed() view returns (uint256)",
+  "function lastRoundDistributed() view returns (uint256)",
   "function streamInfo() view returns (address asset, uint256 accRewardPerShare, uint256 streamTotal, uint256 streamDistributed, uint64 streamStart, uint64 periodFinish, uint256 undistributed, uint256 totalReceived, uint256 totalClaimed, uint256 eligibleSupply)",
   "function currentRoundInfo() view returns (uint256 roundId, uint64 roundStart, uint64 earliestClose, uint256 liveTotalWeight, uint256 waitingRewards, uint256 lastRoundAmount, uint64 lastClosedAt)",
+  "function roundInfo(uint256 roundId) view returns (uint256 rewardPerWeight, uint256 accAtEnd, uint64 startTime, uint64 endTime, uint256 totalWeight, uint256 distributed)",
   "event RewardsSynced(address indexed rewardAsset, uint256 newlyArrived, uint256 streamedNow, uint256 undistributed)",
+  "event RewardStreamUpdated(address indexed rewardAsset, uint256 streamTotal, uint256 rewardRate, uint64 streamStart, uint64 periodFinish)",
   "event RewardsClaimed(address indexed user, address indexed rewardAsset, uint256 amount, address indexed caller)",
+  "event PayoutFailed(address indexed user, address indexed rewardAsset, uint256 amount)",
   "event ExpiredPayoutReclaimed(address indexed user, address indexed rewardAsset, uint256 amount)",
 ]);
 
@@ -81,4 +93,5 @@ export const metricsErc20Abi = parseAbi([
   "function symbol() view returns (string)",
   "function decimals() view returns (uint8)",
   "function totalSupply() view returns (uint256)",
+  "function balanceOf(address account) view returns (uint256)",
 ]);

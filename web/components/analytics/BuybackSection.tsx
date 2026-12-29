@@ -25,7 +25,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
             Buyback &amp; Burn
           </h2>
           <p className="mt-1 text-xs text-mute">
-            20% of trading fees fund on-chain buybacks and permanent supply burns.
+            20% of trading fees fund buybacks sent to the 0x…dEaD burn address.
           </p>
         </div>
         {buyback.active && buyback.mainToken ? (
@@ -82,7 +82,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
           <div className={"tabular mt-2 text-lg font-semibold sm:text-xl " + (buyback.active ? "text-[#00E38A]" : "text-mute")}>
             {buyback.active ? formatTokenAmount(buyback.tokensBurned) : "—"}
           </div>
-          <div className="mt-1 text-[11px] text-mute">Removed from supply</div>
+          <div className="mt-1 text-[11px] text-mute">Sent to 0x…dEaD</div>
         </div>
 
         <div className="col-span-2 bg-[#06080B] p-4 sm:col-span-1">
@@ -96,6 +96,13 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
               style={{ width: (buyback.active ? pctClamped : 0) + "%" }}
             />
           </div>
+          {buyback.active && buyback.circulatingSupply ? (
+            <div className="tabular mt-1.5 text-[11px] text-mute">
+              Circulating: {formatTokenAmount(buyback.circulatingSupply)}
+            </div>
+          ) : (
+            <div className="mt-1 text-[11px] text-mute">Of 1B original supply</div>
+          )}
         </div>
       </div>
 
