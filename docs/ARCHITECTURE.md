@@ -123,12 +123,14 @@ Creator shares accrue in `creatorFees[recipient]` (OKB) or `creatorFeesQuote[rec
 
 The 20% share accumulates in `pendingBuybackOKB` or `pendingBuybackQuote[quote]`. Buybacks require `mainTokenLocked == true`. `setAndLockMainToken` is owner-only, one-shot, and requires the token to be an OKPad launch token. Once locked, `mainToken` cannot be changed.
 
-- `executeBuybackAndBurn(minTokensOut)`: wraps the pending OKB into WOKB, swaps WOKB → `mainToken` on the 1% pool, and burns the bought tokens with `LaunchpadToken.burn`.
-- `executeBuybackAndBurnQuote(quote, minTokensOut)`: swaps the pending quote into WOKB (`_swapQuoteToWokb` tries fee tiers 500, 3000, 10,000 directly, then two-hop routes through USDC, USDG, or USDT0), unwraps WOKB to native OKB, then buys and burns.
+**V1.5:** there is no buyback executor. The executor-only `executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut)` and `executeBuybackAndBurnQuote(address quote, uint256 amountIn, bytes calldata path, uint256 minWokbOut, uint256 minTokensOut)` functions, `buybackExecutor`, and `setBuybackExecutor` are removed. Instead:
 
-Both functions are restricted to the owner-set `buybackExecutor` and take a caller-supplied `amountIn` plus nonzero minimum outputs. Live state: `mainToken == address(0)` and `mainTokenLocked == false`, so no buyback has executed.
+- `pokeBuyback()` (permissionless): spends a linearly paced clip of `pendingBuybackOKB`, wraps it into WOKB, swaps WOKB → `mainToken` on the 1% pool under a dual-window TWAP guard (30-minute and 3-minute TWAPs, one-sided check), and sends the bought tokens to `0x000000000000000000000000000000000000dEaD`. The caller receives a small OKB reward.
+- `convertQuoteToBuyback(address quote)` (permissionless): converts a paced clip of `pendingBuybackQuote[quote]` to OKB along the owner-configured 1-hop or 2-hop V3 route for that quote, under the same TWAP guard, and adds the OKB (minus the caller reward) to `pendingBuybackOKB`.
 
-Known limitation in the deployed `FeeRouter`: `executeBuybackAndBurnQuote` calls `IWOKB.withdraw`, which sends native OKB to `FeeRouter`, but `FeeRouter` has no `receive()` or payable `fallback()`. The unwrap therefore reverts, and the quote buyback path cannot complete until a new `FeeRouter` is deployed. The deployed contracts are immutable, so this is documented rather than patched in place.
+Parameters, bounds, and route details are in [`FEES_AND_BUYBACK.md`](./FEES_AND_BUYBACK.md). On V1.4, buybacks used the executor-only functions above. Live state: `mainToken == address(0)` and `mainTokenLocked == false`, so no buyback has executed.
+
+Historical limitation of the initial V1 `FeeRouter`, fixed in V1.1: `executeBuybackAndBurnQuote` calls `IWOKB.withdraw`, which sends native OKB to `FeeRouter`, but `FeeRouter` has no `receive()` or payable `fallback()`. The unwrap therefore reverts, and the quote buyback path cannot complete until a new `FeeRouter` is deployed. The deployed contracts are immutable, so this is documented rather than patched in place.
 
 ### 3.4 Optional extra tax (0–5%)
 

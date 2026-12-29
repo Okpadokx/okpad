@@ -39,10 +39,10 @@ The same split applies to native OKB fees (`routeFee`) and ERC-20 quote fees (`r
 Until that lock:
 
 - The 20% buyback share accumulates in `pendingBuybackOKB` (or `pendingBuybackQuote` for ERC-20 quotes).
-- `executeBuybackAndBurn` and `executeBuybackAndBurnQuote` revert with `MainTokenNotLocked`.
+- On V1.5, `pokeBuyback()` and `convertQuoteToBuyback(address quote)` revert with `MainTokenNotLocked`. On V1.4, the executor-only `executeBuybackAndBurn` and `executeBuybackAndBurnQuote` reverted the same way.
 - Creator and treasury shares remain claimable.
 
-After the main token is locked, buyback execution swaps the reserved balance for the main token and burns it.
+After the main token is locked, V1.5 buybacks run as paced clips: `pokeBuyback()` swaps a clip of the OKB reserve for the main token and transfers the bought tokens to the dead address `0x000000000000000000000000000000000000dEaD`, and `convertQuoteToBuyback(address quote)` converts a clip of a quote reserve to OKB for later buybacks.
 
 ## Optional extra tax
 
