@@ -199,3 +199,16 @@ jobs:
           name: mainnet-196-verifier-log
           path: contracts/mainnet-196-verifier.log
           if-no-files-found: warn
+
+  risk-map:
+    name: Risk-to-Test Map
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check every test named in the risk-to-test map exists
+        run: node scripts/security-evidence.mjs --check-map

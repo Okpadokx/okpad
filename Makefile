@@ -1,4 +1,4 @@
-.PHONY: test test-contracts test-sdk build-web verify-manifests verify-mainnet check-rpc export-abis
+.PHONY: security-evidence check-risk-map test test-contracts test-sdk build-web verify-manifests verify-mainnet check-rpc export-abis
 
 test: test-contracts test-sdk verify-manifests
 
@@ -23,3 +23,13 @@ check-rpc:
 export-abis:
 	cd contracts && forge build
 	node scripts/export-abis.mjs
+
+# Internal verification evidence: commit, tool versions, live source parity,
+# on-chain code hashes, non-fork contract tests, and the risk-to-test map.
+# Add FORK=1 to also run the X Layer fork suites. Output: security-evidence/
+security-evidence:
+	node scripts/security-evidence.mjs $(if $(FORK),--fork,)
+
+# Offline check that every test named in the risk-to-test map exists.
+check-risk-map:
+	node scripts/security-evidence.mjs --check-map
