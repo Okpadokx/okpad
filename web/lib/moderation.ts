@@ -17,6 +17,20 @@ export const MODERATION_DOMAIN = "okpad.family";
 export const MODERATION_REPLAY_WINDOW_MS = 5 * 60 * 1000;
 export const MAX_REPORTS_STORED = 1000;
 export const MAX_REPORT_DETAILS = 500;
+/** Every storage request (KV REST or Vercel Blob) is aborted after this long. */
+export const MODERATION_STORAGE_TIMEOUT_MS = 2_500;
+/**
+ * Public pages wait at most this long for the owner-hidden list. If storage is slower,
+ * the page renders without the owner-hidden filter instead of hanging.
+ */
+export const HIDDEN_LIST_READ_BUDGET_MS = 1_500;
+const HIDDEN_CACHE_MS = 10_000;
+/** After a failed or slow read, do not retry storage on every request for this long. */
+const HIDDEN_FAILURE_BACKOFF_MS = 5_000;
+
+function storageSignal(): AbortSignal {
+  return AbortSignal.timeout(MODERATION_STORAGE_TIMEOUT_MS);
+}
 
 export const REPORT_REASONS = ["scam", "impersonation", "offensive", "spam", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
@@ -69,6 +83,7 @@ export class UpstashModerationStore implements ModerationStore {
       headers: { Authorization: "Bearer " + this.restToken, "Content-Type": "application/json" },
       body: JSON.stringify(args),
       cache: "no-store",
+      signal: AbortSignal.timeout(MODERATION_STORAGE_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error("Storage request failed");
     const json = (await res.json()) as { result?: unknown; error?: string };
@@ -119,18 +134,20 @@ export interface BlobSdkLike {
       allowOverwrite: boolean;
       contentType?: string;
       token: string;
+      abortSignal?: AbortSignal;
     },
   ): Promise<{ url: string; pathname: string }>;
   get(
     pathname: string,
-    options: { access: "private"; token: string },
+    options: { access: "private"; token: string; abortSignal?: AbortSignal },
   ): Promise<{ stream: ReadableStream<Uint8Array>; statusCode?: number } | null>;
   list(options: {
     prefix?: string;
     limit?: number;
     token: string;
+    abortSignal?: AbortSignal;
   }): Promise<{ blobs: Array<{ url: string; pathname: string }> }>;
-  del(urlOrPathname: string | string[], options: { token: string }): Promise<void>;
+  del(urlOrPathname: string | string[], options: { token: string; abortSignal?: AbortSignal }): Promise<void>;
 }
 
 const BLOB_REPORTS_PREFIX = "moderation/reports/";
@@ -165,13 +182,14 @@ export class VercelBlobModerationStore implements ModerationStore {
       allowOverwrite: false,
       contentType: "application/json",
       token: this.token,
+      abortSignal: storageSignal(),
     });
   }
 
   async listReports(limit: number): Promise<TokenReport[]> {
     const sdk = await this.sdkLoader();
     const cap = Math.max(1, Math.min(limit, MAX_REPORTS_STORED));
-    const { blobs } = await sdk.list({ prefix: BLOB_REPORTS_PREFIX, limit: cap, token: this.token });
+    const { blobs } = await sdk.list({ prefix: BLOB_REPORTS_PREFIX, limit: cap, token: this.token, abortSignal: storageSignal() });
     const out: TokenReport[] = [];
     const batchSize = 8;
     for (let i = 0; i < blobs.length; i += batchSize) {
@@ -179,7 +197,7 @@ export class VercelBlobModerationStore implements ModerationStore {
       const loaded = await Promise.all(
         slice.map(async (b) => {
           try {
-            const res = await sdk.get(b.pathname, { access: "private", token: this.token });
+            const res = await sdk.get(b.pathname, { access: "private", token: this.token, abortSignal: storageSignal() });
             if (!res || !res.stream) return null;
             const text = await new Response(res.stream).text();
             return JSON.parse(text) as TokenReport;
@@ -196,7 +214,7 @@ export class VercelBlobModerationStore implements ModerationStore {
 
   async listHidden(): Promise<Address[]> {
     const sdk = await this.sdkLoader();
-    const { blobs } = await sdk.list({ prefix: BLOB_HIDDEN_PREFIX, limit: 1000, token: this.token });
+    const { blobs } = await sdk.list({ prefix: BLOB_HIDDEN_PREFIX, limit: 1000, token: this.token, abortSignal: storageSignal() });
     const out: Address[] = [];
     for (const b of blobs) {
       const name = b.pathname.slice(BLOB_HIDDEN_PREFIX.length).replace(/\.json$/i, "");
@@ -216,10 +234,11 @@ export class VercelBlobModerationStore implements ModerationStore {
         allowOverwrite: true,
         contentType: "application/json",
         token: this.token,
+        abortSignal: storageSignal(),
       });
     } else {
       try {
-        await sdk.del(pathname, { token: this.token });
+        await sdk.del(pathname, { token: this.token, abortSignal: storageSignal() });
       } catch {
         // Already absent.
       }
@@ -240,6 +259,7 @@ export class VercelBlobModerationStore implements ModerationStore {
           allowOverwrite: false,
           contentType: "application/json",
           token: this.token,
+          abortSignal: storageSignal(),
         },
       );
       return true;
@@ -393,24 +413,79 @@ export async function verifyOwnerRequest(
 }
 
 let hiddenCache: { value: Set<string>; expires: number } | null = null;
+let hiddenInflight: Promise<Set<string>> | null = null;
+let hiddenRetryAfter = 0;
+/** Bumped whenever the cache is cleared, so a read started before the clear cannot refill it. */
+let hiddenGeneration = 0;
 
-/** Lower-cased addresses hidden by the owner. Empty when storage is not configured or fails. */
+function refreshOwnerHidden(store: ModerationStore): Promise<Set<string>> {
+  if (!hiddenInflight) {
+    const generation = hiddenGeneration;
+    const task: Promise<Set<string>> = Promise.resolve()
+      .then(() => store.listHidden())
+      .then((list) => {
+        if (generation !== hiddenGeneration) return new Set(list.map((a) => a.toLowerCase()));
+        const value = new Set(list.map((a) => a.toLowerCase()));
+        hiddenCache = { value, expires: Date.now() + HIDDEN_CACHE_MS };
+        hiddenRetryAfter = 0;
+        return value;
+      })
+      .catch(() => {
+        if (generation === hiddenGeneration) hiddenRetryAfter = Date.now() + HIDDEN_FAILURE_BACKOFF_MS;
+        return hiddenCache?.value ?? new Set<string>();
+      })
+      .finally(() => {
+        if (hiddenInflight === task) hiddenInflight = null;
+      });
+    hiddenInflight = task;
+  }
+  return hiddenInflight;
+}
+
+function settleWithin<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(undefined);
+      },
+    );
+  });
+}
+
+/**
+ * Lower-cased addresses hidden by the owner. Empty when storage is not configured or fails.
+ * Fails open and never waits longer than HIDDEN_LIST_READ_BUDGET_MS, so a storage outage
+ * cannot hang the server-rendered homepage or /api/snapshot. A read that finishes after the
+ * budget still fills the cache for later requests.
+ */
 export async function readOwnerHiddenTokens(): Promise<Set<string>> {
   const store = getModerationStore();
   if (!store) return new Set();
-  if (hiddenCache && hiddenCache.expires > Date.now()) return hiddenCache.value;
-  try {
-    const list = await store.listHidden();
-    const value = new Set(list.map((a) => a.toLowerCase()));
-    hiddenCache = { value, expires: Date.now() + 10_000 };
-    return value;
-  } catch {
-    return hiddenCache?.value ?? new Set();
+  const now = Date.now();
+  if (hiddenCache && hiddenCache.expires > now) return hiddenCache.value;
+  const fallback = () => hiddenCache?.value ?? new Set<string>();
+  // Backing off after a slow or failed read: answer at once, even if the slow read is still pending.
+  if (hiddenRetryAfter > now) return fallback();
+  const result = await settleWithin(refreshOwnerHidden(store), HIDDEN_LIST_READ_BUDGET_MS);
+  if (result === undefined) {
+    // Storage did not answer within the budget: back off and serve the last known list (or none).
+    if (hiddenRetryAfter <= Date.now()) hiddenRetryAfter = Date.now() + HIDDEN_FAILURE_BACKOFF_MS;
+    return fallback();
   }
+  return result;
 }
 
 export function clearOwnerHiddenCache() {
   hiddenCache = null;
+  hiddenRetryAfter = 0;
+  hiddenInflight = null;
+  hiddenGeneration++;
 }
 
 /** Filters out any token whose address is in the hidden set (case-insensitive). */

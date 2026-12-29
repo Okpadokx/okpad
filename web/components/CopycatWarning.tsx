@@ -8,13 +8,22 @@ import {
   describeCopycatMatch,
   findCopycatMatches,
   quoteAssetTargets,
+  withLaunchOrder,
   type CopycatMatch,
   type CopycatTarget,
 } from "@/lib/copycat";
 import { parseMetadata } from "@/lib/metadata";
 import { QUOTE_ASSETS } from "@/lib/quotes";
 
-type ListedToken = { address: string; name: string; symbol: string; metadataURI?: string; imageHash?: string };
+type ListedToken = {
+  address: string;
+  name: string;
+  symbol: string;
+  metadataURI?: string;
+  imageHash?: string;
+  launchIndex?: number;
+  createdAt?: string;
+};
 
 const BASE_TARGETS: CopycatTarget[] = [
   ...HIDDEN_TEST_TOKEN_LABELS,
@@ -28,7 +37,7 @@ let tokenTargetsPromise: Promise<CopycatTarget[]> | null = null;
 /** Loads every OKPad launch, including hidden test tokens, once per page load. */
 function loadTokenTargets(): Promise<CopycatTarget[]> {
   if (!tokenTargetsPromise) {
-    tokenTargetsPromise = fetch("/api/token-directory", { cache: "no-store" })
+    tokenTargetsPromise = fetch("/api/token-directory", { cache: "no-store", signal: AbortSignal.timeout(10_000) })
       .then(async (res) => {
         if (!res.ok) throw new Error("directory unavailable");
         const data = (await res.json()) as { tokens?: ListedToken[] };
@@ -39,6 +48,8 @@ function loadTokenTargets(): Promise<CopycatTarget[]> {
           address: t.address,
           image: parseMetadata(t.metadataURI).image,
           imageHash: t.imageHash,
+          launchIndex: typeof t.launchIndex === "number" ? t.launchIndex : undefined,
+          createdAt: typeof t.createdAt === "string" ? t.createdAt : undefined,
         }));
       })
       .catch(() => {
@@ -100,7 +111,11 @@ function useCopycatMatches(candidate: { name: string; symbol: string; image?: st
   const { name, symbol, image, address } = candidate;
   const imageHash = useImageContentHash(image);
   return useMemo(
-    () => findCopycatMatches({ name, symbol, image, imageHash, address }, [...tokenTargets, ...BASE_TARGETS]),
+    () =>
+      findCopycatMatches({ name, symbol, image, imageHash, address }, [
+        ...tokenTargets,
+        ...withLaunchOrder(BASE_TARGETS, tokenTargets),
+      ]),
     [name, symbol, image, imageHash, address, tokenTargets],
   );
 }
