@@ -59,13 +59,14 @@ test("two-leg hop spot rate multiplies both pools", () => {
 test("OKB multi-hop buy price impact uses the OKB->quote spot rate", () => {
   // 1 OKB = 100 USDC at spot. Token spot price 0.001 USDC (1000 raw) per whole token.
   const hopQuotePerOkb = 100n * 10n ** 6n;
-  const spotPrice = 1000n;
+  // Token spot price 0.001 USDC (1000 raw) per whole token, token is token0.
+  const poolSpot = { sqrtPriceX96: sqrtX96(1000n, 10n ** 18n), tokenIsToken0: true };
   // Buy with 1 OKB (= 100 USDC at spot) -> 100,000 tokens at spot.
   const small = computePriceImpactBps({
     side: "buy",
     amountIn: 10n ** 18n,
     quoteOut: 98_900n * 10n ** 18n,
-    spotPrice,
+    poolSpot,
     useHop: true,
     hopQuotePerOkb,
   });
@@ -76,7 +77,7 @@ test("OKB multi-hop buy price impact uses the OKB->quote spot rate", () => {
     side: "buy",
     amountIn: 10n ** 18n,
     quoteOut: 90_000n * 10n ** 18n,
-    spotPrice,
+    poolSpot,
     useHop: true,
     hopQuotePerOkb,
   });
@@ -84,46 +85,48 @@ test("OKB multi-hop buy price impact uses the OKB->quote spot rate", () => {
   assert.ok(large !== null && large > HIGH_PRICE_IMPACT_BPS);
 
   // Exactly 5.00% does not warn; just above does.
-  const at5 = computePriceImpactBps({ side: "buy", amountIn: 10n ** 18n, quoteOut: 95_000n * 10n ** 18n, spotPrice, useHop: true, hopQuotePerOkb });
-  const above5 = computePriceImpactBps({ side: "buy", amountIn: 10n ** 18n, quoteOut: 94_990n * 10n ** 18n, spotPrice, useHop: true, hopQuotePerOkb });
+  const at5 = computePriceImpactBps({ side: "buy", amountIn: 10n ** 18n, quoteOut: 95_000n * 10n ** 18n, poolSpot, useHop: true, hopQuotePerOkb });
+  const above5 = computePriceImpactBps({ side: "buy", amountIn: 10n ** 18n, quoteOut: 94_990n * 10n ** 18n, poolSpot, useHop: true, hopQuotePerOkb });
   assert.equal(at5, 500);
   assert.equal(above5, 501);
 
   // Same trade valued directly in USDC gives the same impact.
-  const direct = computePriceImpactBps({ side: "buy", amountIn: 100n * 10n ** 6n, quoteOut: 90_000n * 10n ** 18n, spotPrice });
+  const direct = computePriceImpactBps({ side: "buy", amountIn: 100n * 10n ** 6n, quoteOut: 90_000n * 10n ** 18n, poolSpot });
   assert.equal(direct, large);
 });
 
 test("OKB multi-hop sell price impact converts the OKB output back to quote units", () => {
   const hopQuotePerOkb = 100n * 10n ** 6n; // 1 OKB = 100 USDC
-  const spotPrice = 1000n;
+  // Token spot price 0.001 USDC (1000 raw) per whole token, token is token0.
+  const poolSpot = { sqrtPriceX96: sqrtX96(1000n, 10n ** 18n), tokenIsToken0: true };
   // Sell 100,000 tokens -> 100 USDC at spot = 1 OKB. Receive 0.92 OKB (= 92 USDC) -> 8% impact.
   const impact = computePriceImpactBps({
     side: "sell",
     amountIn: 100_000n * 10n ** 18n,
     quoteOut: 92n * 10n ** 16n,
-    spotPrice,
+    poolSpot,
     useHop: true,
     hopQuotePerOkb,
   });
-  assert.equal(impact, 800);
+  // 799 rather than 800: sqrtPriceX96 for 1000/1e18 is floored, a sub-bp difference.
+  assert.equal(impact, 799);
   assert.ok(impact !== null && impact > HIGH_PRICE_IMPACT_BPS);
 
   const small = computePriceImpactBps({
     side: "sell",
     amountIn: 100_000n * 10n ** 18n,
     quoteOut: 985n * 10n ** 15n,
-    spotPrice,
+    poolSpot,
     useHop: true,
     hopQuotePerOkb,
   });
-  assert.equal(small, 150);
+  assert.equal(small, 149);
 });
 
 test("OKB multi-hop impact stays n/a when the OKB->quote spot rate is unavailable", () => {
   for (const hopQuotePerOkb of [undefined, null, 0n]) {
     assert.equal(
-      computePriceImpactBps({ side: "buy", amountIn: 10n ** 18n, quoteOut: 10n ** 18n, spotPrice: 1000n, useHop: true, hopQuotePerOkb }),
+      computePriceImpactBps({ side: "buy", amountIn: 10n ** 18n, quoteOut: 10n ** 18n, poolSpot: { sqrtPriceX96: sqrtX96(1000n, 10n ** 18n), tokenIsToken0: true }, useHop: true, hopQuotePerOkb }),
       null,
     );
   }

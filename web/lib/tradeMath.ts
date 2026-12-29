@@ -128,27 +128,58 @@ export function hopSpotQuotePerOkb(
   return amount;
 }
 
+export type PoolSpot = { sqrtPriceX96: bigint; tokenIsToken0: boolean };
+
+const Q192 = 2n ** 192n;
+
 /**
- * Computes pool price impact in basis points using spotPrice (quote smallest-units per 1 whole token).
- * Accounts for buy/sell tax so tax itself is not misreported as price impact.
+ * Output at the token pool's current spot price, from slot0 sqrtPriceX96, in raw units and before fees.
+ * sqrtPriceX96 encodes sqrt(token1/token0) in raw units, so token ordering decides the direction and no
+ * decimal scaling is applied (amounts are already in smallest units).
+ *   buy:  quote in  -> token out
+ *   sell: token in  -> quote out
+ */
+export function spotOutputFromPoolPrice(opts: {
+  side: "buy" | "sell";
+  amountIn: bigint;
+  sqrtPriceX96: bigint;
+  tokenIsToken0: boolean;
+}): bigint {
+  const { amountIn, sqrtPriceX96 } = opts;
+  if (amountIn <= 0n || sqrtPriceX96 <= 0n) return 0n;
+  const priceX192 = sqrtPriceX96 * sqrtPriceX96;
+  // Input is token0 when selling a token0 token, or when buying a token1 token (input is the quote = token0).
+  const inputIsToken0 = opts.side === "sell" ? opts.tokenIsToken0 : !opts.tokenIsToken0;
+  return inputIsToken0 ? (amountIn * priceX192) / Q192 : (amountIn * Q192) / priceX192;
+}
+
+/**
+ * Computes pool price impact in basis points against the token pool's full-precision spot price
+ * (slot0 sqrtPriceX96). The rounded integer display price (quote smallest-units per whole token) is not
+ * used, because for low-priced tokens it rounds to a small whole number (2 for some USDC pairs) and
+ * makes small trades read ~33% impact.
  *
- * Multi-hop OKB routes (useHop): amountIn (buy) or quoteOut (sell) is in OKB while spotPrice is in the
- * quote asset. Pass hopQuotePerOkb, the spot rate of the OKB <-> quote leg(s) in quote smallest-units per
- * 1 OKB. The OKB side is converted at that spot rate, so the result is the impact against the combined
- * spot price of the whole route. Returns null when that rate is missing.
+ * The quoted output already has the pool fee(s) taken out, while the spot price is before fees, so the
+ * result includes the pool fee (about 1% for the 1% launch pools, plus the OKB <-> quote leg fees on the
+ * hop route) on top of the price movement. Tax is removed from both sides so it is not counted as impact.
+ * Returns null when the pool price is unavailable.
+ *
+ * Multi-hop OKB routes (useHop): amountIn (buy) or quoteOut (sell) is in OKB. Pass hopQuotePerOkb, the spot
+ * rate of the OKB <-> quote leg(s) in quote smallest-units per 1 OKB. The OKB side is converted at that
+ * spot rate, so the result is the impact against the combined spot price of the whole route. Returns null
+ * when that rate is missing.
  */
 export function computePriceImpactBps(opts: {
   side: "buy" | "sell";
   amountIn: bigint;
   quoteOut: bigint;
-  spotPrice: bigint;
-  tokenDecimals?: number;
+  poolSpot: PoolSpot | null | undefined;
   extraTaxBps?: number;
   useHop?: boolean;
   hopQuotePerOkb?: bigint | null;
 }): number | null {
-  if (opts.spotPrice <= 0n || opts.quoteOut <= 0n || opts.amountIn <= 0n) return null;
-  const tokenScale = 10n ** BigInt(opts.tokenDecimals ?? 18);
+  const spot = opts.poolSpot;
+  if (!spot || spot.sqrtPriceX96 <= 0n || opts.quoteOut <= 0n || opts.amountIn <= 0n) return null;
   const taxBps = opts.extraTaxBps ?? 0;
   let amountIn = opts.amountIn;
   let quoteOut = opts.quoteOut;
@@ -170,9 +201,19 @@ export function computePriceImpactBps(opts: {
   if (opts.side === "buy") {
     const { swapIn } = applyBuyTaxToInput(amountIn, taxBps);
     if (swapIn <= 0n) return null;
-    expectedAtSpot = (swapIn * tokenScale) / opts.spotPrice;
+    expectedAtSpot = spotOutputFromPoolPrice({
+      side: "buy",
+      amountIn: swapIn,
+      sqrtPriceX96: spot.sqrtPriceX96,
+      tokenIsToken0: spot.tokenIsToken0,
+    });
   } else {
-    const spotRawOut = (amountIn * opts.spotPrice) / tokenScale;
+    const spotRawOut = spotOutputFromPoolPrice({
+      side: "sell",
+      amountIn,
+      sqrtPriceX96: spot.sqrtPriceX96,
+      tokenIsToken0: spot.tokenIsToken0,
+    });
     expectedAtSpot = applySellTaxToOutput(spotRawOut, taxBps).netOut;
   }
 
