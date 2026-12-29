@@ -49,6 +49,8 @@ export type TokenRow = {
   liquidity: bigint;
   /** Quote asset (OKB/WOKB or the ERC-20 quote) actually held by the pool, in quote units. */
   poolQuoteBalance?: bigint;
+  /** The launched token held by the pool, in token units. Part of the pool, but not money someone put in. */
+  poolTokenBalance?: bigint;
   quoteUsd: number;
   priceUsd: number;
   marketCapUsd: number;
@@ -81,7 +83,7 @@ type TokenInfo = {
 /** Keyed by chain and factory. */
 const discoveryCache = new Map<string, { count: bigint; infos: Array<{ address: Address; info: TokenInfo }> }>();
 
-const MARKET_CALLS_PER_TOKEN = 5;
+const MARKET_CALLS_PER_TOKEN = 6;
 const WOKB_ADDRESS = "0xe538905cf8410324e03A5A23C1c177a474D59b2b";
 
 const RECENT_BLOCK_WINDOW = 400n;
@@ -554,6 +556,7 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
         args: [info.pool],
       }),
     },
+    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [info.pool] }) },
   ]);
   // Batch mainToken.totalSupply into the same multicall instead of a separate sequential RPC round-trip
   if (hasMainToken) {
@@ -617,6 +620,11 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
         quoteBalanceRow?.success && quoteBalanceRow.returnData && quoteBalanceRow.returnData !== "0x"
           ? (decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: quoteBalanceRow.returnData }) as bigint)
           : undefined;
+      const tokenBalanceRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 5];
+      const poolTokenBalance =
+        tokenBalanceRow?.success && tokenBalanceRow.returnData && tokenBalanceRow.returnData !== "0x"
+          ? (decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: tokenBalanceRow.returnData }) as bigint)
+          : undefined;
       const quoteDecimals = Number(info.quoteDecimals ?? 18);
       const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, quoteDecimals);
       tokens.push({
@@ -645,6 +653,7 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
         volumeOkb: 0n,
         liquidity,
         poolQuoteBalance,
+        poolTokenBalance,
         quoteUsd: 0,
         priceUsd: 0,
         marketCapUsd: 0,

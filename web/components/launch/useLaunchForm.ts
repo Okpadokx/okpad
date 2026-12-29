@@ -176,8 +176,11 @@ export function useLaunchForm() {
 
   /** Checks one field when someone leaves it, so a bad link is caught there and not three clicks later. */
   const check = useCallback((field: LaunchField) => {
-    const problem = validateLaunchForm(toLaunchInput(latest.current.form))[field];
-    if (problem) setErrors((prev) => ({ ...prev, [field]: problem }));
+    // Leaving a field by pressing Continue must not push the button down before the click lands.
+    setTimeout(() => {
+      const problem = validateLaunchForm(toLaunchInput(latest.current.form))[field];
+      if (problem) setErrors((prev) => ({ ...prev, [field]: problem }));
+    }, 200);
   }, []);
 
   return {

@@ -26,6 +26,7 @@ import { TradeFlowBar } from "@/components/token/TradeFlowBar";
 import { TokenCopycatWarning } from "@/components/CopycatWarning";
 import { CHAINS } from "@/lib/chains";
 import { formatQuote, formatTokens, parseTradeAmount, pillAddr } from "@/lib/format";
+import { poolReserves } from "@/lib/poolReserves";
 import { quoteKind } from "@/lib/quotes";
 import {
   computeMinAmountOut,
@@ -772,6 +773,7 @@ export function TokenView({
                   holderCountComplete={market?.holderCountComplete ?? false}
                   top10Pct={top10Pct}
                   paysHolders={holderDividends}
+                  pool={poolReserves(token)}
                 />
                 <TradeFlowBar trades={recentTrades} />
                 <TokenTrades trades={recentTrades} symbol={token.symbol} explorer={chain.explorer} loading={marketLoading} />

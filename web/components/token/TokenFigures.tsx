@@ -1,5 +1,6 @@
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 import { formatUsdVolume } from "@/lib/format";
+import type { PoolReserves } from "@/lib/poolReserves";
 import { creatorFeeOnVolume } from "@/lib/tradeFlow";
 
 /** Volume, trades, holders and creator earnings under the chart. */
@@ -10,6 +11,7 @@ export function TokenFigures({
   holderCountComplete,
   top10Pct,
   paysHolders,
+  pool,
 }: {
   volume24hUsd: number;
   txns24h: { buys: number; sells: number };
@@ -17,6 +19,7 @@ export function TokenFigures({
   holderCountComplete: boolean;
   top10Pct: string;
   paysHolders: boolean;
+  pool: PoolReserves | null;
 }) {
   const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee, estimated from volume`;
   return (
@@ -33,6 +36,15 @@ export function TokenFigures({
         value={"~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS))}
         note={share}
       />
+      {pool ? (
+        <div className="col-span-full border-t border-white/[0.06] pt-4" data-testid="pool-reserves">
+          <dt className="text-[13px] text-mute">In the pool</dt>
+          <dd className="mt-0.5 text-[15px] leading-relaxed text-ink">
+            <span className="tabular">{pool.quote}</span> and <span className="tabular">{pool.tokens}</span>
+            {pool.total ? <span className="text-mute">, {pool.total} in total at the current price</span> : null}
+          </dd>
+        </div>
+      ) : null}
     </dl>
   );
 }

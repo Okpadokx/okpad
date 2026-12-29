@@ -151,14 +151,20 @@ function bootLaunchSnapshot(snapshot?: LaunchSnapshot | null) {
   };
 }
 
-export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?: LaunchSnapshot | null }) {
+export default function LaunchApp({
+  initialSnapshot = null,
+  initialTab = "explore",
+}: {
+  initialSnapshot?: LaunchSnapshot | null;
+  initialTab?: Tab;
+}) {
   const session = useWalletSession();
   const chainKey = session.chainKey;
   const account = session.account;
   const provider = session.provider;
   const walletClient = session.walletClient;
   const boot = bootLaunchSnapshot(initialSnapshot);
-  const [tab, setTab] = useState<Tab>("explore");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [telemetry, setTelemetry] = useState<Telemetry>({
     chainId: boot?.chainId ?? null,
     blockNumber: boot?.blockNumber ?? null,

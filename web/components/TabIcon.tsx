@@ -1,4 +1,6 @@
-export type AppTab = "explore" | "launch" | "trade" | "earn" | "burn";
+import type { AppTab } from "@/lib/appTab";
+
+export type { AppTab };
 
 export function TabIcon({ id, active }: { id: AppTab; active: boolean }) {
   const stroke = active ? "#00E38A" : "#8B93A7";
