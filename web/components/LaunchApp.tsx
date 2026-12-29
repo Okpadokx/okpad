@@ -382,12 +382,12 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 glass-bar border-b">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2 sm:gap-4 sm:px-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
             <BrandMark size={28} />
             <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
           </div>
-          <nav className="hidden min-w-0 items-center gap-0.5 md:flex" aria-label="App sections">
+          <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label="App sections">
             {TABS.map((item) => (
               <button
                 key={item.id}
