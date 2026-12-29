@@ -330,20 +330,24 @@ contract V1_6DividendLateBuyerWorstCaseTest is Test {
             locker.swapPendingTokenFees(t, 100_000 ether, 1);
             assertEq(locker.pendingTokenFees(t), 0, "parked fees cleared");
 
-            // 300s pass, whale closes Round 2 and claims
+            // 300s pass, whale closes Round 2: in V1.6 the 7 OKB parked share enters the 24h stream
             skip(300);
             d.syncRewards();
+            assertEq(d.streamedReserve(), 7 ether, "7 OKB parked share queued into 24h stream");
+            assertEq(d.pendingRewards(whale), 0, "whale gets 0 in immediate release round");
 
+            // Even if whale stays another 300s and closes a second round, capture is <= 0.36% of the 7 OKB pot
+            skip(300);
+            d.syncRewards();
             uint256 whaleR2 = d.claimFor(whale);
-            uint256 loyalR2 = d.claimFor(loyal);
-            uint256 pctX10000 = (whaleR2 * 1_000_000) / (whaleR2 + loyalR2);
+            uint256 pctOfPotX10000 = (whaleR2 * 1_000_000) / 7 ether;
 
             emit log_named_uint("WC4 case index", i);
-            emit log_named_decimal_uint("WC4 whale Round 2 OKB", whaleR2, 18);
-            emit log_named_decimal_uint("WC4 loyal Round 2 OKB", loyalR2, 18);
-            emit log_named_decimal_uint("WC4 whale share (%)", pctX10000, 4);
+            emit log_named_decimal_uint("WC4 whale 5m capture OKB", whaleR2, 18);
+            emit log_named_decimal_uint("WC4 whale share of 7 OKB pot (%)", pctOfPotX10000, 4);
 
-            assertApproxEqAbs(pctX10000, expectedPctX10000[i], 5);
+            assertLt(whaleR2, 0.025 ether, "V1.6 24h stream caps whale 5m capture below 0.36% of pot");
+            assertLt(pctOfPotX10000, expectedPctX10000[i] / 200, "capture cut by >200x vs V1.5");
         }
     }
 
@@ -513,8 +517,9 @@ contract V1_6DividendLateBuyerWorstCaseTest is Test {
         emit log_named_decimal_uint("WC7 whale netSellOkb", netSellOkb, 18);
         emit log_named_decimal_int("WC7 whale NET PnL OKB (10 OKB parked batch)", netPnl, 18);
 
-        assertGt(netPnl, 6 ether, "large parked batch yields > 6 OKB net profit for whale");
-        assertApproxEqAbs(whaleSharePctX10000, 900_000, 5);
+        // V1.6 regression: 7 OKB parked pot enters 24h stream instead of Round 2, so the 5-minute snipe loses money
+        assertEq(d.streamedReserve(), 7 ether, "7 OKB parked pot queued into 24h stream");
+        assertLt(netPnl, 0, "V1.6 24h stream makes 5m parked-batch snipe unprofitable");
     }
 
     /// @notice 8. Realistic 1%-fee V3 AMM: high circulating supply (loyal holds 500M = 50% of 1B supply).
