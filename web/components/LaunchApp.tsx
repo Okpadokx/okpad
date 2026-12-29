@@ -10,6 +10,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
+import { LaunchCopycatWarning } from "@/components/CopycatWarning";
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import { CommandJump } from "@/components/CommandJump";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
@@ -1381,6 +1382,7 @@ function LaunchView({
           <Field label="Name" value={name} onChange={(v) => { setName(v); clearFixedError("name", { name: v }); }} error={fieldErrors.name} inputRef={(el) => { fieldRefs.current.name = el; }} fieldId="launch-name" />
           <Field label="Ticker" value={symbol} onChange={(v) => { setSymbol(v); clearFixedError("symbol", { symbol: v }); }} error={fieldErrors.symbol} inputRef={(el) => { fieldRefs.current.symbol = el; }} fieldId="launch-symbol" />
           <Field label="Artwork URL" value={image} onChange={(v) => { setImage(v); clearFixedError("image", { image: v }); }} error={fieldErrors.image} inputRef={(el) => { fieldRefs.current.image = el; }} fieldId="launch-image" />
+          <LaunchCopycatWarning name={name} symbol={symbol} image={image} />
           <label className="text-sm text-mute">
             Description
             <textarea
