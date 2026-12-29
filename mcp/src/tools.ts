@@ -78,7 +78,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     name: "okpad_list_quotes",
     description:
-      "List the 32 verified X Layer Mainnet (196) quote pairs supported by OKPad, optionally filtered by category: native, stable, bluechip, or xstock.",
+      "List the 29 verified X Layer Mainnet (196) quote pairs supported by OKPad, optionally filtered by category: native, stable, bluechip, or xstock.",
     inputSchema: {
       type: "object",
       properties: {

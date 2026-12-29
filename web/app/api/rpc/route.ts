@@ -53,7 +53,7 @@ const inflight = new Map<string, Promise<{ status: number; body: string }>>();
 function jsonError(status: number, message: string, extraHeaders?: Record<string, string>) {
   return Response.json(
     { error: message },
-    { status, headers: { "Cache-Control": "no-store", ...extraHeaders } },
+    { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extraHeaders } },
   );
 }
 
@@ -98,7 +98,12 @@ export async function POST(request: NextRequest) {
     return jsonError(413, "Request too large");
   }
 
-  const raw = await request.text();
+  let raw = "";
+  try {
+    raw = await request.text();
+  } catch {
+    return jsonError(400, "Unable to read request body");
+  }
   if (isByteLengthTooLarge(raw, MAX_RPC_BODY_BYTES)) return jsonError(413, "Request too large");
 
   let payload: { id?: unknown; jsonrpc?: unknown; method?: unknown; params?: unknown };
@@ -132,7 +137,7 @@ export async function POST(request: NextRequest) {
     if (cached) {
       return new Response(reinjectRpcId(cached.body, payload.id), {
         status: 200,
-        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
       });
     }
   }
@@ -165,7 +170,7 @@ export async function POST(request: NextRequest) {
       const body = shared.status === 200 ? reinjectRpcId(shared.body, payload.id) : shared.body;
       return new Response(body, {
         status: shared.status,
-        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
       });
     } catch {
       return jsonError(502, "RPC unavailable");
@@ -176,7 +181,7 @@ export async function POST(request: NextRequest) {
     const result = await forward(chain, raw);
     return new Response(result.body, {
       status: result.status,
-      headers: { "content-type": "application/json", "cache-control": "no-store" },
+      headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
     });
   } catch {
     return jsonError(502, "RPC unavailable");
