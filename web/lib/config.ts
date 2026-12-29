@@ -78,3 +78,24 @@ export function mainTokenUnset(address: string | null | undefined = MAIN_TOKEN_A
 export function holderDividendFactoryReady(): boolean {
   return /^0x[a-fA-F0-9]{40}$/.test(HOLDER_DIVIDEND_FACTORY_ADDRESS);
 }
+
+/**
+ * Internal pre-launch E2E verification tokens (V11TEST, V11DIV) excluded from
+ * the default Explore and Leaderboard feeds to keep the launchpad clean.
+ * Both remain live on X Layer Mainnet 196 and directly accessible via /token/<address>.
+ * See docs/V1_1_MAINNET_VERIFICATION.md for full transaction proofs.
+ */
+export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
+  "0x744fa9a12b62393af0557af5cc71821b78cd066a", // V11TEST (pre-launch E2E proof)
+  "0x10393de19f9964a47c320ec6a208574e43611603", // V11DIV (pre-launch dividend E2E proof)
+]);
+
+/** True when a token address is one of the internal pre-launch verification tokens (case-insensitive). */
+export function isHiddenExploreToken(address: string | null | undefined): boolean {
+  return typeof address === "string" && HIDDEN_EXPLORE_TOKENS.has(address.trim().toLowerCase());
+}
+
+/** Returns the tokens shown in the default Explore and Leaderboard feeds. */
+export function visibleExploreTokens<T extends { address: string }>(tokens: readonly T[]): T[] {
+  return tokens.filter((token) => !isHiddenExploreToken(token.address));
+}
