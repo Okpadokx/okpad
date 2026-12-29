@@ -21,6 +21,9 @@ import {
 import {LaunchMath} from "./libraries/LaunchMath.sol";
 
 interface IHolderDividendPoolNotify {
+    /// @notice Tells a dividend pool that parked token fees were released, so its share streams out over time.
+    /// @dev Only LpLocker calls this.
+    /// @param amount Dividend share of the released parked-fee proceeds.
     function notifyParkedRelease(uint256 amount) external;
 }
 
@@ -29,28 +32,62 @@ interface IHolderDividendPoolNotify {
 contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     using SafeERC20 for IERC20;
 
+    /// @notice Uniswap V3 fee tier of every OKPad pool, 10,000 (1%).
+    /// @dev Anyone can call. Never reverts.
     uint24 public constant POOL_FEE = 10_000;
+    /// @notice Preferred TWAP window in seconds, 300, used for the price limit on token-side fee swaps.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant TWAP_WINDOW = 300;
+    /// @notice Shortest TWAP window in seconds, 60, accepted when 300 seconds of history is not available.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant MIN_TWAP_WINDOW = 60;
+    /// @notice Largest discount from the TWAP price allowed on token-side fee swaps, 500 bps (5%).
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant MAX_SLIPPAGE_BPS = 500;
+    /// @notice Denominator for basis-point values (100% = 10,000).
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant BPS_DENOMINATOR = 10_000;
     uint160 internal constant MIN_SQRT_RATIO = 4295128739;
     uint160 internal constant MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342;
 
+    /// @notice Uniswap V3 position manager that holds the locked LP NFTs.
+    /// @dev Anyone can call. Never reverts.
     INonfungiblePositionManager public immutable positionManager;
+    /// @notice Wrapped OKB.
+    /// @dev Anyone can call. Never reverts.
     address public immutable wokb;
+    /// @notice Uniswap V3 SwapRouter02 used to swap token-side fees into the quote asset.
+    /// @dev Anyone can call. Never reverts.
     ISwapRouter02 public immutable swapRouter;
+    /// @notice FeeRouter that receives collected fees and splits them 70/10/20.
+    /// @dev Anyone can call. Never reverts.
     IFeeRouter public immutable feeRouter;
 
+    /// @notice DirectLaunchFactory wired to this locker.
+    /// @dev Anyone can call. Never reverts.
     IDirectLaunchFactory public factory;
+    /// @notice Whether `setFactory` has been called. Once true, the factory can never change.
+    /// @dev Anyone can call. Never reverts.
     bool public factoryLocked;
 
+    /// @notice Locked LP NFT id for a launch token, or 0 if none.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint256) public positionOf;
+    /// @notice Launch token for a locked LP NFT id, or zero if the id is not locked here.
+    /// @dev Anyone can call. Never reverts.
     mapping(uint256 => address) public tokenOfPosition;
+    /// @notice Token-side fees collected but not yet swapped, parked because the swap could not fully run within the TWAP price limit.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint256) public pendingTokenFees;
 
+    /// @notice Total WOKB-side fees collected from WOKB-quoted positions.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalWokbFeesCollected;
+    /// @notice Total token-side fees collected from locked positions.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalTokenFeesCollected;
+    /// @notice Total token-side fees swapped into the quote asset.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalTokenFeesSwapped;
 
     error ZeroAddress();
@@ -94,6 +131,11 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         feeRouter = IFeeRouter(feeRouter_);
     }
 
+    /// @notice Sets the DirectLaunchFactory once and locks it.
+    /// @dev Only the owner can call. Can be called only once.
+    /// @param factory_ DirectLaunchFactory address.
+    /// @dev Reverts with `OwnableUnauthorizedAccount` if the caller is not the owner, `FactoryAlreadySet` if the
+    ///      factory is already locked, and `ZeroAddress` if `factory_` is zero.
     function setFactory(address factory_) external onlyOwner {
         if (factoryLocked) revert FactoryAlreadySet();
         if (factory_ == address(0)) revert ZeroAddress();
@@ -102,6 +144,13 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         emit FactorySet(factory_);
     }
 
+    /// @notice Accepts an LP NFT only when the position manager sends it on behalf of the wired factory.
+    /// @dev Called by the Uniswap V3 position manager during a safe transfer.
+    /// @param operator Address that started the transfer. Must be the factory.
+    /// @param from Previous owner. Must be the factory or zero (mint).
+    /// @return The ERC-721 receiver selector.
+    /// @dev Reverts with `UnexpectedNft` if the caller is not the position manager, the factory is not set, or the
+    ///      operator or previous owner is not the factory.
     function onERC721Received(address operator, address from, uint256, bytes calldata) external view returns (bytes4) {
         if (msg.sender != address(positionManager)) revert UnexpectedNft();
         if (!factoryLocked) revert UnexpectedNft();
@@ -111,7 +160,13 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         return IERC721Receiver.onERC721Received.selector;
     }
 
-    /// @notice Record a freshly minted LP NFT that the factory sent here. The NFT stays forever.
+    /// @notice Records a freshly minted LP NFT that the factory sent here. The NFT stays locked forever.
+    /// @dev Only the wired factory can call.
+    /// @param token Launch token the position belongs to.
+    /// @param tokenId LP NFT id held by this locker.
+    /// @dev Reverts with `OnlyFactory` if the caller is not the factory, `ZeroAddress` if `token` is zero, and
+    ///      `UnexpectedNft` if this locker does not own the NFT, the token or NFT is already recorded, or the
+    ///      position is not the token's 1% pool with its quote asset or has no liquidity.
     function lockPosition(address token, uint256 tokenId) external {
         if (msg.sender != address(factory)) revert OnlyFactory();
         if (token == address(0)) revert ZeroAddress();
@@ -140,24 +195,52 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         emit PositionLocked(token, tokenId);
     }
 
+    /// @notice Collects accrued swap fees for a launch token. Same as `collectFees(tokenId)` for that token's position.
+    /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
+    /// @param token Launch token whose locked position is collected.
+    /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
+    /// @dev Reverts with `UnknownToken` if the token has no locked position. See `collectFees(uint256)` for other reverts.
     function collectFeesForToken(address token) external returns (uint256 routedOkb) {
         uint256 tokenId = positionOf[token];
         if (tokenId == 0) revert UnknownToken();
         return _collectFees(tokenId, 0);
     }
 
+    /// @notice Same as `collectFeesForToken(address)`, with a minimum quote output for the token-side fee swap.
+    /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
+    /// @param token Launch token whose locked position is collected.
+    /// @param minQuoteOut Minimum quote amount for the token-side fee swap.
+    /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
+    /// @dev Reverts with `UnknownToken` if the token has no locked position. See `collectFees(uint256,uint256)` for other reverts.
     function collectFeesForToken(address token, uint256 minQuoteOut) external returns (uint256 routedOkb) {
         uint256 tokenId = positionOf[token];
         if (tokenId == 0) revert UnknownToken();
         return _collectFees(tokenId, minQuoteOut);
     }
 
-    /// @notice Permissionless collect of accrued 1% V3 swap fees. Uses on-chain 5m TWAP floor when available.
+    /// @notice Collects accrued 1% swap fees from a locked position, swaps token-side fees into the quote asset up to
+    ///         the TWAP price limit, parks any unsold token fees, and routes the quote proceeds to FeeRouter.
+    /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
+    ///      If no TWAP is available, token-side fees are parked instead of swapped.
+    /// @param tokenId Locked LP NFT id.
+    /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
+    /// @dev Reverts with `UnknownToken` if the id is not locked here, `OnlyAuthorizedCollector` if the token has
+    ///      dividends and the caller is not its dividend pool, and `NothingToCollect` if there are no fees.
     function collectFees(uint256 tokenId) public returns (uint256 routedOkb) {
         return _collectFees(tokenId, 0);
     }
 
-    /// @notice Permissionless collect with explicit minimum quote output for token-side fee swaps.
+    /// @notice Same as `collectFees(tokenId)`, but the token-side fee swap must return at least `minQuoteOut`.
+    /// @dev Anyone can call for tokens without dividends. For dividend tokens, only the token's dividend pool.
+    ///      If no TWAP is available, token-side fees are parked unless the owner passes a nonzero minimum, in which
+    ///      case the owner can swap without a TWAP limit.
+    /// @param tokenId Locked LP NFT id.
+    /// @param minQuoteOut Minimum quote amount for the token-side fee swap. If the swap fails, the call reverts.
+    /// @return routedOkb Native OKB routed to FeeRouter. Always 0 for tokens quoted in an ERC-20.
+    /// @dev Reverts with `UnknownToken` if the id is not locked here, `OnlyAuthorizedCollector` if the token has
+    ///      dividends and the caller is not its dividend pool, `NothingToCollect` if there are no fees,
+    ///      `TwapUnavailable` if no TWAP is available, `minQuoteOut` is nonzero, and the caller is not the owner,
+    ///      and `Slippage` if the swap fails or returns less than `minQuoteOut`.
     function collectFees(uint256 tokenId, uint256 minQuoteOut) public returns (uint256 routedOkb) {
         return _collectFees(tokenId, minQuoteOut);
     }
@@ -562,5 +645,7 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         ) = positionManager.positions(tokenId);
     }
 
+    /// @notice Accepts OKB, such as WOKB unwrapped from collected fees.
+    /// @dev Anyone can call. Never reverts.
     receive() external payable {}
 }
