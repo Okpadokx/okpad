@@ -50,7 +50,7 @@ Independent `buyTaxBps` and `sellTaxBps` configured immutably per pool, each str
 
 ### 6. 70 / 10 / 20 Fee Accounting, Partner Split & Binary Holder Dividends
 Distributable fees after modular allocations split strictly **70% creator / 10% treasury / 20% buyback**:
-- **Binary Holder Dividends:** Creators choose either `holderDividendsEnabled = false` (keep 100% of the 70% creator share) or `holderDividendsEnabled = true` (route 100% of the 70% creator share to the token's deterministic `HolderDividendPool` via `HolderDividendFactory.ensurePool`). No partial splits.
+- **Binary Holder Dividends:** Creators choose either `holderDividendsEnabled = false` (keep 100% of the 70% creator share) or `holderDividendsEnabled = true` (route 100% of the 70% creator share to the token's deterministic `HolderDividendPool` via `HolderDividendFactory.ensurePool`). No partial splits. V2 calls `ensurePool` through `ILegacyHolderDividendFactory`; the V1.5 `HolderDividendFactory` does not implement `ensurePool`, so V2 needs a legacy dividend factory or an update before it can use V1.5 pools.
 - **Launchpad-of-Launchpads Partner Fee:** Optional `partnerFeeRecipient` + `partnerFeeBps` (`<= 500 bps`, carved cleanly out of the 10% treasury share while preserving 70% creator and 20% buyback intact).
 
 ### 7. Editable Profile Toggle

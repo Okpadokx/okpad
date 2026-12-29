@@ -23,7 +23,7 @@ V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limita
 | **Creator** | Launch a token, choose quote, preset, fee recipient, extra tax (0–5%), salt, and optional dev buy | Change any of those after launch; touch LP; mint more tokens |
 | **Trader** | Swap directly on the V3 pool or through `TaxRouter`; set slippage limits | Withdraw liquidity; bypass the 1% pool fee |
 | **Sniper / searcher** | Buy in the launch block or right after; sandwich permissionless swaps that have weak slippage bounds | Remove LP; change launch settings |
-| **LP collector** (anyone) | Call `LpLocker.collectFees` to realize accrued swap fees and route them | Redirect fees: the recipient is always `factory.feeRecipientOf(token)` |
+| **LP collector** (anyone) | Call `LpLocker.collectFees` to realize accrued swap fees and route them. On V1.5 Holder Dividends tokens, only the token's dividend pool can collect, and anyone can trigger that by calling the pool's `syncRewards()` | Redirect fees: the recipient is always `factory.feeRecipientOf(token)` |
 | **Fee recipient** | Claim its creator share; if it is a `HolderDividendPool`, eligible holders receive payouts (V1.5 automatic rounds with `claim()` fallback; V1.4 stakers claim) | Claim another recipient's balance |
 | **Dividend holder / keeper (V1.5) or Staker (V1.4)** | On V1.5: hold launch tokens in any non-excluded wallet to accrue time-weighted round shares automatically; anyone (or the keeper) can trigger `syncRewards()` / `batchClaimFor()` / `claim()`. On V1.4: stake and unstake launch tokens and claim dividends | Alter on-chain weight math, redirect another holder's payout, or drain principal |
 | **Owner** (deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` on 196) | `setLaunchFeeOKB`, `setQuote`, one-shot `setDividendFactory` (already locked on V1.4), one-shot `setAndLockMainToken`, `setBuybackExecutor`, transfer or renounce ownership | Withdraw LP, change fee splits, change a launched token's recipient, quote, or tax, mint, pause, or blacklist |
@@ -49,12 +49,12 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 | **Permanent LP lock** | LP NFTs are minted directly to `LpLocker`. The locker has no function to withdraw, decrease, transfer, or approve them. `lockPosition` can be called only by the factory and records each position once | `LpLocker.sol` |
 | **Immutable main-token lock** | `setAndLockMainToken` succeeds once; `mainTokenLocked` never returns to false | `FeeRouter.sol` |
 | **No mint authority** | `LaunchpadToken` mints the full supply once in its constructor and has no mint function | `LaunchpadToken.sol` |
-| **No pause or blacklist** | No pause, blacklist, freeze, or transfer-hook logic exists in the token or routers | `contracts/src/` |
+| **No pause or blacklist** | No pause, blacklist, or freeze logic exists in the token or routers. The token has no transfer tax; V1.5 dividend tokens notify their dividend pool on transfer through `LaunchpadToken._update` | `contracts/src/` |
 | **No transfer tax on the token** | The token is a standard ERC-20; the optional extra tax applies only to swaps routed through `TaxRouter` | `LaunchpadToken.sol`, `TaxRouter.sol` |
 | **Fixed fee split** | `CREATOR_BPS = 7000`, `TREASURY_BPS = 1000`, `BUYBACK_BPS = 2000` are constants | `FeeRouter.sol` |
 | **Immutable launch settings** | `feeRecipientOf`, `quoteOf`, and `extraTaxBpsOf` are written once at launch | `DirectLaunchFactory.sol` |
 | **One-shot wiring** | Locker factory, fee router wiring, and tax router pointers lock after first set | `LpLocker.sol`, `FeeRouter.sol` |
-| **No admin on dividends** | `HolderDividendFactory` and `HolderDividendPool` have no owner | `HolderDividendFactory.sol`, `HolderDividendPool.sol` |
+| **No admin on dividends** | V1.4: `HolderDividendFactory` and `HolderDividendPool` have no owner. V1.5: the `HolderDividendPool` clones have no owner, but `HolderDividendFactory` inherits `Ownable2Step` and has one owner-only, one-shot call, `setTaxRouter` | `HolderDividendFactory.sol`, `HolderDividendPool.sol` |
 
 Live confirmation: all six V1.4 contracts are Sourcify `exact_match` on X Layer 196, the wiring locks are set, and all launched LP NFTs are owned by `LpLocker` (`0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb`). Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
 

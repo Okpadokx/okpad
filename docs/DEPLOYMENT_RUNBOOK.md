@@ -50,7 +50,9 @@ node scripts/check-manifests.mjs
 node scripts/check-rpc-health.mjs
 ```
 
-## 4. Mainnet (196) deployment sequence
+## 4. Mainnet (196) deployment sequence (historical V1.4 record)
+
+> This section records how V1.4 was deployed. The V1.5 scripts differ; see [section 4a](#4a-v15-mainnet-196-deployment-sequence).
 
 ```bash
 cd contracts
@@ -82,6 +84,61 @@ forge script script/DeployHolderDividends.s.sol --rpc-url https://rpc.xlayer.tec
 
 The live deployment followed this order; the transaction list is in `deployments/xlayer-196.json`.
 
+## 4a. V1.5 Mainnet (196) deployment sequence
+
+`DeployMainnet.s.sol` deploys the whole V1.5 set in one broadcast, including `LaunchpadTokenDeployer` and the automatic `HolderDividendFactory`. `PLATFORM_TREASURY` is required and must be `0x3679a78B588e75877017875Da74ea62ea966239A`.
+
+```bash
+cd contracts
+PRIVATE_KEY=<deployer_key> PLATFORM_TREASURY=0x3679a78B588e75877017875Da74ea62ea966239A \
+  forge script script/DeployMainnet.s.sol \
+  --rpc-url https://rpc.xlayer.tech \
+  --broadcast
+```
+
+Order inside the script:
+
+1. Deploy `FeeRouter(owner, platformTreasury, WOKB, SwapRouter02, V3Factory)`.
+2. Deploy `LpLocker(owner, NPM, WOKB, SwapRouter02, FeeRouter)`.
+3. Deploy `LaunchpadTokenDeployer(owner)`.
+4. Deploy `DirectLaunchFactory(owner, FeeRouter, LpLocker, NPM, V3Factory, SwapRouter02, WOKB, LaunchpadTokenDeployer)`.
+5. `LaunchpadTokenDeployer.setFactory(DirectLaunchFactory)` (one-shot).
+6. Deploy `TaxRouter(DirectLaunchFactory, FeeRouter, SwapRouter02, WOKB)`.
+7. Deploy `HolderDividendFactory(owner, FeeRouter, DirectLaunchFactory, LpLocker, SwapRouter02, NPM, V3Factory, WOKB)`.
+8. `HolderDividendFactory.setTaxRouter(TaxRouter)` (one-shot).
+9. `LpLocker.setFactory(DirectLaunchFactory)` (one-shot).
+10. `FeeRouter.setWiring(DirectLaunchFactory, LpLocker)` (one-shot).
+11. `FeeRouter.setTaxRouter(TaxRouter)` (one-shot).
+12. `DirectLaunchFactory.setDividendFactory(HolderDividendFactory)` (one-shot).
+13. `DirectLaunchFactory.setQuote(...)` for the 28 configured non-WOKB quote assets (29 quotes including WOKB).
+
+Holder dividends are not deployed separately. `DeployHolderDividends.s.sol` exists only for a standalone `HolderDividendFactory` deployment. It requires `PRIVATE_KEY`, `FEE_ROUTER`, `LAUNCH_FACTORY`, `LP_LOCKER`, `SWAP_ROUTER`, `POSITION_MANAGER`, `V3_FACTORY`, and `WOKB`, plus optional `TAX_ROUTER`, and deploys `HolderDividendFactory(owner, feeRouter, launchFactory, lpLocker, swapRouter, positionManager, v3Factory, wokb)`.
+
+V1.5 constructor arguments for Sourcify verification:
+
+| Contract | Constructor arguments |
+| --- | --- |
+| `FeeRouter` | `owner, platformTreasury, wokb, swapRouter, v3Factory` |
+| `LpLocker` | `owner, positionManager, wokb, swapRouter, feeRouter` |
+| `LaunchpadTokenDeployer` | `owner` |
+| `DirectLaunchFactory` | `owner, feeRouter, lpLocker, positionManager, v3Factory, swapRouter, wokb, tokenDeployer` |
+| `TaxRouter` | `factory, feeRouter, swapRouter, wokb` |
+| `HolderDividendFactory` | `owner, feeRouter, launchFactory, lpLocker, swapRouter, positionManager, v3Factory, wokb` |
+| `HolderDividendPool` implementation | none |
+
+V1.5 post-deployment checks, in addition to section 6:
+
+- `LaunchpadTokenDeployer.factory() == DirectLaunchFactory`, `LaunchpadTokenDeployer.factoryLocked() == true`, and `DirectLaunchFactory.tokenDeployer() == LaunchpadTokenDeployer`. Verify `LaunchpadTokenDeployer` on Sourcify.
+- `DirectLaunchFactory.dividendFactory() == HolderDividendFactory` and `dividendFactoryLocked() == true`.
+- `HolderDividendFactory.taxRouter() == TaxRouter`.
+- `FeeRouter.platformTreasury() == 0x3679a78B588e75877017875Da74ea62ea966239A`.
+
+Keeper configuration after the V1.5 deployment:
+
+- The keeper's built-in fallback addresses and start block are the V1.4 deployment (`keeper/src/config.ts`). It reads `deployments/xlayer-196.json` (`KEEPER_DEPLOYMENT_PATH`, default `../deployments/xlayer-196.json`), and the GitHub Actions workflow can override addresses with the repository variables `KEEPER_FACTORY`, `KEEPER_LP_LOCKER`, `KEEPER_FEE_ROUTER`, `KEEPER_DIVIDEND_FACTORY`, `KEEPER_TAX_ROUTER`, `KEEPER_SWAP_ROUTER`, and `KEEPER_START_BLOCK`.
+- After V1.5 is deployed, update `deployments/xlayer-196.json` with the V1.5 `DirectLaunchFactory`, `LpLocker`, `FeeRouter`, `HolderDividendFactory`, and deployment block, or set the `KEEPER_*` repository variables to those V1.5 values, including `KEEPER_START_BLOCK` = the V1.5 deployment block.
+- Reset or archive the keeper state on the `keeper-state` branch so scans start from the V1.5 deployment block, then run one dry run (`workflow_dispatch` with `dry_run`) and confirm the reported addresses are the V1.5 ones before live runs.
+
 ## 5. Sourcify verification
 
 Verify each deployed address against the same compiler settings. Example with Foundry:
@@ -93,7 +150,7 @@ forge verify-contract <address> src/FeeRouter.sol:FeeRouter \
   --constructor-args $(cast abi-encode "c(address,address,address,address,address)" <owner> <treasury> <WOKB> <SwapRouter02> <V3Factory>)
 ```
 
-Constructor arguments per contract:
+Constructor arguments per contract (historical V1.4 record; V1.5 arguments are in section 4a):
 
 | Contract | Constructor arguments |
 | --- | --- |
@@ -172,4 +229,4 @@ The web app lists Testnet 1952 in its network switcher, but counters stay at zer
 
 ## 9. Fee collection
 
-`LpLocker.collectFeesForToken(token)` is permissionless. `contracts/script/CollectFees.s.sol` simulates the call unless the operator sets `PRIVATE_KEY`.
+`LpLocker.collectFeesForToken(token)` is permissionless for standard tokens. For V1.5 Holder Dividends tokens, `LpLocker` reverts with `OnlyAuthorizedCollector()` unless the caller is the token's dividend pool; anyone can instead call the pool's `syncRewards()`, which collects the fees. `contracts/script/CollectFees.s.sol` simulates the call unless the operator sets `PRIVATE_KEY`.

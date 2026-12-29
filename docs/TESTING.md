@@ -1,5 +1,7 @@
 # Testing & Verification Runbook
 
+> **Historical V1.4 snapshot:** Suite descriptions below that mention staking, stakers, or treasury-only claims describe the V1.4 contracts. V1.5 replaces staking with automatic time-weighted holder dividends and makes treasury sweeps permissionless; see [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md).
+
 OKPad ships with four independent verification layers: Foundry unit/fuzz/invariant suites, `@okpad/sdk` unit tests, offline ABI & manifest parity checks, and a live X Layer Mainnet `196` on-chain verifier.
 
 ## 1. Smart Contract Tests (Foundry)

@@ -66,7 +66,7 @@ const plan = await buildPartnerLaunchPlan(
 );
 
 // plan.tx = { to, data, value, chainId: 196, valueHex }
-// plan.feeRecipient = predicted HolderDividendPool when Holder Dividends are enabled
+// plan.feeRecipient = HolderDividendFactory when Holder Dividends are enabled
 // plan.startingMarketCap = preset starting market cap in the quote asset
 ```
 
