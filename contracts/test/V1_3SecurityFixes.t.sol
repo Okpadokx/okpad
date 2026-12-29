@@ -96,132 +96,65 @@ contract V1_3SecurityFixesTest is Test {
     // Fix 1 & 2: Executor-only buybacks + explicit validated V3 path
     // -------------------------------------------------------------------------
 
-    function test_V13_BuybackExecutorAccessAndRotation() public {
-        assertEq(feeRouter.buybackExecutor(), owner);
+    function test_V13_AutoBuybackRouteAndParameterAccessControl() public {
+        // Non-owner cannot configure routes or buyback parameters
+        vm.prank(attacker);
+        vm.expectRevert();
+        feeRouter.setBuybackSchedule(10 minutes, 3 days, 0.1 ether, 10 ether);
 
         vm.prank(attacker);
         vm.expectRevert();
-        feeRouter.setBuybackExecutor(attacker);
-
-        vm.prank(owner);
-        vm.expectRevert(FeeRouter.ZeroAddress.selector);
-        feeRouter.setBuybackExecutor(address(0));
-
-        vm.prank(owner);
-        feeRouter.setBuybackExecutor(executor);
-        assertEq(feeRouter.buybackExecutor(), executor);
+        feeRouter.setQuoteConversionRoute(address(quote), 500, address(0), 0, 50, 10e6, 1000e6);
 
         (address mainToken,) = _launch(creator, address(wokb), creator, bytes32("main1"));
         vm.prank(owner);
         feeRouter.setAndLockMainToken(mainToken);
 
-        npm.seedRouter(mainToken, address(swapRouter), 100_000_000 ether);
         vm.deal(address(locker), 2 ether);
         vm.prank(address(locker));
         feeRouter.routeFee{value: 2 ether}(mainToken, creator);
-        // pendingBuybackOKB == 0.4 ether
+        assertEq(feeRouter.pendingBuybackOKB(), 0.4 ether);
 
-        // Stranger and old executor (owner) cannot execute
-        vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurn(0.4 ether, 1);
-
-        vm.prank(owner);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurn(0.4 ether, 1);
-
-        // Invalid amounts revert
-        vm.startPrank(executor);
-        vm.expectRevert(FeeRouter.InvalidAmount.selector);
-        feeRouter.executeBuybackAndBurn(0, 1);
-
-        vm.expectRevert(FeeRouter.InvalidAmount.selector);
-        feeRouter.executeBuybackAndBurn(0.4 ether + 1, 1);
-
-        // Chunked execution: spend 0.15 ether first, leaving 0.25 ether
-        uint256 burned1 = feeRouter.executeBuybackAndBurn(0.15 ether, 1_500 ether);
-        assertEq(burned1, 1_500 ether);
-        assertEq(feeRouter.pendingBuybackOKB(), 0.25 ether);
-
-        // Spend remaining 0.25 ether
-        uint256 burned2 = feeRouter.executeBuybackAndBurn(0.25 ether, 2_500 ether);
-        assertEq(burned2, 2_500 ether);
-        assertEq(feeRouter.pendingBuybackOKB(), 0);
-        assertEq(feeRouter.totalOkbSpentOnBuybacks(), 0.4 ether);
-        assertEq(feeRouter.totalMainTokenBurned(), 4_000 ether);
-        vm.stopPrank();
+        // Permissionless pokeBuyback enforces TWAP guard (no unguarded executor drain)
+        vm.expectRevert(FeeRouter.TwapUnavailable.selector);
+        feeRouter.pokeBuyback();
     }
 
-    function test_V13_QuoteBuybackPathValidationAndMultiHop() public {
+    function test_V13_QuoteConversionRouteValidation() public {
         (address mainToken,) = _launch(creator, address(wokb), creator, bytes32("main2"));
-        (address quoteToken,) = _launch(creator, address(quote), creator, bytes32("qt2"));
-
         vm.prank(owner);
         feeRouter.setAndLockMainToken(mainToken);
 
-        // Register a 2-hop route: quote -(3000)-> hopToken -(500)-> wokb (and a 1-hop 3000 pool)
-        (address a0, address a1) = address(quote) < address(hopToken)
-            ? (address(quote), address(hopToken))
-            : (address(hopToken), address(quote));
+        (address a0, address a1) = address(quote) < address(hopToken) ? (address(quote), address(hopToken)) : (address(hopToken), address(quote));
+        (address b0, address b1) = address(hopToken) < address(wokb) ? (address(hopToken), address(wokb)) : (address(wokb), address(hopToken));
         v3Factory.registerPool(a0, a1, 3000, address(0x1111));
-        (address b0, address b1) = address(hopToken) < address(wokb)
-            ? (address(hopToken), address(wokb))
-            : (address(wokb), address(hopToken));
         v3Factory.registerPool(b0, b1, 500, address(0x2222));
 
-        // Seed swapRouter
-        wokb.deposit{value: 10 ether}();
-        wokb.transfer(address(swapRouter), 10 ether);
-        npm.seedRouter(mainToken, address(swapRouter), 100_000_000 ether);
-
-        // Route 100_000_000 quote -> 20_000_000 pendingBuybackQuote
-        quote.mint(address(locker), 100_000_000);
-        vm.startPrank(address(locker));
-        quote.approve(address(feeRouter), 100_000_000);
-        feeRouter.routeFeeToken(quoteToken, creator, address(quote), 100_000_000);
-        vm.stopPrank();
-
-        bytes memory validTwoHop = abi.encodePacked(address(quote), uint24(3000), address(hopToken), uint24(500), address(wokb));
-
-        // Attacker blocked
-        vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, validTwoHop, 1, 1);
-
         vm.startPrank(owner);
-        // Zero minWokbOut or zero minTokensOut reverts
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, validTwoHop, 0, 1);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, validTwoHop, 1, 0);
+        // Invalid deviation (< 25 bps or > 1000 bps)
+        vm.expectRevert(FeeRouter.InvalidParameter.selector);
+        feeRouter.setQuoteConversionRoute(address(quote), 3000, address(hopToken), 500, 10, 1e6, 100e6);
+        vm.expectRevert(FeeRouter.InvalidParameter.selector);
+        feeRouter.setQuoteConversionRoute(address(quote), 3000, address(hopToken), 500, 1001, 1e6, 100e6);
 
-        // Bad path length
-        vm.expectRevert(FeeRouter.InvalidRoute.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, hex"1234", 1, 1);
-
-        // Wrong start token
-        bytes memory wrongStart = abi.encodePacked(address(hopToken), uint24(500), address(wokb));
-        vm.expectRevert(FeeRouter.InvalidRoute.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, wrongStart, 1, 1);
-
-        // Wrong end token
-        bytes memory wrongEnd = abi.encodePacked(address(quote), uint24(3000), address(hopToken));
-        vm.expectRevert(FeeRouter.InvalidRoute.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, wrongEnd, 1, 1);
-
-        // Non-existent pool in path
-        bytes memory missingPool = abi.encodePacked(address(quote), uint24(500), address(wokb));
+        // Missing direct pool reverts NoRoute
         vm.expectRevert(FeeRouter.NoRoute.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, missingPool, 1, 1);
+        feeRouter.setQuoteConversionRoute(address(quote), 500, address(0), 0, 50, 1e6, 100e6);
 
-        // Valid 2-hop chunked buyback (10_000_000 of 20_000_000)
-        uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
-        uint256 burned = feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, validTwoHop, 1_000, 10_000_000);
-        assertEq(burned, 10_000_000);
-        assertEq(feeRouter.pendingBuybackQuote(address(quote)), 10_000_000);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
-        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
+        // 2-hop without secondPoolFee reverts InvalidParameter
+        vm.expectRevert(FeeRouter.InvalidParameter.selector);
+        feeRouter.setQuoteConversionRoute(address(quote), 3000, address(hopToken), 0, 100, 1e6, 100e6);
+
+        // Valid 2-hop route configures cleanly
+        feeRouter.setQuoteConversionRoute(address(quote), 3000, address(hopToken), 500, 100, 1e6, 100e6);
+        (address inter, uint24 fee1, uint24 fee2, uint16 dev,, uint256 minQ, uint256 maxQ) =
+            feeRouter.quoteConversionRoutes(address(quote));
+        assertEq(inter, address(hopToken));
+        assertEq(fee1, 3000);
+        assertEq(fee2, 500);
+        assertEq(dev, 100);
+        assertEq(minQ, 1e6);
+        assertEq(maxQ, 100e6);
         vm.stopPrank();
     }
 

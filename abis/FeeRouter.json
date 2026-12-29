@@ -244,6 +244,19 @@
   },
   {
     "type": "function",
+    "name": "MIN_ROUTE_DEVIATION_BPS_BOUND",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MIN_TWAP_WINDOW_BOUND",
     "inputs": [],
     "outputs": [
@@ -277,6 +290,32 @@
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "SHORT_TWAP_WINDOW",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "TARGET_ORACLE_CARDINALITY",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "stateMutability": "view"
@@ -335,13 +374,26 @@
   },
   {
     "type": "function",
-    "name": "buybackExecutor",
+    "name": "buybackEpochBudget",
     "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "address",
-        "internalType": "address"
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "buybackEpochStart",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -532,69 +584,6 @@
       }
     ],
     "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "executeBuybackAndBurn",
-    "inputs": [
-      {
-        "name": "amountIn",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "minTokensOut",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "tokensBurned",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "executeBuybackAndBurnQuote",
-    "inputs": [
-      {
-        "name": "quote",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "amountIn",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "path",
-        "type": "bytes",
-        "internalType": "bytes"
-      },
-      {
-        "name": "minWokbOut",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "minTokensOut",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "tokensBurned",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -835,9 +824,29 @@
     ],
     "outputs": [
       {
+        "name": "intermediate",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
         "name": "poolFee",
         "type": "uint24",
         "internalType": "uint24"
+      },
+      {
+        "name": "secondPoolFee",
+        "type": "uint24",
+        "internalType": "uint24"
+      },
+      {
+        "name": "maxDeviationBps",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "lastConvertTime",
+        "type": "uint64",
+        "internalType": "uint64"
       },
       {
         "name": "minQuoteAmount",
@@ -848,11 +857,6 @@
         "name": "maxQuoteAmount",
         "type": "uint256",
         "internalType": "uint256"
-      },
-      {
-        "name": "lastConvertTime",
-        "type": "uint64",
-        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -943,19 +947,6 @@
   },
   {
     "type": "function",
-    "name": "setBuybackExecutor",
-    "inputs": [
-      {
-        "name": "executor_",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
     "name": "setBuybackPriceGuard",
     "inputs": [
       {
@@ -1018,6 +1009,21 @@
         "name": "poolFee",
         "type": "uint24",
         "internalType": "uint24"
+      },
+      {
+        "name": "intermediate",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "secondPoolFee",
+        "type": "uint24",
+        "internalType": "uint24"
+      },
+      {
+        "name": "maxDeviationBps",
+        "type": "uint16",
+        "internalType": "uint16"
       },
       {
         "name": "minQuoteAmount",
@@ -1374,25 +1380,6 @@
   },
   {
     "type": "event",
-    "name": "BuybackExecutorUpdated",
-    "inputs": [
-      {
-        "name": "oldExecutor",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "newExecutor",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
     "name": "BuybackPriceGuardUpdated",
     "inputs": [
       {
@@ -1568,37 +1555,6 @@
   },
   {
     "type": "event",
-    "name": "QuoteBuybackAndBurn",
-    "inputs": [
-      {
-        "name": "quote",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "quoteSpent",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "okbOut",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "tokensBurned",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
     "name": "QuoteConversionRouteUpdated",
     "inputs": [
       {
@@ -1612,6 +1568,24 @@
         "type": "uint24",
         "indexed": false,
         "internalType": "uint24"
+      },
+      {
+        "name": "intermediate",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "secondPoolFee",
+        "type": "uint24",
+        "indexed": false,
+        "internalType": "uint24"
+      },
+      {
+        "name": "maxDeviationBps",
+        "type": "uint16",
+        "indexed": false,
+        "internalType": "uint16"
       },
       {
         "name": "minQuoteAmount",
@@ -1827,11 +1801,6 @@
   },
   {
     "type": "error",
-    "name": "InvalidRoute",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "MainTokenAlreadyLocked",
     "inputs": []
   },
@@ -1847,17 +1816,7 @@
   },
   {
     "type": "error",
-    "name": "NothingToBuyback",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "NothingToClaim",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "OnlyBuybackExecutor",
     "inputs": []
   },
   {
@@ -1891,6 +1850,11 @@
         "internalType": "address"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "PartialFillTooSmall",
+    "inputs": []
   },
   {
     "type": "error",
@@ -1966,11 +1930,6 @@
   {
     "type": "error",
     "name": "ZeroFee",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "ZeroMinOut",
     "inputs": []
   }
 ]

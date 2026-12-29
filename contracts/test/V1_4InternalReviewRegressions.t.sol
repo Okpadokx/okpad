@@ -67,7 +67,6 @@ contract V1_4InternalReviewRegressionsTest is Test {
         feeRouter.setTaxRouter(address(taxRouter));
         divFactory.setTaxRouter(address(taxRouter));
         factory.setDividendFactory(address(divFactory));
-        feeRouter.setBuybackExecutor(executor);
         factory.setQuote(address(quote), true, 6, 3_000e6, 9_375e6, 18_750e6);
         vm.stopPrank();
 
@@ -250,17 +249,12 @@ contract V1_4InternalReviewRegressionsTest is Test {
         vm.prank(address(locker));
         feeRouter.routeFee{value: 2 ether}(mainToken, creator);
 
-        // Attacker cannot trigger buyback
+        // No unguarded executor bypass: pokeBuyback enforces TWAP guard
         vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurn(0.1 ether, 1);
+        vm.expectRevert(FeeRouter.TwapUnavailable.selector);
+        feeRouter.pokeBuyback();
 
-        // Zero minTokensOut rejected even for executor
-        vm.prank(executor);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurn(0.1 ether, 0);
-
-        // Rigged quote route (wrong terminal token) rejected
+        // Rigged quote route cannot be configured by attacker or without canonical pools
         vm.prank(creator);
         (address usdcTok,,) = factory.launchQuoted{value: 0.01 ether}(
             "UsdcRev", "UREV", "ipfs://urev", creator, 0, bytes32("urev-1"), 0, address(quote), 0, 0
@@ -271,9 +265,12 @@ contract V1_4InternalReviewRegressionsTest is Test {
         feeRouter.routeFeeToken(usdcTok, creator, address(quote), 1_000e6);
         vm.stopPrank();
 
-        bytes memory riggedPath = abi.encodePacked(address(quote), uint24(500), address(attacker));
-        vm.prank(executor);
-        vm.expectRevert(FeeRouter.InvalidRoute.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 100e6, riggedPath, 1, 1);
+        vm.prank(attacker);
+        vm.expectRevert();
+        feeRouter.setQuoteConversionRoute(address(quote), 500, address(attacker), 500, 100, 1e6, 100e6);
+
+        vm.prank(owner);
+        vm.expectRevert(FeeRouter.NoRoute.selector);
+        feeRouter.setQuoteConversionRoute(address(quote), 500, address(attacker), 500, 100, 1e6, 100e6);
     }
 }

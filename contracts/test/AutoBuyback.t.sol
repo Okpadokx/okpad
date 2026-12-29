@@ -30,6 +30,8 @@ contract AutoBuybackMockV3Pool is IUniswapV3Pool {
     uint160 public spotSqrtPriceX96;
     int24 public spotTick;
     int24 public twapTick;
+    int24 public shortTwapTick;
+    bool public useCustomShortTwap;
     bool public twapEnabled;
     uint32 public oldestObsTs;
     uint16 public observationCardinality = 1;
@@ -55,10 +57,16 @@ contract AutoBuybackMockV3Pool is IUniswapV3Pool {
     function setTwap(int24 twapTick_, uint32 ageSeconds) external {
         twapEnabled = true;
         twapTick = twapTick_;
+        useCustomShortTwap = false;
         observationCardinality = observationCardinalityNext > 1 ? observationCardinalityNext : 10;
         unchecked {
             oldestObsTs = uint32(block.timestamp) - ageSeconds;
         }
+    }
+
+    function setShortTwap(int24 shortTwapTick_) external {
+        shortTwapTick = shortTwapTick_;
+        useCustomShortTwap = true;
     }
 
     function disableTwap() external {
@@ -89,7 +97,8 @@ contract AutoBuybackMockV3Pool is IUniswapV3Pool {
         tickCumulatives = new int56[](secondsAgos.length);
         secondsPerLiquidityCumulativeX128s = new uint160[](secondsAgos.length);
         for (uint256 i = 0; i < secondsAgos.length; i++) {
-            tickCumulatives[i] = -int56(twapTick) * int56(uint56(secondsAgos[i]));
+            int24 t = (useCustomShortTwap && secondsAgos.length == 3 && i == 1) ? shortTwapTick : twapTick;
+            tickCumulatives[i] = -int56(t) * int56(uint56(secondsAgos[i]));
         }
     }
 
@@ -302,8 +311,8 @@ contract AutoBuybackTest is Test {
         vm.prank(keeper);
         (uint256 okbSpent, uint256 burned, uint256 reward) = router.pokeBuyback();
 
-        assertEq(okbSpent, 0.0495 ether); // 0.05 OKB clip minus 0.0005 OKB maxReward reserve
-        assertEq(reward, 0.000495 ether); // 1% cap of 0.0495 OKB actual spend; 0.000005 OKB rolled back
+        assertEq(okbSpent, 0.04995 ether); // 0.05 OKB clip minus 0.00005 OKB maxReward reserve
+        assertEq(reward, 0.00005 ether); // default 0.00005 OKB flat reward (< 0.5% cap of 0.04995 OKB)
         assertEq(keeper.balance, keeperBalBefore + reward);
         assertGt(burned, 0);
         assertEq(mainToken.totalSupply(), supplyBefore); // totalSupply unchanged
@@ -533,7 +542,7 @@ contract AutoBuybackTest is Test {
         router.convertQuoteToBuyback(address(usdc));
 
         // Owner configures direct 500-bps USDC/WOKB route (min 10 USDC, max 1000 USDC)
-        router.setQuoteConversionRoute(address(usdc), 500, 10e6, 1000e6);
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 50, 10e6, 1000e6);
         assertEq(usdcPool.observationCardinalityNext(), router.DEFAULT_ORACLE_CARDINALITY());
 
         // Partial fill (50%) converts 5 USDC -> ~0.1 OKB into pendingBuybackOKB
@@ -555,7 +564,7 @@ contract AutoBuybackTest is Test {
         router.convertQuoteToBuyback(address(usdc));
 
         // Owner can disable route with poolFee == 0
-        router.setQuoteConversionRoute(address(usdc), 0, 0, 0);
+        router.setQuoteConversionRoute(address(usdc), 0, address(0), 0, 0, 0, 0);
         vm.warp(block.timestamp + 15 minutes);
         vm.prank(keeper);
         vm.expectRevert(FeeRouter.QuoteRouteNotConfigured.selector);
@@ -576,7 +585,7 @@ contract AutoBuybackTest is Test {
         vm.expectRevert();
         router.setBuybackPriceGuard(30 minutes, 5 minutes, 400);
         vm.expectRevert();
-        router.setQuoteConversionRoute(address(usdc), 500, 10e6, 100e6);
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 50, 10e6, 100e6);
         vm.stopPrank();
 
         // Out-of-bounds schedule rejected
@@ -633,8 +642,9 @@ contract AutoBuybackTest is Test {
     function test_GrowMainPoolOracleIsPermissionless() public {
         _lockMainWithTwap(1800);
         vm.prank(keeper);
-        router.growMainPoolOracle(600);
         assertEq(mainPool.observationCardinalityNext(), 600);
+        router.growMainPoolOracle(router.TARGET_ORACLE_CARDINALITY());
+        assertEq(mainPool.observationCardinalityNext(), 2000);
     }
 
     // -------------------------------------------------------------------------
@@ -678,7 +688,7 @@ contract AutoBuybackTest is Test {
     function testFuzz_PartialFillConservesEveryWei(uint96 feeRaw, uint16 fillBpsRaw) public {
         _lockMainWithTwap(1800);
         uint256 fee = bound(uint256(feeRaw), 0.25 ether, 500 ether); // pending >= 0.05 ether
-        uint16 fillBps = uint16(bound(fillBpsRaw, 500, 10_000)); // 5%..100%
+        uint16 fillBps = uint16(bound(fillBpsRaw, 2600, 10_000)); // 26%..100% (>= minFill)
 
         _routeOkb(fee);
         swapRouter.setFillBps(fillBps);
@@ -700,5 +710,165 @@ contract AutoBuybackTest is Test {
             router.totalCreatorFeesAccrued() + router.totalTreasuryFeesAccrued() + router.pendingBuybackOKB()
                 + router.totalOkbSpentOnBuybacks() + router.totalBuybackCallerRewardsPaid()
         );
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Adversarial review fix regressions (HIGH-1..3, MEDIUM-1..2, LOW-1)
+    // -------------------------------------------------------------------------
+
+    function test_LOW1_DefaultCallerRewardAndCap() public view {
+        assertEq(router.buybackCallerReward(), 0.00005 ether);
+        assertEq(router.buybackCallerRewardMaxBps(), 50);
+    }
+
+    function test_HIGH1_DefaultOracleCardinality600AndTarget2000() public {
+        assertEq(router.DEFAULT_ORACLE_CARDINALITY(), 600);
+        assertEq(router.TARGET_ORACLE_CARDINALITY(), 2000);
+        router.setAndLockMainToken(address(mainToken));
+        assertEq(mainPool.observationCardinalityNext(), 600);
+    }
+
+    function test_HIGH2_DustFillDoesNotBurnCooldownInPokeAndConvert() public {
+        _lockMainWithTwap(1800);
+        _routeOkb(5 ether); // pending = 1 OKB, clip = 0.05 OKB, minFill = 0.025 OKB
+
+        // 1% fill (100 bps) of 0.05 OKB = 0.0005 OKB < 0.025 OKB -> must revert and preserve cooldown
+        swapRouter.setFillBps(100);
+        vm.prank(keeper);
+        vm.expectRevert(FeeRouter.PartialFillTooSmall.selector);
+        router.pokeBuyback();
+        assertEq(router.lastBuybackTime(), 0, "cooldown must not be consumed on dust fill");
+
+        // Restore full fill -> immediately succeeds without waiting 15 minutes
+        swapRouter.setFillBps(10_000);
+        vm.prank(keeper);
+        (uint256 spent,,) = router.pokeBuyback();
+        assertGt(spent, 0);
+        assertEq(router.lastBuybackTime(), uint64(block.timestamp));
+
+        // Same dust-fill protection for convertQuoteToBuyback
+        usdcPool.setTwap(usdcPool.twapTick(), 1800);
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 50, 10e6, 1000e6);
+        LaunchpadToken usdcTok = new LaunchpadToken("USDC Meme", "UM", address(this));
+        factory.register(address(usdcTok), creator, address(usdc));
+        usdc.mint(locker, 100e6);
+        vm.startPrank(locker);
+        usdc.approve(address(router), 100e6);
+        router.routeFeeToken(address(usdcTok), creator, address(usdc), 100e6);
+        vm.stopPrank();
+        swapRouter.setFillBps(100); // 1% fill = 0.1 USDC < 5 USDC
+        vm.prank(keeper);
+        vm.expectRevert(FeeRouter.PartialFillTooSmall.selector);
+        router.convertQuoteToBuyback(address(usdc));
+        (,,,, uint64 lastConv,,) = router.quoteConversionRoutes(address(usdc));
+        assertEq(lastConv, 0, "quote cooldown must not be consumed on dust fill");
+    }
+
+    function test_HIGH3_TwoHopQuoteConversionAndPerRouteDeviation() public {
+        _lockMainWithTwap(1800);
+        usdcPool.setTwap(usdcPool.twapTick(), 1800);
+        // Configure direct USDC -> WOKB(500) with 50 bps deviation
+        router.setQuoteConversionRoute(address(usdc), 500, address(0), 0, 50, 5e6, 2500e6);
+
+        // Deploy a mock xStock (18 dec) with xStock/USDC(500) pool (1 xStock = 100 USDC)
+        MockQuoteERC20 xStock = new MockQuoteERC20("Wrapped TSLA", "wTSLAx", 18);
+        xStock.mint(address(swapRouter), 1_000_000 ether);
+        usdc.mint(address(swapRouter), 10_000_000e6);
+        LaunchpadToken xTok = new LaunchpadToken("XStock Meme", "XM", address(this));
+        factory.register(address(xTok), creator, address(xStock));
+
+        // 1e18 xStock = 100e6 USDC => ratio = 1e8 / 1e18 = 1e-10 (tick ~ -230258 if xStock < usdc)
+        int24 xTick = address(xStock) < address(usdc) ? int24(-230258) : int24(230258);
+        AutoBuybackMockV3Pool xPool = new AutoBuybackMockV3Pool(address(xStock), address(usdc), 500, xTick);
+        xPool.setTwap(xTick, 1800);
+        v3Factory.setPool(address(xStock), address(usdc), 500, address(xPool));
+
+        // Configure 2-hop route: wTSLAx -> USDC(500) -> WOKB(500), 150 bps hop1 (hop2 tightens to USDC's 50 bps)
+        router.setQuoteConversionRoute(address(xStock), 500, address(usdc), 500, 150, 0.1 ether, 10 ether);
+
+        // Route 10 wTSLAx fee -> 2 wTSLAx pending buyback
+        xStock.mint(locker, 10 ether);
+        vm.startPrank(locker);
+        xStock.approve(address(router), 10 ether);
+        router.routeFeeToken(address(xTok), creator, address(xStock), 10 ether);
+        vm.stopPrank();
+        assertEq(router.pendingBuybackQuote(address(xStock)), 2 ether);
+
+        // Displace hop 2 (USDC/WOKB) by 0.8% (> 50 bps USDC route limit, even though < 150 bps xStock limit)
+        bool usdcZfo = address(usdc) < address(wokb);
+        int24 usdcOrigTick = usdcPool.twapTick();
+        usdcPool.setSpotTick(usdcZfo ? usdcOrigTick - 80 : usdcOrigTick + 80);
+        vm.prank(keeper);
+        vm.expectRevert(FeeRouter.PriceOutOfRange.selector);
+        router.convertQuoteToBuyback(address(xStock));
+
+        // Restore hop 2 spot -> 2-hop conversion succeeds cleanly with 0 stranded USDC
+        usdcPool.setSpotTick(usdcOrigTick);
+        uint256 usdcBefore = usdc.balanceOf(address(router));
+        uint256 okbBefore = router.pendingBuybackOKB();
+
+        vm.prank(keeper);
+        (uint256 quoteSpent, uint256 okbAdded, uint256 reward) = router.convertQuoteToBuyback(address(xStock));
+        assertEq(quoteSpent, 0.1 ether);
+        assertGt(okbAdded, 0);
+        assertLe(reward, router.buybackCallerReward());
+        assertEq(usdc.balanceOf(address(router)), usdcBefore, "no stranded intermediate USDC");
+        assertEq(router.pendingBuybackOKB(), okbBefore + okbAdded);
+    }
+
+    function test_MEDIUM1_PostDumpStaleTwapSandwichBlockedByShortTwap() public {
+        _lockMainWithTwap(1800);
+        _routeOkb(5 ether);
+
+        bool zeroForOne = address(wokb) < address(mainToken);
+        int24 longTick = mainPool.twapTick();
+
+        // Simulate a 10% dump (~953 ticks) in mainToken:
+        // zeroForOne (wokb < mainToken): cheaper mainToken = HIGHER tick (+953)
+        // !zeroForOne (wokb > mainToken): cheaper mainToken = LOWER tick (-953)
+        int24 dumpedTick = zeroForOne ? longTick + 953 : longTick - 953;
+        mainPool.setShortTwap(dumpedTick);
+
+        // Attacker front-runs from dumped price (+953) back up to stale 30m TWAP (0% off 30m TWAP,
+        // which is +10% worse than the 3m short TWAP!). Must revert PriceOutOfRange!
+        mainPool.setSpotTick(longTick);
+        (bool ready,,) = router.canPokeBuyback();
+        assertFalse(ready, "canPokeBuyback must reject post-dump sandwich back to stale 30m TWAP");
+
+        vm.prank(attacker);
+        vm.expectRevert(FeeRouter.PriceOutOfRange.selector);
+        router.pokeBuyback();
+
+        // When spot is at the genuine dumped price (within 3% of short TWAP), buyback executes!
+        mainPool.setSpotTick(dumpedTick);
+        (ready,,) = router.canPokeBuyback();
+        assertTrue(ready);
+        vm.prank(keeper);
+        (uint256 spent, uint256 burned,) = router.pokeBuyback();
+        assertGt(spent, 0);
+        assertGt(burned, 0);
+    }
+
+    function test_MEDIUM2_LinearEpochBudgetSpendsReserveOverFiveDays() public {
+        _lockMainWithTwap(1800);
+        // Route 2,400 OKB fee -> 480 OKB pending buyback.
+        // Linear 5-day budget = 480 OKB / 480 intervals = 1.0 OKB per 15-min interval.
+        _routeOkb(2_400 ether);
+        assertEq(router.nextBuybackAmount(), 1 ether);
+
+        // Run 480 intervals across 5 days: every single clip is 1.0 OKB (not exponentially decaying!)
+        uint256 ts = block.timestamp;
+        for (uint256 i = 0; i < 480; i++) {
+            uint256 expectedClip = router.nextBuybackAmount();
+            assertEq(expectedClip, 1 ether, "linear clip must stay constant across epoch");
+            vm.prank(keeper);
+            router.pokeBuyback();
+            ts += 15 minutes;
+            vm.warp(ts);
+        }
+
+        // After 5 days (480 pokes), 100% of the 480 OKB reserve has been spent!
+        assertEq(router.pendingBuybackOKB(), 0, "entire reserve spent linearly over 5 days");
+        assertEq(router.buybackEpochBudget(), 480 ether);
     }
 }

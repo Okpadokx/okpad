@@ -6,6 +6,8 @@ import {
   buildPartnerLaunchPlan,
   computeDirectLaunchDeploySalt,
   directLaunchFactoryAbi,
+  encodePokeBuybackCall,
+  encodeConvertQuoteToBuybackCall,
   encodeSwapPendingTokenFeesCall,
   encodeV3Path,
   feeRouterAbi,
@@ -33,6 +35,25 @@ test("feeRouterAbi omits removed executor buyback functions (buybacks are automa
   for (const removed of ["buybackExecutor", "setBuybackExecutor", "executeBuybackAndBurn", "executeBuybackAndBurnQuote"]) {
     assert.ok(!names.includes(removed), `expected ${removed} to be removed`);
   }
+});
+
+test("pokeBuyback() encodes the permissionless buyback selector", () => {
+  const call = encodePokeBuybackCall();
+  assert.equal(call.to, A.FeeRouter);
+  assert.equal(call.value, 0n);
+  assert.equal(call.data.slice(0, 10), toFunctionSelector("pokeBuyback()"));
+  const d = decodeFunctionData({ abi: feeRouterAbi, data: call.data });
+  assert.equal(d.functionName, "pokeBuyback");
+});
+
+test("convertQuoteToBuyback(quote) encodes the permissionless quote conversion selector", () => {
+  const call = encodeConvertQuoteToBuybackCall(A.USDC);
+  assert.equal(call.to, A.FeeRouter);
+  assert.equal(call.value, 0n);
+  assert.equal(call.data.slice(0, 10), toFunctionSelector("convertQuoteToBuyback(address)"));
+  const d = decodeFunctionData({ abi: feeRouterAbi, data: call.data });
+  assert.equal(d.args[0].toLowerCase(), A.USDC.toLowerCase());
+  assert.throws(() => encodeConvertQuoteToBuybackCall(A.WOKB), /QuoteMismatch/);
 });
 
 test("encodeV3Path and validateQuoteToWokbPath validate canonical 1-3 hop routes", () => {
