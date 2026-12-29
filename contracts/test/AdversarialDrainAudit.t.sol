@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -146,6 +147,7 @@ contract AdversarialDrainAuditTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(swapRouter), address(v3Factory));
         lpLocker = new LpLocker(owner, address(positionManager), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner,
             address(feeRouter),
@@ -154,7 +156,9 @@ contract AdversarialDrainAuditTest is Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer));
+        vm.prank(owner);
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
         dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
 
@@ -979,6 +983,7 @@ contract AdversarialProtocolInvariantTest is StdInvariant, Test {
         feeRouter = new FeeRouter(address(this), treasury, address(wokb), address(swapRouter), address(v3Factory));
         lpLocker =
             new LpLocker(address(this), address(positionManager), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer2 = new LaunchpadTokenDeployer(address(this));
         factory = new DirectLaunchFactory(
             address(this),
             address(feeRouter),
@@ -987,7 +992,8 @@ contract AdversarialProtocolInvariantTest is StdInvariant, Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer2));
+        _tokenDeployer2.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
         dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
 

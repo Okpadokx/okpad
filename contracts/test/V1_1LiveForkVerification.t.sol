@@ -6,6 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -195,9 +196,11 @@ contract V1_1LiveForkVerification is Test {
         vm.startPrank(freshOwner);
         FeeRouter freshFeeRouter = new FeeRouter(freshOwner, freshTreasury, WOKB, SWAP_ROUTER, v3Factory);
         LpLocker freshLocker = new LpLocker(freshOwner, NPM, WOKB, SWAP_ROUTER, address(freshFeeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(freshOwner);
         DirectLaunchFactory freshFactory = new DirectLaunchFactory(
             freshOwner, address(freshFeeRouter), address(freshLocker), NPM, v3Factory, SWAP_ROUTER, WOKB
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(freshFactory));
         TaxRouter freshTaxRouter = new TaxRouter(address(freshFactory), address(freshFeeRouter), SWAP_ROUTER, WOKB);
         freshLocker.setFactory(address(freshFactory));
         freshFeeRouter.setWiring(address(freshFactory), address(freshLocker));

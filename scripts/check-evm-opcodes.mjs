@@ -28,6 +28,7 @@ const V1_CONTRACTS = [
   "FeeRouter.sol/FeeRouter.json",
   "LpLocker.sol/LpLocker.json",
   "DirectLaunchFactory.sol/DirectLaunchFactory.json",
+  "LaunchpadTokenDeployer.sol/LaunchpadTokenDeployer.json",
   "TaxRouter.sol/TaxRouter.json",
   "HolderDividendFactory.sol/HolderDividendFactory.json",
   "HolderDividendPool.sol/HolderDividendPool.json",
