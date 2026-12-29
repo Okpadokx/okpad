@@ -6,12 +6,12 @@ OKPad V1.1 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chai
 
 | Contract | Role | Mainnet address |
 | --- | --- | --- |
-| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` |
-| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` |
-| `FeeRouter` | Splits collected fees and holds claimable balances | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` |
-| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` |
-| `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` |
-| `HolderDividendPool` (implementation) | Template for per-token staking and dividend claim contracts | `0x0d640057570704Df3258E54C72049e12C2CACe59` |
+| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B` |
+| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c` |
+| `FeeRouter` | Splits collected fees and holds claimable balances | `0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1` |
+| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0x67F693f774667ee555c088ED2aa28C46Cb969bA5` |
+| `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74` |
+| `HolderDividendPool` (implementation) | Template for per-token staking and dividend claim contracts | `0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558` |
 | Platform Treasury | Receives the 10% treasury share and the launch fee | `0x3679a78B588e75877017875Da74ea62ea966239A` |
 
 See [`deployments/xlayer-196.json`](deployments/xlayer-196.json) for deployment transactions.

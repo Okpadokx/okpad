@@ -445,7 +445,7 @@ async function runViewport(browser, viewport, label) {
   if (launchPreview.includes("~$0 MC")) fail(`${label} launch still shows ~$0 MC`);
   await assertNoStatusDots(page, `${label} launch`);
   await page.getByRole("button", { name: "USDC", exact: true }).click();
-  await page.getByText("Uniswap V3 1% · USDC", { exact: true }).waitFor();
+  await page.getByText("USDC · 1%", { exact: true }).waitFor();
   for (let i = 0; i < 3; i++) {
     await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
   }
@@ -457,7 +457,7 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: /QQQ · wQQQx/ }).waitFor();
   await page.getByRole("button", { name: /BABA · wBABAx/ }).waitFor();
   await page.getByRole("button", { name: /NVDA · wNVDAx/ }).click();
-  await page.getByText("Uniswap V3 1% · wNVDAx", { exact: true }).waitFor();
+  await page.getByText("wNVDAx · 1%", { exact: true }).waitFor();
   for (let i = 0; i < 3; i++) {
     await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
   }
@@ -619,14 +619,14 @@ async function runViewport(browser, viewport, label) {
   if (!vision.includes("Unset (no official token deployed)")) fail(`${label} docs vision missing Unset`);
   const contracts = await page.locator("#contracts").innerText();
   for (const address of [
-    "0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
-    "0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87",
-    "0xA4863CAFbD7B000920481DE217A37bF024D1AD30",
-    "0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed",
+    "0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B",
+    "0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1",
+    "0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c",
+    "0x67F693f774667ee555c088ED2aa28C46Cb969bA5",
     "0x3679a78B588e75877017875Da74ea62ea966239A",
     "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
-    "0x55E83fdbEc49Ed22a901C843b3c66f888568F91b",
-    "0x0d640057570704Df3258E54C72049e12C2CACe59",
+    "0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74",
+    "0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558",
   ]) {
     if (!contracts.toLowerCase().includes(address.toLowerCase())) fail(`${label} docs missing ${address}`);
     const href = `https://www.okx.com/web3/explorer/xlayer/address/${address}`.toLowerCase();

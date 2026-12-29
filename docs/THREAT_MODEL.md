@@ -1,6 +1,6 @@
 # OKPad Threat Model
 
-This threat model describes what the deployed OKPad V1.1 contracts on X Layer Mainnet (`196`) do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. It is not an external audit.
+This threat model describes what the deployed OKPad V1.2 contracts on X Layer Mainnet (`196`) do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. It is not an external audit.
 
 V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limitations are listed in section 8 and in [`ARCHITECTURE.md`](./ARCHITECTURE.md#67-known-v2-limitations-on-develop).
 
@@ -42,7 +42,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 - **Off-chain boundary.** The web app, SDK, and RPC proxy are convenience layers. A compromised frontend can mislead a user about what they sign, but cannot move funds without a user signature. Users should check the contract addresses in [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md).
 - **Owner boundary.** The owner key controls launch configuration and the one-time main-token lock. It has no custody over LP or user balances.
 
-## 4. Non-custodial guarantees (V1.1)
+## 4. Non-custodial guarantees (V1.2)
 
 | Guarantee | Why it holds | Source |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 | **One-shot wiring** | Locker factory, fee router wiring, and tax router pointers lock after first set | `LpLocker.sol`, `FeeRouter.sol` |
 | **No admin on dividends** | `HolderDividendFactory` and `HolderDividendPool` have no owner | `HolderDividendFactory.sol`, `HolderDividendPool.sol` |
 
-Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLocker` (`0xA4863CAFbD7B000920481DE217A37bF024D1AD30`), and the wiring locks are set. Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
+Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLocker` (`0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c`), and the wiring locks are set. Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
 
 ## 5. Threats and mitigations
 
@@ -73,7 +73,7 @@ Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLo
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Sniping at launch | Dev buy can be bundled in the launch transaction with `minTokensOut` | V1.1 has no anti-sniper opening fee; early buyers can buy in the launch block |
+| Sniping at launch | Dev buy can be bundled in the launch transaction with `minTokensOut` | V1.2 has no anti-sniper opening fee; early buyers can buy in the launch block |
 | Sandwiching the dev buy | `minTokensOut` on the initial buy | Creator must set a sensible minimum |
 | Sandwiching fee collection swaps | None enforced: `LpLocker._swapTokenFees` uses `amountOutMinimum: 0` | A searcher can sandwich the launch-token-to-quote swap during `collectFees`, reducing quote proceeds that are split 70 / 10 / 20. LP principal is not affected |
 | Zero-output fee swap | If the swap returns 0, the token fees are stored in `pendingTokenFees` and retried later | Those pending token fees are added to `totalTokenFeesCollected` again on the retry, so that counter can overstate totals. Balances are not affected |

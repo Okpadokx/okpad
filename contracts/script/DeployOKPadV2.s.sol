@@ -17,8 +17,8 @@ contract DeployOKPadV2 is Script {
     address internal constant XLAYER_V4_UNIVERSAL_ROUTER = 0xDa00aE15d3A71466517129255255db7c0c0956d3;
 
     // Verified live X Layer Mainnet (196) OKPad V1 addresses
-    address internal constant XLAYER_FEE_ROUTER = 0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87;
-    address internal constant XLAYER_HOLDER_DIVIDEND_FACTORY = 0x55E83fdbEc49Ed22a901C843b3c66f888568F91b;
+    address internal constant XLAYER_FEE_ROUTER = 0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1;
+    address internal constant XLAYER_HOLDER_DIVIDEND_FACTORY = 0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74;
 
     // Standard deterministic CREATE2 deployer proxy (available on X Layer 196 & Foundry)
     address internal constant CREATE2_DEPLOYER = 0x4e59b44847b379578588920cA78FbF26c0B4956C;

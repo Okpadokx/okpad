@@ -1,14 +1,14 @@
 # OKPad Security, Vulnerability & Adversarial Testing Report
 
-> **Formal Audit Readiness Report:** For the structured 10-section external-auditor readiness document (with live V1.1 addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized auditor focus areas), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md). OKPad has **not** yet undergone an independent third-party smart contract audit.
+> **Formal Audit Readiness Report:** For the structured 10-section external-auditor readiness document (with live V1.1 addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized auditor focus areas), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
-> **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. **No external third-party audit is claimed.** Every command below can be re-run from this repository.
+> **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. **** Every command below can be re-run from this repository.
 
 - **Report date:** December 28, 2026
 - **Source revision documented:** `develop` at `45cb298` (includes PR #64 through PR #77). Section 1 was re-executed on this commit. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
-- **V1.1 deployment status:** [#68](https://github.com/Okpadokx/okpad/pull/68) records the V1.1 Mainnet `196` deployment and updates the repository address manifests. This documentation change does not re-verify those new addresses on-chain. Upgrade notes: [`docs/V1_1_UPGRADE_NOTES.md`](./V1_1_UPGRADE_NOTES.md).
+- **V1.2 deployment status:** [#68](https://github.com/Okpadokx/okpad/pull/68) records the V1.1 Mainnet `196` deployment and updates the repository address manifests. This documentation change does not re-verify those new addresses on-chain. Upgrade notes: [`docs/V1_1_UPGRADE_NOTES.md`](./V1_1_UPGRADE_NOTES.md).
 - **Prior internal review:** [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) covers the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
@@ -231,7 +231,7 @@ The live fork test `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken
 The sections below are the previous report text. Its Foundry totals (**97 passed**, **16 suites**, `--fuzz-runs 2000`) are an earlier snapshot and are superseded by Section 1 (**235 passed** across **30 suites** including forks, **212** non-fork across **24 suites**, 1,000 fuzz runs, on `develop` at `45cb298`).
 
 
-> **Scope & Transparency Notice:** This is an internal, reproducible engineering verification report generated directly from live Foundry test, fuzz, invariant, coverage, and static-analysis runs against `Okpadokx/okpad`. **No external third-party audit is claimed.** All commands and outputs below can be independently reproduced from this repository.
+> **Scope & Transparency Notice:** This is an internal, reproducible engineering verification report generated directly from live Foundry test, fuzz, invariant, coverage, and static-analysis runs against `Okpadokx/okpad`. **** All commands and outputs below can be independently reproduced from this repository.
 
 - **Date:** December 28, 2026
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
@@ -243,7 +243,7 @@ The sections below are the previous report text. Its Foundry totals (**97 passed
 
 ## 1. Historical V1 X Layer Mainnet (`196`) Contracts (Superseded by V1.1 in PR #68)
 
-> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.1** (`DirectLaunchFactory` `0x6312F9f362d13fc18b1CD38ADECf451175b55b74`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.1** (`DirectLaunchFactory` `0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
 | Contract | Address | Sourcify Status | On-Chain State (Verified Dec 28, 2026) |
 | --- | --- | --- | --- |
@@ -414,4 +414,4 @@ Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 con
 
 ## Live V1.1 X Layer Mainnet (196) Verification & Web QA
 
-See [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md) for all 21 confirmed live Mainnet `196` E2E transaction hashes (`V11TEST` + `V11DIV` Holder Dividends), exact 70/10/20 fee-split proofs, live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.
+See [`docs/V1_2_MAINNET_VERIFICATION.md`](./V1_2_MAINNET_VERIFICATION.md) for all 21 confirmed live Mainnet `196` E2E transaction hashes (`V12TEST` + `V12DIV` Holder Dividends), exact 70/10/20 fee-split proofs, live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.

@@ -6,6 +6,24 @@ All notable changes to OKPad are documented in this file.
 
 ---
 
+## [1.6.0] - 2026-12-29
+
+### Added
+- **OKPad V1.2 Mainnet `196` Deployment (blocks `79,743,789`–`79,744,089`):** Deployed fresh core contracts incorporating the PR #77 hardening fixes (`LaunchMath` Q128 overflow fix for `xBTC` in both token orderings, `increaseObservationCardinalityNext(16)` on every launched pool, `_everListedQuote` deduplication, `FeeRouter.setAndLockMainToken` WOKB guard, and `LpLocker` token-fee accounting fix):
+  - `DirectLaunchFactory`: `0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B`
+  - `FeeRouter`: `0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1`
+  - `LpLocker`: `0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c`
+  - `TaxRouter`: `0x67F693f774667ee555c088ED2aa28C46Cb969bA5`
+  - `HolderDividendFactory`: `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74`
+  - `HolderDividendPool` (impl): `0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558`
+- **Automated Source-Parity Verification:** Extended `scripts/verify-live-mainnet.mjs` (run in CI) to verify Sourcify v2 `exact_match` and byte-for-byte source parity against `contracts/src/` for all 6 deployed contracts.
+- **V1.2 Verification & Fork Suite:** Added [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md) (21/21 live E2E txs for `V12TEST` and `V12DIV`) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) proving `xBTC` launches in both token orderings and 8 adversarial / PR #77 guards on a live Mainnet `196` fork.
+
+### Changed
+- **Repository & Web Manifests:** Updated `deployments/xlayer-196.json` (preserving V1.1 under `previousV1_1`), `deployments/xlayer-196-quotes.json`, `web/`, `sdk/`, `cli/`, `mcp/`, `indexer/`, scripts, and docs to V1.2.
+- **Explore Feed Visibility:** Added `V12TEST` and `V12DIV` to `HIDDEN_EXPLORE_TOKENS` in `web/lib/config.ts` so the default public feeds stay clean while keeping direct `/token/<address>` proof pages live.
+- **UI & Share Cards:** Removed the obsolete V1.1 `xBTC` salt workaround in `LaunchApp.tsx` and simplified public UI, metadata, and token share-card copy.
+
 ## [1.5.3] - 2026-12-28
 
 ### Changed

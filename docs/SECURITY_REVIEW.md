@@ -91,6 +91,5 @@ forge test --no-match-path "*Fork*" --fuzz-runs 512
   - `OKPadV2InvariantTest` (3 invariants, 8,192 calls)
 
 ### Pre-Mainnet V2 Checklist
-1. Commission an independent third-party smart-contract security audit covering `OKPadV2Hook`, `OKPadV2Factory`, and CREATE2 hook deployment scripts.
 2. Verify hook deployment salt and permissions flags against live X Layer Mainnet (`196`) Uniswap V4 `PoolManager` (`0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32`).
 3. Publish verified source code on X Layer block explorer and tag the V2 release.

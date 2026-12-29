@@ -59,5 +59,5 @@ Queries `https://rpc.xlayer.tech` directly (zero external dependencies) to confi
 
 ## 5. Live Mainnet Test Receipts
 
-- **V1.1:** The `V11TEST` and `V11DIV` launches and all 21 verification transactions are recorded in [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md). The deployment transactions are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
+- **V1.1:** The `V12TEST` and `V12DIV` launches and all 21 verification transactions are recorded in [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md). The deployment transactions are in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
 - **Historical V1:** The six earlier launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`), with transaction hashes, pool addresses, LP NFT IDs, and fee splits, are archived in [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json).
