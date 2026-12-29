@@ -14,12 +14,24 @@ import {ISwapRouter02, IWOKB} from "./interfaces/uniswap/IUniswapV3.sol";
 contract TaxRouter is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
+    /// @notice Uniswap V3 fee tier of every OKPad pool, 10,000 (1%).
+    /// @dev Anyone can call. Never reverts.
     uint24 public constant POOL_FEE = 10_000;
+    /// @notice Denominator for basis-point values (100% = 10,000).
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant BPS_DENOMINATOR = 10_000;
 
+    /// @notice DirectLaunchFactory used to read each token's quote asset, extra tax, and fee recipient.
+    /// @dev Anyone can call. Never reverts.
     IDirectLaunchFactory public immutable factory;
+    /// @notice FeeRouter that receives the collected tax and splits it 70/10/20.
+    /// @dev Anyone can call. Never reverts.
     IFeeRouter public immutable feeRouter;
+    /// @notice Uniswap V3 SwapRouter02 that executes the swaps.
+    /// @dev Anyone can call. Never reverts.
     ISwapRouter02 public immutable swapRouter;
+    /// @notice Wrapped OKB.
+    /// @dev Anyone can call. Never reverts.
     address public immutable wokb;
 
     error ZeroAddress();
@@ -41,6 +53,15 @@ contract TaxRouter is ReentrancyGuard {
         wokb = wokb_;
     }
 
+    /// @notice Buys a WOKB-quoted launch token with the attached OKB, takes the token's extra tax from the OKB,
+    ///         and sends the tokens to the caller.
+    /// @dev Anyone can call with OKB. The tax is sent to FeeRouter.
+    /// @param token Launch token to buy. Its quote asset must be WOKB.
+    /// @param minTokensOut Minimum tokens the caller accepts.
+    /// @return tokensOut Tokens received by the caller.
+    /// @dev Reverts with `ZeroAmount` if no OKB is sent or the amount left after tax is zero, `NativeMismatch`
+    ///      if the token is not quoted in WOKB (including unknown tokens), and `Slippage` if fewer than
+    ///      `minTokensOut` tokens are received. Also reverts if the swap or the tax routing fails.
     function buyWithOkb(address token, uint256 minTokensOut) external payable nonReentrant returns (uint256 tokensOut) {
         if (msg.value == 0) revert ZeroAmount();
         if (factory.quoteOf(token) != wokb) revert NativeMismatch();
@@ -69,6 +90,17 @@ contract TaxRouter is ReentrancyGuard {
         emit TaxedBuy(token, msg.sender, msg.value, tax, tokensOut);
     }
 
+    /// @notice Buys a launch token quoted in an ERC-20 with `quoteIn` of that quote token, takes the token's
+    ///         extra tax from the input, and sends the tokens to the caller.
+    /// @dev Anyone can call. The caller must approve this contract for `quoteIn` of the quote token.
+    /// @param token Launch token to buy. Its quote asset must be an ERC-20 other than WOKB.
+    /// @param quoteIn Amount of the quote token to spend, tax included.
+    /// @param minTokensOut Minimum tokens the caller accepts.
+    /// @return tokensOut Tokens received by the caller.
+    /// @dev Reverts with `ZeroAmount` if `quoteIn` is zero or the amount left after tax is zero,
+    ///      `NativeMismatch` if the token is quoted in WOKB or is unknown, and `Slippage` if fewer than
+    ///      `minTokensOut` tokens are received. Also reverts if pulling the quote token, the swap, or the tax
+    ///      routing fails.
     function buyWithQuote(address token, uint256 quoteIn, uint256 minTokensOut)
         external
         nonReentrant
@@ -103,6 +135,16 @@ contract TaxRouter is ReentrancyGuard {
         emit TaxedBuy(token, msg.sender, quoteIn, tax, tokensOut);
     }
 
+    /// @notice Sells `tokenIn` launch tokens for the token's quote asset, takes the token's extra tax from the
+    ///         proceeds, and pays the rest to the caller. WOKB-quoted tokens pay native OKB.
+    /// @dev Anyone can call. The caller must approve this contract for `tokenIn` tokens.
+    /// @param token Launch token to sell.
+    /// @param tokenIn Amount of tokens to sell.
+    /// @param minQuoteOut Minimum quote amount the caller accepts after tax.
+    /// @return quoteOut Quote amount paid to the caller after tax.
+    /// @dev Reverts with `ZeroAmount` if `tokenIn` is zero, `UnknownToken` if the token was not launched by the
+    ///      factory, and `Slippage` if the amount after tax is below `minQuoteOut` or the native OKB payment
+    ///      fails. Also reverts if pulling the tokens, the swap, or the tax routing fails.
     function sellForQuote(address token, uint256 tokenIn, uint256 minQuoteOut)
         external
         nonReentrant
@@ -148,5 +190,7 @@ contract TaxRouter is ReentrancyGuard {
         emit TaxedSell(token, msg.sender, tokenIn, tax, quoteOut);
     }
 
+    /// @notice Accepts OKB, such as WOKB withdrawn during a sell.
+    /// @dev Anyone can call. Never reverts.
     receive() external payable {}
 }

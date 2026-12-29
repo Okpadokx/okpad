@@ -11,9 +11,15 @@ import {IHolderDividendPool} from "./interfaces/IHolderDividendPool.sol";
 ///         and freely transferable from block 1, with an optional immutable one-time
 ///         automatic holder-dividend transfer hook wired by DirectLaunchFactory at launch.
 contract LaunchpadToken is ERC20, ERC20Burnable, ILaunchpadToken {
+    /// @notice Fixed total supply, 1,000,000,000 tokens with 18 decimals, minted once to the factory.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant override MAX_SUPPLY = 1_000_000_000 ether;
 
+    /// @notice DirectLaunchFactory that launched this token. The only address allowed to set its dividend pool.
+    /// @dev Anyone can call. Never reverts.
     address public immutable override factory;
+    /// @notice Dividend pool notified on every transfer, or zero if this token has no dividends.
+    /// @dev Anyone can call. Never reverts.
     address public override dividendPool;
 
     constructor(string memory name_, string memory symbol_, address factory_) ERC20(name_, symbol_) {
@@ -22,6 +28,11 @@ contract LaunchpadToken is ERC20, ERC20Burnable, ILaunchpadToken {
         _mint(factory_, MAX_SUPPLY);
     }
 
+    /// @notice Sets the dividend pool that receives a callback after every transfer. Can be set only once.
+    /// @dev Only `factory` can call, during launch.
+    /// @param dividendPool_ Dividend pool address.
+    /// @dev Reverts with `OnlyFactory` if the caller is not `factory`, `DividendPoolAlreadySet` if a pool is
+    ///      already set, and `ZeroAddress` if `dividendPool_` is zero.
     function setDividendPool(address dividendPool_) external override {
         if (msg.sender != factory) revert OnlyFactory();
         if (dividendPool != address(0)) revert DividendPoolAlreadySet();
@@ -30,6 +41,11 @@ contract LaunchpadToken is ERC20, ERC20Burnable, ILaunchpadToken {
         emit DividendPoolSet(dividendPool_);
     }
 
+    /// @notice Burns `value` tokens from the caller's own balance.
+    /// @dev Anyone can call, burning only their own tokens.
+    /// @param value Amount of tokens to burn.
+    /// @dev Reverts with `ERC20InsufficientBalance` if the caller holds less than `value`. If a dividend pool is
+    ///      set, it also reverts when the pool's transfer callback reverts.
     function burn(uint256 value) public override(ERC20Burnable, ILaunchpadToken) {
         super.burn(value);
     }
