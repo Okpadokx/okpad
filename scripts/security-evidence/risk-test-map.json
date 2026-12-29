@@ -172,7 +172,7 @@
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_ImplementationCannotBeInitialized"
+          "name": "test_ImplementationLocked_CannotInitialize"
         },
         {
           "suite": "non-fork",
@@ -461,7 +461,7 @@
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_FlashLoanSameBlockUnstakeBlocked"
+          "name": "test_AntiSniping_MinRoundLength_And_LateBuyer"
         },
         {
           "suite": "non-fork",
@@ -469,7 +469,7 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_SandwichStakeCannotCapturePreExistingFees"
+          "name": "test_FullExit_ForfeitsRoundWeight_ToOtherHolders"
         },
         {
           "suite": "non-fork",
@@ -490,7 +490,7 @@
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_TotalStakedZeroQueuesAndDistributesLater"
+          "name": "test_ZeroHolder_CarriesFees_And_ResetsClockOnFirstBuyer"
         },
         {
           "suite": "non-fork",
@@ -528,7 +528,7 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_PredictPoolMatchesDeployedAndEnsureIdempotent"
+          "name": "test_Factory_PredictAndDeploy_OnlyLaunchFactory"
         }
       ],
       "note": ""

@@ -65,7 +65,8 @@ contract V1_5AllQuotesOnePercentFeeForkTest is Test, DeployMainnet {
         , address(_tokenDeployer));
         _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(factory), address(locker), SWAP_ROUTER, NPM, V3_FACTORY, WOKB);
+        divFactory.setTaxRouter(address(taxRouter));
 
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));

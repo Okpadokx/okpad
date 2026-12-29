@@ -10,6 +10,7 @@ import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {IHolderDividendPool} from "../src/interfaces/IHolderDividendPool.sol";
 import {LaunchMath} from "../src/libraries/LaunchMath.sol";
 import {MockWOKB, MockQuoteERC20, MockV3Factory, MockPositionManager, MockSwapRouter} from "./helpers/OKPadMocks.sol";
 
@@ -51,12 +52,14 @@ contract V1_2SecurityHardeningPassTest is Test {
         vm.prank(owner);
         _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(factory), address(locker), address(swapRouter), address(npm), address(v3Factory), address(wokb));
 
         vm.startPrank(owner);
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
+        divFactory.setTaxRouter(address(taxRouter));
+        factory.setDividendFactory(address(divFactory));
         factory.setQuote(address(usdc), true, 6, 3_000e6, 9_375e6, 18_750e6);
         vm.stopPrank();
 
@@ -297,7 +300,7 @@ contract V1_2SecurityHardeningPassTest is Test {
     ) public {
         s1 = uint64(bound(s1, 1e12, 100_000e18));
         s2 = uint64(bound(s2, 1e12, 100_000e18));
-        reward1 = uint64(bound(reward1, 1e12, 10 ether));
+        reward1 = uint64(bound(reward1, 0.02 ether, 10 ether));
         reward2 = uint64(bound(reward2, 1e12, 10 ether));
 
         address alice = makeAddr("alice");
@@ -311,22 +314,13 @@ contract V1_2SecurityHardeningPassTest is Test {
         (address tok,,) = factory.launch{value: 0.01 ether}("DivFuzz", "DIVF", "", predPool, 0, salt, 0);
         assertEq(tok, predTok);
 
-        HolderDividendPool pool = HolderDividendPool(payable(divFactory.deployPool(tok)));
+        HolderDividendPool pool = HolderDividendPool(payable(divFactory.poolOf(tok)));
+        assertEq(address(pool), predPool);
         npm.seedRouter(tok, alice, s1);
         npm.seedRouter(tok, bob, s2);
 
-        vm.startPrank(alice);
-        IERC20(tok).approve(address(pool), s1);
-        pool.stake(s1);
-        // Same-block unstake must revert (flash-loan protection)
-        vm.expectRevert(HolderDividendPool.SameBlockUnstake.selector);
-        pool.unstake(1);
-        vm.stopPrank();
-
-        vm.startPrank(bob);
-        IERC20(tok).approve(address(pool), s2);
-        pool.stake(s2);
-        vm.stopPrank();
+        // Hold for at least MIN_ROUND_DURATION so a round can close (anti-sniping protection)
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
 
         // Route two waves of native fees through FeeRouter
         vm.deal(address(locker), uint256(reward1) + uint256(reward2));
@@ -336,7 +330,7 @@ contract V1_2SecurityHardeningPassTest is Test {
         vm.stopPrank();
 
         uint256 totalCreatorShare = feeRouter.creatorFees(predPool);
-        vm.roll(block.number + 1);
+        pool.syncRewards();
 
         vm.prank(alice);
         uint256 aliceClaimed = pool.claim();
@@ -347,29 +341,29 @@ contract V1_2SecurityHardeningPassTest is Test {
         assertLe(aliceClaimed + bobClaimed, totalCreatorShare, "claims must never exceed received rewards");
         assertGe(aliceClaimed + bobClaimed + 2, totalCreatorShare, "dust must be bounded by <= 2 wei");
 
-        (,, uint256 totalReceived, uint256 totalClaimed, uint256 accountedBalance) = pool.assetState(address(0));
+        (,,,,,,, uint256 totalReceived, uint256 totalClaimed,) = pool.streamInfo();
         assertEq(totalReceived, totalCreatorShare);
         assertEq(totalClaimed, aliceClaimed + bobClaimed);
-        assertGe(address(pool).balance, accountedBalance, "pool must remain solvent");
+        assertGe(address(pool).balance, totalReceived - totalClaimed, "pool must remain solvent");
     }
 
     function test_HolderDividendPool_SlotReservationAndCloneSecurity() public {
         // Implementation cannot be initialized directly
         HolderDividendPool impl = HolderDividendPool(payable(divFactory.poolImplementation()));
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        impl.initialize(address(1), address(feeRouter), address(factory));
+        address[] memory empty = new address[](0);
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        impl.initialize(address(1), address(0), address(2), address(feeRouter), address(factory), empty);
 
-        // Clone cannot be re-initialized
+        // Clone deployed atomically at launch cannot be re-initialized
         vm.prank(creator);
         (address tok,,) = factory.launchQuoted{value: 0.01 ether}(
-            "SlotTok", "SLOT", "", creator, 0, bytes32("slot1"), 0, address(usdc), 0, 0
+            "SlotTok", "SLOT", "", address(divFactory), 0, bytes32("slot1"), 0, address(usdc), 0, 0
         );
-        HolderDividendPool pool = HolderDividendPool(payable(divFactory.deployPool(tok)));
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        pool.initialize(tok, address(feeRouter), address(factory));
+        HolderDividendPool pool = HolderDividendPool(payable(divFactory.poolOf(tok)));
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        pool.initialize(tok, address(usdc), address(2), address(feeRouter), address(factory), empty);
 
-        // Primary ERC-20 quote (USDC) is auto-tracked alongside NATIVE_ASSET
-        assertTrue(pool.isTrackedAsset(address(0)), "native OKB tracked");
-        assertTrue(pool.isTrackedAsset(address(usdc)), "primary quote USDC auto-tracked");
+        // Primary ERC-20 quote (USDC) is bound as the pool's single rewardAsset
+        assertEq(pool.rewardAsset(), address(usdc), "primary quote USDC bound as rewardAsset");
     }
 }

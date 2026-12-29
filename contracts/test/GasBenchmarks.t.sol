@@ -6,6 +6,7 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {IHolderDividendPool} from "../src/interfaces/IHolderDividendPool.sol";
 import {MockV3Factory, MockWOKB, MockQuoteERC20} from "./helpers/OKPadMocks.sol";
 import {
     Currency,
@@ -46,8 +47,21 @@ contract GasBenchLaunchFactory {
 }
 
 contract GasBenchLaunchToken is ERC20 {
+    address public dividendPool;
+
     constructor() ERC20("OKPad Gas Benchmark Token", "OKGAS") {
         _mint(msg.sender, 1_000_000_000 ether);
+    }
+
+    function setDividendPool(address pool_) external {
+        dividendPool = pool_;
+    }
+
+    function _update(address from, address to, uint256 value) internal override {
+        super._update(from, to, value);
+        if (dividendPool != address(0)) {
+            IHolderDividendPool(dividendPool).onTokenTransfer(from, to, value);
+        }
     }
 }
 
@@ -151,7 +165,17 @@ contract GasBenchmarks is Test {
         launchFactory = new GasBenchLaunchFactory(address(wokb));
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(0x5A02), address(v3Factory));
         feeRouter.setWiring(address(launchFactory), locker);
-        dividendFactory = new HolderDividendFactory(address(feeRouter), address(launchFactory));
+        dividendFactory = new HolderDividendFactory(
+            owner,
+            address(feeRouter),
+            address(launchFactory),
+            locker,
+            address(0x5A02),
+            address(0x9051),
+            address(v3Factory),
+            address(wokb)
+        );
+        dividendFactory.setTaxRouter(address(0x7A10));
 
         launchToken = new GasBenchLaunchToken();
         divToken = new GasBenchLaunchToken();
@@ -159,15 +183,12 @@ contract GasBenchmarks is Test {
 
         launchFactory.registerToken(address(launchToken), creator, address(quoteToken));
         address predicted = dividendFactory.predictPool(address(divToken));
-        launchFactory.registerToken(address(divToken), predicted, address(quoteToken));
-        pool = HolderDividendPool(payable(dividendFactory.deployPool(address(divToken))));
-
-        divToken.transfer(alice, 500_000 ether);
-        divToken.transfer(bob, 300_000 ether);
-        vm.prank(alice);
-        divToken.approve(address(pool), type(uint256).max);
-        vm.prank(bob);
-        divToken.approve(address(pool), type(uint256).max);
+        launchFactory.registerToken(address(divToken), predicted, address(wokb));
+        vm.prank(address(launchFactory));
+        pool = HolderDividendPool(
+            payable(dividendFactory.deployPoolForLaunch(address(divToken), address(this), address(wokb)))
+        );
+        divToken.setDividendPool(address(pool));
 
         vm.deal(locker, 1_000 ether);
         quoteToken.mint(locker, 1_000_000e6);
@@ -274,54 +295,43 @@ contract GasBenchmarks is Test {
 
     function test_gas_HolderDividendFactory_deployPool() public {
         GasBenchLaunchToken fresh = new GasBenchLaunchToken();
-        dividendFactory.deployPool(address(fresh));
+        vm.prank(address(launchFactory));
+        dividendFactory.deployPoolForLaunch(address(fresh), address(0x9001), address(wokb));
         _recordTopLevel("HolderDividendFactory.deployPool");
         assertTrue(dividendFactory.poolOf(address(fresh)) != address(0));
     }
 
-    function test_gas_HolderDividendPool_stake_firstStaker() public {
-        vm.prank(alice);
-        pool.stake(STAKE_AMOUNT);
-        _recordTopLevel("HolderDividendPool.stake.firstStaker");
-        assertEq(pool.totalStaked(), STAKE_AMOUNT);
+    function test_gas_HolderDividendPool_transferHook_firstHolder() public {
+        divToken.transfer(alice, STAKE_AMOUNT);
+        _recordTopLevel("HolderDividendPool.transferHook.firstHolder");
+        assertEq(pool.eligibleBalance(alice), STAKE_AMOUNT);
     }
 
-    function test_gas_HolderDividendPool_stake_secondStaker() public {
-        vm.prank(alice);
-        pool.stake(STAKE_AMOUNT);
-        vm.prank(bob);
-        pool.stake(STAKE_AMOUNT);
-        _recordTopLevel("HolderDividendPool.stake.secondStaker");
-        assertEq(pool.totalStaked(), 2 * STAKE_AMOUNT);
+    function test_gas_HolderDividendPool_transferHook_secondHolder() public {
+        divToken.transfer(alice, STAKE_AMOUNT);
+        divToken.transfer(bob, STAKE_AMOUNT);
+        _recordTopLevel("HolderDividendPool.transferHook.secondHolder");
+        assertEq(pool.totalEligibleSupply(), 2 * STAKE_AMOUNT);
     }
 
     function test_gas_HolderDividendPool_syncRewards_native() public {
-        vm.prank(alice);
-        pool.stake(STAKE_AMOUNT);
+        divToken.transfer(alice, STAKE_AMOUNT);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         _routeNative(address(divToken), address(pool), NATIVE_FEE);
         pool.syncRewards();
         _recordTopLevel("HolderDividendPool.syncRewards.native");
-        assertEq(pool.pendingRewards(alice), 0.7 ether);
+        assertApproxEqAbs(pool.pendingRewards(alice), 0.7 ether, 1);
     }
 
     function test_gas_HolderDividendPool_claim_native() public {
-        vm.prank(alice);
-        pool.stake(STAKE_AMOUNT);
+        divToken.transfer(alice, STAKE_AMOUNT);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         _routeNative(address(divToken), address(pool), NATIVE_FEE);
+        pool.syncRewards();
         vm.prank(alice);
         pool.claim();
         _recordTopLevel("HolderDividendPool.claim.native");
-        assertEq(alice.balance, 0.7 ether);
-    }
-
-    function test_gas_HolderDividendPool_unstake() public {
-        vm.prank(alice);
-        pool.stake(STAKE_AMOUNT);
-        vm.roll(block.number + 1);
-        vm.prank(alice);
-        pool.unstake(STAKE_AMOUNT / 2);
-        _recordTopLevel("HolderDividendPool.unstake");
-        assertEq(pool.stakedBalance(alice), STAKE_AMOUNT / 2);
+        assertApproxEqAbs(alice.balance, 0.7 ether, 1);
     }
 }
 

@@ -10,8 +10,8 @@ import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
-import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
-import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {IHolderDividendFactory as ILegacyDivFactory} from "../src/v2/interfaces/IHolderDividendFactory.sol";
+import {IHolderDividendPool as ILegacyDivPool} from "../src/v2/interfaces/IHolderDividendPool.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
 import {
     INonfungiblePositionManager,
@@ -43,8 +43,8 @@ contract V1_1LiveForkVerification is Test {
         LpLocker(payable(0xA4863CAFbD7B000920481DE217A37bF024D1AD30));
     TaxRouter public constant TAX_ROUTER =
         TaxRouter(payable(0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed));
-    HolderDividendFactory public constant DIV_FACTORY =
-        HolderDividendFactory(0x55E83fdbEc49Ed22a901C843b3c66f888568F91b);
+    ILegacyDivFactory public constant DIV_FACTORY =
+        ILegacyDivFactory(0x55E83fdbEc49Ed22a901C843b3c66f888568F91b);
     address public constant DIV_POOL_IMPL = 0x0d640057570704Df3258E54C72049e12C2CACe59;
 
     // Live X Layer Mainnet 196 canonical infra & quotes
@@ -301,14 +301,14 @@ contract V1_1LiveForkVerification is Test {
 
         address poolAddr = DIV_FACTORY.deployPool(token);
         assertEq(poolAddr, predictedPool);
-        HolderDividendPool pool = HolderDividendPool(payable(poolAddr));
+        ILegacyDivPool pool = ILegacyDivPool(payable(poolAddr));
 
         // Alice stakes half her balance; same-block unstake must revert
         uint256 stakeAmt = aliceBought / 2;
         vm.startPrank(alice);
         IERC20(token).approve(poolAddr, stakeAmt);
         pool.stake(stakeAmt);
-        vm.expectRevert(HolderDividendPool.SameBlockUnstake.selector);
+        vm.expectRevert(bytes4(keccak256("SameBlockUnstake()")));
         pool.unstake(1);
         vm.stopPrank();
 
@@ -364,7 +364,7 @@ contract V1_1LiveForkVerification is Test {
             dust.transfer(poolAddr, 1 ether);
             vm.prank(attacker);
             // Unregistered dust tokens are rejected as UnsupportedRewardAsset
-            vm.expectRevert(HolderDividendPool.UnsupportedRewardAsset.selector);
+            vm.expectRevert(bytes4(keccak256("UnsupportedRewardAsset()")));
             pool.syncRewardsToken(address(dust));
         }
         assertLe(pool.rewardAssets().length, maxAssets);

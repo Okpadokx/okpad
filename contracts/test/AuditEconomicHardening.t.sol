@@ -10,6 +10,7 @@ import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {IHolderDividendPool} from "../src/interfaces/IHolderDividendPool.sol";
 import {LaunchMath} from "../src/libraries/LaunchMath.sol";
 import {IUniswapV3Pool} from "../src/interfaces/uniswap/IUniswapV3.sol";
 import {
@@ -78,7 +79,9 @@ contract AuditEconomicHardeningTest is Test {
         feeRouter.setWiring(address(factory), address(lpLocker));
         feeRouter.setTaxRouter(address(taxRouter));
         lpLocker.setFactory(address(factory));
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(factory), address(lpLocker), address(swapRouter), address(positionManager), address(v3Factory), address(wokb));
+        divFactory.setTaxRouter(address(taxRouter));
+        factory.setDividendFactory(address(divFactory));
         vm.stopPrank();
     }
 
@@ -294,54 +297,40 @@ contract AuditEconomicHardeningTest is Test {
     function test_HolderDividendPoolImplementationLockedAndDustConserved() public {
         // Implementation contract must reject direct initialize()
         address impl = divFactory.poolImplementation();
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        HolderDividendPool(payable(impl)).initialize(attacker, address(feeRouter), address(factory));
+        address[] memory empty = new address[](0);
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        HolderDividendPool(payable(impl)).initialize(attacker, address(0), address(2), address(feeRouter), address(factory), empty);
 
-        // Deploy a real token + dividend pool
+        // Deploy a real token + automatic dividend pool atomically
         vm.prank(creator);
-        (address tok,,) = factory.launch{value: 0.01 ether}("DivToken", "DIV", "", creator, 0, bytes32("div"), 0);
-        address poolAddr = divFactory.deployPool(tok);
+        (address tok,,) = factory.launch{value: 0.01 ether}("DivToken", "DIV", "", address(divFactory), 0, bytes32("div"), 0);
+        address poolAddr = divFactory.poolOf(tok);
         HolderDividendPool pool = HolderDividendPool(payable(poolAddr));
 
         // Re-initializing clone must revert
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        pool.initialize(tok, address(feeRouter), address(factory));
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        pool.initialize(tok, address(0), address(2), address(feeRouter), address(factory), empty);
 
-        // Give 3 stakers coprime token amounts summing to 1,000,000,000 ether (full supply boundary)
+        // Give 3 holders coprime token amounts via real transfers from npm so transfer hooks fire
         uint256 sA = 333_333_333 ether + 1;
         uint256 sB = 333_333_333 ether + 3;
         uint256 sC = 333_333_333 ether + 5;
-        deal(tok, stakerA, sA);
-        deal(tok, stakerB, sB);
-        deal(tok, stakerC, sC);
-
-        vm.startPrank(stakerA);
-        IERC20(tok).approve(poolAddr, sA);
-        pool.stake(sA);
-        // Same-block unstake must revert even for 1 wei
-        vm.expectRevert(HolderDividendPool.SameBlockUnstake.selector);
-        pool.unstake(1);
+        vm.startPrank(address(positionManager));
+        IERC20(tok).transfer(stakerA, sA);
+        IERC20(tok).transfer(stakerB, sB);
+        IERC20(tok).transfer(stakerC, sC);
         vm.stopPrank();
 
-        vm.startPrank(stakerB);
-        IERC20(tok).approve(poolAddr, sB);
-        pool.stake(sB);
-        vm.stopPrank();
-
-        vm.startPrank(stakerC);
-        IERC20(tok).approve(poolAddr, sC);
-        pool.stake(sC);
-        vm.stopPrank();
-
-        // Send 1 wei of native OKB — at ~1e27 totalStaked, perShare == 1 (1 * 1e27 / ~1e27 = 1 or 0)
-        // Send 1 wei first, then 1 ether, verify zero underflow and exact solvency
+        // Send 1 wei of native OKB after MIN_ROUND_DURATION, then 1 ether in next round, verify exact solvency
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         vm.deal(poolAddr, 1);
         pool.syncRewards();
-        (, uint256 undist1, uint256 rec1,, uint256 accBal1) = pool.assetState(address(0));
+        (,,,,,, uint256 undist1, uint256 rec1, uint256 claimed1,) = pool.streamInfo();
         assertEq(rec1, 1);
-        assertEq(accBal1, 1);
+        assertEq(rec1 - claimed1, 1);
         assertLe(undist1, 1);
 
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         vm.deal(poolAddr, address(poolAddr).balance + 1 ether);
         pool.syncRewards();
 
@@ -353,11 +342,11 @@ contract AuditEconomicHardeningTest is Test {
         uint256 cC = pool.claim();
 
         uint256 totalPaid = cA + cB + cC;
-        (,, uint256 totalRec, uint256 totalClaimed, uint256 accountedBal) = pool.assetState(address(0));
+        (,,,,,,, uint256 totalRec, uint256 totalClaimed,) = pool.streamInfo();
         assertEq(totalRec, 1 ether + 1);
         assertEq(totalClaimed, totalPaid);
         assertLe(totalPaid, totalRec, "pool must never overpay totalReceived");
-        assertEq(accountedBal, totalRec - totalClaimed, "accountedBalance must equal totalReceived - totalClaimed");
+        uint256 accountedBal = totalRec - totalClaimed;
         assertGe(poolAddr.balance, accountedBal, "native balance must always cover accountedBalance");
     }
 

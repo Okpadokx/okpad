@@ -4,8 +4,10 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
+import {IHolderDividendFactory} from "../src/interfaces/IHolderDividendFactory.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {
@@ -47,15 +49,35 @@ contract DividendFeeRoutingTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(swapRouter), address(v3Factory));
         locker = new LpLocker(owner, address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
-            owner, address(feeRouter), address(locker), address(npm), address(v3Factory), address(swapRouter), address(wokb)
+            owner,
+            address(feeRouter),
+            address(locker),
+            address(npm),
+            address(v3Factory),
+            address(swapRouter),
+            address(wokb),
+            address(tokenDeployer)
         );
+        vm.prank(owner);
+        tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(
+            owner,
+            address(feeRouter),
+            address(factory),
+            address(locker),
+            address(swapRouter),
+            address(npm),
+            address(v3Factory),
+            address(wokb)
+        );
 
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
+        divFactory.setTaxRouter(address(taxRouter));
         factory.setDividendFactory(address(divFactory));
         factory.setQuote(address(usdc), true, 6, 3_000e6, 9_375e6, 18_750e6);
 
@@ -278,10 +300,13 @@ contract DividendFeeRoutingTest is Test {
     function test_NonDividendToken_UnaffectedEvenIfStrayPoolDeployed() public {
         (address token, uint256 posId) = _launchNonDividendWokb(200, bytes32("std-tok"));
 
-        // Even if someone permissionlessly deploys a stray HolderDividendPool clone for a non-dividend token,
-        // feeRecipientOf(token) is still creator != strayPool, so collection stays permissionless.
-        address strayPool = divFactory.deployPool(token);
-        assertTrue(strayPool != address(0) && strayPool != creator);
+        // Outsider cannot even deploy a stray HolderDividendPool clone for a non-dividend token (onlyLaunchFactory)
+        address v3PoolAddr = v3Factory.getPool(token, address(wokb), 10_000);
+        vm.prank(outsider);
+        vm.expectRevert(IHolderDividendFactory.OnlyLaunchFactory.selector);
+        divFactory.deployPoolForLaunch(token, v3PoolAddr, address(wokb));
+        address strayPool = divFactory.predictPool(token);
+        assertEq(divFactory.poolOf(token), address(0));
 
         // Outsider can still collect LP fees permissionlessly
         _accrueQuoteAndTokenFees(token, posId, address(wokb), 1 ether, 50_000 ether);

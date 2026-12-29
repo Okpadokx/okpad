@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -61,6 +62,7 @@ contract PlatformFeeCaptureTest is Test {
 
         feeRouter = new FeeRouter(owner, PLATFORM_TREASURY, address(wokb), address(swapRouter), address(v3Factory));
         locker = new LpLocker(owner, address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner,
             address(feeRouter),
@@ -68,14 +70,26 @@ contract PlatformFeeCaptureTest is Test {
             address(npm),
             address(v3Factory),
             address(swapRouter),
+            address(wokb),
+            address(tokenDeployer)
+        );
+        tokenDeployer.setFactory(address(factory));
+        taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
+        dividendFactory = new HolderDividendFactory(
+            owner,
+            address(feeRouter),
+            address(factory),
+            address(locker),
+            address(swapRouter),
+            address(npm),
+            address(v3Factory),
             address(wokb)
         );
-        taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
 
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
+        dividendFactory.setTaxRouter(address(taxRouter));
         factory.setDividendFactory(address(dividendFactory));
 
         factory.setQuote(address(usdc), true, 6, 3_000e6, 9_375e6, 18_750e6);
@@ -346,9 +360,8 @@ contract PlatformFeeCaptureTest is Test {
         assertEq(wokbDivPool, dividendFactory.poolOf(wokbToken), "feeRecipient must be HolderDividendPool");
         _enableTwapMatchingMockRouter(wokbToken, address(wokb));
 
-        // Accrue 1.0 WOKB LP fees, collect, and sync dividend pool
+        // Accrue 1.0 WOKB LP fees; syncRewards atomically collects from LpLocker and pulls 70% from FeeRouter
         _accrueLpFees(wokbPosId, wokbToken, address(wokb), 1 ether, 0);
-        locker.collectFeesForToken(wokbToken);
         HolderDividendPool(payable(wokbDivPool)).syncRewards();
 
         // Dividend pool must receive ONLY the 70% creator share; 10% treasury & 20% buyback stay intact
@@ -376,10 +389,9 @@ contract PlatformFeeCaptureTest is Test {
         taxRouter.buyWithQuote(usdcToken, 2_000e6, 1);
         vm.stopPrank();
 
-        // LP fee: 100 USDC
+        // LP fee: 100 USDC; syncRewards atomically collects from LpLocker and pulls 70% from FeeRouter
         _accrueLpFees(usdcPosId, usdcToken, address(usdc), 100e6, 0);
-        locker.collectFeesForToken(usdcToken);
-        HolderDividendPool(payable(usdcDivPool)).syncRewardsToken(address(usdc));
+        HolderDividendPool(payable(usdcDivPool)).syncRewards();
 
         // Total fees = 200 USDC -> 140 USDC dividend pool, 20 USDC treasury, 40 USDC buyback
         assertEq(usdc.balanceOf(usdcDivPool), 140e6, "dividend pool gets 70% of both LP fee and extra tax");

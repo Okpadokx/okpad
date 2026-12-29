@@ -52,7 +52,8 @@ contract V1_2LiveForkVerificationTest is Test, DeployMainnet {
         , address(_tokenDeployer));
         _tokenDeployer.setFactory(address(FACTORY));
         TAX_ROUTER = new TaxRouter(address(FACTORY), address(FEE_ROUTER), SWAP_ROUTER, WOKB);
-        DIV_FACTORY = new HolderDividendFactory(address(FEE_ROUTER), address(FACTORY));
+        DIV_FACTORY = new HolderDividendFactory(DEPLOYER, address(FEE_ROUTER), address(FACTORY), address(LOCKER), SWAP_ROUTER, NPM, V3_FACTORY, WOKB);
+        DIV_FACTORY.setTaxRouter(address(TAX_ROUTER));
 
         LOCKER.setFactory(address(FACTORY));
         FEE_ROUTER.setWiring(address(FACTORY), address(LOCKER));
@@ -190,14 +191,15 @@ contract V1_2LiveForkVerificationTest is Test, DeployMainnet {
         assertEq(address(reent).balance, expected, "reentrancy drained extra");
         assertEq(FEE_ROUTER.creatorFees(address(reent)), 0);
 
-        // 8. HolderDividendPool griefing: unsupported reward asset reverts
+        // 8. HolderDividendPool griefing: unauthorized deployPoolForLaunch and exclusion tampering revert
         vm.prank(attacker);
         (address divTok,,) = FACTORY.launch{value: 0.01 ether}(
             "DivGuard", "DIVG", "divg", address(DIV_FACTORY), 0, bytes32(uint256(999)), 0
         );
         HolderDividendPool divPool = HolderDividendPool(payable(DIV_FACTORY.poolOf(divTok)));
+        assertEq(divPool.rewardAsset(), address(0), "native OKB pool");
         vm.prank(attacker);
-        vm.expectRevert(HolderDividendPool.UnsupportedRewardAsset.selector);
-        divPool.syncRewardsToken(USDC);
+        vm.expectRevert(HolderDividendPool.ExclusionManagementDisabled.selector);
+        divPool.setExcludedContract(attacker, true);
     }
 }

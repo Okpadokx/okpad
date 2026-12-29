@@ -64,12 +64,13 @@ contract V1_3SecurityFixesTest is Test {
         vm.prank(owner);
         _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(factory), address(locker), address(swapRouter), address(npm), address(v3Factory), address(wokb));
 
         vm.startPrank(owner);
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
+        divFactory.setTaxRouter(address(taxRouter));
         factory.setDividendFactory(address(divFactory));
         factory.setQuote(address(quote), true, 6, 3_000e6, 9_375e6, 18_750e6);
         vm.stopPrank();
@@ -272,7 +273,7 @@ contract V1_3SecurityFixesTest is Test {
 
         HolderDividendPool pool = HolderDividendPool(payable(actualPool));
         assertEq(pool.launchToken(), quoteToken);
-        assertTrue(pool.isTrackedAsset(address(quote)), "atomic deploy must auto-track primary quote");
+        assertEq(pool.rewardAsset(), address(quote), "atomic deploy must bind primary quote as rewardAsset");
     }
 
     // -------------------------------------------------------------------------
