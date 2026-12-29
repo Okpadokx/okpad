@@ -106,9 +106,14 @@ contract V1_4InternalReviewRegressionsTest is Test {
         assertTrue(divPool != address(0), "dividend pool attached");
         assertEq(factory.feeRecipientOf(token), divPool, "feeRecipient is dividend pool");
 
-        // Park 100_000 tokens of fees
+        // Outsider/attacker cannot collect LP fees early on a dividend token
         _accrueTokenFees(token, posId, address(wokb), 100_000 ether);
         vm.prank(attacker);
+        vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.collectFees(posId);
+
+        // Dividend pool collects and parks 100_000 tokens of fees (TWAP unavailable on fresh mock pool)
+        vm.prank(divPool);
         locker.collectFees(posId);
         assertEq(locker.pendingTokenFees(token), 100_000 ether);
 
@@ -117,22 +122,26 @@ contract V1_4InternalReviewRegressionsTest is Test {
         int24 preDumpTick = token < address(wokb) ? int24(-85_172) : int24(85_172);
         pool.setTwapWithAge(preDumpTick, 180);
 
-        // Creator tries to force-sell at depressed price with minQuoteOut=1 -> MUST revert Slippage
+        // Creator has 0% fee share on a dividend token and cannot call swapPendingTokenFees at all
         vm.prank(creator);
+        vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.swapPendingTokenFees(token, 100_000 ether, 1);
+
+        // Even the dividend pool itself cannot bypass TWAP at depressed price (full or chunked) -> MUST revert Slippage
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.Slippage.selector);
         locker.swapPendingTokenFees(token, 100_000 ether, 1);
 
-        // Even splitting into tiny chunks at depressed price MUST revert Slippage
-        vm.prank(creator);
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.Slippage.selector);
         locker.swapPendingTokenFees(token, 1_000 ether, 1);
 
-        // Once price recovers to fair TWAP (1e-4 OKB/token), chunked recovery succeeds and routes 70% to dividend pool
+        // Once price recovers to fair TWAP (1e-4 OKB/token), chunked recovery by divPool succeeds and routes 70% to dividend pool
         int24 fairTick = token < address(wokb) ? int24(-92_103) : int24(92_103);
         pool.setTwapWithAge(fairTick, 180);
 
         uint256 divFeesBefore = feeRouter.creatorFees(divPool);
-        vm.prank(creator);
+        vm.prank(divPool);
         uint256 out1 = locker.swapPendingTokenFees(token, 50_000 ether, 1);
         assertEq(out1, 5 ether);
         assertEq(locker.pendingTokenFees(token), 50_000 ether);
@@ -146,7 +155,9 @@ contract V1_4InternalReviewRegressionsTest is Test {
         (address token, uint256 posId,) = factory.launchQuoted{value: 0.01 ether}(
             "Fresh", "FRSH", "ipfs://fresh", address(divFactory), 0, bytes32("fresh-m1"), 0, address(wokb), 0, 0
         );
+        address divPool = divFactory.poolOf(token);
         _accrueTokenFees(token, posId, address(wokb), 50_000 ether);
+        vm.prank(divPool);
         locker.collectFees(posId);
 
         // 45s oracle age (< MIN_TWAP_WINDOW = 60s) -> twapAvailable == false
@@ -155,10 +166,14 @@ contract V1_4InternalReviewRegressionsTest is Test {
         pool.setTwapWithAge(fairTick, 45);
 
         vm.prank(creator);
+        vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.swapPendingTokenFees(token, 10_000 ether, 1);
+
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.TwapUnavailable.selector);
         locker.swapPendingTokenFees(token, 10_000 ether, 1);
 
-        vm.prank(creator);
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.TwapUnavailable.selector);
         locker.collectFees(posId, 1);
 
