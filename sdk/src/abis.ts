@@ -189,31 +189,6 @@ export const feeRouterAbi = [
   { type: "function", name: "claimCreatorFeesQuote", stateMutability: "nonpayable", inputs: [{ name: "quote", type: "address" }], outputs: [] },
   { type: "function", name: "claimTreasuryFees", stateMutability: "nonpayable", inputs: [], outputs: [] },
   { type: "function", name: "claimTreasuryFeesQuote", stateMutability: "nonpayable", inputs: [{ name: "quote", type: "address" }], outputs: [] },
-  { type: "function", name: "buybackExecutor", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
-  { type: "function", name: "setBuybackExecutor", stateMutability: "nonpayable", inputs: [{ name: "executor", type: "address" }], outputs: [] },
-  {
-    type: "function",
-    name: "executeBuybackAndBurn",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "amountIn", type: "uint256" },
-      { name: "minTokensOut", type: "uint256" },
-    ],
-    outputs: [{ name: "tokensBurned", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "executeBuybackAndBurnQuote",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "quote", type: "address" },
-      { name: "amountIn", type: "uint256" },
-      { name: "path", type: "bytes" },
-      { name: "minWokbOut", type: "uint256" },
-      { name: "minTokensOut", type: "uint256" },
-    ],
-    outputs: [{ name: "tokensBurned", type: "uint256" }],
-  },
   {
     type: "event",
     name: "FeeRouted",

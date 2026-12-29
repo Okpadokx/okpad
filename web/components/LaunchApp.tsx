@@ -23,7 +23,6 @@ import { WalletControls } from "@/components/WalletControls";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
-import { canExecuteBuyback, computeBuybackMinOut, isBuybackExecutor } from "@/lib/buyback";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import {
   APP_NAME,
@@ -57,6 +56,7 @@ import {
   quoteSwap,
   readBurnTape,
   readCreatorFees,
+  readCreatorQuoteFees,
   readHolders,
   protocolStatsFrom,
   readLaunchpadState,
@@ -1890,24 +1890,19 @@ function EarnView({
     try {
       await assertSelectedChain(provider, chainKey);
       const client = getPublicClient(chainKey);
-      const claimable = await readCreatorFees(chainKey, account);
-      const quoteClaims: Address[] = [];
-      for (const quote of QUOTE_ASSETS) {
-        if (quote.kind === "okb") continue;
-        if (quoteClaims.some((item) => item.toLowerCase() === quote.address.toLowerCase())) continue;
-        try {
-          const amount = (await client.readContract({
-            address: FEE_ROUTER_ADDRESS as Address,
-            abi: feeRouterAbi,
-            functionName: "creatorFeesQuote",
-            args: [account, quote.address],
-          })) as bigint;
-          if (amount > 0n) quoteClaims.push(quote.address);
-        } catch {
-          /* skip quotes whose fee balance cannot be read */
+      const [claimable, quoteFeeResult] = await Promise.all([
+        readCreatorFees(chainKey, account),
+        readCreatorQuoteFees(chainKey, account),
+      ]);
+      const quoteClaims = quoteFeeResult.rows.map((r) => r.address);
+      const quoteReadFailed = quoteFeeResult.failed;
+      if (claimable === 0n && quoteClaims.length === 0) {
+        if (quoteReadFailed) {
+          setStatus("Some quote-token fee balances could not be read. Try claiming again in a moment.");
+          return;
         }
+        throw new Error("No creator fees to claim.");
       }
-      if (claimable === 0n && quoteClaims.length === 0) throw new Error("No creator fees to claim.");
       if (claimable > 0n) {
         await preflightContract(client, {
           account,
@@ -1946,7 +1941,11 @@ function EarnView({
         });
         await waitForSuccessfulReceipt(client, quoteHash, "Claim");
       }
-      setStatus("Creator fee claim submitted.");
+      setStatus(
+        quoteReadFailed
+          ? "Creator fee claim submitted, but some quote-token fee balances could not be read. Try claiming again in a moment."
+          : "Creator fee claim submitted.",
+      );
       onDone();
     } catch (err) {
       setStatus(walletErrorMessage(err, "Claim failed"));
@@ -2075,79 +2074,21 @@ function BurnView({
   feeRouter,
   burns,
   publicPendingBuyback,
-  walletClient,
-  provider,
-  chainKey,
-  account,
   explorer,
   deployed,
-  setStatus,
-  onDone,
 }: {
   feeRouter: FeeRouterState | null;
   burns: BurnTapeItem[];
   publicPendingBuyback: bigint;
-  walletClient: WalletClient | null;
-  provider: EthereumProvider | null;
-  chainKey: ChainKey;
-  account: `0x${string}` | null;
+  walletClient?: WalletClient | null;
+  provider?: EthereumProvider | null;
+  chainKey?: ChainKey;
+  account?: `0x${string}` | null;
   explorer: string;
   deployed: boolean;
-  setStatus: (v: string) => void;
-  onDone: () => void;
+  setStatus?: (v: string) => void;
+  onDone?: () => void;
 }) {
-  const pendingOkb = feeRouter?.pendingBuybackOKB ?? 0n;
-  const executorAddress = feeRouter?.buybackExecutor ?? "0x0000000000000000000000000000000000000000";
-  const isExecutor = isBuybackExecutor(account, executorAddress);
-  const canExecute = canExecuteBuyback({
-    deployed,
-    account,
-    buybackExecutor: executorAddress,
-    mainTokenLocked: Boolean(feeRouter?.mainTokenLocked),
-    mainToken: feeRouter?.mainToken,
-    pendingBuybackOKB: pendingOkb,
-  });
-
-  async function execute() {
-    if (!deployed) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect the buyback executor wallet to run a buyback.");
-    try {
-      await assertSelectedChain(provider, chainKey);
-      if (!feeRouter?.mainTokenLocked || !feeRouter.mainToken || feeRouter.mainToken === "0x0000000000000000000000000000000000000000") {
-        throw new Error("Buyback & burn unlocks once the official platform token launches.");
-      }
-      if (!isExecutor) {
-        throw new Error("Only the designated buyback executor can run buybacks.");
-      }
-      if (pendingOkb === 0n) throw new Error("No pending buyback OKB.");
-      const wokb = CHAINS[chainKey].wokb;
-      if (!wokb) throw new Error("WOKB is not configured for this network.");
-      setStatus("Quoting buyback slippage floor…");
-      const quotedOut = await quoteSwap(chainKey, wokb, feeRouter.mainToken, pendingOkb);
-      const minTokensOut = computeBuybackMinOut(quotedOut);
-      await preflightContract(getPublicClient(chainKey), {
-        account,
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "executeBuybackAndBurn",
-        args: [pendingOkb, minTokensOut],
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(chainKey),
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "executeBuybackAndBurn",
-        args: [pendingOkb, minTokensOut],
-      });
-      await waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction");
-      setStatus("Buyback and burn submitted.");
-      onDone();
-    } catch (err) {
-      setStatus(walletErrorMessage(err, "Buyback failed"));
-    }
-  }
-
   const mainTokenLabel =
     feeRouter?.mainToken && feeRouter.mainToken !== "0x0000000000000000000000000000000000000000" ? shortAddr(feeRouter.mainToken) : "Unset";
 
@@ -2160,7 +2101,7 @@ function BurnView({
         />
         <h2 className="font-display text-xl font-semibold tracking-tight text-white">Buyback and burn</h2>
         <p className="mt-1 max-w-2xl text-sm text-mute">
-          20% of protocol fees build up here to buy back and burn the platform token once it launches.
+          20% of protocol fees build up here to automatically buy back and burn the platform token once it launches.
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
@@ -2168,34 +2109,18 @@ function BurnView({
           <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
           <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
           <Stat label="Platform token" value={mainTokenLabel} />
-          <Stat label="Buyback status" value={feeRouter?.mainTokenLocked ? "Active" : "Waiting for launch"} />
+          <Stat label="Buyback status" value={feeRouter?.mainTokenLocked ? "Automatic" : "Waiting for launch"} />
         </div>
 
         {mainTokenLabel === "Unset" ? (
           <p className="mt-3 rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2 text-xs text-mute">
-            Main Platform Token: Unset (no official token deployed).
+            Main Platform Token: Unset (no official token deployed). Buybacks run automatically once the official platform token is locked on-chain.
           </p>
-        ) : null}
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={!canExecute}
-            className="w-full rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
-            onClick={execute}
-          >
-            Execute Buyback & Burn
-          </button>
-          <span className="text-xs text-mute">
-            {!feeRouter?.mainTokenLocked
-              ? "Executor-only once the platform token is locked."
-              : isExecutor
-                ? "Connected as buyback executor (1% slippage floor via QuoterV2)."
-                : executorAddress !== "0x0000000000000000000000000000000000000000"
-                  ? `Executor-only (${shortAddr(executorAddress)}).`
-                  : "Executor-only."}
-          </span>
-        </div>
+        ) : (
+          <p className="mt-3 text-xs text-mute">
+            Automatic buyback and burn is active for the locked platform token.
+          </p>
+        )}
 
         {!deployed ? (
           <p className="mt-2.5 text-xs text-mute">Buyback counters will populate once the network is active.</p>
@@ -2214,7 +2139,7 @@ function BurnView({
           <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
             <div className="font-display text-sm font-semibold text-white">No burns yet</div>
             <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-mute">
-              Once the platform token launches, the designated buyback executor can run slippage-protected buybacks and every burn transaction will appear here.
+              Once the platform token launches, buybacks run automatically and every burn transaction will appear here.
             </p>
           </div>
         ) : (
@@ -2246,4 +2171,3 @@ function BurnView({
     </div>
   );
 }
-

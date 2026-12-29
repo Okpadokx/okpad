@@ -143,25 +143,6 @@ function requirePositive(value: bigint, label: string): void {
 }
 
 /**
- * V1.3 executor-only buyback: spends `amountIn` of the pending OKB buyback balance
- * (amountIn must be > 0 and <= pendingBuybackOKB) and burns the main token.
- * Only FeeRouter.buybackExecutor() may call this.
- */
-export function encodeBuybackAndBurnCall(amountIn: bigint, minTokensOut: bigint): CallPayload {
-  requirePositive(amountIn, "amountIn");
-  requirePositive(minTokensOut, "minTokensOut");
-  return {
-    to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
-    data: encodeFunctionData({
-      abi: feeRouterAbi,
-      functionName: "executeBuybackAndBurn",
-      args: [amountIn, minTokensOut],
-    }),
-    value: 0n,
-  };
-}
-
-/**
  * Validates a Uniswap V3 encoded path for a quote -> WOKB buyback leg, mirroring
  * FeeRouter._validateQuoteToWokbPath: 1 to 3 hops (43, 66 or 89 bytes), first token
  * is `quote`, last token is WOKB, no zero token, no self-hop, no zero fee.
@@ -205,36 +186,6 @@ export function encodeV3Path(tokens: readonly Address[], fees: readonly number[]
     }
   });
   return out as Hex;
-}
-
-/**
- * V1.3 executor-only quote buyback: converts `amountIn` of pendingBuybackQuote[quote]
- * to WOKB along an explicit V3 path (quote ... WOKB), then buys and burns the main token.
- * Both minimums must be nonzero. Only FeeRouter.buybackExecutor() may call this.
- */
-export function encodeBuybackAndBurnQuoteCall(
-  quote: Address,
-  amountIn: bigint,
-  path: Hex,
-  minWokbOut: bigint,
-  minTokensOut: bigint,
-): CallPayload {
-  if (quote.toLowerCase() === ZERO_ADDRESS || quote.toLowerCase() === XLAYER_MAINNET_ADDRESSES.WOKB.toLowerCase()) {
-    throw new Error("QuoteMismatch: quote must be a non-OKB ERC-20 quote");
-  }
-  requirePositive(amountIn, "amountIn");
-  requirePositive(minWokbOut, "minWokbOut");
-  requirePositive(minTokensOut, "minTokensOut");
-  validateQuoteToWokbPath(quote, path);
-  return {
-    to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
-    data: encodeFunctionData({
-      abi: feeRouterAbi,
-      functionName: "executeBuybackAndBurnQuote",
-      args: [quote, amountIn, path, minWokbOut, minTokensOut],
-    }),
-    value: 0n,
-  };
 }
 
 /**

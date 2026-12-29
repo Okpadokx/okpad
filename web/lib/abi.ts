@@ -142,8 +142,6 @@ export const feeRouterAbi = [
     outputs: [],
   },
   { type: "function", name: "claimTreasuryFees", stateMutability: "nonpayable", inputs: [], outputs: [] },
-  { type: "function", name: "buybackExecutor", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
-  { type: "function", name: "executeBuybackAndBurn", stateMutability: "nonpayable", inputs: [{ name: "amountIn", type: "uint256" }, { name: "minTokensOut", type: "uint256" }], outputs: [{ type: "uint256" }] },
   {
     type: "event",
     name: "BuybackAndBurn",

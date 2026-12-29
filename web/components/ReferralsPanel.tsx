@@ -5,6 +5,7 @@ import type { Address } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { useWalletSession } from "@/components/WalletSession";
 import { viemChainFor } from "@/lib/chains";
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
 import {
   buildReferralCodeSignMessage,
   fetchCustomCodeForAddress,
@@ -331,7 +332,7 @@ export function ReferralsPanel() {
         chain: viemChainFor(wallet.chainKey),
       });
       setTxStatus(`Saving (${hash.slice(0, 10)}...)...`);
-      await getPublicClient(wallet.chainKey).waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(getPublicClient(wallet.chainKey), hash, "Referral save");
       setTxStatus("Saved.");
       await refreshOnChain();
     } catch (err) {
@@ -367,7 +368,7 @@ export function ReferralsPanel() {
             chain: viemChainFor(wallet.chainKey),
           });
       setTxStatus(`Claiming ${asset.symbol} (${hash.slice(0, 10)}...)...`);
-      await getPublicClient(wallet.chainKey).waitForTransactionReceipt({ hash });
+      await waitForSuccessfulReceipt(getPublicClient(wallet.chainKey), hash, "Referral claim");
       setTxStatus(`Claimed ${asset.symbol} to your wallet.`);
       await refreshOnChain();
     } catch (err) {
