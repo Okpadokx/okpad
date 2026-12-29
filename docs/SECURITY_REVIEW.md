@@ -1,6 +1,6 @@
 # OKPad Protocol Security Review & Threat Model
 
-> **Point-in-Time Snapshot:** This document records an earlier V2/edge-case review snapshot (`12` suites / `80` tests). For the current audit readiness report and verified baseline on `develop` at `45cb298` (`212` non-fork Foundry tests across `24` suites + `23` live X Layer fork tests across `6` suites + `216` JS/TS tests passed, `1` optional live CLI test skipped), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+> **Point-in-Time Snapshot:** This document records an earlier V2/edge-case review snapshot (`12` suites / `80` tests). For the current audit readiness report and verified baseline on `develop` at `45cb298` (`212` non-fork Foundry tests across `24` suites + `23` live X Layer fork tests across `6` suites + `224` JS/TS tests passed, `1` optional live CLI test skipped), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
 > **Audit Status Disclosure:** This document records OKPad's **internal security review, threat model, formal invariant matrix, and adversarial fuzz-hardening verification** across V1, Holder Dividends, and V2 Uniswap V4 Hooks. **No external third-party security audit has been performed yet.** An independent third-party audit is planned prior to deploying OKPad V2 to X Layer Mainnet (`196`).
 

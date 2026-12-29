@@ -6,6 +6,21 @@ All notable changes to OKPad are documented in this file.
 
 ---
 
+## [1.5.3] - 2026-12-28
+
+### Changed
+- **Remaining test-token traces removed from the website:** The two internal pre-launch verification tokens, `V11TEST` (`0x744fa9A12B62393Af0557af5CC71821B78Cd066a`) and `V11DIV` (`0x10393dE19F9964a47C320EC6A208574e43611603`), and stats derived from them are now also removed from the rest of the public site:
+  - The Explore footer no longer shows the `OKB Fees` segment, which counted `0.000286 OKB` of fees from the verification tokens. It now shows the token count and 24h volume only.
+  - The Trade tab token picker, its default selection, and its recent trades list only publicly listed tokens. With none launched, Trade shows a clean "No token selected" state.
+  - The Burn tab "Pending buyback" shows `0 OKB` while no public token exists, instead of the `0.000057 OKB` buyback share from the verification tokens.
+  - The Earn tab "Your fee-earning tokens" list and count omit the verification tokens. Claim and collect actions are unchanged.
+  - Leaderboard Top Creators excludes creator fees from the verification tokens.
+  - The empty Explore trade tape message now reads "No trades yet. New buys and sells will show up here."
+- Both tokens stay live on X Layer Mainnet `196` and on GitHub, and their direct `/token/<address>` pages, Profile claim flows, `/api/snapshot`, and market APIs are unchanged. See [Explore Feed Visibility](./docs/V1_1_MAINNET_VERIFICATION.md#explore-feed-visibility).
+- **Tests:** Added unit tests for `visibleExploreTape`, `defaultPublicTradeToken`, and `publicPendingBuybackOkb`. Web unit tests: **33 passed**. JavaScript/TypeScript total: **224 passed, 1 optional live test skipped, 0 failed**.
+
+---
+
 ## [1.5.2] - 2026-12-28
 
 ### Changed

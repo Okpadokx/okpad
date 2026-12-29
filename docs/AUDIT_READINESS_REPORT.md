@@ -201,7 +201,7 @@ The `23` additional tests are live fork tests in `6` suites, run against the pub
 CI excludes `*Fork*` paths, so the CI Foundry job reports the `212` non-fork result.
 
 ### 7.3 JS / TypeScript Packages & Integrity Checks
-**Result: `216` passed, `1` skipped (optional live CLI RPC test, enabled with `OKPAD_CLI_LIVE=1`), `0` failed.**
+**Result: `224` passed, `1` skipped (optional live CLI RPC test, enabled with `OKPAD_CLI_LIVE=1`), `0` failed.**
 
 | Workspace / Check | Command | Passed | Failed | Skipped |
 | --- | --- | ---: | ---: | ---: |
@@ -211,8 +211,8 @@ CI excludes `*Fork*` paths, so the CI Foundry job reports the `212` non-fork res
 | `@okpad/cli` | `cd cli && npm test` | 46 | 0 | 1 |
 | `@okpad/mcp` | `cd mcp && npm test` | 30 | 0 | 0 |
 | `@okpad/indexer` | `cd indexer && npm test` | 35 | 0 | 0 |
-| `web` security & market tests | `cd web && node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts` | 25 | 0 | 0 |
-| **Total JS/TS** | | **216** | **0** | **1** |
+| `web` security, market & feed visibility tests | `cd web && node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts lib/__tests__/hiddenExploreTokens.test.ts` | 33 | 0 | 0 |
+| **Total JS/TS** | | **224** | **0** | **1** |
 
 With `OKPAD_CLI_LIVE=1`, the CLI suite reports `47` passed, `0` skipped.
 

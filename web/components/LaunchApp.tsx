@@ -29,7 +29,9 @@ import {
   LAUNCHPAD_ADDRESS,
   LP_LOCKER_ADDRESS,
   holderDividendFactoryReady,
-  isHiddenExploreToken,
+  defaultPublicTradeToken,
+  publicPendingBuybackOkb,
+  visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
@@ -302,7 +304,10 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
 
   // Internal pre-launch verification tokens stay out of the Explore feed (see HIDDEN_EXPLORE_TOKENS).
   const exploreTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
-  const exploreTape = useMemo(() => tape.filter((item) => !isHiddenExploreToken(item.token)), [tape]);
+  const exploreTape = useMemo(() => visibleExploreTape(tape), [tape]);
+  // The same verification tokens stay out of the Trade picker, its default selection and its recent trades.
+  const tradeTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
+  const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected), [tokens, selected]);
   const exploreStats = useMemo(
     () => ({ ...stats, tokensLaunched: exploreTokens.length }),
     [stats, exploreTokens],
@@ -347,7 +352,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
     return rows;
   }, [exploreTokens, query, filter, swaps, watchlist, quoteFilter, dividendTokens]);
 
-  const active = tokens.find((t) => t.address === selected) || tokens[0] || null;
+  const active = tradeToken;
   const rawStatus = status || session.status;
   // "Connected 0x…" is redundant with the wallet button, so it never gets a banner.
   const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) ? "" : rawStatus;
@@ -459,13 +464,13 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
         {tab === "trade" && (
           <TradeView
             token={active}
-            tokens={tokens}
+            tokens={tradeTokens}
             setSelected={setSelected}
             account={account}
             walletClient={walletClient}
             provider={provider}
             chainKey={chainKey}
-            tape={tape}
+            tape={exploreTape}
             deployed={ready ? deployed : true}
             setStatus={setStatus}
             onDone={refresh}
@@ -488,6 +493,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           <BurnView
             feeRouter={feeRouter}
             burns={burns}
+            publicPendingBuyback={publicPendingBuybackOkb(feeRouter?.pendingBuybackOKB, tokens)}
             walletClient={walletClient}
             provider={provider}
             chainKey={chainKey}
@@ -902,7 +908,7 @@ function ExploreView({
                 <path d="M1 14h10l5-8 6 12 6-9 5 5h8l5-10 6 14 5-7 5 3h9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               <div className="text-sm font-medium text-white">Tape idle</div>
-              <p className="mt-1 text-xs leading-relaxed text-zinc-400">No on-chain trades in the current read window. New buys and sells stream in here.</p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400">No trades yet. New buys and sells will show up here.</p>
             </div>
           ) : (
             <ul className="divide-y divide-white/[0.06] px-3.5 text-sm">
@@ -937,7 +943,7 @@ function ExploreView({
       </div>
       <p className="tabular px-1 text-[11px] text-zinc-500" data-testid="explore-stats-strip" aria-label="Protocol stats">
         {ready
-          ? `${stats.tokensLaunched} Tokens · ${formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0))} 24h Vol · ${formatOkb(feeRouter?.totalFeesCollected ?? 0n)} OKB Fees`
+          ? `${stats.tokensLaunched} Tokens · ${formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0))} 24h Vol`
           : "Loading live stats…"}
       </p>
     </div>
@@ -1786,6 +1792,8 @@ function EarnView({
   onDone: () => void;
 }) {
   const mine = tokens.filter((t) => account && (t.creator === account || t.feeRecipient === account));
+  // Internal pre-launch verification tokens are not listed publicly; claiming and collecting still cover them.
+  const listedMine = visibleExploreTokens(mine);
 
   async function collect() {
     if (!deployed) return setStatus("Awaiting deployment.");
@@ -1916,7 +1924,7 @@ function EarnView({
           <h3 className="font-display text-base font-semibold text-white">Your fee-earning tokens</h3>
           {account ? (
             <span className="tabular rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-mute">
-              {mine.length} {mine.length === 1 ? "token" : "tokens"}
+              {listedMine.length} {listedMine.length === 1 ? "token" : "tokens"}
             </span>
           ) : null}
         </div>
@@ -1929,7 +1937,7 @@ function EarnView({
                 Connect a wallet to see tokens you launched or receive creator fees for.
               </p>
             </div>
-          ) : mine.length === 0 ? (
+          ) : listedMine.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
               <div className="font-display text-sm font-semibold text-white">No creator tokens yet</div>
               <p className="mt-1 text-xs text-mute">
@@ -1938,7 +1946,7 @@ function EarnView({
             </div>
           ) : (
             <ul className="grid gap-2.5 sm:grid-cols-2">
-              {mine.map((t) => {
+              {listedMine.map((t) => {
                 const meta = parseMetadata(t.metadataURI);
                 return (
                   <li
@@ -1979,6 +1987,7 @@ function EarnView({
 function BurnView({
   feeRouter,
   burns,
+  publicPendingBuyback,
   walletClient,
   provider,
   chainKey,
@@ -1990,6 +1999,7 @@ function BurnView({
 }: {
   feeRouter: FeeRouterState | null;
   burns: BurnTapeItem[];
+  publicPendingBuyback: bigint;
   walletClient: WalletClient | null;
   provider: EthereumProvider | null;
   chainKey: ChainKey;
@@ -2043,7 +2053,7 @@ function BurnView({
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Pending buyback" value={`${formatOkb(feeRouter?.pendingBuybackOKB ?? 0n)} OKB`} />
+          <Stat label="Pending buyback" value={`${formatOkb(publicPendingBuyback)} OKB`} />
           <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
           <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
           <Stat label="Platform token" value={mainTokenLabel} />
