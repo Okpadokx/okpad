@@ -11,6 +11,7 @@ import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
+import {LaunchMath} from "../src/libraries/LaunchMath.sol";
 import {ISwapRouter02} from "../src/interfaces/uniswap/IUniswapV3.sol";
 import {
     MockPositionManager,
@@ -520,17 +521,30 @@ contract PlatformFeeCaptureTest is Test {
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
         feeRouter.pokeBuyback();
 
-        // Lock main token and execute permissionless TWAP-guarded buyback & burn
+        // Lock main token: TWAP-guarded pokeBuyback still reverts until pool oracle has >= 5m history
         feeRouter.setAndLockMainToken(mainTok);
-        uint256 supplyBefore = LaunchpadToken(mainTok).totalSupply();
         vm.prank(keeper);
-        (uint256 okbSpent, uint256 burned,) = feeRouter.pokeBuyback();
+        vm.expectRevert(FeeRouter.TwapUnavailable.selector);
+        feeRouter.pokeBuyback();
+
+        // Seed mock pool TWAP and matching spot price for MockSwapRouter's 1 OKB = 10,000 token rate
+        MockV3Pool mainPool = MockV3Pool(v3Factory.getPool(mainTok, address(wokb), 10_000));
+        int24 mockTick = mainTok < address(wokb) ? int24(-92_104) : int24(92_104);
+        mainPool.setTwap(mockTick);
+        mainPool.setSqrtPriceX96(LaunchMath.getSqrtRatioAtTick(mockTick));
+
+        uint256 supplyBefore = LaunchpadToken(mainTok).totalSupply();
+        uint256 keeperBefore = keeper.balance;
+        vm.prank(keeper);
+        (uint256 okbSpent, uint256 burned, uint256 callerReward) = feeRouter.pokeBuyback();
 
         assertGt(okbSpent, 0, "positive OKB clip spent");
         assertGt(burned, 0, "main tokens bought and burned");
+        assertLe(callerReward, feeRouter.buybackCallerReward(), "caller reward bounded");
+        assertEq(keeper.balance, keeperBefore + callerReward, "keeper receives caller reward");
         assertEq(LaunchpadToken(mainTok).totalSupply(), supplyBefore, "fixed 1B supply preserved on 0xdead burn");
         assertEq(LaunchpadToken(mainTok).balanceOf(feeRouter.BURN_ADDRESS()), burned, "burned tokens sent to 0xdead");
-        assertEq(feeRouter.pendingBuybackOKB(), 1 ether - okbSpent);
+        assertEq(feeRouter.pendingBuybackOKB(), 1 ether - okbSpent - callerReward, "exact reserve accounting");
         assertEq(feeRouter.totalOkbSpentOnBuybacks(), okbSpent);
         assertEq(feeRouter.totalMainTokenBurned(), burned);
     }

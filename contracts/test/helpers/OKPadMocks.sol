@@ -75,6 +75,10 @@ contract MockV3Pool is IUniswapV3Pool {
     uint32 public oldestObservationTimestamp;
     uint16 public observationCardinalityNext = 1;
 
+    function setSqrtPriceX96(uint160 sqrtPriceX96_) external {
+        sqrtPriceX96 = sqrtPriceX96_;
+    }
+
     function setTwap(int24 tick_) external {
         twapEnabled = true;
         twapTick = tick_;
