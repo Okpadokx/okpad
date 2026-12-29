@@ -6,6 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {DeployMainnet} from "../script/DeployMainnet.s.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -45,9 +46,11 @@ contract V1_2LiveForkVerificationTest is Test, DeployMainnet {
         vm.startPrank(DEPLOYER);
         FEE_ROUTER = new FeeRouter(DEPLOYER, TREASURY, WOKB, SWAP_ROUTER, V3_FACTORY);
         LOCKER = new LpLocker(DEPLOYER, NPM, WOKB, SWAP_ROUTER, address(FEE_ROUTER));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(DEPLOYER);
         FACTORY = new DirectLaunchFactory(
             DEPLOYER, address(FEE_ROUTER), address(LOCKER), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(FACTORY));
         TAX_ROUTER = new TaxRouter(address(FACTORY), address(FEE_ROUTER), SWAP_ROUTER, WOKB);
         DIV_FACTORY = new HolderDividendFactory(address(FEE_ROUTER), address(FACTORY));
 

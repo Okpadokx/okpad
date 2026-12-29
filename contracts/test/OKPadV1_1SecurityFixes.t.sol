@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
@@ -46,9 +47,11 @@ contract OKPadV1_1SecurityFixesTest is Test {
         vm.startPrank(owner);
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(swapRouter), address(v3Factory));
         locker = new LpLocker(owner, address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner, address(feeRouter), address(locker), address(npm), address(v3Factory), address(swapRouter), address(wokb)
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(factory));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         factory.setQuote(address(quote), true, 6, 3_000_000_000, 9_375_000_000, 18_750_000_000);

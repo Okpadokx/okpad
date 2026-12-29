@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Script, console2} from "forge-std/Script.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
@@ -20,21 +21,28 @@ contract DeployMainnet is Script {
     address public constant QUOTER_V2 = 0xD1b797D92d87B688193A2B976eFc8D577D204343;
     address public constant MULTICALL3 = 0xcA11bde05977b3631167028862bE2a173976CA11;
     address public constant USDC = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
+    address public constant EXPECTED_PLATFORM_TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
 
     function run() external {
         require(block.chainid == MAINNET_CHAIN_ID, "DeployMainnet: expected X Layer Mainnet 196");
 
         uint256 pk = vm.envUint("PRIVATE_KEY");
         address owner = vm.addr(pk);
-        address platformTreasury = vm.envOr("PLATFORM_TREASURY", owner);
+        address platformTreasury = vm.envAddress("PLATFORM_TREASURY");
+        require(
+            platformTreasury == EXPECTED_PLATFORM_TREASURY,
+            "DeployMainnet: PLATFORM_TREASURY mismatch for X Layer Mainnet 196"
+        );
 
         vm.startBroadcast(pk);
 
         FeeRouter feeRouter = new FeeRouter(owner, platformTreasury, WOKB, SWAP_ROUTER, V3_FACTORY);
         LpLocker locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
+        LaunchpadTokenDeployer tokenDeployer = new LaunchpadTokenDeployer(owner);
         DirectLaunchFactory factory = new DirectLaunchFactory(
-            owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
+            owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB, address(tokenDeployer)
         );
+        tokenDeployer.setFactory(address(factory));
         TaxRouter taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
         HolderDividendFactory dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
         locker.setFactory(address(factory));
@@ -46,11 +54,14 @@ contract DeployMainnet is Script {
         vm.stopBroadcast();
 
         // Post-deploy invariants (one-shot wiring & quote count)
+        require(tokenDeployer.factory() == address(factory), "DeployMainnet: tokenDeployer.factory mismatch");
+        require(address(factory.tokenDeployer()) == address(tokenDeployer), "DeployMainnet: factory.tokenDeployer mismatch");
         require(address(locker.factory()) == address(factory), "DeployMainnet: locker.factory mismatch");
         require(address(feeRouter.factory()) == address(factory), "DeployMainnet: feeRouter.factory mismatch");
         require(feeRouter.locker() == address(locker), "DeployMainnet: feeRouter.locker mismatch");
         require(feeRouter.taxRouter() == address(taxRouter), "DeployMainnet: feeRouter.taxRouter mismatch");
         require(factory.dividendFactory() == address(dividendFactory), "DeployMainnet: dividendFactory mismatch");
+        require(feeRouter.platformTreasury() == EXPECTED_PLATFORM_TREASURY, "DeployMainnet: platformTreasury mismatch");
         require(factory.allowedQuoteCount() == 29, "DeployMainnet: expected 29 allowlisted quotes");
 
         console2.log("chainId", block.chainid);
@@ -65,6 +76,7 @@ contract DeployMainnet is Script {
         console2.log("Multicall3", MULTICALL3);
         console2.log("FeeRouter", address(feeRouter));
         console2.log("LpLocker", address(locker));
+        console2.log("LaunchpadTokenDeployer", address(tokenDeployer));
         console2.log("DirectLaunchFactory", address(factory));
         console2.log("TaxRouter", address(taxRouter));
         console2.log("HolderDividendFactory", address(dividendFactory));

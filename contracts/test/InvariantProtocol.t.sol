@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -635,6 +636,7 @@ contract InvariantProtocolTest is StdInvariant, Test {
 
         feeRouter = new FeeRouter(address(this), treasury, address(wokb), address(swapRouter), address(v3Factory));
         lpLocker = new LpLocker(address(this), address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(address(this));
         factory = new DirectLaunchFactory(
             address(this),
             address(feeRouter),
@@ -643,7 +645,8 @@ contract InvariantProtocolTest is StdInvariant, Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
 
         feeRouter.setWiring(address(factory), address(lpLocker));

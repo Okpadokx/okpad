@@ -6,6 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
 import {INonfungiblePositionManager, ISwapRouter02, IUniswapV3Factory, IUniswapV3Pool, IWOKB} from
     "../src/interfaces/uniswap/IUniswapV3.sol";
@@ -64,9 +65,12 @@ contract XLayerMainnetForkTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, WOKB, SWAP_ROUTER, V3_FACTORY);
         locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
-        );
+        , address(_tokenDeployer));
+        vm.prank(owner);
+        _tokenDeployer.setFactory(address(factory));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
     }
