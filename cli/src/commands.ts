@@ -550,29 +550,56 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
     totalEligibleSupply: bigint;
     lastRoundAmount: bigint;
     undistributed: bigint;
+    uncollectedFeeRouter: bigint;
+    waitingForNextRound: bigint;
     totalReceived: bigint;
     totalClaimed: bigint;
     roundsPaid: bigint | null;
+    earliestClose: bigint | null;
+    lastRoundClosedAt: bigint | null;
   } | null = null;
   if (deployed) {
-    const [launchToken, rewardAsset, totalEligibleSupply, stream] = await Promise.all([
+    const [launchToken, rewardAsset, totalEligibleSupply, stream, roundsPaid, curRound] = await Promise.all([
       client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "launchToken" }),
       client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "rewardAsset" }),
       client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "totalEligibleSupply" }),
       client.readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "streamInfo" }),
+      client
+        .readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "roundCount" })
+        .catch(() => null),
+      client
+        .readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" })
+        .catch(() => null),
     ]);
-    const roundsPaid = await client
-      .readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "roundCount" })
-      .catch(() => null);
+    const uncollectedFeeRouter = await (rewardAsset === ZERO_ADDRESS
+      ? client.readContract({ address: A.FeeRouter, abi: feeRouterAbi, functionName: "creatorFees", args: [deployedPool] })
+      : client.readContract({
+          address: A.FeeRouter,
+          abi: feeRouterAbi,
+          functionName: "creatorFeesQuote",
+          args: [deployedPool, rewardAsset],
+        })
+    ).catch(() => 0n);
+    const lastRoundSnapshot =
+      roundsPaid && roundsPaid > 0n
+        ? await client
+            .readContract({ address: deployedPool, abi: holderDividendPoolAbi, functionName: "roundInfo", args: [roundsPaid] })
+            .catch(() => null)
+        : null;
+    const undistributed = curRound ? curRound[4] : stream[6];
     poolState = {
       launchToken,
       rewardAsset,
       totalEligibleSupply,
-      lastRoundAmount: stream[2],
-      undistributed: stream[6],
+      lastRoundAmount: lastRoundSnapshot ? lastRoundSnapshot[5] : curRound ? curRound[5] : stream[2],
+      undistributed,
+      uncollectedFeeRouter,
+      waitingForNextRound: undistributed + uncollectedFeeRouter,
       totalReceived: stream[7],
       totalClaimed: stream[8],
       roundsPaid,
+      earliestClose: curRound ? BigInt(curRound[2]) : BigInt(stream[5]),
+      lastRoundClosedAt: lastRoundSnapshot ? BigInt(lastRoundSnapshot[3]) : curRound ? BigInt(curRound[6]) : null,
     };
   }
   const enabled = feeRecipient !== null && same(feeRecipient, predictedPool);
@@ -609,7 +636,14 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
             ["Reward asset", poolState.rewardAsset === ZERO_ADDRESS ? "OKB (native)" : poolState.rewardAsset],
             ["Rounds paid", poolState.roundsPaid !== null ? poolState.roundsPaid.toString() : "unavailable"],
             ["Last round", fmtUnits(poolState.lastRoundAmount, 18)],
-            ["Waiting for next round", fmtUnits(poolState.undistributed, 18)],
+            [
+              "Waiting for next round",
+              fmtUnits(poolState.waitingForNextRound, 18) +
+                (poolState.uncollectedFeeRouter > 0n
+                  ? ` (${fmtUnits(poolState.undistributed, 18)} in pool + ${fmtUnits(poolState.uncollectedFeeRouter, 18)} in FeeRouter)`
+                  : ""),
+            ],
+            ["Fee collection", "pool.syncRewards() only (only the pool may collect LP fees on dividend tokens)"],
             ["Received by pool", fmtUnits(poolState.totalReceived, 18)],
             ["Paid to holders", fmtUnits(poolState.totalClaimed, 18)],
             ["Eligible supply", fmtUnits(poolState.totalEligibleSupply, 18) + " tokens"],
@@ -928,3 +962,4 @@ const predictTokenAbi = [
     outputs: [{ name: "", type: "address" }],
   },
 ] as const;
+

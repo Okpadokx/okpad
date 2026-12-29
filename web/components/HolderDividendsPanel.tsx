@@ -8,12 +8,12 @@ import { ZERO_ADDRESS } from "@/lib/config";
 import { formatTokens } from "@/lib/format";
 import { quoteByAddress } from "@/lib/quotes";
 import { getPublicClient, type TokenRow } from "@/lib/rpc";
-import { readDividendState, type DividendPoolState } from "@/lib/dividends";
+import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
 import { preflightContract } from "@/lib/preflight";
 import { viemChainFor } from "@/lib/chains";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
-/** Plain text label (no badge styling). */
+/** Plain text label (no badge or dot styling). */
 export function HolderDividendsBadge() {
   return <span className="text-[11px] font-medium text-[#00E38A]">Holder fee sharing on</span>;
 }
@@ -33,53 +33,71 @@ function formatReward(value: bigint, decimals: number): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 6 : 4 });
 }
 
+function formatRoundShare(userWeight: bigint, totalWeight: bigint): string {
+  if (totalWeight <= 0n || userWeight <= 0n) return "0%";
+  const bps = Number((userWeight * 10_000n) / totalWeight);
+  const pct = bps / 100;
+  if (pct < 0.01) return "<0.01%";
+  return pct.toFixed(pct >= 10 ? 1 : 2) + "%";
+}
+
 export function HolderDividendsPanel({
   token,
   compact = false,
   onStatus,
+  mockState,
+  mockAccount,
 }: {
   token: TokenRow;
   compact?: boolean;
   onStatus?: (value: string) => void;
+  /** Optional pre-populated state for local preview and layout verification. */
+  mockState?: DividendPoolState;
+  mockAccount?: Address | null;
 }) {
   const wallet = useWalletSession();
-  const [state, setState] = useState<DividendPoolState | null>(null);
+  const [liveState, setLiveState] = useState<DividendPoolState | null>(mockState ?? null);
   const [busy, setBusy] = useState(false);
 
+  const account = mockAccount !== undefined ? mockAccount : wallet.account;
+  const state = mockState ?? liveState;
+
   const refresh = useCallback(async () => {
+    if (mockState) return mockState;
     const next = await readDividendState(wallet.chainKey, token, wallet.account);
-    setState(next);
+    setLiveState(next);
     return next;
-  }, [token, wallet.account, wallet.chainKey]);
+  }, [mockState, token, wallet.account, wallet.chainKey]);
 
   useEffect(() => {
+    if (mockState) return;
     let cancelled = false;
     refresh()
       .then((next) => {
-        if (!cancelled) setState(next);
+        if (!cancelled) setLiveState(next);
       })
       .catch(() => {
-        if (!cancelled) setState(null);
+        if (!cancelled) setLiveState(null);
       });
     return () => {
       cancelled = true;
     };
-  }, [refresh]);
+  }, [mockState, refresh]);
 
   if (!state?.enabled) return null;
 
-  async function run(label: string, action: (walletClient: WalletClient, account: Address) => Promise<void>) {
+  async function run(label: string, action: (walletClient: WalletClient, activeAccount: Address) => Promise<string | void>) {
     if (!wallet.walletClient || !wallet.account || !wallet.provider) {
-      onStatus?.("Connect a wallet to claim Holder Dividends.");
+      onStatus?.("Connect a wallet to interact with Holder Dividends.");
       return;
     }
     setBusy(true);
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       onStatus?.(label);
-      await action(wallet.walletClient, wallet.account);
+      const customMessage = await action(wallet.walletClient, wallet.account);
       await refresh();
-      onStatus?.("Holder Dividends updated.");
+      onStatus?.(customMessage || "Holder Dividends updated.");
     } catch (err) {
       onStatus?.(walletErrorMessage(err, "Holder Dividends transaction failed"));
     } finally {
@@ -90,16 +108,16 @@ export function HolderDividendsPanel({
   async function claimNow() {
     if (!state?.pool) return;
     const pool = state.pool;
-    await run("Confirm Claim now in your wallet.", async (walletClient, account) => {
+    await run("Confirm Claim now in your wallet.", async (walletClient, activeAccount) => {
       const client = getPublicClient(wallet.chainKey);
       await preflightContract(client, {
-        account,
+        account: activeAccount,
         address: pool,
         abi: holderDividendPoolAbi,
         functionName: "claim",
       });
       const hash = await walletClient.writeContract({
-        account,
+        account: activeAccount,
         chain: viemChainFor(wallet.chainKey),
         address: pool,
         abi: holderDividendPoolAbi,
@@ -109,9 +127,25 @@ export function HolderDividendsPanel({
     });
   }
 
+  async function syncFees() {
+    if (!state?.pool) return;
+    const pool = state.pool;
+    await run("Confirm Sync fees in your wallet.", async (walletClient, activeAccount) => {
+      const res = await syncDividendPoolRewards({
+        chainKey: wallet.chainKey,
+        walletClient,
+        account: activeAccount,
+        pool,
+      });
+      return res.message;
+    });
+  }
+
   const reward = rewardMeta(state, token);
   const round = state.round;
   const hasPending = state.pending > 0n;
+  const uncollectedTotal = round ? round.uncollectedFeeRouter + round.uncollectedLpShare : 0n;
+  const hasRoundShare = Boolean(account && state.roundWeight && state.roundWeight.totalWeight > 0n);
 
   return (
     <section className={"border-t border-white/[0.08] " + (compact ? "pt-3" : "pt-4")}>
@@ -133,52 +167,72 @@ export function HolderDividendsPanel({
             <Stat label="Rounds paid" value={state.roundsPaid !== null ? state.roundsPaid.toString() : "Unavailable"} />
             <Stat
               label="Your balance"
-              value={wallet.account ? formatTokens(state.yourBalance) + " " + token.symbol : "Connect wallet"}
+              value={account ? formatTokens(state.yourBalance) + " " + token.symbol : "Connect wallet"}
             />
             <Stat
               label="Pending dividends"
-              value={wallet.account ? formatReward(state.pending, reward.decimals) + " " + reward.symbol : "Connect wallet"}
+              value={account ? formatReward(state.pending, reward.decimals) + " " + reward.symbol : "Connect wallet"}
               accent={hasPending}
             />
             <Stat
               label="Last round paid"
-              value={round ? formatReward(round.lastRoundAmount, reward.decimals) + " " + reward.symbol : "0"}
+              value={round ? formatReward(round.lastRoundAmount, reward.decimals) + " " + reward.symbol : "0 " + reward.symbol}
             />
             <Stat
               label="Paid to holders so far"
-              value={round ? formatReward(round.totalClaimed, reward.decimals) + " " + reward.symbol : "0"}
+              value={round ? formatReward(round.totalClaimed, reward.decimals) + " " + reward.symbol : "0 " + reward.symbol}
             />
-
           </dl>
 
           {round ? (
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.06] pt-3">
               <Stat
                 label="Waiting for the next round"
-                value={formatReward(round.undistributed, reward.decimals) + " " + reward.symbol}
+                value={formatReward(round.waitingRewards, reward.decimals) + " " + reward.symbol}
+                note={
+                  uncollectedTotal > 0n
+                    ? "Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected"
+                    : undefined
+                }
               />
               <Stat
                 label="Received by the pool"
                 value={formatReward(round.totalReceived, reward.decimals) + " " + reward.symbol}
               />
+              {hasRoundShare && state.roundWeight ? (
+                <Stat
+                  label="Your current round share"
+                  value={formatRoundShare(state.roundWeight.userWeight, state.roundWeight.totalWeight)}
+                />
+              ) : null}
             </dl>
           ) : null}
 
-          {wallet.account && state.excluded ? (
-            <p className="mt-3 text-xs text-mute">This wallet is excluded from dividends (the token pool, protocol contracts and burn addresses do not earn).</p>
+          {account && state.excluded ? (
+            <p className="mt-3 text-xs text-mute">
+              This wallet is excluded from dividends (the token pool, protocol contracts and burn addresses do not earn).
+            </p>
           ) : null}
 
-          <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
-              disabled={busy || !wallet.account || !hasPending}
+              disabled={busy || !account || !hasPending}
               onClick={claimNow}
             >
               Claim now
             </button>
+            <button
+              type="button"
+              className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
+              disabled={busy || !account}
+              onClick={syncFees}
+            >
+              Sync fees
+            </button>
             <span className="text-[11px] leading-relaxed text-mute">
-              Optional. Dividends are sent to your wallet each round; use this to pull yours sooner.
+              Optional. Dividends are sent to your wallet each round; Sync fees collects LP fees into the pool.
             </span>
           </div>
         </>
@@ -187,11 +241,22 @@ export function HolderDividendsPanel({
   );
 }
 
-function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+function Stat({
+  label,
+  value,
+  note,
+  accent = false,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  accent?: boolean;
+}) {
   return (
     <div className="min-w-0">
       <dt className="text-[11px] text-mute">{label}</dt>
       <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-[#00E38A]" : "text-ink")}>{value}</dd>
+      {note ? <p className="mt-0.5 text-[11px] text-mute">{note}</p> : null}
     </div>
   );
 }

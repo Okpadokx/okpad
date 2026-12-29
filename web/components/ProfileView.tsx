@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { isAddress, recoverMessageAddress, type Address } from "viem";
 import { HolderDividendsPanel } from "@/components/HolderDividendsPanel";
+import { resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenAvatar } from "@/components/TokenAvatar";
@@ -188,6 +189,20 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         /* fall back to the tokens already loaded for this profile */
       }
       for (const token of collectTokens) {
+        const div = await resolveDividendPool(wallet.chainKey, token).catch(() => ({ enabled: false, pool: null, deployed: false }));
+        if (div.enabled && div.deployed && div.pool) {
+          try {
+            await syncDividendPoolRewards({
+              chainKey: wallet.chainKey,
+              walletClient: wallet.walletClient,
+              account: wallet.account,
+              pool: div.pool,
+            });
+          } catch {
+            continue;
+          }
+          continue;
+        }
         try {
           await preflightContract(client, {
             account: wallet.account,
@@ -824,3 +839,4 @@ function Empty({
     </div>
   );
 }
+

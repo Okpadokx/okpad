@@ -16,6 +16,13 @@ import {
   encodeClaimForDividends,
   encodeSyncDividendRewards,
   encodeSyncRewardsCalldata,
+  encodeCollectTokenFeesCall,
+  encodeReclaimExpiredDividends,
+  encodeBatchReclaimExpiredDividends,
+  getDividendRoundInfo,
+  getDividendCurrentRoundInfo,
+  getDividendRoundWeight,
+  getDividendFailedPayout,
   getBatchPendingDividends,
   getDividendPoolForToken,
   getDividendPoolState,
@@ -64,7 +71,7 @@ test("binary dividend toggle routes 100% of 70% creator share to the dividend fa
 test("pro-rata dividend math matches on-chain 1e36 precision by holder balance", () => {
   assert.equal(DIVIDEND_ACC_PRECISION, 10n ** 36n);
   assert.equal(DIVIDEND_NATIVE_ASSET, ZERO_ADDRESS);
-  assert.equal(DIVIDEND_STREAM_DURATION, 900n);
+  assert.equal(DIVIDEND_STREAM_DURATION, 300n);
 
   const reward = 7_000_000_000_000_000_000n; // 7 OKB
   const total = 1_000_000n * 10n ** 18n;
@@ -253,4 +260,59 @@ test("getDividendStreamInfo, getPendingDividends and getBatchPendingDividends re
   assert.equal(await getPendingDividends(POOL, USER, { client: { getCode: async () => undefined } }), 0n);
   assert.deepEqual(await getBatchPendingDividends(POOL, [USER, CREATOR], { client: mockPoolClient() }), [10n, 20n]);
   assert.deepEqual(await getBatchPendingDividends(POOL, [], { client: mockPoolClient() }), []);
+});
+
+test("roundInfo, currentRoundInfo, roundWeight(user), failedPayoutOf, reclaimExpired and dividend collect routing", async () => {
+  const mockClient = {
+    readContract: async ({ functionName, args }) => {
+      if (functionName === "roundInfo") {
+        assert.deepEqual(args, [2n]);
+        return [1234n, 5678n, 1700000000n, 1700000600n, 999999n, 1000000000000000000n];
+      }
+      if (functionName === "currentRoundInfo") {
+        return [3n, 1700000600n, 1700000900n, 555555n, 250000000000000000n, 1000000000000000000n, 1700000600n];
+      }
+      if (functionName === "roundWeight") {
+        assert.deepEqual(args, [USER]);
+        return [111111n, 555555n];
+      }
+      if (functionName === "failedPayoutOf") {
+        assert.deepEqual(args, [USER]);
+        return [42n, 1700000100n];
+      }
+      throw new Error("unexpected fn: " + functionName);
+    },
+  };
+
+  const info = await getDividendRoundInfo(POOL, 2n, { client: mockClient });
+  assert.equal(info?.roundId, 2n);
+  assert.equal(info?.distributed, 1000000000000000000n);
+  assert.equal(info?.endTime, 1700000600n);
+
+  const cur = await getDividendCurrentRoundInfo(POOL, { client: mockClient });
+  assert.equal(cur?.roundId, 3n);
+  assert.equal(cur?.earliestClose, 1700000900n);
+  assert.equal(cur?.waitingRewards, 250000000000000000n);
+
+  const rw = await getDividendRoundWeight(POOL, USER, { client: mockClient });
+  assert.deepEqual(rw, { userWeight: 111111n, totalWeight: 555555n });
+
+  const fp = await getDividendFailedPayout(POOL, USER, { client: mockClient });
+  assert.deepEqual(fp, { amount: 42n, failedAt: 1700000100n });
+
+  const reclaim = decodeFunctionData({ abi: holderDividendPoolAbi, data: encodeReclaimExpiredDividends(USER) });
+  assert.equal(reclaim.functionName, "reclaimExpired");
+  assert.equal(reclaim.args[0], USER);
+
+  const batchReclaim = decodeFunctionData({ abi: holderDividendPoolAbi, data: encodeBatchReclaimExpiredDividends([USER, CREATOR]) });
+  assert.equal(batchReclaim.functionName, "batchReclaimExpired");
+  assert.deepEqual(batchReclaim.args[0], [USER, CREATOR]);
+
+  // Dividend token collect routes to pool.syncRewards(), non-dividend routes to LpLocker.collectFeesForToken
+  const divCollect = encodeCollectTokenFeesCall(TOKEN, POOL);
+  assert.equal(divCollect.to, POOL);
+  assert.equal(divCollect.data, toFunctionSelector("syncRewards()"));
+
+  const stdCollect = encodeCollectTokenFeesCall(TOKEN, null);
+  assert.equal(stdCollect.to, XLAYER_MAINNET_ADDRESSES.LpLocker);
 });
