@@ -153,17 +153,16 @@ export default function DocsPage() {
   const [showQuotes, setShowQuotes] = useState(false);
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 glass-bar border-b">
+    <div data-docs-page="" className="min-h-screen bg-[#06080B] text-ink">
+      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#06080B]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5 font-display text-lg font-semibold text-ink">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link href="/" className="flex items-center gap-2 font-display sm:gap-2.5 text-lg font-semibold text-ink">
               <BrandMark size={28} />
               <span>{APP_NAME}</span>
             </Link>
-            <span className="rounded-md border border-emerald/30 bg-emerald/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald">
-              Docs
-            </span>
+            <span aria-hidden="true" className="text-lg font-light text-white/25">/</span>
+            <span className="font-display text-lg text-mute">Docs</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -171,11 +170,13 @@ export default function DocsPage() {
               href={APP_X_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-mute transition-colors hover:border-emerald/40 hover:text-emerald sm:inline-flex"
+              className="hidden px-2 py-1.5 text-xs font-medium text-mute transition-colors hover:text-ink sm:inline-flex"
             >
               {APP_X_HANDLE} &#8599;
             </a>
-            <GithubStarButton />
+            <div className="flex [&>a]:border-0 [&>a]:bg-transparent [&>a]:text-mute [&>a:hover]:text-ink">
+              <GithubStarButton />
+            </div>
             <Link
               href="/"
               className="rounded-lg bg-cta px-3.5 py-1.5 text-xs font-semibold text-cta-ink transition-colors hover:bg-cta-hover"
@@ -186,39 +187,45 @@ export default function DocsPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="panel mb-6 rounded-2xl p-5 sm:p-8">
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald">
-            X Layer Mainnet 196 &middot; Trader &amp; Developer Hub
-          </div>
-          <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink sm:text-4xl">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mb-8 border-b border-white/[0.08] pb-8 pt-2 sm:mb-10 sm:pb-10 sm:pt-4">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
             {APP_NAME} Documentation
           </h1>
           <p className="mt-3 max-w-3xl text-sm leading-relaxed text-mute sm:text-base">
             Direct-to-Uniswap V3 token launches on X Layer with permanently locked liquidity, 1-tx native OKB
             swaps, transparent 70/10/20 fee routing, and verified open-source contracts.
           </p>
-          <div className="mt-5 flex flex-wrap gap-2 text-xs">
-            <span className="rounded-lg border border-line bg-raised px-3 py-1.5 font-medium text-ink">
-              Chain ID <span className="tabular text-emerald">196</span>
-            </span>
-            <span className="rounded-lg border border-line bg-raised px-3 py-1.5 font-medium text-ink">
-              Fixed Supply <span className="tabular text-emerald">1,000,000,000</span>
-            </span>
-            <span className="rounded-lg border border-line bg-raised px-3 py-1.5 font-medium text-ink">
-              Fee Split <span className="tabular text-emerald">70 / 10 / 20</span>
-            </span>
-            <span className="rounded-lg border border-line bg-raised px-3 py-1.5 font-medium text-ink">
-              Quote Pairs <span className="tabular text-emerald">{QUOTE_ASSETS.length} Verified</span>
-            </span>
-          </div>
+          <dl className="mt-6 grid grid-cols-2 gap-y-3 text-xs text-mute sm:flex sm:flex-wrap sm:items-center sm:gap-y-2 sm:text-sm">
+            {[
+              ["Chain ID", "196"],
+              ["Fixed Supply", "1,000,000,000"],
+              ["Fee Split", "70 / 10 / 20"],
+              ["Quote Pairs", QUOTE_ASSETS.length + " Verified"],
+            ].map(([label, value], index) => (
+              <div
+                key={label}
+                className={
+                  "flex flex-wrap items-baseline gap-x-1.5 sm:pr-4 " +
+                  (index % 2 === 1
+                    ? "border-l border-white/[0.12] pl-3 sm:pl-4"
+                    : index > 0
+                      ? "sm:border-l sm:border-white/[0.12] sm:pl-4"
+                      : "")
+                }
+              >
+                <dt>{label}</dt>
+                <dd className="font-medium text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
         <div className="mb-5 lg:hidden">
           <MobileToc items={TOC_ITEMS} />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[248px_minmax(0,1fr)]">
+        <div className="grid gap-6 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-12">
           <DesktopToc
             items={TOC_ITEMS}
             siteUrl={APP_SITE_URL}
@@ -227,49 +234,48 @@ export default function DocsPage() {
             githubUrl={APP_GITHUB_URL}
           />
 
-          <article className="min-w-0 space-y-6">
+          <article className="min-w-0">
             <SectionCard
               id="quick-start"
-              eyebrow="01 · Trader Guide"
               title="Quick Start"
               subtitle="Get connected to X Layer Mainnet 196 and start trading or launching in under a minute."
             >
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <div className="text-xs font-semibold text-emerald">Step 1</div>
-                  <div className="mt-1 font-display text-sm font-semibold text-ink">Connect a Wallet</div>
-                  <p className="mt-1 text-xs leading-relaxed text-mute">
-                    Use OKX Wallet, MetaMask, Rabby, or any EVM wallet. Click Connect in the top bar of{" "}
-                    <a
-                      href={APP_SITE_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-emerald hover:underline"
-                    >
-                      okpad.family
-                    </a>
-                    .
+              <ol className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+                <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[1.25rem_11rem_minmax(0,1fr)]">
+                  <span className="text-sm leading-6 text-mute">1</span>
+                  <h3 className="font-display text-sm font-semibold leading-6 text-ink">Connect a Wallet</h3>
+                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
+                      Use OKX Wallet, MetaMask, Rabby, or any EVM wallet. Click Connect in the top bar of{" "}
+                      <a
+                        href={APP_SITE_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-ink underline decoration-white/30 underline-offset-4 hover:decoration-white"
+                      >
+                        okpad.family
+                      </a>
+                      .
                   </p>
-                </div>
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <div className="text-xs font-semibold text-emerald">Step 2</div>
-                  <div className="mt-1 font-display text-sm font-semibold text-ink">Switch to X Layer</div>
-                  <p className="mt-1 text-xs leading-relaxed text-mute">
-                    The app switches your wallet automatically to X Layer Mainnet (Chain ID 196). Keep a small
-                    amount of OKB for fast, low-cost gas.
+                </li>
+                <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[1.25rem_11rem_minmax(0,1fr)]">
+                  <span className="text-sm leading-6 text-mute">2</span>
+                  <h3 className="font-display text-sm font-semibold leading-6 text-ink">Switch to X Layer</h3>
+                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
+                      The app switches your wallet automatically to X Layer Mainnet (Chain ID 196). Keep a small
+                      amount of OKB for fast, low-cost gas.
                   </p>
-                </div>
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <div className="text-xs font-semibold text-emerald">Step 3</div>
-                  <div className="mt-1 font-display text-sm font-semibold text-ink">Trade or Launch</div>
-                  <p className="mt-1 text-xs leading-relaxed text-mute">
-                    Buy and sell any live token with native OKB in one transaction, or deploy your own token into a
-                    locked Uniswap V3 pool for {LAUNCH_FEE_OKB} OKB.
+                </li>
+                <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[1.25rem_11rem_minmax(0,1fr)]">
+                  <span className="text-sm leading-6 text-mute">3</span>
+                  <h3 className="font-display text-sm font-semibold leading-6 text-ink">Trade or Launch</h3>
+                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
+                      Buy and sell any live token with native OKB in one transaction, or deploy your own token into a
+                      locked Uniswap V3 pool for {LAUNCH_FEE_OKB} OKB.
                   </p>
-                </div>
-              </div>
+                </li>
+              </ol>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="border-t border-white/[0.06]">
                 <AddressTile label="X Layer Mainnet RPC" value={CHAINS.mainnet.rpcUrl} />
                 <AddressTile
                   label="Fallback RPC"
@@ -286,37 +292,36 @@ export default function DocsPage() {
 
             <SectionCard
               id="how-trading-works"
-              eyebrow="02 · Trader Guide"
               title="How Trading Works"
               subtitle="Every token on OKPad trades on real Uniswap V3 liquidity from block one — no bonding curves, no migration delays."
             >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <h3 className="font-display text-sm font-semibold text-ink">Direct Uniswap V3 Pools</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+              <div className="space-y-6">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">Direct Uniswap V3 Pools</h3>
+                  <p className="mt-1.5 text-sm leading-6 text-mute">
                     Every launch opens directly on a Uniswap V3 1% fee-tier pool. Because there is no bonding curve
                     or graduation step, liquidity is live and tradable on Uniswap V3 from the very first block.
                   </p>
                 </div>
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <h3 className="font-display text-sm font-semibold text-ink">Permanently Locked LP</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">Permanently Locked LP</h3>
+                  <p className="mt-1.5 text-sm leading-6 text-mute">
                     All 1,000,000,000 tokens are deposited as single-sided liquidity and the LP NFT is sent straight
                     to <code className="text-ink">LpLocker</code>. The contract has no withdraw, decrease, or transfer
                     function, so liquidity can never be pulled.
                   </p>
                 </div>
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <h3 className="font-display text-sm font-semibold text-ink">1-Tx Native OKB Swaps</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">1-Tx Native OKB Swaps</h3>
+                  <p className="mt-1.5 text-sm leading-6 text-mute">
                     Standard buys spend native OKB in a single transaction directly through Uniswap V3{" "}
                     <code className="text-ink">SwapRouter02</code> — no manual WOKB wrapping step. Sells unwrap
                     automatically so native OKB lands back in your wallet.
                   </p>
                 </div>
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <h3 className="font-display text-sm font-semibold text-ink">Live Quotes &amp; Multi-Hop</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">Live Quotes &amp; Multi-Hop</h3>
+                  <p className="mt-1.5 text-sm leading-6 text-mute">
                     Prices are quoted fresh from Uniswap V3 <code className="text-ink">QuoterV2</code> right before
                     execution. Stablecoin and xStock pairs can be traded with their quote asset directly or via OKB
                     multi-hop routing.
@@ -327,12 +332,11 @@ export default function DocsPage() {
 
             <SectionCard
               id="launching-a-token"
-              eyebrow="03 · Creator Guide"
               title="Launching a Token"
               subtitle="Deploy a clean, zero-honeypot ERC-20 with permanent liquidity and ongoing creator fee rewards."
             >
-              <ul className="space-y-2.5 text-sm text-ink/90">
-                <li className="rounded-xl border border-line bg-raised/50 px-4 py-3">
+              <ul className="list-disc space-y-3 pl-5 text-sm leading-6 text-ink/90 marker:text-mute">
+                <li className="pl-1">
                   <span className="font-semibold text-ink">Simple flat launch fee:</span>{" "}
                   <span className="text-mute">
                     Launching costs <strong className="text-ink">{LAUNCH_FEE_OKB} OKB</strong> (sent to the platform
@@ -340,7 +344,7 @@ export default function DocsPage() {
                     market cap. You can optionally include an initial creator buy in the same transaction.
                   </span>
                 </li>
-                <li className="rounded-xl border border-line bg-raised/50 px-4 py-3">
+                <li className="pl-1">
                   <span className="font-semibold text-ink">Starting market-cap presets:</span>{" "}
                   <span className="text-mute">
                     OKB pairs support <strong className="text-ink">32 OKB</strong> (default),{" "}
@@ -348,7 +352,7 @@ export default function DocsPage() {
                     Stablecoin, major, and xStock pairs target roughly $3,000 from live on-chain pool prices.
                   </span>
                 </li>
-                <li className="rounded-xl border border-line bg-raised/50 px-4 py-3">
+                <li className="pl-1">
                   <span className="font-semibold text-ink">Optional immutable creator tax (0%–5%):</span>{" "}
                   <span className="text-mute">
                     Standard launches have <strong className="text-ink">0% extra tax</strong> (only the 1% Uniswap V3
@@ -357,7 +361,7 @@ export default function DocsPage() {
                     on OKPad-routed swaps through the same 70/10/20 split.
                   </span>
                 </li>
-                <li className="rounded-xl border border-line bg-raised/50 px-4 py-3">
+                <li className="pl-1">
                   <span className="font-semibold text-ink">Standardized ERC-20 guarantees:</span>{" "}
                   <span className="text-mute">
                     Fixed 1,000,000,000 supply. No mint function, no owner, no pause, no blacklist, and no hidden
@@ -367,23 +371,23 @@ export default function DocsPage() {
                 </li>
               </ul>
 
-              <div className="rounded-xl border border-line bg-raised/40">
+              <div className="border-y border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setShowQuotes((prev) => !prev)}
                   aria-expanded={showQuotes}
-                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-medium text-ink"
+                  className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm font-medium text-ink"
                 >
                   <span>
                     Supported Quote Pairs ({QUOTE_ASSETS.length} verified assets: OKB, USDC, USDG, USDT0, xBTC, xETH,
                     xSOL &amp; xStocks)
                   </span>
-                  <span className="rounded-md border border-line bg-card px-2 py-0.5 text-emerald">
+                  <span className="shrink-0 text-ink underline decoration-white/25 underline-offset-4">
                     {showQuotes ? "Hide list" : "View all"}
                   </span>
                 </button>
                 {showQuotes ? (
-                  <div className="grid gap-2 border-t border-line p-3 sm:grid-cols-2">
+                  <div className="grid border-t border-white/[0.06]">
                     {QUOTE_ASSETS.map((asset) => (
                       <AddressTile
                         key={asset.id}
@@ -398,45 +402,42 @@ export default function DocsPage() {
 
             <SectionCard
               id="fee-structure"
-              eyebrow="04 · Protocol Economics"
               title="Fee Structure (70 / 10 / 20)"
               subtitle="Every collected Uniswap V3 pool fee and optional launch tax is split transparently on-chain by FeeRouter."
             >
-              <div className="rounded-xl border border-line bg-raised/60 p-4">
+              <div className="py-1">
                 <FeeSplitBar />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-emerald/30 bg-emerald/[0.05] p-4">
-                  <div className="tabular font-display text-2xl font-bold text-emerald">70%</div>
-                  <div className="mt-1 text-sm font-semibold text-ink">Creator or Holders</div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+              <div className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">
+                  <div className="tabular text-sm font-semibold leading-6 text-ink">70%</div>
+                  <div className="text-sm font-semibold leading-6 text-ink">Creator or Holders</div>
+                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
                     Sent to the creator&apos;s fee recipient wallet (claimable anytime via{" "}
                     <code className="text-ink">claimCreatorFees</code>) — or 100% of this 70% share routes to token
                     holders when Holder Dividends is enabled at launch.
                   </p>
                 </div>
-
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <div className="tabular font-display text-2xl font-bold text-ink">10%</div>
-                  <div className="mt-1 text-sm font-semibold text-ink">Platform Treasury</div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">
+                  <div className="tabular text-sm font-semibold leading-6 text-ink">10%</div>
+                  <div className="text-sm font-semibold leading-6 text-ink">Platform Treasury</div>
+                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
                     Supports protocol infrastructure, RPC reliability, and ongoing X Layer development. Claimed via
                     pull-based <code className="text-ink">claimTreasuryFees</code>.
                   </p>
                 </div>
-
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <div className="tabular font-display text-2xl font-bold text-ink">20%</div>
-                  <div className="mt-1 text-sm font-semibold text-ink">Buyback Reserve</div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">
+                  <div className="tabular text-sm font-semibold leading-6 text-ink">20%</div>
+                  <div className="text-sm font-semibold leading-6 text-ink">Buyback Reserve</div>
+                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
                     Accumulates in <code className="text-ink">pendingBuybackOKB</code> to permissionlessly buy back
                     and burn the Main Platform Token once deployed and locked on-chain.
                   </p>
                 </div>
               </div>
 
-              <Callout title="Main Platform Token Status: Unset" tone="emerald">
+              <Callout title="Main Platform Token Status: Unset">
                 {mainTokenUnset(MAIN_TOKEN_ADDRESS)
                   ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and executeBuybackAndBurn remains closed."
                   : "Main Platform Token locked at " + MAIN_TOKEN_ADDRESS + "."}
@@ -445,24 +446,21 @@ export default function DocsPage() {
 
             <SectionCard
               id="holder-dividends"
-              eyebrow="05 · Creator & Holder Alignment"
               title="Holder Dividends"
               subtitle="A clean, binary switch at launch: route the 70% fee share to the creator, or 100% of it directly to token holders."
             >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-mute">Toggle OFF (Default)</div>
-                  <h3 className="mt-1 font-display text-base font-semibold text-ink">Creator Fee Mode</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+              <div className="space-y-6">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">Creator Fee Mode <span className="font-normal text-mute">— Toggle OFF (Default)</span></h3>
+                  <p className="mt-1.5 text-sm leading-6 text-mute">
                     The full 70% creator share accrues to the launch creator (or custom fee recipient wallet set at
                     launch) inside <code className="text-ink">FeeRouter</code>, claimable anytime on the Earn tab.
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-emerald/35 bg-emerald/[0.06] p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-emerald">Toggle ON</div>
-                  <h3 className="mt-1 font-display text-base font-semibold text-ink">Holder Dividends Mode</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-mute">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">Holder Dividends Mode <span className="font-normal text-mute">— Toggle ON</span></h3>
+                  <p className="mt-1.5 text-sm leading-6 text-mute">
                     The token&apos;s fee recipient is set permanently to its deterministic{" "}
                     <code className="text-ink">HolderDividendPool</code> address from{" "}
                     <code className="text-ink">HolderDividendFactory</code>. Every collected fee routes 100% of the
@@ -480,17 +478,16 @@ export default function DocsPage() {
 
             <SectionCard
               id="mainnet-contracts"
-              eyebrow="06 · Live Deployment"
               title="Mainnet 196 Contracts"
               subtitle="All 6 core OKPad contracts are live on X Layer Mainnet (Chain ID 196) and source-verified on Sourcify."
             >
               <ContractDirectoryTable contracts={VERIFIED_CONTRACTS} />
 
               <div className="pt-2">
-                <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-mute">
+                <h3 className="mb-3 font-display text-base font-semibold text-ink">
                   Treasury, Uniswap V3 &amp; Reference Addresses
                 </h3>
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="border-t border-white/[0.06]">
                   <AddressTile
                     label="Platform Treasury"
                     value={PLATFORM_TREASURY_ADDRESS}
@@ -542,7 +539,6 @@ export default function DocsPage() {
 
             <SectionCard
               id="sdk-cli-mcp"
-              eyebrow="07 · Developer Quickstart"
               title="SDK / CLI / MCP"
               subtitle="Build integrations, read live X Layer state, or connect AI agents with unsigned calldata builders."
             >
@@ -554,14 +550,13 @@ export default function DocsPage() {
 
             <SectionCard
               id="security-verification"
-              eyebrow="08 · Audits & Live Proofs"
               title="Security & Verification"
               subtitle="Non-custodial architecture backed by automated CI checks, static analysis, and daily live Mainnet 196 verification."
             >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <h3 className="font-display text-sm font-semibold text-ink">Non-Custodial Guarantees</h3>
-                  <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-mute">
+              <div className="space-y-6">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">Non-Custodial Guarantees</h3>
+                  <ul className="mt-2 list-disc space-y-1.5 pl-4 text-sm leading-6 text-mute">
                     <li>Zero wallet custody — every trade, launch, and claim is signed by your wallet.</li>
                     <li>LP NFTs are locked permanently in <code className="text-ink">LpLocker</code> with no rescue or withdraw path.</li>
                     <li>Fee claims use pull payments so a reverting recipient can never block fee collection.</li>
@@ -569,9 +564,9 @@ export default function DocsPage() {
                   </ul>
                 </div>
 
-                <div className="rounded-xl border border-line bg-raised/60 p-4">
-                  <h3 className="font-display text-sm font-semibold text-ink">Continuous Public Proofs</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-mute">
+                <div className="min-w-0">
+                  <h3 className="font-display text-base font-semibold text-ink">Continuous Public Proofs</h3>
+                  <p className="mt-2 text-sm leading-6 text-mute">
                     Every push and pull request runs automated Foundry tests, Slither static analysis, ABI parity
                     checks, and a read-only Mainnet 196 verifier against live X Layer RPCs.
                   </p>
@@ -580,7 +575,7 @@ export default function DocsPage() {
                       href={APP_GITHUB_URL + "/actions/workflows/ci.yml"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-between rounded-lg border border-line bg-card px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-emerald/40 hover:text-emerald"
+                      className="flex w-full items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 text-sm text-ink transition-colors hover:underline underline-offset-4"
                     >
                       <span>CI Workflow — Foundry 173 Tests, SDK &amp; Web</span>
                       <span>&#8599;</span>
@@ -589,7 +584,7 @@ export default function DocsPage() {
                       href={APP_GITHUB_URL + "/actions/workflows/security.yml"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-between rounded-lg border border-emerald/30 bg-emerald/10 px-3 py-2 text-xs font-medium text-emerald transition-colors hover:bg-emerald/20"
+                      className="flex w-full items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 text-sm text-ink transition-colors hover:underline underline-offset-4"
                     >
                       <span>Security Workflow — Slither, Fuzz &amp; Live Mainnet 196 Verifier</span>
                       <span>&#8599;</span>

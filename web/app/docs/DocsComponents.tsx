@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ShieldIcon } from "@/components/BrandMark";
 
 export type TocItem = {
   id: string;
@@ -68,11 +67,12 @@ export function CopyButton({
       aria-label={ariaLabel || "Copy " + label}
       data-copy-btn="true"
       className={[
-        "inline-flex shrink-0 items-center justify-center rounded-lg border font-medium transition-colors",
-        compact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs",
+        "inline-flex shrink-0 items-center justify-center rounded-sm py-1 text-xs font-medium transition-colors",
+        "underline underline-offset-4 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink",
+        compact ? "px-0.5" : "px-1",
         copied
-          ? "border-emerald/60 bg-emerald/15 text-emerald"
-          : "border-line bg-raised text-ink hover:border-emerald/40 hover:text-emerald",
+          ? "text-ink decoration-white/60"
+          : "text-mute decoration-white/20 hover:text-ink hover:decoration-white/60",
       ].join(" ")}
     >
       {copied ? "Copied!" : label}
@@ -90,15 +90,11 @@ export function CodeBlock({
   code: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-[#080B10]">
-      <div className="flex items-center justify-between gap-2 border-b border-line bg-raised/70 px-3.5 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-xs font-medium text-ink">{title}</span>
-          {language ? (
-            <span className="rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-mute">
-              {language}
-            </span>
-          ) : null}
+    <div className="overflow-hidden rounded-md border border-white/[0.08] bg-[#0A0D12]">
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3.5 py-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="text-xs font-medium text-ink">{title}</span>
+          {language ? <span className="font-mono text-[11px] text-mute">{language}</span> : null}
         </div>
         <CopyButton value={code} label="Copy" ariaLabel={"Copy " + title} compact />
       </div>
@@ -111,92 +107,79 @@ export function CodeBlock({
 
 export function SectionCard({
   id,
-  eyebrow,
   title,
   subtitle,
   children,
 }: {
   id: string;
-  eyebrow: string;
   title: string;
   subtitle?: string;
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="panel scroll-mt-24 rounded-2xl p-5 sm:p-7">
-      <div className="mb-4 border-b border-line pb-4">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald">
-          {eyebrow}
-        </div>
-        <h2 className="mt-1 font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+    <section
+      id={id}
+      className="scroll-mt-24 border-t border-white/[0.06] py-10 first:border-t-0 first:pt-0 last:pb-4 sm:py-12"
+    >
+      <div className="mb-6">
+        <h2 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
           {title}
         </h2>
         {subtitle ? (
-          <p className="mt-1.5 text-sm leading-relaxed text-mute">{subtitle}</p>
+          <p className="mt-2 text-sm leading-relaxed text-mute">{subtitle}</p>
         ) : null}
       </div>
-      <div className="space-y-4 text-sm leading-6 text-ink/90">{children}</div>
+      <div className="space-y-5 text-sm leading-6 text-ink/90">{children}</div>
     </section>
   );
 }
 
 export function Callout({
   title,
-  tone = "neutral",
   children,
 }: {
   title: string;
-  tone?: "emerald" | "neutral";
   children: ReactNode;
 }) {
   return (
-    <div
-      className={[
-        "rounded-xl border p-4 text-sm leading-6",
-        tone === "emerald"
-          ? "border-emerald/30 bg-emerald/[0.06] text-ink"
-          : "border-line bg-raised/70 text-ink/90",
-      ].join(" ")}
-    >
-      <div
-        className={[
-          "mb-1 text-xs font-semibold uppercase tracking-wider",
-          tone === "emerald" ? "text-emerald" : "text-ink",
-        ].join(" ")}
-      >
-        {title}
-      </div>
+    <div className="border-l border-white/20 py-0.5 pl-4 text-sm leading-6 text-ink/90">
+      <h3 className="mb-1 text-sm font-semibold text-ink">{title}</h3>
       <div className="text-sm text-mute">{children}</div>
     </div>
   );
 }
 
+const explorerLink =
+  "inline-flex items-center whitespace-nowrap text-xs text-mute underline decoration-white/20 underline-offset-4 transition-colors hover:text-ink hover:decoration-white/60";
+
 export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContract[] }) {
   return (
-    <div className="space-y-3">
-      <div className="hidden overflow-hidden rounded-xl border border-line bg-[#080B10] md:block">
+    <div>
+      <div className="hidden border-y border-white/[0.08] md:block">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-line bg-raised/80 text-[11px] uppercase tracking-wider text-mute">
-              <th className="px-4 py-3 font-medium">Contract</th>
-              <th className="px-4 py-3 font-medium">X Layer Mainnet 196 Address</th>
-              <th className="px-4 py-3 font-medium text-right">Actions &amp; Verification</th>
+            <tr className="border-b border-white/[0.08] text-xs text-mute">
+              <th className="w-[38%] py-3 pr-4 font-medium">Contract</th>
+              <th className="py-3 pl-4 font-medium">
+                <div className="flex flex-wrap items-center gap-x-8 gap-y-1">
+                  <span>X Layer Mainnet 196 Address</span>
+                  <span>Actions &amp; Verification</span>
+                </div>
+              </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody className="divide-y divide-white/[0.06]">
             {contracts.map((c) => (
-              <tr key={c.name} className="transition-colors hover:bg-raised/40">
-                <td className="px-4 py-3.5 align-top">
-                  <div className="font-semibold text-ink">{c.name}</div>
-                  <div className="mt-0.5 text-[11px] text-mute">{c.role}</div>
+              <tr key={c.name} className="align-top">
+                <td className="py-4 pr-4">
+                  <div className="text-sm font-medium text-ink">{c.name}</div>
+                  <div className="mt-1 text-xs leading-relaxed text-mute">{c.role}</div>
                 </td>
-                <td className="px-4 py-3.5 align-top">
-                  <code className="tabular break-all rounded bg-raised px-2 py-1 text-xs text-ink">
+                <td className="py-4 pl-4">
+                  <code className="tabular block break-all text-xs leading-5 text-ink">
                     {c.address}
                   </code>
-                </td>
-                <td className="px-4 py-3.5 align-top">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <CopyButton
                       value={c.address}
                       label="Copy"
@@ -207,7 +190,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                       href={"https://www.oklink.com/xlayer/address/" + c.address}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center rounded-lg border border-line bg-card px-2.5 py-1 text-[11px] font-medium text-ink transition-colors hover:border-emerald/40 hover:text-emerald"
+                      className={explorerLink}
                     >
                       OKLink Explorer &#8599;
                     </a>
@@ -215,9 +198,8 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                       href={"https://repo.sourcify.dev/196/" + c.address}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald/30 bg-emerald/10 px-2.5 py-1 text-[11px] font-medium text-emerald transition-colors hover:bg-emerald/20"
+                      className={explorerLink}
                     >
-                      <ShieldIcon />
                       Sourcify &#8599;
                     </a>
                   </div>
@@ -228,13 +210,13 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
         </table>
       </div>
 
-      <div className="grid gap-3 md:hidden">
+      <div className="divide-y divide-white/[0.06] border-y border-white/[0.08] md:hidden">
         {contracts.map((c) => (
-          <div key={c.name} className="rounded-xl border border-line bg-[#080B10] p-3.5">
+          <div key={c.name} className="py-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-ink">{c.name}</div>
-                <div className="mt-0.5 text-xs text-mute">{c.role}</div>
+                <div className="mt-0.5 text-xs leading-relaxed text-mute">{c.role}</div>
               </div>
               <CopyButton
                 value={c.address}
@@ -243,15 +225,13 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                 compact
               />
             </div>
-            <div className="mt-2.5 rounded-lg bg-raised px-2.5 py-2">
-              <code className="tabular block break-all text-xs text-ink">{c.address}</code>
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <code className="tabular mt-2 block break-all text-xs text-ink">{c.address}</code>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
               <a
                 href={"https://www.oklink.com/xlayer/address/" + c.address}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink hover:border-emerald/40 hover:text-emerald"
+                className={explorerLink}
               >
                 OKLink Explorer &#8599;
               </a>
@@ -259,9 +239,8 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                 href={"https://repo.sourcify.dev/196/" + c.address}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald/30 bg-emerald/10 px-2.5 py-1.5 text-xs font-medium text-emerald hover:bg-emerald/20"
+                className={explorerLink}
               >
-                <ShieldIcon />
                 Sourcify Verified &#8599;
               </a>
             </div>
@@ -282,20 +261,20 @@ export function AddressTile({
   href?: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-2 rounded-xl border border-line bg-raised/70 px-3.5 py-2.5">
-      <div className="min-w-0">
-        <div className="text-[11px] font-medium text-mute">{label}</div>
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3 [&:not(:last-child)]:border-b [&:not(:last-child)]:border-white/[0.06]">
+      <div className="grid min-w-0 gap-0.5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-baseline sm:gap-3">
+        <div className="text-sm text-mute [overflow-wrap:anywhere]">{label}</div>
         {href ? (
           <a
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className="tabular mt-0.5 block break-all text-xs text-ink hover:text-emerald hover:underline"
+            className="tabular block break-all text-xs text-ink underline decoration-white/20 underline-offset-4 hover:decoration-white/60"
           >
             {value}
           </a>
         ) : (
-          <div className="tabular mt-0.5 break-all text-xs text-ink">{value}</div>
+          <div className="tabular break-all text-xs text-ink">{value}</div>
         )}
       </div>
       <CopyButton value={value} label="Copy" ariaLabel={"Copy " + label} compact />
@@ -307,21 +286,21 @@ export function MobileToc({ items }: { items: TocItem[] }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="panel rounded-2xl lg:hidden">
+    <div className="border-b border-white/[0.06] lg:hidden">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-controls="mobile-docs-toc"
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium text-ink"
+        className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm font-medium text-ink"
       >
         <span className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-emerald">
+          <span className="text-sm font-medium text-ink">
             Table of Contents
           </span>
           <span className="text-xs text-mute">({items.length} sections)</span>
         </span>
-        <span className="rounded-md border border-line bg-raised px-2 py-0.5 text-xs text-mute">
+        <span className="text-xs text-mute">
           {open ? "Hide" : "Show"}
         </span>
       </button>
@@ -329,14 +308,14 @@ export function MobileToc({ items }: { items: TocItem[] }) {
         <nav
           id="mobile-docs-toc"
           aria-label="Mobile documentation table of contents"
-          className="grid grid-cols-1 gap-1 border-t border-line px-3 py-3 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-1 border-t border-white/[0.06] py-3 sm:grid-cols-2"
         >
           {items.map((item) => (
             <a
               key={item.id}
               href={"#" + item.id}
               onClick={() => setOpen(false)}
-              className="rounded-lg px-3 py-2 text-sm text-mute transition-colors hover:bg-raised hover:text-emerald"
+              className="py-2 text-sm text-mute transition-colors hover:text-ink"
             >
               {item.label}
             </a>
@@ -390,17 +369,17 @@ export function DesktopToc({
   const protocolItems = items.filter((item) => item.group === "protocol");
 
   return (
-    <aside className="panel hidden min-w-0 rounded-2xl p-4 lg:sticky lg:top-24 lg:block lg:self-start">
-      <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-mute">
+    <aside className="hidden min-w-0 lg:sticky lg:top-24 lg:block lg:self-start">
+      <div className="mb-4 text-sm font-semibold text-ink">
         On this page
       </div>
 
       <nav aria-label="Documentation table of contents" className="space-y-4">
         <div>
-          <div className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-emerald">
+          <div className="mb-2 text-xs font-medium text-ink">
             Trader &amp; Creator Guide
           </div>
-          <ul className="space-y-0.5">
+          <ul className="space-y-0.5 border-l border-white/[0.08]">
             {traderItems.map((item) => {
               const active = activeId === item.id;
               return (
@@ -409,10 +388,10 @@ export function DesktopToc({
                     href={"#" + item.id}
                     onClick={() => setActiveId(item.id)}
                     className={[
-                      "block rounded-lg border-l-2 px-2.5 py-1.5 text-sm transition-colors",
+                      "-ml-px block border-l py-1.5 pl-3 text-sm transition-colors",
                       active
-                        ? "border-emerald bg-emerald/[0.08] font-medium text-emerald"
-                        : "border-transparent text-mute hover:bg-raised hover:text-ink",
+                        ? "border-ink font-medium text-ink"
+                        : "border-transparent text-mute hover:text-ink",
                     ].join(" ")}
                   >
                     {item.label}
@@ -424,10 +403,10 @@ export function DesktopToc({
         </div>
 
         <div>
-          <div className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-emerald">
+          <div className="mb-2 text-xs font-medium text-ink">
             Protocol &amp; Developers
           </div>
-          <ul className="space-y-0.5">
+          <ul className="space-y-0.5 border-l border-white/[0.08]">
             {protocolItems.map((item) => {
               const active = activeId === item.id;
               return (
@@ -436,10 +415,10 @@ export function DesktopToc({
                     href={"#" + item.id}
                     onClick={() => setActiveId(item.id)}
                     className={[
-                      "block rounded-lg border-l-2 px-2.5 py-1.5 text-sm transition-colors",
+                      "-ml-px block border-l py-1.5 pl-3 text-sm transition-colors",
                       active
-                        ? "border-emerald bg-emerald/[0.08] font-medium text-emerald"
-                        : "border-transparent text-mute hover:bg-raised hover:text-ink",
+                        ? "border-ink font-medium text-ink"
+                        : "border-transparent text-mute hover:text-ink",
                     ].join(" ")}
                   >
                     {item.label}
@@ -451,8 +430,8 @@ export function DesktopToc({
         </div>
       </nav>
 
-      <div className="mt-5 border-t border-line pt-4">
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+      <div className="mt-6 border-t border-white/[0.06] pt-5">
+        <div className="mb-2 text-xs font-medium text-ink">
           Resources
         </div>
         <div className="flex flex-col gap-1.5 text-xs">
@@ -460,7 +439,7 @@ export function DesktopToc({
             href={siteUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-mute transition-colors hover:text-emerald"
+            className="text-mute transition-colors hover:text-ink"
           >
             okpad.family &#8599;
           </a>
@@ -468,7 +447,7 @@ export function DesktopToc({
             href={xUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-mute transition-colors hover:text-emerald"
+            className="text-mute transition-colors hover:text-ink"
           >
             X ({xHandle}) &#8599;
           </a>
@@ -476,7 +455,7 @@ export function DesktopToc({
             href={githubUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-mute transition-colors hover:text-emerald"
+            className="text-mute transition-colors hover:text-ink"
           >
             GitHub Repository &#8599;
           </a>
