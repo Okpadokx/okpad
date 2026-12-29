@@ -19,7 +19,8 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
 - **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)
 - **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
-- **V1.2 Live Mainnet Verification & QA:** [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md)
+- **V1.3 Live Mainnet Verification & QA:** [`docs/V1_3_MAINNET_VERIFICATION.md`](./docs/V1_3_MAINNET_VERIFICATION.md)
+- **Risk-to-Test Map (internal verification):** [`docs/RISK_TO_TEST_MAP.md`](./docs/RISK_TO_TEST_MAP.md), regenerated with `make security-evidence`
 
 ---
 
@@ -55,14 +56,14 @@ flowchart LR
 
 Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directly inspectable below:
 
-### V1.2 Core Contracts (Live on X Layer Mainnet `196`)
+### V1.3 Core Contracts (Live on X Layer Mainnet `196`)
 
 | Contract | Source | Lines | Key Responsibilities |
 | --- | --- | ---: | --- |
-| `DirectLaunchFactory` | [`contracts/src/DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) | 453 | CREATE2 token deployment (`launch`, `launchQuoted`, `_launch`), 29-quote allowlist (`setQuote`), Uniswap V3 1% pool init & full-supply mint, optional dev buy (`_buyWithWokb`, `_buyWithQuote`), and immutable `0–500` bps tax registration |
+| `DirectLaunchFactory` | [`contracts/src/DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) | 474 | CREATE2 token deployment (`launch`, `launchQuoted`, `_launch`), 29-quote allowlist (`setQuote`), Uniswap V3 1% pool init & full-supply mint, optional dev buy (`_buyWithWokb`, `_buyWithQuote`), and immutable `0–500` bps tax registration |
 | `LaunchpadToken` | [`contracts/src/LaunchpadToken.sol`](./contracts/src/LaunchpadToken.sol) | 16 | Fixed `1,000,000,000` supply `ERC20` + `ERC20Burnable` minted once in constructor; no owner, no mint function, no pause, no transfer tax |
-| `LpLocker` | [`contracts/src/LpLocker.sol`](./contracts/src/LpLocker.sol) | 305 | Permanent Uniswap V3 LP NFT vault (`onERC721Received`, `lockPosition`) with no withdraw/decrease/transfer path; permissionless `collectFees` / `collectFeesForToken` swaps token-side fees to quote and forwards to `FeeRouter` |
-| `FeeRouter` | [`contracts/src/FeeRouter.sol`](./contracts/src/FeeRouter.sol) | 336 | Exact `70 / 10 / 20` native OKB and ERC-20 quote fee splitting (`routeFee`, `routeFeeToken`), pull-based `nonReentrant` claims (`claimCreatorFees*`, `claimTreasuryFees*`), one-shot `setWiring` / `setTaxRouter` / `setAndLockMainToken`, and permissionless `executeBuybackAndBurn*` |
+| `LpLocker` | [`contracts/src/LpLocker.sol`](./contracts/src/LpLocker.sol) | 416 | Permanent Uniswap V3 LP NFT vault (`onERC721Received`, `lockPosition`) with no withdraw/decrease/transfer path; permissionless `collectFees` / `collectFeesForToken` swaps token-side fees to quote under an adaptive TWAP floor and forwards to `FeeRouter`; authorized chunked `swapPendingTokenFees` clears parked token-side fees |
+| `FeeRouter` | [`contracts/src/FeeRouter.sol`](./contracts/src/FeeRouter.sol) | 356 | Exact `70 / 10 / 20` native OKB and ERC-20 quote fee splitting (`routeFee`, `routeFeeToken`), pull-based `nonReentrant` claims (`claimCreatorFees*`, `claimTreasuryFees*`), one-shot `setWiring` / `setTaxRouter` / `setAndLockMainToken`, and executor-only `executeBuybackAndBurn*` |
 | `TaxRouter` | [`contracts/src/TaxRouter.sol`](./contracts/src/TaxRouter.sol) | 152 | Optional immutable `0–5%` launch-tax swap router (`buyWithOkb`, `buyWithQuote`, `sellForQuote`) reading `extraTaxBpsOf` from `DirectLaunchFactory` and forwarding taxes to `FeeRouter` |
 | `HolderDividendFactory` | [`contracts/src/HolderDividendFactory.sol`](./contracts/src/HolderDividendFactory.sol) | 73 | Deterministic CREATE2 `Clones` factory (`predictPool`, `deployPool`, `ensurePool`) deploying per-token `HolderDividendPool` vaults so 100% of the 70% creator share can be routed to holders before launch |
 | `HolderDividendPool` | [`contracts/src/HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol) | 408 | Per-token staking & multi-asset dividend distributor (`stake`, `unstake`, `syncRewards*`, `claim*`) with `1e27` accumulator precision, same-block unstake flash-loan guard, and implementation-lock constructor |
@@ -77,23 +78,23 @@ Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directl
 
 ### Interfaces
 
-- V1.2 interfaces: [`contracts/src/interfaces/`](./contracts/src/interfaces/) (`IDirectLaunchFactory`, `IFeeRouter`, `ILpLocker`, `ITaxRouter`, `IHolderDividendFactory`, `IHolderDividendPool`, `uniswap/IUniswapV3.sol`)
+- V1.3 interfaces: [`contracts/src/interfaces/`](./contracts/src/interfaces/) (`IDirectLaunchFactory`, `IFeeRouter`, `ILpLocker`, `ITaxRouter`, `IHolderDividendFactory`, `IHolderDividendPool`, `uniswap/IUniswapV3.sol`)
 - V2 interfaces: [`contracts/src/v2/interfaces/`](./contracts/src/v2/interfaces/) (`IOKPadV2Factory`, `IOKPadV2Hook`, `IV4PoolManagerMinimal`)
 
 ---
 
 ## Live Mainnet (196) Verified Contracts
 
-All 6 deployed V1.2 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
+All 6 deployed V1.3 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
 
 | Contract | Address | Sourcify Verification | Explorer |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B` | [Exact Match](https://repo.sourcify.dev/196/0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B) |
-| `FeeRouter` | `0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1` | [Exact Match](https://repo.sourcify.dev/196/0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1) |
-| `LpLocker` | `0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c` | [Exact Match](https://repo.sourcify.dev/196/0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c) |
-| `TaxRouter` | `0x67F693f774667ee555c088ED2aa28C46Cb969bA5` | [Exact Match](https://repo.sourcify.dev/196/0x67F693f774667ee555c088ED2aa28C46Cb969bA5) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x67F693f774667ee555c088ED2aa28C46Cb969bA5) |
-| `HolderDividendFactory` | `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74` | [Exact Match](https://repo.sourcify.dev/196/0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74) |
-| `HolderDividendPool` (impl) | `0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558` | [Exact Match](https://repo.sourcify.dev/196/0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558) |
+| `DirectLaunchFactory` | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | [Exact Match](https://repo.sourcify.dev/196/0x7cB17386c57036759610B8F663fDA51EBECC886c) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x7cB17386c57036759610B8F663fDA51EBECC886c) |
+| `FeeRouter` | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | [Exact Match](https://repo.sourcify.dev/196/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2) |
+| `LpLocker` | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | [Exact Match](https://repo.sourcify.dev/196/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA) |
+| `TaxRouter` | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | [Exact Match](https://repo.sourcify.dev/196/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3) |
+| `HolderDividendFactory` | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | [Exact Match](https://repo.sourcify.dev/196/0x4De88b13117332bb16e4D3517d7B8477088E1fEA) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x4De88b13117332bb16e4D3517d7B8477088E1fEA) |
+| `HolderDividendPool` (impl) | `0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7` | [Exact Match](https://repo.sourcify.dev/196/0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Treasury | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 - **Launch Fee:** `0.01 OKB`
@@ -110,27 +111,38 @@ All 6 deployed V1.2 core contracts are **Sourcify exact-match** verified on X La
 | Directory / File | Description |
 | --- | --- |
 | `contracts/` | Solidity V1 & V2 contracts, Foundry unit/fuzz/invariant/fork suites, git submodules (`forge-std`, `openzeppelin-contracts`), and `.gas-snapshot` |
-| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.2 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
+| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.3 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
 | `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 9 tools for live X Layer Mainnet `196` reads, V2 fee/config checks, and unsigned transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, Holder Dividends UI, ABI sync check, and Playwright E2E scripts |
-| `deployments/` | Machine-readable Mainnet `196` V1.2 deployment manifest, 29-quote registry, and live on-chain verification receipts |
+| `deployments/` | Machine-readable Mainnet `196` V1.3 deployment manifest, 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
-| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.2 deploy block `79743789`, and log handlers |
-| `abis/` | Full JSON ABIs exported from compiled V1.2 contracts |
+| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.3 deploy block `79784517`, and log handlers |
+| `abis/` | Full JSON ABIs exported from compiled V1.3 contracts |
 
 ---
 
 ## Live Mainnet (196) Verified Test Launches
 
-### V1.2
+### V1.3
+
+| Symbol | Token Address | Pool | LP NFT |
+| --- | --- | --- | --- |
+| `V13STD` | `0x345a50c1178CCc90A9F484f56B153f0651C5B0D0` | `0x3559fC86e291266E366Cc342384Fb283cb42bd31` | `#99742` (locked) |
+| `V13DIV` | `0x76E11840bE7d1aFA94e8cf9A11F868402e989CaB` | `0xba5fd1Be37C5c02bECbC783A23282a7Be48560D2` | `#99743` (locked) |
+
+Both are internal verification launches and are hidden from the public Explore and Leaderboard feeds.
+
+Transaction receipts and verification results are in [`docs/V1_3_MAINNET_VERIFICATION.md`](./docs/V1_3_MAINNET_VERIFICATION.md).
+
+### Historical V1.2 (superseded)
 
 | Symbol | Token Address | Pool | LP NFT |
 | --- | --- | --- | --- |
 | `V12TEST` | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x1ad8C9A76d01b87208b506Bd73701648AD788A1e` | `#98923` (locked) |
 | `V12DIV` | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0x3df9EeC8FfE935a09dD73964B86CF197a075bE38` | `#98932` (locked) |
 
-Transaction receipts and verification results are in [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md).
+Receipts: [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md).
 
 ### Historical V1 (superseded)
 
@@ -198,10 +210,10 @@ Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
 
 | Area | Verified result | Where to check |
 | --- | --- | --- |
-| Foundry tests | **221 non-fork passed** across **25** suites + **27 live X Layer fork tests** across **8** suites (**248** across **33** suites; **0 failed**, **0 skipped**), on `develop` at `53d545e` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
+| Foundry tests | **229 non-fork passed** across **26** suites + **32 X Layer fork tests** across **9** suites (**261** across **35** suites; **0 failed**, **0 skipped**), on the V1.3 release branch `fix/v13-contracts` | [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) |
 | Fuzzing | **22** fuzz tests × **1,000** runs = **22,000** inputs, 0 failures | [`contracts/foundry.toml`](./contracts/foundry.toml) |
 | Stateful invariants | **7** suites, **65,536** randomized calls, all passed | [`contracts/test/`](./contracts/test/) |
-| Live Mainnet `196` fork tests | **27** passed across 8 fork suites, including the V1.2 live fork verification and the 29-quote fork matrix (88 launches) | [`contracts/test/`](./contracts/test/) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) |
+| Live Mainnet `196` fork tests | **32** passed across 9 fork suites, including the V1.3 mainnet fork rehearsal (5 tests: 29 quotes x 2 orderings, atomic dividend launch, buybacks, fee collection, parked-fee recovery) and the legacy V1.2 live-address suites | [`contracts/test/`](./contracts/test/) and [`contracts/test/V1_2LiveForkVerification.t.sol`](./contracts/test/V1_2LiveForkVerification.t.sol) |
 | Adversarial drain audit | **16** attack tests + **1** invariant suite passed (LP lock escape, reentrancy, malicious recipients, dividend slot exhaustion, factory griefing) | [`contracts/test/AdversarialDrainAudit.t.sol`](./contracts/test/AdversarialDrainAudit.t.sol) |
 | Slither `0.11.6` | **2** reviewed High false positives; any other High or Critical finding fails CI | [`contracts/slither-reviewed.json`](./contracts/slither-reviewed.json) |
 | V1.1 fixes | `FeeRouter` WOKB `receive()`, `LpLocker` TWAP/`minQuoteOut`, buyback `ZeroMinOut()` ([#65](https://github.com/Okpadokx/okpad/pull/65)); `HolderDividendPool` slot reservation ([#66](https://github.com/Okpadokx/okpad/pull/66)) | [`docs/V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md) |

@@ -1,6 +1,6 @@
 # OKPad V1.1 Live X Layer Mainnet (196) Verification & Security QA Report
 
-> **Historical:** This report covers the V1.1 deployment, which has been superseded by the live V1.2 deployment. See [`docs/V1_2_MAINNET_VERIFICATION.md`](./V1_2_MAINNET_VERIFICATION.md) for the current contracts and proofs.
+> **Historical:** This report covers the V1.1 deployment, which has been superseded by the live V1.3 deployment. See [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md) for the current contracts and proofs.
 
 **Date:** December 28, 2026  
 **Network:** X Layer Mainnet (`chainId: 196`, RPC `https://rpc.xlayer.tech`)  
@@ -118,7 +118,7 @@ Executed via `forge test --match-path test/V1_1LiveForkVerification.t.sol --fork
 ### B. Full Fuzz (`--fuzz-runs 1500`) & Stateful Invariant Stress Suite
 Executed via `forge test --no-match-path ".*Fork.*" --fuzz-runs 1500 --summary`:
 
-- **Result (point-in-time, commit base `68de6ed`):** **29 test suites · 221 tests passed · 0 failed · 0 skipped**. This is a historical snapshot of that run. The current baseline on `develop` at `53d545e` is **221 passed across 25 non-fork suites** (`forge test --no-match-path "*Fork*" --summary`) and **248 passed across 33 suites** including live fork suites (`forge test --summary`); see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+- **Result (point-in-time, commit base `68de6ed`):** **29 test suites · 221 tests passed · 0 failed · 0 skipped**. This is a historical snapshot of that run. The current V1.3 baseline is **229 passed across 26 non-fork suites** (`forge test --no-match-path "*Fork*" --summary`) and **261 passed across 35 suites** including fork suites (`forge test --summary`); see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 - Covers `AdversarialDrainAuditTest` (16 tests), `EdgeCaseAdversarialTest` (30 tests), `OKPadSecurityEdgeCasesTest` (18 tests), `OKPadV1_1SecurityFixesTest` (8 tests), `OKPadReferralVaultTest` (26 tests), and **7 stateful invariant suites** (`AdversarialProtocolInvariantTest`, `InvariantProtocolTest`, `FeeRouterInvariantTest`, `OKPadInvariantTest`, `OKPadHolderDividendsInvariantTest`, `OKPadReferralVaultInvariantTest`, `OKPadV2InvariantTest`) at `128` runs × `64` depth (`8,192` calls each).
 
 ---

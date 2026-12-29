@@ -1,6 +1,6 @@
 # OKPad Threat Model
 
-This threat model describes what the deployed OKPad V1.2 contracts on X Layer Mainnet (`196`) do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
+This threat model describes what the deployed OKPad V1.3 contracts on X Layer Mainnet (`196`) do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
 
 V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limitations are listed in section 8 and in [`ARCHITECTURE.md`](./ARCHITECTURE.md#67-known-v2-limitations-on-develop).
 
@@ -25,8 +25,8 @@ V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limita
 | **Sniper / searcher** | Buy in the launch block or right after; sandwich permissionless swaps that have weak slippage bounds | Remove LP; change launch settings |
 | **LP collector** (anyone) | Call `LpLocker.collectFees` to realize accrued swap fees and route them | Redirect fees: the recipient is always `factory.feeRecipientOf(token)` |
 | **Fee recipient** | Claim its creator share; if it is a `HolderDividendPool`, stakers claim instead | Claim another recipient's balance |
-| **Staker** | Stake and unstake launch tokens in a dividend pool, claim dividends | Unstake in the same block as their latest stake |
-| **Owner** (deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` on 196) | `setLaunchFeeOKB`, `setQuote`, one-shot `setAndLockMainToken`, transfer or renounce ownership | Withdraw LP, change fee splits, change a launched token's recipient, quote, or tax, mint, pause, or blacklist |
+| **Staker** | Stake and unstake launch tokens in a dividend pool, claim dividends | Claim dividends accrued before staking or drain another staker's principal |
+| **Owner** (deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` on 196) | `setLaunchFeeOKB`, `setQuote`, one-shot `setDividendFactory` (already locked on V1.3), one-shot `setAndLockMainToken`, `setBuybackExecutor`, transfer or renounce ownership | Withdraw LP, change fee splits, change a launched token's recipient, quote, or tax, mint, pause, or blacklist |
 | **Platform treasury** (`0x3679a78B588e75877017875Da74ea62ea966239A`) | Claim treasury fees; receives each launch fee | Anything else in the protocol |
 | **Relayer / frontend / RPC proxy** | Submit transactions and serve reads for users | Custody user funds: users sign their own transactions |
 
@@ -42,7 +42,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 - **Off-chain boundary.** The web app, SDK, and RPC proxy are convenience layers. A compromised frontend can mislead a user about what they sign, but cannot move funds without a user signature. Users should check the contract addresses in [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md).
 - **Owner boundary.** The owner key controls launch configuration and the one-time main-token lock. It has no custody over LP or user balances.
 
-## 4. Non-custodial guarantees (V1.2)
+## 4. Non-custodial guarantees (V1.3)
 
 | Guarantee | Why it holds | Source |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 | **One-shot wiring** | Locker factory, fee router wiring, and tax router pointers lock after first set | `LpLocker.sol`, `FeeRouter.sol` |
 | **No admin on dividends** | `HolderDividendFactory` and `HolderDividendPool` have no owner | `HolderDividendFactory.sol`, `HolderDividendPool.sol` |
 
-Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLocker` (`0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c`), and the wiring locks are set. Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
+Live confirmation: all six V1.3 contracts are Sourcify `exact_match` on X Layer 196, the wiring locks are set, and all launched LP NFTs are owned by `LpLocker` (`0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA`). Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
 
 ## 5. Threats and mitigations
 
@@ -65,7 +65,7 @@ Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLo
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
 | Launch into a pool pre-created at a manipulated price | Factory checks the pool address and requires `slot0` price to equal the expected `sqrtPriceX96`; otherwise `PoolPriceMismatch` | An attacker can still grief a specific predicted token address by creating its pool first; the creator retries with another salt |
-| Front-running a vanity salt | Salt includes `msg.sender`, so another sender cannot reuse it | `launchNonce` is global, so any other launch before inclusion changes the predicted address (`SaltUsed` or a different address) |
+| Front-running a vanity salt / concurrent launch race | Salt includes `msg.sender` and per-creator `creatorNonce[creator]`, so launches by other creators cannot shift a creator's predicted token address; atomic dividend attachment (`feeRecipient == dividendFactory`) deploys and wires the `HolderDividendPool` inside the launch tx | Only the same creator launching two concurrent txs races their own `creatorNonce` |
 | Quote not intended for launch | Allowlist checked on every launch | Owner can add or disable quotes for future launches |
 | Excess tax | `extraTaxBps > 500` reverts | Tax is avoidable by swapping directly on the pool |
 
@@ -73,10 +73,10 @@ Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLo
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Sniping at launch | Dev buy can be bundled in the launch transaction with `minTokensOut` | V1.2 has no anti-sniper opening fee; early buyers can buy in the launch block |
+| Sniping at launch | Dev buy can be bundled in the launch transaction with `minTokensOut` | V1.3 has no anti-sniper opening fee; early buyers can buy in the launch block |
 | Sandwiching the dev buy | `minTokensOut` on the initial buy | Creator must set a sensible minimum |
-| Sandwiching fee collection swaps | None enforced: `LpLocker._swapTokenFees` uses `amountOutMinimum: 0` | A searcher can sandwich the launch-token-to-quote swap during `collectFees`, reducing quote proceeds that are split 70 / 10 / 20. LP principal is not affected |
-| Zero-output fee swap | If the swap returns 0, the token fees are stored in `pendingTokenFees` and retried later | Those pending token fees are added to `totalTokenFeesCollected` again on the retry, so that counter can overstate totals. Balances are not affected |
+| Sandwiching fee collection swaps | `LpLocker` uses an adaptive `[60s, 300s]` Uniswap V3 TWAP oracle (with pool cardinality initialized to 32) and enforces a 5% max slippage bound (`9500 / 10000`) with NO zero-minimum fallback. If TWAP is unavailable, quote fees still route safely while token-side fees park in `pendingTokenFees`; unauthorized callers passing `minQuoteOut > 0` revert `TwapUnavailable()` | Authorized collectors (`creator`, `feeRecipient`, `owner`) may supply an explicit `minQuoteOut > 0` override or use chunked `swapPendingTokenFees(token, amountIn, minQuoteOut)` when a full-balance swap would exceed 5% price impact |
+| Parked / high-impact token fees | If TWAP is unavailable or the swap fails/returns 0, token-side fees are parked in `pendingTokenFees` without blocking quote-side fee routing. Authorized collectors can clear large parked balances in chunks via `swapPendingTokenFees(token, amountIn, minQuoteOut)` | `pendingTokenFees` remain parked until TWAP matures or an authorized collector clears them |
 
 ### 5.3 Fees and buyback
 
@@ -85,15 +85,15 @@ Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLo
 | Unauthorized fee crediting | `routeFee` / `routeFeeToken` accept only the locker or locked tax router | None known |
 | Fee redirection | Recipient must match `factory.feeRecipientOf(token)` | Creator chooses the recipient at launch and cannot change it later, including if the recipient is a contract that cannot claim |
 | Buyback before a main token exists | Buybacks revert with `MainTokenNotLocked` | The 20% share accumulates until the owner locks a main token |
-| Buyback sandwiching | Caller supplies `minTokensOut`; anyone can call | A caller can pass `minTokensOut = 0`, exposing the buyback swap to sandwiching |
-| ERC-20 quote buyback | — | Deployed `FeeRouter` has no `receive()`, so `executeBuybackAndBurnQuote` reverts when unwrapping WOKB. Pending quote buyback balances stay in the contract until a new router is deployed. `_swapQuoteToWokb` also uses `amountOutMinimum: 1` |
+| Buyback sandwiching | `executeBuybackAndBurn` and `executeBuybackAndBurnQuote` are restricted to the owner-set `buybackExecutor` (rotatable via `setBuybackExecutor`) and require strictly positive minimums (`minTokensOut > 0`, `minWokbOut > 0`) | Executor must still compute realistic off-chain slippage bounds |
+| ERC-20 quote buyback & rigged-pool routing | `FeeRouter` implements `receive()` and `executeBuybackAndBurnQuote(quote, amountIn, path, minWokbOut, minTokensOut)` validates explicit 1–3 hop canonical Uniswap V3 paths (starts at `quote`, ends at `wokb`, every hop pool exists in `v3Factory`) with nonzero minimums on both legs | Executor selects the verified V3 route off-chain |
 | Claiming by a reverting recipient | Claims use checks-effects-interactions and revert on failure | A fee recipient contract that rejects native OKB cannot claim its OKB share |
 
 ### 5.4 Holder dividends
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Flash-loan dividend capture | `stake` syncs rewards before adding stake; `unstake` reverts in the same block as the latest stake | A staker can stake in one block and unstake in the next, capturing rewards synced in between |
+| Flash-loan dividend capture | `stake` syncs rewards before adding stake, so rewards already accrued before a stake cannot be captured by staking after the fact | A staker who stakes right before a future fee collection and unstakes after can share in that collection proportionally to their staked share |
 | Capturing rewards accrued with no stakers | — | Rewards that arrive while `totalStaked == 0` are held as `undistributed` and go to whoever is staked at the next sync |
 | Unsupported reward asset | `_ensureTrackedQuote` only tracks assets with a creator balance in `FeeRouter` or the launch's own ERC-20 quote; max 8 assets | Direct token donations of untracked assets are ignored |
 | Griefing clone deployment | Clone parameters are fixed by the factory; deployment is permissionless and deterministic | None known |
@@ -105,6 +105,7 @@ Live confirmation: all six LP NFTs of the six launched tokens are owned by `LpLo
 | `setLaunchFeeOKB` | Changes the fee for future launches (no upper bound in code) |
 | `setQuote` | Enables, disables, or reconfigures quotes for future launches |
 | `setAndLockMainToken` | Chooses the buyback token once |
+| `setBuybackExecutor` | Rotates the address authorized to execute buyback-and-burn swaps |
 | `transferOwnership` / `renounceOwnership` | Moves or removes owner control. If renounced before the main token is locked, buybacks can never be enabled |
 
 The owner cannot withdraw LP, change splits, alter launched tokens, or seize creator, treasury, or staker balances.

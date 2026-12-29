@@ -1,8 +1,8 @@
 {
   "schema": "okpad.risk-test-map/1",
-  "title": "OKPad V1.2 risk-to-test map (internal verification)",
+  "title": "OKPad V1.3 risk-to-test map (internal verification)",
   "source": "docs/THREAT_MODEL.md",
-  "scope": "Deployed OKPad V1.2 contracts on X Layer Mainnet (196). V2 is out of scope.",
+  "scope": "Deployed OKPad V1.3 contracts on X Layer Mainnet (196). V2 is out of scope.",
   "coverageLevels": {
     "covered": "Existing tests exercise the mitigation or guarantee described for this item.",
     "partial": "Existing tests exercise part of the item; the note says what is not tested.",
@@ -207,9 +207,13 @@
         {
           "suite": "fork",
           "name": "test_LiveV1_1_WokbLaunchSwapLockSlippageAndSplit"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_PerCreatorNonceImmuneToConcurrentLaunches"
         }
       ],
-      "note": "Only a fork test checks that another sender reusing the same salt gets a different address, and it targets the earlier V1.1 deployment. No non-fork test covers salt binding, and the launchNonce residual is not tested."
+      "note": "A fork test checks that another sender reusing the same salt gets a different address (against the earlier V1.1 deployment). test_V13_PerCreatorNonceImmuneToConcurrentLaunches checks that launches by other creators do not change a creator's predicted address, because the salt uses the per-creator creatorNonce. A creator racing their own two launches is not separately tested."
     },
     {
       "id": "L-03",
@@ -267,7 +271,7 @@
       "item": "Sniping at launch",
       "coverage": "untested",
       "tests": [],
-      "note": "The threat model states V1.2 has no anti-sniper opening fee and early buyers can buy in the launch block. No test measures this residual."
+      "note": "The threat model states V1.3 has no anti-sniper opening fee and early buyers can buy in the launch block. No test measures this residual."
     },
     {
       "id": "T-02",
@@ -378,7 +382,7 @@
       "id": "F-04",
       "section": "5.3 Fees and buyback",
       "item": "Buyback sandwiching",
-      "coverage": "partial",
+      "coverage": "covered",
       "tests": [
         {
           "suite": "non-fork",
@@ -387,9 +391,21 @@
         {
           "suite": "non-fork",
           "name": "test_FeeRouter_ExecuteBuybackAndBurnQuote_RevertsOnZeroMinOut"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_BuybackExecutorAccessAndRotation"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_V1_3_BuybacksOkbAndErc20QuotesAndBug1Bug2AttacksFail"
         }
       ],
-      "note": "The threat model says a caller can pass minTokensOut = 0. The current contracts/src/FeeRouter.sol reverts with ZeroMinOut, and these tests check that. _swapQuoteToWokb still uses amountOutMinimum: 1, so the quote-to-WOKB leg has no caller-supplied minimum; that part is not tested."
+      "note": "V1.3 restricts executeBuybackAndBurn and executeBuybackAndBurnQuote to the owner-set buybackExecutor and requires nonzero minimums (minTokensOut, and minWokbOut on the quote-to-WOKB leg). The mapped tests check executor access, ZeroMinOut, and path validation. The executor still has to choose realistic minimums off-chain."
     },
     {
       "id": "F-05",
@@ -408,9 +424,13 @@
         {
           "suite": "fork",
           "name": "test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
         }
       ],
-      "note": "The threat model says the deployed FeeRouter has no receive() and ERC-20 quote buybacks revert. The current contracts/src/FeeRouter.sol has receive() that accepts only WOKB, and these tests exercise the ERC-20 quote buyback against the repo source. Whether the live bytecode matches is covered by the source-parity check. The amountOutMinimum: 1 on the quote-to-WOKB leg remains and is not tested."
+      "note": "FeeRouter has receive() that accepts only WOKB, and executeBuybackAndBurnQuote swaps along an explicit validated V3 path with a caller-supplied minWokbOut. The mapped tests exercise the ERC-20 quote buyback and the V1.3 path validation. Live bytecode parity is covered by the source-parity check."
     },
     {
       "id": "F-06",
@@ -605,6 +625,90 @@
         }
       ],
       "note": "LP extraction by the owner is tested. That the owner cannot claim creator or treasury balances is only partly tested (test_AccessControlAndLockImmutability checks the owner cannot claim treasury fees)."
+    },
+    {
+      "id": "V13-01",
+      "section": "V1.3 Security Hardening",
+      "item": "Executor-only buybacks with explicit validated V3 path and nonzero minimums on both legs",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_V13_BuybackExecutorAccessAndRotation"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_V1_3_BuybacksOkbAndErc20QuotesAndBug1Bug2AttacksFail"
+        }
+      ],
+      "note": "Closes rigged-pool ERC-20 buyback hijack and permissionless OKB buyback sandwiching."
+    },
+    {
+      "id": "V13-02",
+      "section": "V1.3 Security Hardening",
+      "item": "Per-creator CREATE2 nonce and atomic HolderDividendPool attachment on launch",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_V13_PerCreatorNonceImmuneToConcurrentLaunches"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_AtomicDividendPoolAttachmentPreventsMismatch"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_V1_3_DividendLaunchAndBug3AttackFails"
+        }
+      ],
+      "note": "Prevents concurrent launches from shifting a creator's predicted token address or stranding dividend creator fees."
+    },
+    {
+      "id": "V13-03",
+      "section": "V1.3 Security Hardening",
+      "item": "Adaptive [60s, 300s] TWAP floor, no zero-minimum fallback swap, and authorized chunked swapPendingTokenFees",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_V13_LpLockerNoUnprotectedSwapWithoutTwap"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_LpLockerAdaptiveTwapWindowBetween60And300s"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_V13_SwapPendingTokenFeesAuthorizedChunkedWokbAndQuote"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_V1_3_FeeCollectionAndBug4AttackFails"
+        },
+        {
+          "suite": "fork",
+          "name": "test_Fork_V1_3_SwapPendingTokenFeesUnsticksHighImpactBalance"
+        }
+      ],
+      "note": "Blocks ring-buffer overwrite sandwiching and prevents large parked token-side fee balances from getting permanently stuck."
+    },
+    {
+      "id": "V13-04",
+      "section": "V1.3 Security Hardening",
+      "item": "LpLocker.onERC721Received rejects arbitrary NFT transfers",
+      "coverage": "covered",
+      "tests": [
+        {
+          "suite": "non-fork",
+          "name": "test_V13_LpLockerRejectsArbitraryNftTransfer"
+        }
+      ],
+      "note": "Requires msg.sender == positionManager, factoryLocked, operator == factory, and from in {address(0), factory}."
     }
   ]
 }
