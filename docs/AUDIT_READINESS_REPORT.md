@@ -151,7 +151,7 @@ All security regressions and adversarial scenarios are checked into `contracts/t
 Executed locally on `develop` at `45cb298` (Foundry `1.10.1`, Solc `0.8.33`, Node.js) before publishing this reconciliation. These are internal engineering results.
 
 ### 7.1 Foundry Non-Fork Suite (`cd contracts && forge test --no-match-path "*Fork*" --summary`)
-**Result: `212` passed, `0` failed, `0` skipped across `24` test suites.** This is the command CI runs in `Contracts (Foundry)`.
+**Result: `221` passed, `0` failed, `0` skipped across `25` test suites.** This is the command CI runs in `Contracts (Foundry)`.
 
 | Test Suite | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -179,25 +179,28 @@ Executed locally on `develop` at `45cb298` (Foundry `1.10.1`, Solc `0.8.33`, Nod
 | `OKPadV2HookTest` | 10 | 0 | 0 |
 | `OKPadV2InvariantTest` | 1 | 0 | 0 |
 | `OKPadV2SecurityFixesTest` | 4 | 0 | 0 |
-| **Total (Non-Fork)** | **212** | **0** | **0** |
+| `V1_2SecurityHardeningPassTest` | 9 | 0 | 0 |
+| **Total (Non-Fork)** | **221** | **0** | **0** |
 
-Breakdown of the `212` non-fork tests:
-- **Unit / scenario / gas tests:** `187`
-- **Stateless fuzz tests:** `18` (16 named `testFuzz_*`, plus `test_ExactSplitZeroDustFuzz` and `test_SplitRoundingFuzzConservesEveryWei`), each at `1,000` runs (`foundry.toml`), `18,000` fuzz inputs, 0 failures.
+Breakdown of the `221` non-fork tests:
+- **Unit / scenario / gas tests:** `192`
+- **Stateless fuzz tests:** `22` (20 named `testFuzz_*`, plus `test_ExactSplitZeroDustFuzz` and `test_SplitRoundingFuzzConservesEveryWei`), each at `1,000` runs (`foundry.toml`), `22,000` fuzz inputs, 0 failures.
 - **Stateful invariant suites:** `7` suites (`AdversarialProtocolInvariantTest`, `FeeRouterInvariantTest`, `InvariantProtocolTest`, `OKPadHolderDividendsInvariantTest`, `OKPadInvariantTest`, `OKPadReferralVaultInvariantTest`, `OKPadV2InvariantTest`) covering `23` invariant properties. Six ran `128` runs x `64` depth = `8,192` calls each; `InvariantProtocolTest` ran `256` runs = `16,384` calls. Total `65,536` invariant calls, all passed.
 
 ### 7.2 Foundry Including Live X Layer Fork Suites (`cd contracts && forge test --summary`)
-**Result: `235` passed, `0` failed, `0` skipped across `30` test suites.**
+**Result: `248` passed, `0` failed, `0` skipped across `33` test suites.**
 
-The `23` additional tests are live fork tests in `6` suites, run against the public X Layer RPC `https://rpc.xlayer.tech`:
+The `27` additional tests are live fork tests in `8` suites, run against the public X Layer RPC `https://rpc.xlayer.tech`:
 - `XLayerMainnetForkTest` (8 tests)
 - `MultiQuoteTaxForkTest` (7 tests)
 - `V1_1LiveForkVerification` (4 tests)
+- `V1_2LiveForkVerificationTest` (2 tests)
+- `V1_2AllQuotesForkMatrixTest` (2 tests — 88 live V1.2 launches across all 29 quotes × 2 orderings + 3 presets on extreme-decimal quotes)
 - `OKPadV2ForkTest` (2 tests)
 - `OKPadHolderDividendsForkTest` (1 test)
 - `OKPadV1_1MainnetForkTest` (1 test)
 
-CI excludes `*Fork*` paths, so the CI Foundry job reports the `212` non-fork result.
+CI excludes `*Fork*` paths, so the CI Foundry job reports the `221` non-fork result.
 
 ### 7.3 JS / TypeScript Packages & Integrity Checks
 **Result: `224` passed, `1` skipped (optional live CLI RPC test, enabled with `OKPAD_CLI_LIVE=1`), `0` failed.**
