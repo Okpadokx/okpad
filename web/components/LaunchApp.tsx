@@ -1200,7 +1200,7 @@ function LaunchView({
                 />
               </label>
               <p id="fee-recipient-help" className="mt-1 text-xs text-mute">
-                Wallet address (0x...) that receives the 70% creator fees. Leave blank to use your connected wallet.
+                Wallet address (0x...) that receives the creator fees. Leave blank to use your connected wallet.
               </p>
             </div>
           )}

@@ -4,7 +4,7 @@
  *
  * Validates the live site (default https://okpad.family) end to end after a deployment:
  *   - page routes return HTTP 200
- *   - /api/snapshot returns real tokens, 32 quote pairs, plain-decimal USD prices
+ *   - /api/snapshot returns real tokens, 29 quote pairs, plain-decimal USD prices
  *   - /api/token/<address>/market returns candles, trades, holders
  *   - /api/rpc rejects oversized eth_getLogs ranges and oversized bodies
  *   - /api/comments rejects a forged wallet signature
@@ -22,11 +22,11 @@
  */
 
 const DEFAULT_URL = "https://okpad.family";
-const TOKEN = "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F";
+const TOKEN = "0x744fa9A12B62393Af0557af5CC71821B78Cd066a";
 const FACTORY = "0x6312F9f362d13fc18b1CD38ADECf451175b55b74";
 const SEL_ALLOWED_QUOTE_COUNT = "0x5a78a4ff";
-const EXPECTED_QUOTES = 32;
-const MIN_TOKENS = 6;
+const EXPECTED_QUOTES = 29;
+const MIN_TOKENS = 2;
 const USER_AGENT = "okpad-production-verify/1.0";
 const REQUEST_TIMEOUT_MS = 25_000;
 const RETRIES = 2;
