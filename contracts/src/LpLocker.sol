@@ -20,6 +20,10 @@ import {
 } from "./interfaces/uniswap/IUniswapV3.sol";
 import {LaunchMath} from "./libraries/LaunchMath.sol";
 
+interface IHolderDividendPoolNotify {
+    function notifyParkedRelease(uint256 amount) external;
+}
+
 /// @title LpLocker
 /// @notice Forever-locked Uniswap V3 LP vault. Positions cannot be withdrawn, decreased, or transferred.
 contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
@@ -30,6 +34,8 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     uint32 public constant MIN_TWAP_WINDOW = 60;
     uint256 public constant MAX_SLIPPAGE_BPS = 500;
     uint256 public constant BPS_DENOMINATOR = 10_000;
+    uint160 internal constant MIN_SQRT_RATIO = 4295128739;
+    uint160 internal constant MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342;
 
     INonfungiblePositionManager public immutable positionManager;
     address public immutable wokb;
@@ -58,6 +64,7 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     error OnlyAuthorizedCollector();
     error InvalidAmount();
     error ZeroMinOut();
+    error OnlySelf();
 
     event FactorySet(address indexed factory);
     event PositionLocked(address indexed token, uint256 indexed tokenId);
@@ -155,8 +162,17 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         return _collectFees(tokenId, minQuoteOut);
     }
 
-    /// @notice Authorized chunked swap of parked token-side fees when full-balance swap exceeds TWAP slippage.
-    /// @dev Enforces max(minQuoteOut, twapMin) whenever TWAP is available; only owner may swap without a TWAP floor.
+    /// @notice Swap parked token-side fees in chunks and route the quote proceeds through FeeRouter.
+    /// @dev Callable by the contract owner, the token's creator, or the token's feeRecipient / HolderDividendPool.
+    ///      When TWAP is available, passes a TWAP-derived sqrtPriceLimitX96 so Uniswap V3 swaps only what fits
+    ///      within the 5% TWAP slippage band and leaves any unspent remainder parked in pendingTokenFees, while
+    ///      enforcing max(minQuoteOut, twapMinForSpent). When TWAP is unavailable, only owner() may call this
+    ///      function; non-owners revert TwapUnavailable(). On dividend tokens, notifies HolderDividendPool so
+    ///      released parked fees stream gradually over PARKED_STREAM_DURATION instead of being sniped in one round.
+    /// @param token Launch token whose parked fees to swap.
+    /// @param amountIn Maximum token amount to swap (1..pendingTokenFees[token]).
+    /// @param minQuoteOut Explicit minimum quote output required (must be > 0).
+    /// @return quoteOut Quote asset routed to FeeRouter.
     function swapPendingTokenFees(address token, uint256 amountIn, uint256 minQuoteOut)
         external
         nonReentrant
@@ -172,19 +188,21 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         address quote = factory.quoteOf(token);
         if (quote == address(0)) quote = wokb;
 
-        (uint256 twapMin, bool twapAvailable) = _twapMinQuoteOut(token, quote, amountIn);
-        uint256 effectiveMinOut;
+        (uint160 twapSqrtPriceX96, bool twapAvailable) = _twapInfo(token, quote);
+        uint256 spent;
         if (!twapAvailable) {
             if (msg.sender != owner()) revert TwapUnavailable();
-            effectiveMinOut = minQuoteOut;
+            (spent, quoteOut) = _swapTokenFees(token, quote, amountIn, minQuoteOut, 0, 0, true);
         } else {
-            effectiveMinOut = minQuoteOut > twapMin ? minQuoteOut : twapMin;
+            uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(twapSqrtPriceX96, token < quote);
+            (spent, quoteOut) =
+                _swapTokenFees(token, quote, amountIn, minQuoteOut, twapSqrtPriceX96, sqrtPriceLimitX96, true);
         }
 
-        pendingTokenFees[token] = pending - amountIn;
-        quoteOut = _swapTokenFees(token, quote, amountIn, effectiveMinOut, true);
-        totalTokenFeesSwapped += amountIn;
+        pendingTokenFees[token] = pending - spent;
+        totalTokenFeesSwapped += spent;
 
+        address divPool = _dividendPoolOf(token);
         if (quote == wokb) {
             uint256 wokbBalance = IERC20(wokb).balanceOf(address(this));
             uint256 nativeBefore = address(this).balance;
@@ -205,7 +223,56 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             quoteOut = routedQuote;
         }
 
-        emit PendingTokenFeesSwapped(token, quote, amountIn, quoteOut);
+        if (divPool != address(0) && quoteOut > 0) {
+            uint256 parkedDivShare = _creatorShare(quoteOut);
+            if (parkedDivShare > 0) {
+                try IHolderDividendPoolNotify(divPool).notifyParkedRelease(parkedDivShare) {} catch {}
+            }
+        }
+
+        emit PendingTokenFeesSwapped(token, quote, spent, quoteOut);
+    }
+
+    /// @notice Internal self-call used to execute a TWAP-guarded single-hop V3 swap atomically so failures
+    ///         roll back cleanly without blocking quote-side fee routing.
+    /// @dev Callable only by this contract via try/catch; reverts OnlySelf() for any external caller and
+    ///      Slippage() if spent == 0, quoteOut == 0, quoteOut < twapMinForSpent, or quoteOut < minQuoteOut.
+    function executeGuardedSwap(
+        address token,
+        address quote,
+        uint256 amount,
+        uint256 minQuoteOut,
+        uint160 twapSqrtPriceX96,
+        uint160 sqrtPriceLimitX96
+    ) external returns (uint256 spent, uint256 quoteOut) {
+        if (msg.sender != address(this)) revert OnlySelf();
+
+        uint256 inBefore = IERC20(token).balanceOf(address(this));
+        uint256 outBefore = IERC20(quote).balanceOf(address(this));
+
+        IERC20(token).forceApprove(address(swapRouter), amount);
+        swapRouter.exactInputSingle(
+            ISwapRouter02.ExactInputSingleParams({
+                tokenIn: token,
+                tokenOut: quote,
+                fee: POOL_FEE,
+                recipient: address(this),
+                amountIn: amount,
+                amountOutMinimum: minQuoteOut > 0 ? minQuoteOut : 1,
+                sqrtPriceLimitX96: sqrtPriceLimitX96
+            })
+        );
+        IERC20(token).forceApprove(address(swapRouter), 0);
+
+        spent = inBefore - IERC20(token).balanceOf(address(this));
+        quoteOut = IERC20(quote).balanceOf(address(this)) - outBefore;
+        if (spent == 0 || quoteOut == 0) revert Slippage();
+
+        if (twapSqrtPriceX96 != 0) {
+            uint256 twapMin = _twapMinFromSqrtPrice(spent, twapSqrtPriceX96, token < quote);
+            if (quoteOut < twapMin) revert Slippage();
+        }
+        if (minQuoteOut > 0 && quoteOut < minQuoteOut) revert Slippage();
     }
 
     function _collectFees(uint256 tokenId, uint256 minQuoteOut) internal nonReentrant returns (uint256 routedOkb) {
@@ -227,32 +294,36 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
         uint256 quoteFees = quote == _token0(tokenId) ? amount0 : amount1;
         uint256 newlyCollectedTokenFees = quote == _token0(tokenId) ? amount1 : amount0;
-        uint256 tokenFees = newlyCollectedTokenFees + pendingTokenFees[token];
+        uint256 previouslyParked = pendingTokenFees[token];
+        uint256 tokenFees = newlyCollectedTokenFees + previouslyParked;
         pendingTokenFees[token] = 0;
 
         if (quoteFees == 0 && tokenFees == 0) revert NothingToCollect();
 
         totalTokenFeesCollected += newlyCollectedTokenFees;
 
+        uint256 spent = 0;
         uint256 swapped = 0;
         if (tokenFees > 0) {
-            (uint256 twapMin, bool twapAvailable) = _twapMinQuoteOut(token, quote, tokenFees);
+            (uint160 twapSqrtPriceX96, bool twapAvailable) = _twapInfo(token, quote);
             if (!twapAvailable) {
                 if (minQuoteOut > 0) {
                     if (msg.sender != owner()) revert TwapUnavailable();
-                    swapped = _swapTokenFees(token, quote, tokenFees, minQuoteOut, true);
+                    (spent, swapped) = _swapTokenFees(token, quote, tokenFees, minQuoteOut, 0, 0, true);
                 }
             } else {
-                uint256 effectiveMinOut = minQuoteOut > twapMin ? minQuoteOut : twapMin;
-                if (effectiveMinOut > 0) {
-                    swapped = _swapTokenFees(token, quote, tokenFees, effectiveMinOut, minQuoteOut > 0);
-                }
+                uint160 sqrtPriceLimitX96 = _computeSqrtPriceLimit(twapSqrtPriceX96, token < quote);
+                (spent, swapped) = _swapTokenFees(
+                    token, quote, tokenFees, minQuoteOut, twapSqrtPriceX96, sqrtPriceLimitX96, minQuoteOut > 0
+                );
             }
-            if (swapped == 0) {
-                pendingTokenFees[token] = tokenFees;
-                emit TokenFeesPending(token, tokenFees);
-            } else {
-                totalTokenFeesSwapped += tokenFees;
+            uint256 unspent = tokenFees - spent;
+            if (unspent > 0) {
+                pendingTokenFees[token] = unspent;
+                emit TokenFeesPending(token, unspent);
+            }
+            if (spent > 0) {
+                totalTokenFeesSwapped += spent;
             }
         }
 
@@ -276,6 +347,17 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             }
             emit QuoteFeesCollected(token, quote, quoteFees, tokenFees, routedQuote);
             routedOkb = 0;
+        }
+
+        if (divPool != address(0) && previouslyParked > 0 && spent > 0 && swapped > 0) {
+            // Attribute swapped tokens to previously parked fees first so a late buyer cannot dilute
+            // parked-fee streaming with a small new trade.
+            uint256 parkedSpent = spent < previouslyParked ? spent : previouslyParked;
+            uint256 parkedQuote = Math.mulDiv(swapped, parkedSpent, spent);
+            uint256 parkedDivShare = _creatorShare(parkedQuote);
+            if (parkedDivShare > 0) {
+                try IHolderDividendPoolNotify(divPool).notifyParkedRelease(parkedDivShare) {} catch {}
+            }
         }
     }
 
@@ -303,13 +385,13 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         return address(0);
     }
 
-    /// @notice Compute a Uniswap V3 TWAP minimum quote output (5% max slippage) over the actual available
-    ///         oracle window clamped to [MIN_TWAP_WINDOW, TWAP_WINDOW].
+    /// @notice Read the Uniswap V3 TWAP sqrtPriceX96 over the available oracle window clamped to
+    ///         [MIN_TWAP_WINDOW, TWAP_WINDOW].
     /// @dev Returns (0, false) if the pool is unavailable or lacks at least MIN_TWAP_WINDOW of history.
-    function _twapMinQuoteOut(address token, address quote, uint256 amountIn)
+    function _twapInfo(address token, address quote)
         internal
         view
-        returns (uint256 minOut, bool twapAvailable)
+        returns (uint160 twapSqrtPriceX96, bool twapAvailable)
     {
         address v3FactoryAddr = feeRouter.v3Factory();
         if (v3FactoryAddr == address(0)) return (0, false);
@@ -370,9 +452,7 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             }
 
             uint160 sqrtPriceX96 = LaunchMath.getSqrtRatioAtTick(twapTick);
-            uint256 expectedQuoteOut = _quoteFromSqrtPrice(amountIn, sqrtPriceX96, token < quote);
-            minOut = (expectedQuoteOut * (BPS_DENOMINATOR - MAX_SLIPPAGE_BPS)) / BPS_DENOMINATOR;
-            return (minOut, true);
+            return (sqrtPriceX96, true);
         } catch {
             return (0, false);
         }
@@ -401,28 +481,55 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         }
     }
 
-    function _swapTokenFees(address token, address quote, uint256 amount, uint256 minQuoteOut, bool strict)
+    function _twapMinFromSqrtPrice(uint256 amountIn, uint160 twapSqrtPriceX96, bool tokenIsToken0)
         internal
-        returns (uint256 quoteOut)
+        pure
+        returns (uint256)
     {
-        IERC20(token).forceApprove(address(swapRouter), amount);
-        try swapRouter.exactInputSingle(
-            ISwapRouter02.ExactInputSingleParams({
-                tokenIn: token,
-                tokenOut: quote,
-                fee: POOL_FEE,
-                recipient: address(this),
-                amountIn: amount,
-                amountOutMinimum: minQuoteOut,
-                sqrtPriceLimitX96: 0
-            })
-        ) returns (uint256 amountOut) {
-            if (amountOut < minQuoteOut) revert Slippage();
-            quoteOut = amountOut;
+        uint256 expectedQuoteOut = _quoteFromSqrtPrice(amountIn, twapSqrtPriceX96, tokenIsToken0);
+        return (expectedQuoteOut * (BPS_DENOMINATOR - MAX_SLIPPAGE_BPS)) / BPS_DENOMINATOR;
+    }
+
+    function _computeSqrtPriceLimit(uint160 twapSqrtPriceX96, bool zeroForOne) internal pure returns (uint160) {
+        uint256 sqrtFactor =
+            Math.sqrt(Math.mulDiv(BPS_DENOMINATOR - MAX_SLIPPAGE_BPS, 1e18, BPS_DENOMINATOR)) + 1;
+        if (sqrtFactor > 1e9) sqrtFactor = 1e9;
+
+        uint256 limit;
+        if (zeroForOne) {
+            limit = Math.mulDiv(uint256(twapSqrtPriceX96), sqrtFactor, 1e9, Math.Rounding.Ceil);
+            if (limit <= MIN_SQRT_RATIO) limit = uint256(MIN_SQRT_RATIO) + 1;
+            if (limit >= MAX_SQRT_RATIO) limit = uint256(MAX_SQRT_RATIO) - 1;
+        } else {
+            limit = Math.mulDiv(uint256(twapSqrtPriceX96), 1e9, sqrtFactor, Math.Rounding.Floor);
+            if (limit >= MAX_SQRT_RATIO) limit = uint256(MAX_SQRT_RATIO) - 1;
+            if (limit <= MIN_SQRT_RATIO) limit = uint256(MIN_SQRT_RATIO) + 1;
+        }
+        return uint160(limit);
+    }
+
+    function _creatorShare(uint256 feeAmount) internal pure returns (uint256) {
+        uint256 treasuryShare = (feeAmount * 1000) / BPS_DENOMINATOR;
+        uint256 buybackShare = (feeAmount * 2000) / BPS_DENOMINATOR;
+        return feeAmount - treasuryShare - buybackShare;
+    }
+
+    function _swapTokenFees(
+        address token,
+        address quote,
+        uint256 amount,
+        uint256 minQuoteOut,
+        uint160 twapSqrtPriceX96,
+        uint160 sqrtPriceLimitX96,
+        bool strict
+    ) internal returns (uint256 spent, uint256 quoteOut) {
+        try this.executeGuardedSwap(token, quote, amount, minQuoteOut, twapSqrtPriceX96, sqrtPriceLimitX96) returns (
+            uint256 s, uint256 q
+        ) {
+            return (s, q);
         } catch {
-            IERC20(token).forceApprove(address(swapRouter), 0);
             if (strict) revert Slippage();
-            quoteOut = 0;
+            return (0, 0);
         }
     }
 

@@ -29,17 +29,23 @@ interface ILaunchFactoryPresets {
 contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     using SafeERC20 for IERC20;
 
-    // ── Additional Errors & Events (documented in CHANGES.md) ──────────
+    // ── Additional Errors & Events ──────────────────────────────────────
     error ExclusionManagementDisabled();
     error PayoutNotExpired();
     error NativeNotAccepted();
     error InsufficientGasForCollection();
     error CollectionFailed();
+    error OnlyLpLocker();
 
     event ExpiredPayoutReclaimed(
         address indexed user,
         address indexed rewardAsset,
         uint256 amount
+    );
+    event ParkedReleaseQueued(
+        uint256 amount,
+        uint256 streamedReserve,
+        uint64 streamEnd
     );
 
     // ── Constants ───────────────────────────────────────────────────────
@@ -59,6 +65,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     ///      automatically estimates >= MIN_COLLECT_GAS.
     uint256 public constant MIN_COLLECT_GAS = 1_500_000;
     uint256 public constant EXPIRY_DURATION = 90 days;
+    /// @notice Linear streaming duration for released parked token fees so late buyers cannot snipe a backlog.
+    uint256 public constant PARKED_STREAM_DURATION = 24 hours;
     /// @notice Divisor applied to launchFactory preset-0 starting MC (~$3,000) to derive per-pool minRoundReward (~$0.55-$0.75).
     uint256 public constant MIN_ROUND_REWARD_DIVISOR = 4_000;
     bytes4 private constant NOTHING_TO_COLLECT_SELECTOR = bytes4(keccak256("NothingToCollect()"));
@@ -115,6 +123,12 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     /// @dev Isolated failed push payouts; only failed pushes age toward the 90-day expiry.
     mapping(address => uint256) private _failedPayouts;
     mapping(address => uint64) private _failedAt;
+
+    // ── Parked-Fee Gradual Release Stream (V1.6) ────────────────────────
+    uint256 public pendingParkedNotification;
+    uint256 public streamedReserve;
+    uint64 public lastStreamUpdate;
+    uint64 public streamEnd;
 
     /// @dev Lock the implementation contract so it cannot be initialized directly.
     constructor() {
@@ -271,13 +285,28 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
             }
         }
 
-        // 3. Measure exact newly arrived balance (captures FeeRouter pulls + any direct transfers).
+        // 3a. Drip any already-vested portion of previously queued parked-fee releases into undistributed.
+        _dripStreamedReserve();
+
+        // 3b. Measure exact newly arrived balance (captures FeeRouter pulls + any direct transfers).
+        //     Proceeds tagged by LpLocker as parked-fee releases enter streamedReserve and vest linearly
+        //     over PARKED_STREAM_DURATION (24h) starting now, preventing late buyers from sniping a backlog.
         uint256 bal = _assetBalance();
         uint256 accounted = totalReceived - totalClaimed;
         if (bal > accounted) {
             newlyArrived = bal - accounted;
             totalReceived += newlyArrived;
-            undistributed += newlyArrived;
+            uint256 toStream = pendingParkedNotification;
+            if (toStream > 0) {
+                if (toStream > newlyArrived) toStream = newlyArrived;
+                pendingParkedNotification -= toStream;
+                streamedReserve += toStream;
+                uint64 nowTs = uint64(block.timestamp);
+                lastStreamUpdate = nowTs;
+                streamEnd = nowTs + uint64(PARKED_STREAM_DURATION);
+                emit ParkedReleaseQueued(toStream, streamedReserve, streamEnd);
+            }
+            undistributed += newlyArrived - toStream;
         }
 
         // 4. Advance active round total weight to block.timestamp.
@@ -347,6 +376,41 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         }
 
         emit RewardsSynced(rewardAsset, newlyArrived, distributedNow, undistributed);
+    }
+
+    /// @notice Tags an incoming FeeRouter credit from LpLocker parked-fee swaps for gradual 24-hour streaming.
+    /// @dev Callable only by the canonical LpLocker registered on dividendFactory; reverts OnlyLpLocker() otherwise.
+    ///      Intentionally omits nonReentrant because syncRewards() calls LpLocker.collectFeesForToken() which invokes
+    ///      this hook on the same call stack; it makes no state-changing external calls.
+    /// @param amount Creator/dividend share (70%) of the swapped parked-fee proceeds.
+    function notifyParkedRelease(uint256 amount) external {
+        if (msg.sender != IHolderDividendFactory(dividendFactory).lpLocker()) revert OnlyLpLocker();
+        if (amount == 0) return;
+        pendingParkedNotification += amount;
+    }
+
+    function _dripStreamedReserve() internal {
+        uint256 reserve = streamedReserve;
+        if (reserve == 0) return;
+        uint64 nowTs = uint64(block.timestamp);
+        if (nowTs <= lastStreamUpdate) return;
+        uint256 drip;
+        if (nowTs >= streamEnd) {
+            drip = reserve;
+            streamedReserve = 0;
+            lastStreamUpdate = nowTs;
+        } else {
+            uint256 elapsed = uint256(nowTs) - uint256(lastStreamUpdate);
+            uint256 remaining = uint256(streamEnd) - uint256(lastStreamUpdate);
+            drip = Math.mulDiv(reserve, elapsed, remaining);
+            if (drip > 0) {
+                streamedReserve = reserve - drip;
+                lastStreamUpdate = nowTs;
+            }
+        }
+        if (drip > 0) {
+            undistributed += drip;
+        }
     }
 
     // ── Claims (Pull & Permissionless Push) ─────────────────────────────
@@ -461,15 +525,15 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         }
     }
 
-    // ── Exclusions (Fixed at Initialization per Final Spec) ─────────────
+    // ── Exclusions (Fixed at Initialization) ────────────────────────────
 
-    /// @notice Disabled per final spec: only the primary V3 pool, protocol contracts, and burn addresses
+    /// @notice Disabled: only the primary V3 pool, protocol contracts, and burn addresses
     ///         (0x0, 0x1, 0xdead) are excluded. Other pools, lockers, multisigs, and smart wallets earn.
     function excludeV3Pool(address) external pure {
         revert ExclusionManagementDisabled();
     }
 
-    /// @notice Disabled per final spec: core exclusions are immutable and no external address can be excluded.
+    /// @notice Disabled: core exclusions are immutable and no external address can be excluded.
     function setExcludedContract(address, bool) external pure {
         revert ExclusionManagementDisabled();
     }

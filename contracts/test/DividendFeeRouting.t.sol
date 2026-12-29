@@ -40,7 +40,7 @@ contract DividendFeeRoutingTest is Test {
     address internal trader = address(0xB0B);
     address internal outsider = address(0xBAD);
 
-    function setUp() public {
+    function setUp() public virtual {
         wokb = new MockWOKB();
         v3Factory = new MockV3Factory();
         npm = new MockPositionManager(v3Factory);
