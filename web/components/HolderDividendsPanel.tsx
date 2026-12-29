@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatUnits, type Address, type WalletClient } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
+import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
+import { plainActionError } from "@/lib/formErrors";
 import { holderDividendPoolAbi } from "@/lib/abi";
 import { ZERO_ADDRESS } from "@/lib/config";
 import { formatTokens } from "@/lib/format";
@@ -81,6 +83,7 @@ export function HolderDividendsPanel({
   const wallet = useWalletSession();
   const [liveState, setLiveState] = useState<DividendPoolState | null>(mockState ?? null);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<ActionNote>(null);
 
   const account = mockAccount !== undefined ? mockAccount : wallet.account;
   const state = mockState ?? liveState;
@@ -111,18 +114,20 @@ export function HolderDividendsPanel({
 
   async function run(label: string, action: (walletClient: WalletClient, activeAccount: Address) => Promise<string | void>) {
     if (!wallet.walletClient || !wallet.account || !wallet.provider) {
-      onStatus?.("Connect a wallet to interact with Holder Dividends.");
+      wallet.openLogin();
+      setNote({ tone: "error", message: "Connect a wallet to claim or sync holder dividends." });
       return;
     }
+    if (busy) return;
     setBusy(true);
+    setNote({ tone: "info", message: label });
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
-      onStatus?.(label);
       const customMessage = await action(wallet.walletClient, wallet.account);
       await refresh();
-      onStatus?.(customMessage || "Holder Dividends updated.");
+      setNote({ tone: "success", message: customMessage || "Holder dividends updated." });
     } catch (err) {
-      onStatus?.(walletErrorMessage(err, "Holder Dividends transaction failed"));
+      setNote({ tone: "error", message: plainActionError(err, "The holder dividends transaction failed. Try again.") });
     } finally {
       setBusy(false);
     }
@@ -270,7 +275,7 @@ export function HolderDividendsPanel({
             <button
               type="button"
               className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
-              disabled={busy || !account || !hasPending}
+              disabled={busy || (Boolean(account) && !hasPending)}
               onClick={claimNow}
             >
               Claim now
@@ -278,11 +283,14 @@ export function HolderDividendsPanel({
             <button
               type="button"
               className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
-              disabled={busy || !account}
+              disabled={busy}
               onClick={syncFees}
             >
               Sync fees
             </button>
+          </div>
+          <ActionFeedback note={note} testId="dividends-feedback" />
+          <div className="mt-2">
             <span className="text-[11px] leading-relaxed text-mute">
               The keeper pays dividends automatically every 15 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool.
             </span>

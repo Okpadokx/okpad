@@ -15,6 +15,7 @@ import { TokenAvatar } from "@/components/TokenAvatar";
 import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
+import { plainActionError } from "@/lib/formErrors";
 import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, isHiddenExploreToken } from "@/lib/config";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount, pillAddr, shortAddr } from "@/lib/format";
@@ -59,6 +60,7 @@ export function TokenView({
   const [payWithOkb, setPayWithOkb] = useState(true);
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("0.1");
+  const [amountInvalid, setAmountInvalid] = useState(false);
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState(0n);
   const [tokenBalance, setTokenBalance] = useState(0n);
@@ -237,7 +239,8 @@ export function TokenView({
       amountWei = parseTradeAmount(cleaned, side, inputDecimals);
       if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
     } catch {
-      const msg = "Enter a valid amount greater than 0.";
+      const msg = "Enter an amount greater than 0.";
+      setAmountInvalid(true);
       setFeedback({ tone: "error", message: msg });
       setStatus(msg);
       return;
@@ -292,7 +295,7 @@ export function TokenView({
       setStatus(okMsg);
       void wallet.refreshBalance();
     } catch (err) {
-      const msg = walletErrorMessage(err, side === "buy" ? "Buy failed." : "Sell failed.");
+      const msg = plainActionError(err, side === "buy" ? "The buy failed. Nothing was bought. Try again." : "The sell failed. Nothing was sold. Try again.");
       setFeedback({ tone: "error", message: msg });
       setStatus(msg);
     } finally {
@@ -544,9 +547,14 @@ export function TokenView({
                   id="token-swap-amount"
                   inputMode="decimal"
                   autoComplete="off"
-                  className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-ink"
+                  aria-invalid={amountInvalid || undefined}
+                  className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink " + (amountInvalid ? "border-sell" : "border-line")}
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setAmountInvalid(false);
+                    if (feedback?.tone === "error") setFeedback(null);
+                  }}
                 />
               </label>
               <div className="mt-2 flex flex-wrap gap-1.5">
