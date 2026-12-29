@@ -105,7 +105,12 @@ contract OKPadV1_1MainnetForkTest is Test {
         );
         vm.stopPrank();
 
-        // 4. Verify LpLocker explicit slippage reverts when minQuoteOut is unattainable
+        // 4. V1.4 TWAP enforcement: before the 300s TWAP window elapses, non-owner collectFees with minQuoteOut > 0 reverts TwapUnavailable
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.collectFees(usdcPosId, type(uint256).max);
+
+        // Advance past the 300s TWAP window, then verify explicit slippage reverts when minQuoteOut is unattainable
+        vm.warp(block.timestamp + 301);
         vm.expectRevert(LpLocker.Slippage.selector);
         locker.collectFees(usdcPosId, type(uint256).max);
 

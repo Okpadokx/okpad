@@ -43,27 +43,39 @@ contract V1_2LiveForkVerificationTest is Test {
         address launcher = makeAddr("xbtcLauncher");
         vm.deal(launcher, 1 ether);
 
-        // Find one salt with token < XBTC and one salt with token > XBTC
+        // Find salt with token < XBTC at current launch nonce, then launch tokBelow
         bytes32 saltBelow;
-        bytes32 saltAbove;
+        address predBelow;
         bool foundBelow;
-        bool foundAbove;
-        for (uint256 i = 1; i < 200 && (!foundBelow || !foundAbove); i++) {
+        for (uint256 i = 1; i < 200 && !foundBelow; i++) {
             bytes32 s = bytes32(i);
             address pred = FACTORY.predictToken(launcher, "xBTC Dual Test", "XBTCD", s);
-            if (!foundBelow && pred < XBTC) { saltBelow = s; foundBelow = true; }
-            if (!foundAbove && pred > XBTC) { saltAbove = s; foundAbove = true; }
+            if (pred < XBTC) { saltBelow = s; predBelow = pred; foundBelow = true; }
         }
-        assertTrue(foundBelow && foundAbove, "salts not found");
+        assertTrue(foundBelow, "saltBelow not found");
 
-        vm.startPrank(launcher);
+        vm.prank(launcher);
         (address tokBelow, uint256 posBelow,) = FACTORY.launchQuoted{value: 0.01 ether}(
             "xBTC Dual Test", "XBTCD", "xbtc-below", launcher, 0, saltBelow, 0, XBTC, 0, 0
         );
+        assertEq(tokBelow, predBelow, "tokBelow != predBelow");
+
+        // Re-predict after tokBelow incremented the factory nonce so saltAbove matches the post-launch nonce
+        bytes32 saltAbove;
+        address predAbove;
+        bool foundAbove;
+        for (uint256 i = 1; i < 200 && !foundAbove; i++) {
+            bytes32 s = bytes32(i);
+            address pred = FACTORY.predictToken(launcher, "xBTC Dual Test", "XBTCD", s);
+            if (pred > XBTC) { saltAbove = s; predAbove = pred; foundAbove = true; }
+        }
+        assertTrue(foundAbove, "saltAbove not found");
+
+        vm.prank(launcher);
         (address tokAbove, uint256 posAbove,) = FACTORY.launchQuoted{value: 0.01 ether}(
             "xBTC Dual Test", "XBTCD", "xbtc-above", launcher, 0, saltAbove, 0, XBTC, 0, 0
         );
-        vm.stopPrank();
+        assertEq(tokAbove, predAbove, "tokAbove != predAbove");
 
         assertTrue(tokBelow < XBTC, "expected tokBelow < XBTC");
         assertTrue(tokAbove > XBTC, "expected tokAbove > XBTC");
