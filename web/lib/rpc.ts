@@ -314,19 +314,25 @@ export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
   return task;
 }
 
-async function multicall(client: PublicClient, calls: { target: Address; callData: `0x${string}` }[]) {
+async function multicall(
+  client: PublicClient,
+  calls: { target: Address; callData: `0x${string}` }[],
+  blockNumber?: bigint,
+) {
   if (calls.length === 0) return [];
+  const blockOpt = blockNumber !== undefined ? { blockNumber } : {};
   try {
     return await client.readContract({
       address: MULTICALL3,
       abi: multicall3Abi,
       functionName: "aggregate3",
       args: [calls.map((c) => ({ target: c.target, allowFailure: true, callData: c.callData }))],
+      ...blockOpt,
     });
   } catch {
     return mapWithConcurrency(calls, 8, async (call) => {
       try {
-        const data = await client.call({ to: call.target, data: call.callData });
+        const data = await client.call({ to: call.target, data: call.callData, ...blockOpt });
         return { success: true, returnData: (data.data || "0x") as `0x${string}` };
       } catch {
         return { success: false, returnData: "0x" as `0x${string}` };
@@ -863,9 +869,10 @@ function nonOkbQuoteAssets(): { address: Address; symbol: string; decimals: numb
 export async function readCreatorQuoteFees(
   chainKey: ChainKey,
   account: Address,
+  blockNumber?: bigint,
 ): Promise<CreatorQuoteFeesResult> {
   if (!FEE_ROUTER_ADDRESS) return { rows: [], failed: false };
-  const cacheKey = `${chainKey}:${account.toLowerCase()}`;
+  const cacheKey = `${chainKey}:${account.toLowerCase()}:${blockNumber !== undefined ? blockNumber.toString() : "latest"}`;
   const existing = creatorQuoteFeesInflight.get(cacheKey);
   if (existing) return existing;
 
@@ -885,6 +892,7 @@ export async function readCreatorQuoteFees(
             args: [account, q.address],
           }),
         })),
+        blockNumber,
       );
       const rows: CreatorQuoteFeeRow[] = [];
       let failed = results.length < quotes.length;
