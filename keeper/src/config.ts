@@ -95,6 +95,16 @@ export interface KeeperConfig {
   rpcMaxRetries: number;
   excludedHolders: Address[];
   verifyBalances: boolean;
+  /** Grow pool observation cardinality (review item 3). */
+  growPoolOracles: boolean;
+  /** Clear parked pendingTokenFees once the TWAP is available. */
+  clearParkedFees: boolean;
+  /** Target observation cardinality for launch pools. */
+  oracleCardinalityTarget: number;
+  /** Max oracle-growth transactions per run (each ~6M gas for 32 -> 300). */
+  maxOracleGrowsPerRun: number;
+  /** Extra token addresses to skip in oracle growth / parked-fee clearing. */
+  skipTokens: Address[];
 }
 
 function addr(value: string | undefined, fallback: Address, name: string): Address {
@@ -277,5 +287,17 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     roundCloseOverrides: parseMinPayouts(env.KEEPER_ROUND_CLOSE_THRESHOLD),
     thresholdScaleBps: big(env.KEEPER_THRESHOLD_SCALE_BPS, 10_000n, "KEEPER_THRESHOLD_SCALE_BPS"),
     verifyBalances: bool(env.KEEPER_VERIFY_BALANCES, true),
+    growPoolOracles: bool(env.KEEPER_GROW_POOL_ORACLES, true),
+    clearParkedFees: bool(env.KEEPER_CLEAR_PARKED_FEES, true),
+    oracleCardinalityTarget: int(env.KEEPER_ORACLE_CARDINALITY_TARGET, 300, "KEEPER_ORACLE_CARDINALITY_TARGET"),
+    maxOracleGrowsPerRun: int(env.KEEPER_MAX_ORACLE_GROWS_PER_RUN, 1, "KEEPER_MAX_ORACLE_GROWS_PER_RUN"),
+    skipTokens: (env.KEEPER_SKIP_TOKENS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((a) => {
+        if (!isAddress(a)) throw new Error(`Invalid KEEPER_SKIP_TOKENS entry: ${a}`);
+        return getAddress(a);
+      }),
   };
 }
