@@ -586,7 +586,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     // Phase D2: Clear parked pendingTokenFees once the TWAP is available (isolated)
     if (config.clearParkedFees && launchPools.length > 0) {
       try {
-        await clearParkedTokenFees({ rpc, config, pools: launchPools, runCall, outcomes: parkedFeeOutcomes, log });
+        await clearParkedTokenFees({ rpc, config, pools: launchPools, runCall, outcomes: parkedFeeOutcomes, log, warnings });
       } catch (error) {
         const msg = `parked-fee clearing phase failed: ${errMsg(error)}`;
         warnings.push(msg);
