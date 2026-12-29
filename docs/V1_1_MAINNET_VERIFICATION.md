@@ -77,6 +77,17 @@ Executed from deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` across block
 - `HolderDividendPool.pendingRewards(staker)` after `claim()`: `0` wei
 - Cumulative `FeeRouter` totals after both live launches: `totalFeesCollected = 285,759,817,139,743` wei, `treasuryFees = 28,575,981,713,974` wei (10%), `pendingBuybackOKB = 57,151,963,427,948` wei (20%).
 
+### Explore Feed Visibility
+
+`V11TEST` and `V11DIV` were internal pre-launch end-to-end verification launches, created only to prove the live V1.1 contracts worked on Mainnet. To keep the public launchpad free of test or spam-looking entries, both are filtered out of the default Explore feed (including its live trade tape and token count), the Leaderboard (Top Markets, Top Creators, and Top Traders), and the jump-search token list on `https://okpad.family`. The filter is the `HIDDEN_EXPLORE_TOKENS` set in [`web/lib/config.ts`](../web/lib/config.ts).
+
+Nothing was removed on-chain. Both tokens remain live on X Layer Mainnet `196`, and their pages stay directly accessible for anyone checking these proofs:
+
+- `V11TEST`: [`https://okpad.family/token/0x744fa9A12B62393Af0557af5CC71821B78Cd066a`](https://okpad.family/token/0x744fa9A12B62393Af0557af5CC71821B78Cd066a)
+- `V11DIV`: [`https://okpad.family/token/0x10393dE19F9964a47C320EC6A208574e43611603`](https://okpad.family/token/0x10393dE19F9964a47C320EC6A208574e43611603)
+
+The public `/api/snapshot` and `/api/token/<address>/market` endpoints still return both tokens, so integrations and [`scripts/verify-production.mjs`](../scripts/verify-production.mjs) are unaffected. Pasting either full token address into jump search still opens its token page.
+
 ---
 
 ## 3. Deep Foundry Fuzz, Stateful Invariant & Live-Address Fork Verification

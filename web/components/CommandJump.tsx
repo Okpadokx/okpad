@@ -7,6 +7,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { pillAddr } from "@/lib/format";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { isHiddenExploreToken } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 
 export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
@@ -54,6 +55,8 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
       rows.push({ href: `/profile/${needle}`, label: pillAddr(needle), detail: "Profile" });
     }
     for (const token of tokens) {
+      // Hidden pre-launch verification tokens only appear when their exact address is pasted.
+      if (isHiddenExploreToken(token.address)) continue;
       if (!needle || token.name.toLowerCase().includes(needle) || token.symbol.toLowerCase().includes(needle) || token.address.toLowerCase().includes(needle)) {
         rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: pillAddr(token.address) });
       }
