@@ -1,4 +1,6 @@
 "use client";
+import { isHiddenExploreToken } from "@/lib/config";
+import { filterModeratedTokens } from "@/lib/moderation";
 
 import { bufferedContractGas } from "@/lib/gasBuffer";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
