@@ -5,6 +5,10 @@ import {
   DIVIDEND_ACC_PRECISION,
   DIVIDEND_NATIVE_ASSET,
   DIVIDEND_STREAM_DURATION,
+  DIVIDEND_PUSH_GAS_LIMIT,
+  DIVIDEND_MIN_COLLECT_GAS,
+  DIVIDEND_SYNC_REWARDS_MIN_GAS,
+  computeSyncRewardsGas,
   XLAYER_MAINNET_ADDRESSES,
   ZERO_ADDRESS,
   batchClaimDividends,
@@ -72,6 +76,12 @@ test("pro-rata dividend math matches on-chain 1e36 precision by holder balance",
   assert.equal(DIVIDEND_ACC_PRECISION, 10n ** 36n);
   assert.equal(DIVIDEND_NATIVE_ASSET, ZERO_ADDRESS);
   assert.equal(DIVIDEND_STREAM_DURATION, 300n);
+  assert.equal(DIVIDEND_PUSH_GAS_LIMIT, 100_000n);
+  assert.equal(DIVIDEND_MIN_COLLECT_GAS, 1_500_000n);
+  assert.equal(DIVIDEND_SYNC_REWARDS_MIN_GAS, 2_000_000n);
+  assert.equal(computeSyncRewardsGas(null), 2_000_000n);
+  assert.equal(computeSyncRewardsGas(1_000_000n), 2_000_000n);
+  assert.equal(computeSyncRewardsGas(2_000_000n), 2_600_000n);
 
   const reward = 7_000_000_000_000_000_000n; // 7 OKB
   const total = 1_000_000n * 10n ** 18n;
@@ -316,3 +326,4 @@ test("roundInfo, currentRoundInfo, roundWeight(user), failedPayoutOf, reclaimExp
   const stdCollect = encodeCollectTokenFeesCall(TOKEN, null);
   assert.equal(stdCollect.to, XLAYER_MAINNET_ADDRESSES.LpLocker);
 });
+

@@ -18,14 +18,23 @@ import {
   holderDividendFactoryReady,
 } from "./config";
 import { viemChainFor, type ChainKey } from "./chains";
+import { withGasBuffer } from "./gasBuffer";
 import { preflightContract } from "./preflight";
+import { waitForSuccessfulReceipt } from "./receipts";
 import { getPublicClient } from "./rpc";
 import type { TokenRow } from "./rpc";
 
 export const DIVIDEND_NATIVE_ASSET = ZERO_ADDRESS;
 
-/** Minimum gas to pass to HolderDividendPool.syncRewards() so MIN_COLLECT_GAS (600k) is satisfied. */
-const SYNC_REWARDS_MIN_GAS = 850_000n;
+/** Minimum gas to pass to HolderDividendPool.syncRewards() so MIN_COLLECT_GAS (1.5M) is always satisfied. */
+export const SYNC_REWARDS_MIN_GAS = 2_000_000n;
+
+/** Compute syncRewards gas limit: max(ceil(estimate * 1.3), 2_000_000). */
+export function syncRewardsGasLimit(estimate?: bigint | null): bigint {
+  if (!estimate || estimate <= 0n) return SYNC_REWARDS_MIN_GAS;
+  const buffered = withGasBuffer(estimate);
+  return buffered > SYNC_REWARDS_MIN_GAS ? buffered : SYNC_REWARDS_MIN_GAS;
+}
 const MAX_UINT128 = (1n << 128n) - 1n;
 
 export type DividendRoundState = {
@@ -43,6 +52,8 @@ export type DividendRoundState = {
   uncollectedLpShare: bigint;
   /** Total waiting for the next round (undistributed + uncollectedFeeRouter + uncollectedLpShare). */
   waitingRewards: bigint;
+  /** Minimum undistributed reward required to close a round (minRoundReward()). */
+  minRoundReward: bigint;
   totalReceived: bigint;
   totalClaimed: bigint;
 };
@@ -273,6 +284,7 @@ export async function readDividendState(
     roundWeightTuple,
     failedPayoutTuple,
     uncollectedLpShare,
+    minRoundReward,
   ] = await Promise.all([
     (client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "roundCount" }) as Promise<bigint>).catch(
       () => null,
@@ -340,6 +352,9 @@ export async function readDividendState(
         ).catch(() => null)
       : Promise.resolve(null),
     readUncollectedLpQuoteShare(client, token.address, token.quote),
+    (client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "minRoundReward" }) as Promise<bigint>).catch(
+      () => 0n,
+    ),
   ]);
 
   const [uncollectedFeeRouter, lastRoundSnapshot] = await Promise.all([
@@ -411,6 +426,7 @@ export async function readDividendState(
       uncollectedFeeRouter,
       uncollectedLpShare,
       waitingRewards: undistributed + uncollectedFeeRouter + uncollectedLpShare,
+      minRoundReward,
       totalReceived,
       totalClaimed,
     },
@@ -486,10 +502,9 @@ export async function syncDividendPoolRewards({
       abi: holderDividendPoolAbi,
       functionName: "syncRewards",
     });
-    const buffered = (est * 125n) / 100n;
-    if (buffered > gas) gas = buffered;
+    gas = syncRewardsGasLimit(est);
   } catch {
-    /* keep SYNC_REWARDS_MIN_GAS */
+    gas = SYNC_REWARDS_MIN_GAS;
   }
 
   const hash = await walletClient.writeContract({
@@ -500,17 +515,24 @@ export async function syncDividendPoolRewards({
     functionName: "syncRewards",
     gas,
   });
-  await client.waitForTransactionReceipt({ hash });
+  await waitForSuccessfulReceipt(client, hash, "Sync fees");
 
-  const after = await (
-    client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" }) as Promise<
-      readonly [bigint, number | bigint, number | bigint, bigint, bigint, bigint, number | bigint]
-    >
-  ).catch(() => null);
+  const [after, minRoundReward] = await Promise.all([
+    (
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "currentRoundInfo" }) as Promise<
+        readonly [bigint, number | bigint, number | bigint, bigint, bigint, bigint, number | bigint]
+      >
+    ).catch(() => null),
+    (client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "minRoundReward" }) as Promise<bigint>).catch(
+      () => 0n,
+    ),
+  ]);
   const roundClosed = Boolean(beforeRoundId !== null && after && after[0] > beforeRoundId);
   const nextEarliest = after ? BigInt(after[2]) : earliestClose;
+  const waitingAfter = after ? after[4] : 0n;
   const afterNow = BigInt(Math.floor(Date.now() / 1000));
   const tooEarly = !roundClosed && Boolean(nextEarliest && afterNow < nextEarliest);
+  const belowMinReward = !roundClosed && minRoundReward > 0n && waitingAfter < minRoundReward;
 
   return {
     txHash: hash,
@@ -521,6 +543,8 @@ export async function syncDividendPoolRewards({
       ? "Fees collected and dividend round closed."
       : tooEarly && nextEarliest
         ? `Fees synced into the dividend pool. The current round can close ${formatWaitRemaining(nextEarliest, afterNow)}.`
-        : "Fees synced into the dividend pool.",
+        : belowMinReward
+          ? "Fees synced into the dividend pool. Waiting rewards have not reached the minimum round payout threshold yet."
+          : "Fees synced into the dividend pool.",
   };
 }
