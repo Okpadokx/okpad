@@ -52,7 +52,6 @@ contract FeeRouter is Ownable, ReentrancyGuard {
     uint256 public totalMainTokenBurned;
 
     error ZeroAddress();
-    error OnlyLocker();
     error OnlyFeeSource();
     error OnlyTreasury();
     error WiringAlreadyLocked();
@@ -217,6 +216,7 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (!wiringLocked) revert WiringIncomplete();
         if (_mainToken == address(0)) revert ZeroAddress();
         if (!factory.isLaunchToken(_mainToken)) revert InvalidMainToken();
+        if (factory.quoteOf(_mainToken) != wokb) revert QuoteMismatch();
         mainToken = _mainToken;
         mainTokenLocked = true;
         emit MainTokenLocked(_mainToken);

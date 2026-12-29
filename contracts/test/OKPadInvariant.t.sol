@@ -60,13 +60,21 @@ contract MockV3Pool is IUniswapV3Pool {
         sqrtPriceX96 = sqrtPriceX96_;
     }
 
+    uint16 public observationCardinalityNext = 1;
+
+    function increaseObservationCardinalityNext(uint16 next) external override {
+        if (next > observationCardinalityNext) {
+            observationCardinalityNext = next;
+        }
+    }
+
     function slot0()
         external
         view
         override
         returns (uint160, int24, uint16, uint16, uint16, uint8, bool)
     {
-        return (sqrtPriceX96, 0, 0, 1, 1, 0, true);
+        return (sqrtPriceX96, 0, 0, 1, observationCardinalityNext, 0, true);
     }
 
     function observe(uint32[] calldata)

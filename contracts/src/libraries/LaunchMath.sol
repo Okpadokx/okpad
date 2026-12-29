@@ -16,10 +16,22 @@ library LaunchMath {
     error BadTick();
 
     /// @dev sqrt(amount1 / amount0) * 2^96
+    /// Uses full Q192 precision when amount1 / amount0 < 2^64, and overflow-safe Q128 scaling
+    /// (shifted left by 32 bits after sqrt) when 2^64 <= amount1 / amount0 < 2^128.
+    /// Any ratio >= 2^128 has sqrt(ratio) * 2^96 >= 2^160 and cannot fit in uint160.
     function sqrtPriceX96FromAmounts(uint256 amount1, uint256 amount0) internal pure returns (uint160) {
         if (amount0 == 0 || amount1 == 0) revert BadAmount();
-        uint256 ratioX192 = Math.mulDiv(amount1, 1 << 192, amount0);
-        uint256 root = Math.sqrt(ratioX192);
+        uint256 intRatio = amount1 / amount0;
+        uint256 root;
+        if (intRatio < (1 << 64)) {
+            uint256 ratioX192 = Math.mulDiv(amount1, 1 << 192, amount0);
+            root = Math.sqrt(ratioX192);
+        } else if (intRatio < (1 << 128)) {
+            uint256 ratioX128 = Math.mulDiv(amount1, 1 << 128, amount0);
+            root = Math.sqrt(ratioX128) << 32;
+        } else {
+            revert BadAmount();
+        }
         if (root == 0 || root > type(uint160).max) revert BadAmount();
         return uint160(root);
     }
