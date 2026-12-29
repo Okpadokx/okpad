@@ -15,7 +15,7 @@ For the full operational runbook (including Sourcify verification and live deplo
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `PRIVATE_KEY` | Yes (broadcast only) | Deployer EOA private key (never commit to git) |
-| `PLATFORM_TREASURY` | Optional (defaults in script) | Treasury address receiving the 10% protocol fee share |
+| `PLATFORM_TREASURY` | **Yes** for V1.5 (`DeployMainnet.s.sol` reads it with `vm.envAddress` and requires `0x3679a78B588e75877017875Da74ea62ea966239A`); optional in the historical V1.4 script | Treasury address receiving the 10% protocol fee share |
 | `FEE_RECIPIENT_KEY` / `TRADER_KEY` / `TOKEN` | Optional | Used only by live E2E verification scripts |
 
 ### Web App (`web/`)
@@ -110,6 +110,7 @@ The script requires `block.chainid == 196` and performs, in order:
 12. `DirectLaunchFactory.setDividendFactory(HolderDividendFactory)` (one-shot).
 13. `DirectLaunchFactory.setQuote(...)` for the 28 configured non-WOKB quote assets (29 quotes including WOKB).
 14. `FeeRouter.setQuoteConversionRoute(...)` for the quote conversion routes, through `_configureQuoteConversionRoutes(feeRouter)`. This configures 25 routes: 3 direct 1-hop routes and 22 two-hop routes. Three quotes without a liquid route are left unconfigured.
+15. `FeeRouter.lockQuoteConversionRoutes()` (one-shot). The script then checks `quoteRoutesLocked() == true`.
 
 #### Quote conversion routes configured at deployment
 
@@ -143,9 +144,16 @@ Each call is `setQuoteConversionRoute(quote, poolFee, intermediate, secondPoolFe
 | wXIAOx | 2-hop → USDC → WOKB | 150 | 1.5 | 450 |
 | wGMEx | 2-hop → USDC → WOKB | 150 | 0.2 | 60 |
 
-Not configured (no liquid V3 route as of Dec 29, 2026): wGOOGLx, wMSTRx, wCRCLx. Their `pendingBuybackQuote` balances stay on `FeeRouter` until the owner configures a route for them.
+Not configured (no liquid V3 route as of Dec 29, 2026): wGOOGLx, wMSTRx, wCRCLx. Their `pendingBuybackQuote` balances stay on `FeeRouter` until a route is added for them through the 48-hour proposal process described below.
 
-The route list comes from `contracts/script/DeployMainnet.s.sol`. If a route has to be set or changed after deployment, the owner calls `setQuoteConversionRoute`. The call requires `minQuoteAmount > 0`, `maxQuoteAmount` of 0 (no maximum) or at least the minimum, `maxDeviationBps` from 25 to 1000, and existing pools for every hop (`NoRoute()` otherwise). For a 1-hop route, `intermediate` is `address(0)` and `secondPoolFee` must be 0. Passing `poolFee = 0` disables conversion for that quote.
+**Route lock.** After configuring the routes, `DeployMainnet.s.sol` calls the one-shot `FeeRouter.lockQuoteConversionRoutes()` and checks `quoteRoutesLocked() == true`. After that lock:
+
+- The pools of a configured route (`poolFee`, `intermediate`, `secondPoolFee`) cannot be changed. Calling `setQuoteConversionRoute` with different pools reverts with `QuoteRouteLocked()`.
+- Calling `setQuoteConversionRoute` with `poolFee = 0` on a configured route pauses it (`quoteRoutePaused[quote] = true`) without clearing its pools. Calling it with the same pools updates `maxDeviationBps`, `minQuoteAmount`, and `maxQuoteAmount` within their bounds and resumes the route. The owner can also pause or resume a configured route with `setQuoteRoutePaused(address quote, bool paused)`.
+- `convertQuoteToBuyback(quote)` reverts with `QuoteRoutePaused()` if the quote's route is paused, or, on a 2-hop route, if the intermediate token's route is paused.
+- A 2-hop route's `intermediate` must be a quote that already has a configured 1-hop route, and `secondPoolFee` must equal that route's `poolFee`; otherwise the call reverts with `InvalidIntermediate()`.
+- Adding a route for a quote that has none (including wGOOGLx, wMSTRx, wCRCLx, or a future quote) requires `proposeQuoteConversionRoute(...)`, a public delay of `QUOTE_ROUTE_DELAY` (48 hours), and then `executeQuoteConversionRoute(address quote)`. The owner can cancel a proposal with `cancelQuoteConversionRoute(address quote)`. Executing before the delay ends reverts with `QuoteRouteDelayNotElapsed()`. Once added, the new route's pools are locked the same way.
+- Every route requires `maxQuoteAmount >= minQuoteAmount > 0`; `maxQuoteAmount = 0` is rejected with `InvalidParameter()`. `maxDeviationBps` must be from 25 to 1000, and every hop pool must exist (`NoRoute()` otherwise).
 
 After the broadcast, the script checks the wiring listed below and `allowedQuoteCount() == 29`.
 
@@ -176,6 +184,7 @@ After the broadcast, the script checks the wiring listed below and `allowedQuote
 - [ ] `FeeRouter.platformTreasury() == 0x3679a78B588e75877017875Da74ea62ea966239A`.
 - [ ] `DirectLaunchFactory.allowedQuoteCount() == 29` and `launchFeeOKB() == 0.01 OKB`.
 - [ ] `FeeRouter.quoteConversionRoutes(quote)` matches the 25 configured routes above (`poolFee` 500, the listed intermediate, deviation, minimum, and maximum), and returns `poolFee = 0` for wGOOGLx, wMSTRx, and wCRCLx.
+- [ ] `FeeRouter.quoteRoutesLocked() == true`.
 - [ ] `FeeRouter.mainToken() == address(0)` and `mainTokenLocked() == false`.
 - [ ] Update `deployments/`, `sdk/src/addresses.ts`, and `web/lib/config.ts` together, then run `node scripts/check-manifests.mjs`.
 - [ ] Point the keeper at the V1.5 deployment (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).

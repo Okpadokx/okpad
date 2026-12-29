@@ -112,6 +112,7 @@ Order inside the script:
 12. `DirectLaunchFactory.setDividendFactory(HolderDividendFactory)` (one-shot).
 13. `DirectLaunchFactory.setQuote(...)` for the 28 configured non-WOKB quote assets (29 quotes including WOKB).
 14. `FeeRouter.setQuoteConversionRoute(...)` for the quote conversion routes, through `_configureQuoteConversionRoutes(feeRouter)`. This configures 25 routes: 3 direct 1-hop routes and 22 two-hop routes. Three quotes without a liquid route are left unconfigured.
+15. `FeeRouter.lockQuoteConversionRoutes()` (one-shot). The script then checks `quoteRoutesLocked() == true`.
 
 #### Quote conversion routes configured at deployment
 
@@ -145,9 +146,16 @@ Each call is `setQuoteConversionRoute(quote, poolFee, intermediate, secondPoolFe
 | wXIAOx | 2-hop → USDC → WOKB | 150 | 1.5 | 450 |
 | wGMEx | 2-hop → USDC → WOKB | 150 | 0.2 | 60 |
 
-Not configured (no liquid V3 route as of Dec 29, 2026): wGOOGLx, wMSTRx, wCRCLx. Their `pendingBuybackQuote` balances stay on `FeeRouter` until the owner configures a route for them.
+Not configured (no liquid V3 route as of Dec 29, 2026): wGOOGLx, wMSTRx, wCRCLx. Their `pendingBuybackQuote` balances stay on `FeeRouter` until a route is added for them through the 48-hour proposal process described below.
 
-The route list comes from `contracts/script/DeployMainnet.s.sol`. If a route has to be set or changed after deployment, the owner calls `setQuoteConversionRoute`. The call requires `minQuoteAmount > 0`, `maxQuoteAmount` of 0 (no maximum) or at least the minimum, `maxDeviationBps` from 25 to 1000, and existing pools for every hop (`NoRoute()` otherwise). For a 1-hop route, `intermediate` is `address(0)` and `secondPoolFee` must be 0. Passing `poolFee = 0` disables conversion for that quote.
+**Route lock.** After configuring the routes, `DeployMainnet.s.sol` calls the one-shot `FeeRouter.lockQuoteConversionRoutes()` and checks `quoteRoutesLocked() == true`. After that lock:
+
+- The pools of a configured route (`poolFee`, `intermediate`, `secondPoolFee`) cannot be changed. Calling `setQuoteConversionRoute` with different pools reverts with `QuoteRouteLocked()`.
+- Calling `setQuoteConversionRoute` with `poolFee = 0` on a configured route pauses it (`quoteRoutePaused[quote] = true`) without clearing its pools. Calling it with the same pools updates `maxDeviationBps`, `minQuoteAmount`, and `maxQuoteAmount` within their bounds and resumes the route. The owner can also pause or resume a configured route with `setQuoteRoutePaused(address quote, bool paused)`.
+- `convertQuoteToBuyback(quote)` reverts with `QuoteRoutePaused()` if the quote's route is paused, or, on a 2-hop route, if the intermediate token's route is paused.
+- A 2-hop route's `intermediate` must be a quote that already has a configured 1-hop route, and `secondPoolFee` must equal that route's `poolFee`; otherwise the call reverts with `InvalidIntermediate()`.
+- Adding a route for a quote that has none (including wGOOGLx, wMSTRx, wCRCLx, or a future quote) requires `proposeQuoteConversionRoute(...)`, a public delay of `QUOTE_ROUTE_DELAY` (48 hours), and then `executeQuoteConversionRoute(address quote)`. The owner can cancel a proposal with `cancelQuoteConversionRoute(address quote)`. Executing before the delay ends reverts with `QuoteRouteDelayNotElapsed()`. Once added, the new route's pools are locked the same way.
+- Every route requires `maxQuoteAmount >= minQuoteAmount > 0`; `maxQuoteAmount = 0` is rejected with `InvalidParameter()`. `maxDeviationBps` must be from 25 to 1000, and every hop pool must exist (`NoRoute()` otherwise).
 
 Holder dividends are not deployed separately. `DeployHolderDividends.s.sol` exists only for a standalone `HolderDividendFactory` deployment. It requires `PRIVATE_KEY`, `FEE_ROUTER`, `LAUNCH_FACTORY`, `LP_LOCKER`, `SWAP_ROUTER`, `POSITION_MANAGER`, `V3_FACTORY`, and `WOKB`, plus optional `TAX_ROUTER`, and deploys `HolderDividendFactory(owner, feeRouter, launchFactory, lpLocker, swapRouter, positionManager, v3Factory, wokb)`.
 
@@ -165,6 +173,7 @@ V1.5 constructor arguments for Sourcify verification:
 
 V1.5 post-deployment checks, in addition to section 6:
 - `FeeRouter.quoteConversionRoutes(quote)` matches the 25 configured routes above (`poolFee` 500, the listed intermediate, deviation, minimum, and maximum), and returns `poolFee = 0` for wGOOGLx, wMSTRx, and wCRCLx.
+- `FeeRouter.quoteRoutesLocked() == true`.
 
 - `LaunchpadTokenDeployer.factory() == DirectLaunchFactory`, `LaunchpadTokenDeployer.factoryLocked() == true`, and `DirectLaunchFactory.tokenDeployer() == LaunchpadTokenDeployer`. Verify `LaunchpadTokenDeployer` on Sourcify.
 - `DirectLaunchFactory.dividendFactory() == HolderDividendFactory` and `dividendFactoryLocked() == true`.
