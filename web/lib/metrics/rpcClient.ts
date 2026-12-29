@@ -42,8 +42,8 @@ export function isRangeLimitError(error: unknown): boolean {
     error.code === -32005 ||
     /block range/.test(msg) ||
     /range (is )?too (large|wide)/.test(msg) ||
-    /greater than d+ max/.test(msg) ||
-    /more than d+ (blocks|results)/.test(msg) ||
+    /greater than \d+ max/.test(msg) ||
+    /more than \d+ (blocks|results)/.test(msg) ||
     /too many results/.test(msg) ||
     /limit exceeded/.test(msg) ||
     /response size/.test(msg)
@@ -260,6 +260,7 @@ export type AdaptiveScanResult = {
   logs: RawRpcLog[];
   scannedFromBlock: bigint;
   scannedToBlock: bigint;
+  hasScanned: boolean;
   complete: boolean;
   requests: number;
 };
@@ -273,8 +274,10 @@ export function compareRawLogs(a: RawRpcLog, b: RawRpcLog): number {
 }
 
 /**
- * Fetches logs across [fromBlock, toBlock] in <=100-block chunks with bounded
+ * Fetches logs across [fromBlock, toBlock] in adaptive chunks with bounded
  * concurrency, adaptive halving on range-limit errors, and a serverless time budget.
+ * Tracks only the *contiguous* completed prefix of chunks so a budget cutoff with
+ * concurrency > 1 never leaves an unscanned hole inside [scannedFromBlock, scannedToBlock].
  */
 export async function scanLogsAdaptive(
   client: MetricsRpcClient,
@@ -286,17 +289,17 @@ export async function scanLogsAdaptive(
       logs: [],
       scannedFromBlock: fromBlock,
       scannedToBlock: toBlock,
+      hasScanned: false,
       complete: true,
       requests: 0,
     };
   }
 
-  const maxChunk = options.maxChunkSize ?? 100n;
-  const concurrency = Math.max(1, options.concurrency ?? 3);
+  const maxChunk = options.maxChunkSize && options.maxChunkSize > 0n ? options.maxChunkSize : 100n;
+  const concurrency = Math.max(1, options.concurrency ?? 6);
   const newestFirst = options.newestFirst ?? true;
   const deadline = options.budgetMs ? Date.now() + options.budgetMs : Number.POSITIVE_INFINITY;
 
-  // Build initial 100-block ranges
   const ranges: Array<{ from: bigint; to: bigint }> = [];
   for (let cursor = fromBlock; cursor <= toBlock; cursor += maxChunk) {
     const end = cursor + maxChunk - 1n > toBlock ? toBlock : cursor + maxChunk - 1n;
@@ -304,28 +307,27 @@ export async function scanLogsAdaptive(
   }
   if (newestFirst) ranges.reverse();
 
+  const completed = new Array<boolean>(ranges.length).fill(false);
   let cursorIdx = 0;
   let requests = 0;
   let hitBudget = false;
-  let minScanned: bigint | null = null;
-  let maxScanned: bigint | null = null;
   const collected: RawRpcLog[] = [];
 
-  async function fetchRangeAdaptive(from: bigint, to: bigint): Promise<RawRpcLog[]> {
+  async function fetchRangeAdaptive(from: bigint, to: bigint): Promise<{ logs: RawRpcLog[]; ok: boolean }> {
     if (Date.now() >= deadline) {
       hitBudget = true;
-      return [];
+      return { logs: [], ok: false };
     }
     requests++;
     try {
       const batch = await client.getLogs({ fromBlock: from, toBlock: to, address: addresses });
-      return batch.filter((l) => !l.removed);
+      return { logs: batch.filter((l) => !l.removed), ok: true };
     } catch (error) {
       if (isRangeLimitError(error) && to > from) {
         const mid = from + (to - from) / 2n;
         const left = await fetchRangeAdaptive(from, mid);
         const right = await fetchRangeAdaptive(mid + 1n, to);
-        return [...left, ...right];
+        return { logs: [...left.logs, ...right.logs], ok: left.ok && right.ok };
       }
       throw error;
     }
@@ -337,12 +339,18 @@ export async function scanLogsAdaptive(
         hitBudget = true;
         break;
       }
-      const range = ranges[cursorIdx++]!;
-      const batch = await fetchRangeAdaptive(range.from, range.to);
-      if (hitBudget && batch.length === 0) break;
-      collected.push(...batch);
-      if (minScanned === null || range.from < minScanned) minScanned = range.from;
-      if (maxScanned === null || range.to > maxScanned) maxScanned = range.to;
+      const idx = cursorIdx++;
+      const range = ranges[idx]!;
+      const res = await fetchRangeAdaptive(range.from, range.to);
+      if (res.logs.length > 0) {
+        collected.push(...res.logs);
+      }
+      if (res.ok) {
+        completed[idx] = true;
+      } else {
+        hitBudget = true;
+        break;
+      }
     }
   });
 
@@ -350,11 +358,35 @@ export async function scanLogsAdaptive(
 
   collected.sort(compareRawLogs);
 
-  const complete = !hitBudget && cursorIdx >= ranges.length;
+  let contiguousCount = 0;
+  while (contiguousCount < ranges.length && completed[contiguousCount]) {
+    contiguousCount++;
+  }
+
+  const complete = !hitBudget && contiguousCount === ranges.length;
+  if (contiguousCount === 0) {
+    return {
+      logs: collected,
+      scannedFromBlock: toBlock + 1n,
+      scannedToBlock: fromBlock - 1n,
+      hasScanned: false,
+      complete: false,
+      requests,
+    };
+  }
+
+  const scannedFromBlock = newestFirst
+    ? ranges[contiguousCount - 1]!.from
+    : ranges[0]!.from;
+  const scannedToBlock = newestFirst
+    ? ranges[0]!.to
+    : ranges[contiguousCount - 1]!.to;
+
   return {
     logs: collected,
-    scannedFromBlock: minScanned ?? fromBlock,
-    scannedToBlock: maxScanned ?? toBlock,
+    scannedFromBlock,
+    scannedToBlock,
+    hasScanned: true,
     complete,
     requests,
   };

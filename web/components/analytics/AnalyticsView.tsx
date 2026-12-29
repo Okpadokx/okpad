@@ -140,10 +140,27 @@ export function AnalyticsView() {
               </div>
             ) : null}
 
+            {data.coverage && !data.coverage.complete ? (
+              <div
+                role="status"
+                className="border border-amber-400/30 bg-amber-500/[0.06] px-4 py-3 text-xs text-amber-200"
+              >
+                <p className="font-medium text-amber-100">
+                  Partial history ({data.coverage.percentScanned.toFixed(1)}% of blocks scanned)
+                </p>
+                <p className="mt-1 leading-relaxed text-amber-200/85">
+                  {data.coverage.note ??
+                    `Showing metrics for blocks ${data.coverage.fromBlock}–${data.coverage.toBlock} of ${data.coverage.deployBlock}–${data.coverage.latestBlock}. Totals below reflect the scanned range only and continue backfilling on refresh.`}
+                </p>
+              </div>
+            ) : null}
+
             <section aria-label="Headline totals">
               <div className="grid grid-cols-2 gap-px border border-line bg-white/[0.08] lg:grid-cols-4">
                 <div className="bg-[#06080B] p-4 sm:p-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Total Revenue</div>
+                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">
+                    {data.coverage && !data.coverage.complete ? "Revenue (Partial)" : "Total Revenue"}
+                  </div>
                   <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-[#00E38A] sm:text-3xl">
                     {formatUsdMetric(totalRevenue)}
                   </div>
@@ -151,7 +168,9 @@ export function AnalyticsView() {
                 </div>
 
                 <div className="bg-[#06080B] p-4 sm:p-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Total Volume</div>
+                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">
+                    {data.coverage && !data.coverage.complete ? "Volume (Partial)" : "Total Volume"}
+                  </div>
                   <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                     {formatUsdMetric(data.totals.volumeUsd, true)}
                   </div>
@@ -161,7 +180,9 @@ export function AnalyticsView() {
                 </div>
 
                 <div className="bg-[#06080B] p-4 sm:p-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Total Trading Fees</div>
+                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">
+                    {data.coverage && !data.coverage.complete ? "Trading Fees (Partial)" : "Total Trading Fees"}
+                  </div>
                   <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                     {formatUsdMetric(data.totals.feesUsd)}
                   </div>

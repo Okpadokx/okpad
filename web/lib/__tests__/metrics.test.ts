@@ -443,3 +443,261 @@ test("MetricsRpcClient fails over on HTTP 403 and scanLogsAdaptive halves range 
   assert.ok(calls.some((c) => c.url === "https://primary.invalid"));
   assert.ok(calls.filter((c) => c.url === "https://backup.invalid").length >= 3);
 });
+
+import {
+  FileMetricsCheckpointStore,
+  MemoryMetricsCheckpointStore,
+  deserializeCheckpoint,
+  serializeCheckpoint,
+} from "../metrics/checkpointStore.ts";
+import { metricsDividendFactoryAbi, metricsDividendPoolAbi } from "../metrics/abis.ts";
+import { computeProtocolRevenue } from "../../components/analytics/formatters.ts";
+import { parseMetricsResponse } from "../../components/analytics/types.ts";
+import os from "node:os";
+import path from "node:path";
+import { promises as fs } from "node:fs";
+
+test("treasuryUsd strictly excludes launchFeesUsd so computeProtocolRevenue never double-counts", () => {
+  const nowMs = 1_798_565_000_000;
+  const nowSec = Math.floor(nowMs / 1000);
+  const state = baseState({
+    launchFeeOKB: 10n ** 16n, // 0.01 OKB = $0.50 at $50/OKB
+    tokens: [
+      {
+        address: TOKEN_STD,
+        creator: CREATOR,
+        feeRecipient: CREATOR,
+        pool: POOL_1,
+        quote: WOKB,
+        quoteDecimals: 18,
+        tokenIsToken0: true,
+        extraTaxBps: 0,
+        createdAt: nowSec - 600,
+        dividendPool: null,
+      },
+    ],
+  });
+
+  const result = computeMetricsResponse({
+    state,
+    events: {
+      feeRouted: [
+        {
+          kind: "okb",
+          token: TOKEN_STD,
+          quote: WOKB,
+          feeRecipient: CREATOR,
+          totalFee: 10n ** 18n, // 1 OKB ($50)
+          creatorShare: 7n * 10n ** 17n, // $35
+          treasuryShare: 1n * 10n ** 17n, // $5
+          buybackShare: 2n * 10n ** 17n, // $10
+          blockNumber: 100n,
+          timestamp: nowSec - 300,
+          txHash: "0x1111111111111111111111111111111111111111111111111111111111111111",
+          logIndex: 0,
+        },
+      ],
+      swaps: [],
+      buybacks: [],
+      launchFeeUpdates: [],
+      dividendEvents: [],
+      scannedFromBlock: 1n,
+      scannedToBlock: 100n,
+      deployBlock: 1n,
+      completeHistory: true,
+      storageKind: "kv",
+    },
+    usdPricesByAddress: { [WOKB.toLowerCase()]: 50 },
+    nowMs,
+  });
+
+  assert.equal(result.totals.treasuryUsd, 5);
+  assert.equal(result.totals.buybackUsd, 10);
+  assert.equal(result.totals.launchFeesUsd, 0.5);
+  // Protocol revenue = treasury (5) + buyback (10) + launchFees (0.5) = 15.5 (no double-counting!)
+  assert.equal(computeProtocolRevenue(result.totals), 15.5);
+  assert.equal(result.coverage.complete, true);
+  assert.equal(result.coverage.percentScanned, 100);
+});
+
+test("partial history exposes coverage.complete=false and parses cleanly in UI parser", () => {
+  const state = baseState({ latestBlock: 20_000n });
+  const result = computeMetricsResponse({
+    state,
+    events: {
+      feeRouted: [],
+      swaps: [],
+      buybacks: [],
+      launchFeeUpdates: [],
+      dividendEvents: [],
+      scannedFromBlock: 15_001n,
+      scannedToBlock: 20_000n,
+      deployBlock: 10_001n,
+      completeHistory: false,
+      storageKind: "file",
+    },
+    usdPricesByAddress: { [WOKB.toLowerCase()]: 50 },
+    nowMs: 1_798_565_000_000,
+  });
+
+  assert.equal(result.coverage.complete, false);
+  assert.equal(result.coverage.scannedBlocks, 5000);
+  assert.equal(result.coverage.totalBlocks, 10000);
+  assert.equal(result.coverage.percentScanned, 50);
+  assert.ok(result.coverage.note && result.coverage.note.includes("Partial history"));
+
+  const parsed = parseMetricsResponse(result);
+  assert.equal(parsed.coverage?.complete, false);
+  assert.equal(parsed.coverage?.percentScanned, 50);
+  assert.equal(parsed.coverage?.storage, "file");
+});
+
+test("dead-address buyback computes percent burned against 1B original supply and excludes dead balance from circulating", () => {
+  const oneBillion = 1_000_000_000n * 10n ** 18n;
+  const burned = 25_000_000n * 10n ** 18n; // 2.5% sent to 0x...dEaD; totalSupply stays 1B!
+  const state = baseState({
+    mainToken: "0x9999999999999999999999999999999999999999",
+    mainTokenLocked: true,
+    mainTokenDecimals: 18,
+    mainTokenTotalSupply: oneBillion,
+    mainTokenDeadBalance: burned,
+    totalMainTokenBurned: burned,
+    totalOkbSpentOnBuybacks: 10n * 10n ** 18n,
+  });
+
+  const result = computeMetricsResponse({
+    state,
+    events: {
+      feeRouted: [],
+      swaps: [],
+      buybacks: [],
+      launchFeeUpdates: [],
+      dividendEvents: [],
+      scannedFromBlock: 1n,
+      scannedToBlock: 100n,
+      deployBlock: 1n,
+      completeHistory: true,
+    },
+    usdPricesByAddress: { [WOKB.toLowerCase()]: 50 },
+    nowMs: 1_798_565_000_000,
+  });
+
+  assert.equal(result.buyback.active, true);
+  assert.equal(result.buyback.tokensBurned, "25000000");
+  assert.equal(result.buyback.percentSupplyBurned, 2.5);
+  assert.equal(result.buyback.circulatingSupply, "975000000");
+});
+
+test("checkpointStore serializes/deserializes bigints and persists across FileMetricsCheckpointStore loads", async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "okpad-metrics-test-"));
+  try {
+    const store = new FileMetricsCheckpointStore(tmpDir);
+    const scopeKey = "mainnet:0x1:0x2:100:public";
+    await store.save({
+      version: 1,
+      scopeKey,
+      oldestScanned: 500n,
+      newestScanned: 999n,
+      completeHistory: false,
+      feeRouted: [
+        [
+          "0xabc:0",
+          {
+            kind: "okb",
+            token: TOKEN_STD,
+            quote: WOKB,
+            feeRecipient: CREATOR,
+            totalFee: 12345n,
+            creatorShare: 8641n,
+            treasuryShare: 1234n,
+            buybackShare: 2470n,
+            blockNumber: 750n,
+            timestamp: 1700000000,
+            txHash: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            logIndex: 0,
+          },
+        ],
+      ],
+      swaps: [],
+      buybacks: [],
+      launchFeeUpdates: [],
+      dividendEvents: [],
+      savedAtMs: 1700000100000,
+    });
+
+    const loaded = await store.load(scopeKey);
+    assert.ok(loaded);
+    assert.equal(loaded.oldestScanned, 500n);
+    assert.equal(loaded.newestScanned, 999n);
+    assert.equal(loaded.completeHistory, false);
+    assert.equal(loaded.feeRouted.length, 1);
+    assert.equal(loaded.feeRouted[0]![1].totalFee, 12345n);
+
+    // Scope mismatch returns null
+    const raw = serializeCheckpoint(loaded);
+    assert.equal(deserializeCheckpoint(raw, "other-scope"), null);
+
+    const mem = new MemoryMetricsCheckpointStore();
+    await mem.save(loaded);
+    const memLoaded = await mem.load(scopeKey);
+    assert.equal(memLoaded?.newestScanned, 999n);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("dividend ABIs align with HolderDividendPool.sol and IHolderDividendFactory.sol", () => {
+  const poolDeployed = metricsDividendFactoryAbi.find(
+    (item) => item.type === "event" && item.name === "PoolDeployed",
+  );
+  assert.ok(poolDeployed && poolDeployed.type === "event");
+  assert.equal(poolDeployed.inputs.length, 4);
+
+  const poolNames = new Set<string>(
+    metricsDividendPoolAbi.filter((i) => "name" in i).map((i) => String(i.name)),
+  );
+  for (const required of [
+    "streamInfo",
+    "roundCount",
+    "roundInfo",
+    "currentRoundInfo",
+    "totalReceived",
+    "totalClaimed",
+    "RewardsSynced",
+    "RewardStreamUpdated",
+    "RewardsClaimed",
+    "PayoutFailed",
+    "ExpiredPayoutReclaimed",
+  ]) {
+    assert.ok(poolNames.has(required), `Missing ${required} in metricsDividendPoolAbi`);
+  }
+});
+
+test("scanLogsAdaptive tracks only contiguous completed chunks on budget cutoff (no holes)", async () => {
+  let calls = 0;
+  const fakeFetch = async (_url: string, init?: RequestInit) => {
+    calls++;
+    const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Array<{ fromBlock: string; toBlock: string }> };
+    const fromNum = Number(BigInt(body.params?.[0]?.fromBlock ?? "0x0"));
+    // Make every chunk take 15ms so 10 chunks (1..1000) cannot finish in a 25ms budget
+    await new Promise((r) => setTimeout(r, fromNum === 801 ? 35 : 15));
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [] }), { status: 200 });
+  };
+
+  const client = new MetricsRpcClient({ urls: ["https://fake.local"], fetchFn: fakeFetch, maxRetries: 1 });
+  const res = await scanLogsAdaptive(client, {
+    fromBlock: 1n,
+    toBlock: 1000n,
+    addresses: [TOKEN_STD],
+    maxChunkSize: 100n,
+    concurrency: 2,
+    newestFirst: true,
+    budgetMs: 25,
+  });
+
+  assert.equal(res.complete, false);
+  assert.ok(calls >= 2);
+  assert.equal(res.hasScanned, true);
+  assert.equal(res.scannedToBlock, 1000n);
+  assert.ok(res.scannedFromBlock > 1n);
+});

@@ -3,6 +3,7 @@ import type { Address } from "viem";
 export type MetricsSummary = {
   volumeUsd: number | null;
   feesUsd: number | null;
+  /** Treasury share of trading fees only (excludes launchFeesUsd). */
   treasuryUsd: number | null;
   buybackUsd: number | null;
   creatorUsd: number | null;
@@ -47,7 +48,10 @@ export type BuybackMetrics = {
   spentUsd: number | null;
   tokensBought: string;
   tokensBurned: string;
+  /** Percent of original 1B supply sent to the burn address (0x...dEaD). */
   percentSupplyBurned: number | null;
+  /** Circulating supply excluding the 0x...dEaD burn address balance. */
+  circulatingSupply: string | null;
   recent: BuybackRecentItem[];
 };
 
@@ -58,6 +62,21 @@ export type MetricsSplit = {
   buybackBps: number;
 };
 
+export type MetricsStorageKind = "kv" | "file" | "memory";
+
+export type MetricsCoverage = {
+  complete: boolean;
+  fromBlock: string;
+  toBlock: string;
+  deployBlock: string;
+  latestBlock: string;
+  scannedBlocks: number;
+  totalBlocks: number;
+  percentScanned: number;
+  storage: MetricsStorageKind;
+  note: string | null;
+};
+
 export type MetricsResponse = {
   updatedAt: string;
   totals: MetricsSummary;
@@ -66,6 +85,7 @@ export type MetricsResponse = {
   byAsset: AssetMetricsRow[];
   buyback: BuybackMetrics;
   split: MetricsSplit;
+  coverage: MetricsCoverage;
 };
 
 export type QuoteMeta = {
@@ -105,6 +125,8 @@ export type OnChainProtocolState = {
   mainToken: Address;
   mainTokenLocked: boolean;
   mainTokenDecimals: number;
+  mainTokenTotalSupply?: bigint;
+  mainTokenDeadBalance?: bigint;
   pendingBuybackOKB: bigint;
   pendingBuybackByQuote: Record<string, bigint>;
   totalOkbSpentOnBuybacks: bigint;
@@ -182,7 +204,9 @@ export type IndexedMetricsEvents = {
   dividendEvents: DecodedDividendEvent[];
   scannedFromBlock: bigint;
   scannedToBlock: bigint;
+  deployBlock?: bigint;
   completeHistory: boolean;
+  storageKind?: MetricsStorageKind;
 };
 
 export type MetricsComputeInput = {
@@ -191,4 +215,6 @@ export type MetricsComputeInput = {
   /** Map from lowercase quote address (and "okb" for native OKB) to USD price. */
   usdPricesByAddress: Record<string, number>;
   nowMs: number;
+  /** Internal testing/reconciliation only; production always hides pre-launch verification tokens. */
+  includeHiddenTokens?: boolean;
 };

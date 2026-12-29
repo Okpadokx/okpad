@@ -31,6 +31,7 @@ import {
   metricsV3PoolAbi,
 } from "./abis.ts";
 import { computeMetricsResponse } from "./aggregate.ts";
+import { getMetricsCheckpointStore } from "./checkpointStore.ts";
 import {
   MetricsRpcClient,
   metricsRpcUrlsFor,
@@ -55,6 +56,9 @@ export const METRICS_CACHE_CONTROL = "public, s-maxage=30, stale-while-revalidat
 const METRICS_FRESH_MS = 30_000;
 const METRICS_STALE_MS = 180_000;
 const DEFAULT_SCAN_BUDGET_MS = Number(process.env.METRICS_SCAN_BUDGET_MS || 7_500);
+const DEFAULT_LOG_CHUNK_SIZE = BigInt(Math.max(10, Number(process.env.METRICS_LOG_CHUNK_SIZE || 100)));
+const DEFAULT_SCAN_CONCURRENCY = 6;
+const DEAD_ADDRESS = "0x000000000000000000000000000000000000dEaD" as const;
 const MAX_BLOCK_TS_CACHE = 4_000;
 
 type ResponseCacheEntry = {
@@ -162,7 +166,9 @@ async function resolveBlockTimestamps(
 export async function readOnChainProtocolState(
   client: MetricsRpcClient,
   chainKey: ChainKey,
+  options?: { includeHiddenTokens?: boolean },
 ): Promise<OnChainProtocolState> {
+  const includeHiddenTokens = Boolean(options?.includeHiddenTokens);
   const chain = CHAINS[chainKey];
   const launchpad = LAUNCHPAD_ADDRESS as Address;
   const feeRouter = FEE_ROUTER_ADDRESS as Address;
@@ -269,6 +275,14 @@ export async function readOnChainProtocolState(
       target: mainToken,
       callData: encodeFunctionData({ abi: metricsErc20Abi, functionName: "decimals" }),
     });
+    detailCalls.push({
+      target: mainToken,
+      callData: encodeFunctionData({ abi: metricsErc20Abi, functionName: "totalSupply" }),
+    });
+    detailCalls.push({
+      target: mainToken,
+      callData: encodeFunctionData({ abi: metricsErc20Abi, functionName: "balanceOf", args: [DEAD_ADDRESS] }),
+    });
   }
 
   const detailRows = await client.multicall(detailCalls);
@@ -311,6 +325,12 @@ export async function readOnChainProtocolState(
   const mainTokenDecimals = hasMainToken
     ? Number(decodeRow<number>(detailRows[cursor++], metricsErc20Abi, "decimals") ?? 18)
     : 18;
+  const mainTokenTotalSupply = hasMainToken
+    ? (decodeRow<bigint>(detailRows[cursor++], metricsErc20Abi, "totalSupply") ?? undefined)
+    : undefined;
+  const mainTokenDeadBalance = hasMainToken
+    ? (decodeRow<bigint>(detailRows[cursor++], metricsErc20Abi, "balanceOf") ?? undefined)
+    : undefined;
 
   const tokens: TokenMetricsInfo[] = rawInfos.map(({ address, info }) => {
     const quote = (info.quote && info.quote.toLowerCase() !== ZERO_ADDRESS ? info.quote : wokb) as Address;
@@ -356,7 +376,7 @@ export async function readOnChainProtocolState(
 
   // Batch unknown quote metadata + visible dividend pool snapshots
   const visibleDivPools = tokens
-    .filter((t) => !isHiddenExploreToken(t.address) && t.dividendPool !== null)
+    .filter((t) => (includeHiddenTokens || !isHiddenExploreToken(t.address)) && t.dividendPool !== null)
     .map((t) => ({ launchToken: t.address, pool: t.dividendPool!, quote: t.quote }));
 
   const extraCalls: Array<{ target: Address; callData: `0x${string}` }> = [];
@@ -422,6 +442,8 @@ export async function readOnChainProtocolState(
     mainToken,
     mainTokenLocked,
     mainTokenDecimals,
+    mainTokenTotalSupply,
+    mainTokenDeadBalance,
     pendingBuybackOKB,
     pendingBuybackByQuote,
     totalOkbSpentOnBuybacks,
@@ -445,13 +467,14 @@ function ingestRawLogs(
   timestamps: Map<bigint, number>,
   state: OnChainProtocolState,
   cache: EventCacheState,
+  includeHiddenTokens = false,
 ): void {
   const feeRouterLower = FEE_ROUTER_ADDRESS.toLowerCase();
   const launchpadLower = LAUNCHPAD_ADDRESS.toLowerCase();
   const poolToToken = new Map<string, TokenMetricsInfo>();
   const divPoolToToken = new Map<string, TokenMetricsInfo>();
   for (const t of state.tokens) {
-    if (isHiddenExploreToken(t.address)) continue;
+    if (!includeHiddenTokens && isHiddenExploreToken(t.address)) continue;
     poolToToken.set(t.pool.toLowerCase(), t);
     if (t.dividendPool) divPoolToToken.set(t.dividendPool.toLowerCase(), t);
   }
@@ -629,25 +652,46 @@ export async function syncProtocolEvents(
   chainKey: ChainKey,
   state: OnChainProtocolState,
   budgetMs: number = DEFAULT_SCAN_BUDGET_MS,
+  options?: { includeHiddenTokens?: boolean; chunkSize?: bigint; concurrency?: number },
 ): Promise<IndexedMetricsEvents> {
-  const scopeKey = `${chainKey}:${FEE_ROUTER_ADDRESS.toLowerCase()}:${LAUNCHPAD_ADDRESS.toLowerCase()}:${DEPLOY_BLOCK.toString()}`;
+  const includeHiddenTokens = Boolean(options?.includeHiddenTokens);
+  const chunkSize = options?.chunkSize ?? DEFAULT_LOG_CHUNK_SIZE;
+  const concurrency = options?.concurrency ?? DEFAULT_SCAN_CONCURRENCY;
+  const store = getMetricsCheckpointStore();
+  const scopeKey = `${chainKey}:${FEE_ROUTER_ADDRESS.toLowerCase()}:${LAUNCHPAD_ADDRESS.toLowerCase()}:${DEPLOY_BLOCK.toString()}:${includeHiddenTokens ? "all" : "public"}`;
+
   let cache = eventCacheByChain.get(chainKey);
   if (!cache || cache.scopeKey !== scopeKey) {
-    cache = {
-      scopeKey,
-      oldestScanned: state.latestBlock + 1n,
-      newestScanned: DEPLOY_BLOCK > 0n ? DEPLOY_BLOCK - 1n : 0n,
-      completeHistory: false,
-      feeRouted: new Map(),
-      swaps: new Map(),
-      buybacks: new Map(),
-      launchFeeUpdates: new Map(),
-      dividendEvents: new Map(),
-    };
+    const persisted = await store.load(scopeKey);
+    if (persisted) {
+      cache = {
+        scopeKey,
+        oldestScanned: persisted.oldestScanned,
+        newestScanned: persisted.newestScanned,
+        completeHistory: persisted.completeHistory,
+        feeRouted: new Map(persisted.feeRouted),
+        swaps: new Map(persisted.swaps),
+        buybacks: new Map(persisted.buybacks),
+        launchFeeUpdates: new Map(persisted.launchFeeUpdates),
+        dividendEvents: new Map(persisted.dividendEvents),
+      };
+    } else {
+      cache = {
+        scopeKey,
+        oldestScanned: state.latestBlock + 1n,
+        newestScanned: DEPLOY_BLOCK > 0n ? DEPLOY_BLOCK - 1n : 0n,
+        completeHistory: false,
+        feeRouted: new Map(),
+        swaps: new Map(),
+        buybacks: new Map(),
+        launchFeeUpdates: new Map(),
+        dividendEvents: new Map(),
+      };
+    }
     eventCacheByChain.set(chainKey, cache);
   }
 
-  const visibleTokens = state.tokens.filter((t) => !isHiddenExploreToken(t.address));
+  const visibleTokens = state.tokens.filter((t) => includeHiddenTokens || !isHiddenExploreToken(t.address));
   if (visibleTokens.length === 0 && !state.mainTokenLocked) {
     // No visible tokens exist and buyback is inactive: no public FeeRouted, Swap, or Buyback events can exist.
     return {
@@ -656,11 +700,14 @@ export async function syncProtocolEvents(
       buybacks: [],
       launchFeeUpdates: [],
       dividendEvents: [],
-      scannedFromBlock: state.latestBlock,
+      scannedFromBlock: DEPLOY_BLOCK,
       scannedToBlock: state.latestBlock,
+      deployBlock: DEPLOY_BLOCK,
       completeHistory: true,
+      storageKind: store.kind,
     };
   }
+
   const addressSet = new Set<string>([
     FEE_ROUTER_ADDRESS.toLowerCase(),
     LAUNCHPAD_ADDRESS.toLowerCase(),
@@ -673,29 +720,34 @@ export async function syncProtocolEvents(
 
   const startMs = Date.now();
   const rawLogs: RawRpcLog[] = [];
+  let checkpointDirty = false;
 
   // 1. Scan forward from newestScanned + 1 -> latestBlock
-  const forwardFrom = cache.newestScanned >= DEPLOY_BLOCK ? cache.newestScanned + 1n : DEPLOY_BLOCK;
+  const hasPreviousRange = cache.newestScanned >= DEPLOY_BLOCK && cache.oldestScanned <= cache.newestScanned;
+  const forwardFrom = hasPreviousRange ? cache.newestScanned + 1n : DEPLOY_BLOCK;
   if (forwardFrom <= state.latestBlock) {
     const remaining = Math.max(500, budgetMs - (Date.now() - startMs));
     const fwd = await scanLogsAdaptive(client, {
       fromBlock: forwardFrom,
       toBlock: state.latestBlock,
       addresses,
-      maxChunkSize: 100n,
-      concurrency: 3,
-      newestFirst: true,
+      maxChunkSize: chunkSize,
+      concurrency,
+      newestFirst: !hasPreviousRange, // newestFirst on cold start for instant 24h; ascending on incremental delta
       budgetMs: remaining,
     });
     rawLogs.push(...fwd.logs);
-    if (fwd.scannedToBlock > cache.newestScanned) {
-      cache.newestScanned = fwd.scannedToBlock;
-    }
-    if (fwd.scannedFromBlock < cache.oldestScanned) {
-      cache.oldestScanned = fwd.scannedFromBlock;
-    }
-    if (fwd.complete && forwardFrom === DEPLOY_BLOCK) {
-      cache.completeHistory = true;
+    if (fwd.hasScanned) {
+      checkpointDirty = true;
+      if (!hasPreviousRange) {
+        cache.oldestScanned = fwd.scannedFromBlock;
+        cache.newestScanned = fwd.scannedToBlock;
+      } else if (fwd.scannedToBlock > cache.newestScanned) {
+        cache.newestScanned = fwd.scannedToBlock;
+      }
+      if (fwd.complete && cache.oldestScanned <= DEPLOY_BLOCK && cache.newestScanned >= state.latestBlock) {
+        cache.completeHistory = true;
+      }
     }
   }
 
@@ -703,24 +755,35 @@ export async function syncProtocolEvents(
   if (!cache.completeHistory && cache.oldestScanned > DEPLOY_BLOCK) {
     const remaining = budgetMs - (Date.now() - startMs);
     if (remaining > 500) {
+      const backTo = cache.oldestScanned - 1n;
       const back = await scanLogsAdaptive(client, {
         fromBlock: DEPLOY_BLOCK,
-        toBlock: cache.oldestScanned - 1n,
+        toBlock: backTo,
         addresses,
-        maxChunkSize: 100n,
-        concurrency: 3,
+        maxChunkSize: chunkSize,
+        concurrency,
         newestFirst: true,
         budgetMs: remaining,
       });
       rawLogs.push(...back.logs);
-      if (back.scannedFromBlock < cache.oldestScanned) {
-        cache.oldestScanned = back.scannedFromBlock;
-      }
-      if (back.complete && cache.oldestScanned <= DEPLOY_BLOCK) {
-        cache.completeHistory = true;
+      if (back.hasScanned) {
+        checkpointDirty = true;
+        if (back.scannedFromBlock < cache.oldestScanned) {
+          cache.oldestScanned = back.scannedFromBlock;
+        }
+        if (back.complete && cache.oldestScanned <= DEPLOY_BLOCK && cache.newestScanned >= state.latestBlock) {
+          cache.completeHistory = true;
+        }
       }
     }
   }
+
+  // Re-verify completeness against current head
+  const isComplete =
+    cache.oldestScanned <= DEPLOY_BLOCK &&
+    cache.newestScanned >= state.latestBlock &&
+    cache.oldestScanned <= cache.newestScanned;
+  cache.completeHistory = isComplete;
 
   if (rawLogs.length > 0) {
     const uniqueBlocks = [...new Set(rawLogs.map((l) => BigInt(l.blockNumber)))];
@@ -731,7 +794,23 @@ export async function syncProtocolEvents(
       state.latestBlock,
       state.latestTimestamp,
     );
-    ingestRawLogs(rawLogs, timestamps, state, cache);
+    ingestRawLogs(rawLogs, timestamps, state, cache, includeHiddenTokens);
+  }
+
+  if (checkpointDirty) {
+    await store.save({
+      version: 1,
+      scopeKey,
+      oldestScanned: cache.oldestScanned,
+      newestScanned: cache.newestScanned,
+      completeHistory: cache.completeHistory,
+      feeRouted: [...cache.feeRouted.entries()],
+      swaps: [...cache.swaps.entries()],
+      buybacks: [...cache.buybacks.entries()],
+      launchFeeUpdates: [...cache.launchFeeUpdates.entries()],
+      dividendEvents: [...cache.dividendEvents.entries()],
+      savedAtMs: Date.now(),
+    });
   }
 
   return {
@@ -742,7 +821,9 @@ export async function syncProtocolEvents(
     dividendEvents: [...cache.dividendEvents.values()],
     scannedFromBlock: cache.oldestScanned,
     scannedToBlock: cache.newestScanned,
+    deployBlock: DEPLOY_BLOCK,
     completeHistory: cache.completeHistory,
+    storageKind: store.kind,
   };
 }
 
@@ -784,7 +865,7 @@ async function resolveUsdPricesByAddress(
 
 export async function buildLiveMetrics(
   chainKey: ChainKey = "mainnet",
-  options?: { budgetMs?: number },
+  options?: { budgetMs?: number; includeHiddenTokens?: boolean },
 ): Promise<MetricsResponse> {
   if (!contractsReady(chainKey)) {
     return {
@@ -821,6 +902,7 @@ export async function buildLiveMetrics(
         tokensBought: "0",
         tokensBurned: "0",
         percentSupplyBurned: 0,
+        circulatingSupply: null,
         recent: [],
       },
       split: {
@@ -829,13 +911,28 @@ export async function buildLiveMetrics(
         treasuryBps: TREASURY_BPS,
         buybackBps: BUYBACK_BPS,
       },
+      coverage: {
+        complete: true,
+        fromBlock: DEPLOY_BLOCK.toString(),
+        toBlock: DEPLOY_BLOCK.toString(),
+        deployBlock: DEPLOY_BLOCK.toString(),
+        latestBlock: DEPLOY_BLOCK.toString(),
+        scannedBlocks: 0,
+        totalBlocks: 0,
+        percentScanned: 100,
+        storage: getMetricsCheckpointStore().kind,
+        note: null,
+      },
     };
   }
 
   const client = new MetricsRpcClient({ urls: metricsRpcUrlsFor(chainKey) });
-  const state = await readOnChainProtocolState(client, chainKey);
+  const includeHiddenTokens = Boolean(options?.includeHiddenTokens);
+  const state = await readOnChainProtocolState(client, chainKey, { includeHiddenTokens });
   const [events, usdPricesByAddress] = await Promise.all([
-    syncProtocolEvents(client, chainKey, state, options?.budgetMs ?? DEFAULT_SCAN_BUDGET_MS),
+    syncProtocolEvents(client, chainKey, state, options?.budgetMs ?? DEFAULT_SCAN_BUDGET_MS, {
+      includeHiddenTokens,
+    }),
     resolveUsdPricesByAddress(chainKey, state),
   ]);
 
@@ -844,6 +941,7 @@ export async function buildLiveMetrics(
     events,
     usdPricesByAddress,
     nowMs: Date.now(),
+    includeHiddenTokens,
   });
 }
 

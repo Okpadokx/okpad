@@ -8,12 +8,13 @@ import type {
   DecodedBuybackEvent,
   DecodedLaunchFeeEvent,
   MetricsComputeInput,
+  MetricsCoverage,
   MetricsResponse,
   MetricsSummary,
   QuoteMeta,
 } from "./types.ts";
 
-export const MAIN_TOKEN_TOTAL_SUPPLY_WHOLE = 1_000_000_000; // 1B tokens
+export const MAIN_TOKEN_TOTAL_SUPPLY_WHOLE = 1_000_000_000; // 1B original supply
 
 export function formatUnitsTrimmed(value: bigint, decimals: number): string {
   if (value === 0n) return "0";
@@ -144,8 +145,60 @@ function deduplicateBuybackEvents(events: DecodedBuybackEvent[]): DecodedBuyback
   });
 }
 
+function buildCoverage(
+  deployBlock: bigint,
+  latestBlock: bigint,
+  scannedFromBlock: bigint,
+  scannedToBlock: bigint,
+  completeHistory: boolean,
+  storage: "kv" | "file" | "memory",
+): MetricsCoverage {
+  const effectiveDeploy = deployBlock > 0n ? deployBlock : scannedFromBlock;
+  const totalBlocksBig = latestBlock >= effectiveDeploy ? latestBlock - effectiveDeploy + 1n : 0n;
+  const totalBlocks = Number(totalBlocksBig);
+
+  let scannedBlocks = 0;
+  if (completeHistory) {
+    scannedBlocks = totalBlocks;
+  } else if (scannedToBlock >= scannedFromBlock) {
+    const clampedFrom = scannedFromBlock < effectiveDeploy ? effectiveDeploy : scannedFromBlock;
+    const clampedTo = scannedToBlock > latestBlock ? latestBlock : scannedToBlock;
+    if (clampedTo >= clampedFrom) {
+      scannedBlocks = Number(clampedTo - clampedFrom + 1n);
+    }
+  }
+
+  const percentScanned =
+    totalBlocks <= 0
+      ? 100
+      : completeHistory
+        ? 100
+        : Math.min(99.9, Math.round((scannedBlocks / totalBlocks) * 1000) / 10);
+
+  const fromStr = (completeHistory ? effectiveDeploy : scannedFromBlock).toString();
+  const toStr = (completeHistory ? latestBlock : scannedToBlock).toString();
+
+  const note = completeHistory
+    ? null
+    : `Partial history: scanned ${percentScanned}% of blocks (${fromStr}–${toStr} of ${effectiveDeploy.toString()}–${latestBlock.toString()}). Totals reflect the scanned range only and continue backfilling on refresh.`;
+
+  return {
+    complete: completeHistory,
+    fromBlock: fromStr,
+    toBlock: toStr,
+    deployBlock: effectiveDeploy.toString(),
+    latestBlock: latestBlock.toString(),
+    scannedBlocks,
+    totalBlocks,
+    percentScanned,
+    storage,
+    note,
+  };
+}
+
 export function computeMetricsResponse(input: MetricsComputeInput): MetricsResponse {
-  const { state, events, usdPricesByAddress, nowMs } = input;
+  const { state, events, usdPricesByAddress, nowMs, includeHiddenTokens = false } = input;
+  const isExcludedToken = (addr: string) => !includeHiddenTokens && isHiddenExploreToken(addr);
   const wokbLower = state.wokb.toLowerCase();
   const cutoff24h = Math.floor(nowMs / 1000) - 86_400;
 
@@ -187,8 +240,8 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     };
   };
 
-  // Filter out hidden pre-launch verification tokens
-  const visibleTokens = state.tokens.filter((t) => !isHiddenExploreToken(t.address));
+  // Filter out hidden pre-launch verification tokens (unless explicitly overridden for local reconciliation)
+  const visibleTokens = state.tokens.filter((t) => !isExcludedToken(t.address));
   const dividendPoolByToken = new Map<string, string>();
   const tokenMetaByAddr = new Map<string, (typeof visibleTokens)[number]>();
   for (const t of visibleTokens) {
@@ -199,7 +252,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     }
   }
   for (const dp of state.dividendPools) {
-    if (!isHiddenExploreToken(dp.launchToken) && dp.pool.toLowerCase() !== ZERO_ADDRESS) {
+    if (!isExcludedToken(dp.launchToken) && dp.pool.toLowerCase() !== ZERO_ADDRESS) {
       dividendPoolByToken.set(dp.launchToken.toLowerCase(), dp.pool.toLowerCase());
     }
   }
@@ -227,7 +280,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     return row;
   };
 
-  // 1. Launches & launch fees
+  // 1. Launches & launch fees (tracked separately in launchFeesUsd — NEVER added to treasuryUsd)
   const sortedFeeUpdates = [...events.launchFeeUpdates].sort((a, b) => a.timestamp - b.timestamp);
   const okbPrice = priceFor(wokbLower);
   for (const token of visibleTokens) {
@@ -269,7 +322,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   const routedToDividendPool = new Map<string, bigint>();
 
   for (const ev of events.feeRouted) {
-    if (isHiddenExploreToken(ev.token)) continue;
+    if (isExcludedToken(ev.token)) continue;
     const tokenKey = ev.token.toLowerCase();
     const tokenInfo = tokenMetaByAddr.get(tokenKey);
     const quoteAddr = ev.kind === "okb" ? state.wokb : ev.quote;
@@ -283,7 +336,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     assetEntry.fees += ev.totalFee;
     assetEntry.treasury += ev.treasuryShare;
 
-    // Totals
+    // Totals (treasuryUsd strictly reflects trading-fee treasury share only)
     totals.feesUsd.add(ev.totalFee, meta.decimals, price);
     totals.treasuryUsd.add(ev.treasuryShare, meta.decimals, price);
     totals.buybackUsd.add(ev.buybackShare, meta.decimals, price);
@@ -322,7 +375,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
 
   // Reconcile any direct transfers into active HolderDividendPools beyond FeeRouter logs
   for (const dp of state.dividendPools) {
-    if (isHiddenExploreToken(dp.launchToken)) continue;
+    if (isExcludedToken(dp.launchToken)) continue;
     const tokenKey = dp.launchToken.toLowerCase();
     const routed = routedToDividendPool.get(tokenKey) ?? 0n;
     if (dp.totalReceived > routed) {
@@ -335,7 +388,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
 
   // 3. Uniswap V3 Swap events on visible token pools (volume & trade count)
   for (const swap of events.swaps) {
-    if (isHiddenExploreToken(swap.token)) continue;
+    if (isExcludedToken(swap.token)) continue;
     const tokenInfo = tokenMetaByAddr.get(swap.token.toLowerCase());
     const meta = metaFor(swap.quote, tokenInfo?.quoteDecimals ?? 18);
     const price = priceFor(meta.address);
@@ -390,7 +443,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       return a.symbol.localeCompare(b.symbol);
     });
 
-  // 6. Buyback metrics
+  // 6. Buyback metrics (dead-address burn: totalSupply stays 1B, dead address balance excluded from circulating)
   const reserveAcc = new UsdAccumulator();
   reserveAcc.add(state.pendingBuybackOKB, 18, okbPrice);
   for (const [quoteAddr, reserve] of Object.entries(state.pendingBuybackByQuote)) {
@@ -415,6 +468,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       tokensBought: "0",
       tokensBurned: "0",
       percentSupplyBurned: 0,
+      circulatingSupply: null,
       recent: [],
     };
   } else {
@@ -425,6 +479,15 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     const percentSupplyBurned = Number.isFinite(burnedWhole)
       ? roundPct((burnedWhole / MAIN_TOKEN_TOTAL_SUPPLY_WHOLE) * 100)
       : null;
+
+    const unitScale = 10n ** BigInt(state.mainTokenDecimals);
+    const baseSupply =
+      state.mainTokenTotalSupply !== undefined && state.mainTokenTotalSupply > 0n
+        ? state.mainTokenTotalSupply
+        : BigInt(MAIN_TOKEN_TOTAL_SUPPLY_WHOLE) * unitScale;
+    const deadBal = state.mainTokenDeadBalance ?? state.totalMainTokenBurned;
+    const circulatingWei = baseSupply > deadBal ? baseSupply - deadBal : 0n;
+    const circulatingSupply = formatUnitsTrimmed(circulatingWei, state.mainTokenDecimals);
 
     const deduped = deduplicateBuybackEvents(events.buybacks).slice(0, 25);
     const recent: BuybackRecentItem[] = deduped.map((ev) => {
@@ -446,9 +509,19 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       tokensBought: burnedStr,
       tokensBurned: burnedStr,
       percentSupplyBurned,
+      circulatingSupply,
       recent,
     };
   }
+
+  const coverage = buildCoverage(
+    events.deployBlock ?? events.scannedFromBlock,
+    state.latestBlock,
+    events.scannedFromBlock,
+    events.scannedToBlock,
+    events.completeHistory,
+    events.storageKind ?? "memory",
+  );
 
   return {
     updatedAt: new Date(nowMs).toISOString(),
@@ -463,5 +536,6 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       treasuryBps: state.treasuryBps,
       buybackBps: state.buybackBps,
     },
+    coverage,
   };
 }
