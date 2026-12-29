@@ -30,14 +30,21 @@ const TOKEN = "0x3333333333333333333333333333333333333333";
 const USER = "0x4444444444444444444444444444444444444444";
 const USDC = XLAYER_MAINNET_ADDRESSES.USDC;
 
-test("binary dividend toggle routes 100% of 70% creator share to pool or creator", () => {
+test("binary dividend toggle routes 100% of 70% creator share to the dividend factory (V1.3) or creator", () => {
   const on = resolveDividendFeeRecipient({
     holderDividendsEnabled: true,
     creatorFeeRecipient: CREATOR,
     predictedDividendPool: POOL,
   });
   assert.equal(on.holderDividendsEnabled, true);
-  assert.equal(on.feeRecipient, POOL);
+  assert.equal(on.feeRecipient, XLAYER_MAINNET_ADDRESSES.HolderDividendFactory);
+  const custom = resolveDividendFeeRecipient({
+    holderDividendsEnabled: true,
+    creatorFeeRecipient: CREATOR,
+    predictedDividendPool: POOL,
+    dividendFactory: USER,
+  });
+  assert.equal(custom.feeRecipient, USER);
   assert.equal(on.holderFeeBps, 7000);
   assert.equal(on.creatorWalletFeeBps, 0);
 

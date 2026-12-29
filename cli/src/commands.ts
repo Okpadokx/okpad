@@ -747,10 +747,7 @@ export async function cmdLaunch(flags: Flags, opts: GlobalOptions): Promise<Comm
   const creator = flags.creator === undefined ? undefined : requireAddress(stringFlag(flags, "creator"), "--creator");
   let feeRecipient = flags["fee-recipient"] === undefined ? undefined : requireAddress(stringFlag(flags, "fee-recipient"), "--fee-recipient");
   if (holderDividends && feeRecipient) {
-    throw new CliError("--holder-dividends and --fee-recipient cannot be combined: holder dividends set the fee recipient to the token's dividend pool");
-  }
-  if (holderDividends && !creator) {
-    throw new CliError("--holder-dividends needs --creator <address> so the launch token address (and its dividend pool) can be predicted");
+    throw new CliError("--holder-dividends and --fee-recipient cannot be combined: holder dividends set the fee recipient to the HolderDividendFactory");
   }
 
   const notes: string[] = [];
@@ -783,12 +780,29 @@ export async function cmdLaunch(flags: Flags, opts: GlobalOptions): Promise<Comm
         args: [token],
       });
       predicted = { creator, token, dividendPool };
-      if (holderDividends) feeRecipient = dividendPool;
     }
   } else {
     notes.push("Offline dry-run: quote checked against the @okpad/sdk registry; pass --check-live to verify it on-chain.");
   }
-  if (holderDividends) notes.push("Holder dividends: feeRecipient is the predicted HolderDividendPool, so 100% of the 70% creator share goes to holders.");
+  let dividendFactory: Address | null = null;
+  if (holderDividends) {
+    dividendFactory = A.HolderDividendFactory;
+    if (rpcUrl) {
+      const session = await connectReadOnly(opts.rpc);
+      try {
+        const [liveFactory, locked] = await Promise.all([
+          session.client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "dividendFactory" }),
+          session.client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "dividendFactoryLocked" }),
+        ]);
+        if (liveFactory.toLowerCase() !== ZERO_ADDRESS) dividendFactory = liveFactory;
+        if (!locked) notes.push("DirectLaunchFactory.dividendFactoryLocked() is false: the dividend factory is not attached yet, so this launch would not route fees to a dividend pool.");
+      } catch {
+        notes.push("Could not read DirectLaunchFactory.dividendFactory(); using the configured HolderDividendFactory address.");
+      }
+    }
+    feeRecipient = dividendFactory;
+    notes.push("Holder dividends: feeRecipient is the HolderDividendFactory, so the launch deploys and attaches the token's HolderDividendPool atomically; 100% of the 70% creator share goes to holders.");
+  }
 
   let call;
   try {
@@ -844,6 +858,7 @@ export async function cmdLaunch(flags: Flags, opts: GlobalOptions): Promise<Comm
     liveQuoteAllowed,
     predicted,
     holderDividendsEnabled: holderDividends,
+    dividendFactory,
     notes,
   };
   const text = [

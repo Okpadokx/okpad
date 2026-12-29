@@ -11,10 +11,10 @@ import {TaxRouter} from "../src/TaxRouter.sol";
 /// @dev Does not broadcast. Run with:
 ///      forge script script/InspectFactory.s.sol --rpc-url https://rpc.xlayer.tech
 contract InspectFactory is Script {
-    address public constant FACTORY = 0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B;
-    address public constant FEE_ROUTER = 0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1;
-    address public constant LP_LOCKER = 0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c;
-    address public constant TAX_ROUTER = 0x67F693f774667ee555c088ED2aa28C46Cb969bA5;
+    address public constant FACTORY = 0xB168b75fb978f0133A414F75a351142eF78Af874;
+    address public constant FEE_ROUTER = 0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8;
+    address public constant LP_LOCKER = 0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb;
+    address public constant TAX_ROUTER = 0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E;
 
     function run() external view {
         require(block.chainid == 196, "InspectFactory: expected X Layer Mainnet 196");
@@ -28,7 +28,8 @@ contract InspectFactory is Script {
         console2.log("tokenCount", factory.tokenCount());
         console2.log("allowedQuoteCount", factory.allowedQuoteCount());
         console2.log("launchFeeOKB", factory.launchFeeOKB());
-        console2.log("launchNonce", factory.launchNonce());
+        console2.log("dividendFactory", factory.dividendFactory());
+        console2.log("buybackExecutor", feeRouter.buybackExecutor());
         console2.log("factoryOwner", factory.owner());
         console2.log("wiringLocked", feeRouter.wiringLocked());
         console2.log("taxRouterLocked", feeRouter.taxRouterLocked());

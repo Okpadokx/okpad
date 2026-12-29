@@ -493,16 +493,31 @@ export async function getDividendPoolState(
  * Resolve the binary Holder Dividends launch toggle.
  * There is no partial split: either 100% of the 70% creator share goes to stakers via
  * the deterministic HolderDividendPool, or 100% goes to the creator's chosen wallet.
+ *
+ * V1.3: a dividend launch passes the HolderDividendFactory address as `feeRecipient`.
+ * DirectLaunchFactory detects `feeRecipient == dividendFactory()` (once the dividend
+ * factory is locked) and attaches the token's HolderDividendPool atomically via
+ * `ensurePool(token)`, so the stored `feeRecipientOf(token)` is still the pool.
  */
 export function resolveDividendFeeRecipient(params: {
   holderDividendsEnabled: boolean;
   creatorFeeRecipient: Address;
+  /** Kept for API compatibility; no longer used as the launch feeRecipient on V1.3. */
   predictedDividendPool: Address;
+  /**
+   * HolderDividendFactory to pass as the launch feeRecipient. Defaults to
+   * XLAYER_MAINNET_ADDRESSES.HolderDividendFactory.
+   */
+  dividendFactory?: Address;
 }): DividendModeResolution {
   if (params.holderDividendsEnabled) {
+    const dividendFactory = params.dividendFactory ?? XLAYER_MAINNET_ADDRESSES.HolderDividendFactory;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(dividendFactory) || dividendFactory.toLowerCase() === ZERO_ADDRESS) {
+      throw new Error("dividendFactory must be a non-zero 20-byte address");
+    }
     return {
       holderDividendsEnabled: true,
-      feeRecipient: params.predictedDividendPool,
+      feeRecipient: dividendFactory,
       holderFeeBps: 7000,
       creatorWalletFeeBps: 0,
     };

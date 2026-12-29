@@ -11,8 +11,8 @@ OKPad V2 extends the protocol to native **Uniswap V4 Hooks** on X Layer Mainnet 
 | Uniswap V4 `V4Quoter` | `0x8928074CA1b241D8Ec02815881c1Af11E8bC5219` |
 | Uniswap V4 `StateView` | `0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990` |
 | Uniswap V4 `UniversalRouter` | `0xDa00aE15d3A71466517129255255db7c0c0956d3` |
-| OKPad V1.2 `FeeRouter` | `0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1` |
-| OKPad V1.2 `HolderDividendFactory` | `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74` |
+| OKPad V1.4 `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` |
+| OKPad V1.4 `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` |
 
 ## Contract Layout (`contracts/src/v2/`)
 

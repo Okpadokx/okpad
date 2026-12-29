@@ -30,3 +30,6 @@ mcp/node_modules/
 
 # Examples
 examples/node_modules/
+
+# Generated internal verification evidence
+/security-evidence/

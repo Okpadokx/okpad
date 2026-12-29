@@ -11,7 +11,7 @@ Integration guide for DEX aggregators, price trackers, wallets, indexers, and AI
 | Public RPC | `https://rpc.xlayer.tech` (fallback `https://xlayerrpc.okx.com`) |
 | Explorer | [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer) |
 | Native gas token | OKB (18 decimals) |
-| Factory deploy block | `79743789` |
+| Factory deploy block | `79791453` |
 
 ## OKPad contracts
 
@@ -19,12 +19,12 @@ All addresses below are taken from [`deployments/xlayer-196.json`](../deployment
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
-| `DirectLaunchFactory` | `0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B` | [exact match](https://repo.sourcify.dev/196/0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B) |
-| `FeeRouter` | `0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1` | [exact match](https://repo.sourcify.dev/196/0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1) |
-| `LpLocker` | `0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c` | [exact match](https://repo.sourcify.dev/196/0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c) |
-| `TaxRouter` | `0x67F693f774667ee555c088ED2aa28C46Cb969bA5` | [exact match](https://repo.sourcify.dev/196/0x67F693f774667ee555c088ED2aa28C46Cb969bA5) |
-| `HolderDividendFactory` | `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74` | [exact match](https://repo.sourcify.dev/196/0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74) |
-| `HolderDividendPool` implementation | `0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558` | [exact match](https://repo.sourcify.dev/196/0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558) |
+| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | [exact match](https://repo.sourcify.dev/196/0xB168b75fb978f0133A414F75a351142eF78Af874) |
+| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | [exact match](https://repo.sourcify.dev/196/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
+| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | [exact match](https://repo.sourcify.dev/196/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
+| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | [exact match](https://repo.sourcify.dev/196/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
+| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | [exact match](https://repo.sourcify.dev/196/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
+| `HolderDividendPool` implementation | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | [exact match](https://repo.sourcify.dev/196/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
 | Platform treasury | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / receiver |
 
 ## Uniswap V3 on X Layer
@@ -65,7 +65,7 @@ These pools were created by the superseded V1 `DirectLaunchFactory` (`0x404d34F4
 
 ## Quote assets and token list
 
-OKPad V1.2 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
+OKPad V1.4 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
 
 A Uniswap Token Lists formatted file is published at [`tokenlists/xlayer-196.tokenlist.json`](../tokenlists/xlayer-196.tokenlist.json). Validate it with:
 
@@ -79,7 +79,7 @@ Note: the OKB quote entry uses the WOKB ERC-20 address, because pools hold wrapp
 
 ## Discovering launches on-chain
 
-Index `DirectLaunchFactory` (`0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B`) from block `79743789`:
+Index `DirectLaunchFactory` (`0xB168b75fb978f0133A414F75a351142eF78Af874`) from block `79791453`:
 
 ```solidity
 event TokenLaunched(

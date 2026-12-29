@@ -1,17 +1,17 @@
 # Architecture
 
-OKPad V1.2 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain ID `196`). This document describes the deployed V1.2 system. Items marked Planned are not live.
+OKPad V1.4 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chain ID `196`). This document describes the deployed V1.3 system. Items marked Planned are not live.
 
 ## Contracts
 
 | Contract | Role | Mainnet address |
 | --- | --- | --- |
-| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B` |
-| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c` |
-| `FeeRouter` | Splits collected fees and holds claimable balances | `0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1` |
-| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0x67F693f774667ee555c088ED2aa28C46Cb969bA5` |
-| `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74` |
-| `HolderDividendPool` (implementation) | Template for per-token staking and dividend claim contracts | `0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558` |
+| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0xB168b75fb978f0133A414F75a351142eF78Af874` |
+| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` |
+| `FeeRouter` | Splits collected fees and holds claimable balances | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` |
+| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` |
+| `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` |
+| `HolderDividendPool` (implementation) | Template for per-token staking and dividend claim contracts | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` |
 | Platform Treasury | Receives the 10% treasury share and the launch fee | `0x3679a78B588e75877017875Da74ea62ea966239A` |
 
 See [`deployments/xlayer-196.json`](deployments/xlayer-196.json) for deployment transactions.

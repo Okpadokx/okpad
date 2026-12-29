@@ -260,9 +260,12 @@ test("launch --dry-run non-OKB quote rejects an OKB initial buy", async () => {
   assert.match(json(out).error, /initialOkbBuyWei must be 0/);
 });
 
-test("launch --holder-dividends requires --creator and excludes --fee-recipient", async () => {
-  const noCreator = await run(["launch", "--dry-run", "--name", "A", "--symbol", "A", "--holder-dividends"]);
-  assert.match(noCreator.stderr, /needs --creator/);
+test("launch --holder-dividends works offline without --creator and excludes --fee-recipient", async () => {
+  const noCreator = await run(["launch", "--dry-run", "--name", "A", "--symbol", "A", "--holder-dividends", "--json"]);
+  assert.equal(noCreator.exitCode, 0);
+  const body = json(noCreator);
+  assert.equal(body.params.feeRecipient.toLowerCase(), A.HolderDividendFactory.toLowerCase());
+  assert.equal(body.holderDividendsEnabled, true);
   const both = await run([
     "launch", "--dry-run", "--name", "A", "--symbol", "A", "--holder-dividends",
     "--creator", "0xf9CA8656f11e9F867363fD42A737C6837244bA1A", "--fee-recipient", A.PLATFORM_TREASURY,

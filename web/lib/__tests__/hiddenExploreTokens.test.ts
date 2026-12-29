@@ -11,22 +11,30 @@ import {
 
 const V12TEST = "0xe18e7d6b3f0b981dc5640f6171a7f51915199320";
 const V12DIV = "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8";
+const V13STD = "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0";
+const V13DIV = "0x76e11840be7d1afa94e8cf9a11f868402e989cab";
+const V14STD = "0x43d04e777669482c51401bf3305a585f4839e4a0";
 const NORMAL = "0x1111111111111111111111111111111111111111";
 
-test("HIDDEN_EXPLORE_TOKENS lists exactly the two internal pre-launch verification tokens", () => {
-  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 2);
+test("HIDDEN_EXPLORE_TOKENS lists the internal pre-launch verification tokens", () => {
+  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 5);
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13STD));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13DIV));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14STD));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12TEST));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12DIV));
 });
 
-test("isHiddenExploreToken matches V12TEST and V12DIV case-insensitively", () => {
-  for (const address of [V12TEST, V12DIV]) {
+test("isHiddenExploreToken matches the V1.2 and V1.3 verification tokens case-insensitively", () => {
+  for (const address of [V12TEST, V12DIV, V13STD, V13DIV]) {
     assert.equal(isHiddenExploreToken(address), true);
     assert.equal(isHiddenExploreToken(address.toUpperCase().replace("0X", "0x")), true);
     assert.equal(isHiddenExploreToken("0x" + address.slice(2).toUpperCase()), true);
   }
   assert.equal(isHiddenExploreToken("0xE18e7D6b3f0B981Dc5640f6171a7f51915199320"), true);
   assert.equal(isHiddenExploreToken("0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8"), true);
+  assert.equal(isHiddenExploreToken("0x345a50c1178CCc90A9F484f56B153f0651C5B0D0"), true);
+  assert.equal(isHiddenExploreToken("0x76E11840bE7d1aFA94e8cf9A11F868402e989CaB"), true);
 });
 
 test("isHiddenExploreToken lets normal tokens and empty values through", () => {
@@ -41,6 +49,8 @@ test("visibleExploreTokens removes the hidden tokens and keeps normal tokens in 
     { address: "0xE18e7D6b3f0B981Dc5640f6171a7f51915199320", symbol: "V12TEST" },
     { address: NORMAL, symbol: "REAL" },
     { address: "0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8", symbol: "V12DIV" },
+    { address: "0x345a50c1178CCc90A9F484f56B153f0651C5B0D0", symbol: "V13STD" },
+    { address: "0x76E11840bE7d1aFA94e8cf9A11F868402e989CaB", symbol: "V13DIV" },
     { address: "0x2222222222222222222222222222222222222222", symbol: "REAL2" },
   ];
   assert.deepEqual(
@@ -48,7 +58,7 @@ test("visibleExploreTokens removes the hidden tokens and keeps normal tokens in 
     ["REAL", "REAL2"],
   );
   assert.deepEqual(visibleExploreTokens(rows.slice(0, 1).concat(rows.slice(2, 3))), []);
-  assert.equal(rows.length, 4, "input array is not mutated");
+  assert.equal(rows.length, 6, "input array is not mutated");
 });
 
 const tapeRows = [

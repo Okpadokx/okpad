@@ -11,7 +11,7 @@ import {LpLocker} from "../src/LpLocker.sol";
 ///      Broadcast only when a signer is supplied by the operator:
 ///        TOKEN=0x... forge script script/CollectFees.s.sol --rpc-url https://rpc.xlayer.tech --broadcast
 contract CollectFees is Script {
-    address public constant LP_LOCKER = 0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c;
+    address public constant LP_LOCKER = 0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb;
 
     function run() external {
         require(block.chainid == 196, "CollectFees: expected X Layer Mainnet 196");

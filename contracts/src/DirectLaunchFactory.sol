@@ -10,6 +10,7 @@ import {LpLocker} from "./LpLocker.sol";
 import {LaunchMath} from "./libraries/LaunchMath.sol";
 import {IFeeRouter} from "./interfaces/IFeeRouter.sol";
 import {IDirectLaunchFactory} from "./interfaces/IDirectLaunchFactory.sol";
+import {IHolderDividendFactory} from "./interfaces/IHolderDividendFactory.sol";
 import {
     INonfungiblePositionManager,
     ISwapRouter02,
@@ -41,7 +42,9 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     address public immutable wokb;
 
     uint256 public launchFeeOKB = 0.01 ether;
-    uint256 public launchNonce;
+    address public override dividendFactory;
+    bool public override dividendFactoryLocked;
+    mapping(address => uint256) public override creatorNonce;
 
     struct TokenInfo {
         address token;
@@ -97,8 +100,10 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     error QuoteNotAllowed();
     error TaxTooHigh();
     error UnexpectedValue();
+    error DividendFactoryAlreadySet();
 
     event LaunchFeeUpdated(uint256 launchFeeOKB);
+    event DividendFactorySet(address indexed dividendFactory);
     event QuoteConfigured(address indexed quote, bool allowed, uint8 decimals, uint256 preset0, uint256 preset1, uint256 preset2);
     event TokenLaunched(
         address indexed token,
@@ -137,6 +142,14 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         _setQuote(wokb_, true, 18, 32 ether, 100 ether, 200 ether);
     }
 
+    function setDividendFactory(address dividendFactory_) external onlyOwner {
+        if (dividendFactoryLocked) revert DividendFactoryAlreadySet();
+        if (dividendFactory_ == address(0)) revert ZeroAddress();
+        dividendFactory = dividendFactory_;
+        dividendFactoryLocked = true;
+        emit DividendFactorySet(dividendFactory_);
+    }
+
     function setLaunchFeeOKB(uint256 launchFeeOKB_) external onlyOwner {
         launchFeeOKB = launchFeeOKB_;
         emit LaunchFeeUpdated(launchFeeOKB_);
@@ -161,6 +174,10 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
 
     function tokenAt(uint256 index) external view returns (address) {
         return allTokens[index];
+    }
+
+    function creatorOf(address token) external view override returns (address) {
+        return _tokens[token].creator;
     }
 
     function getTokenInfo(address token) external view returns (TokenInfo memory) {
@@ -194,7 +211,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         override
         returns (address)
     {
-        bytes32 deploySalt = keccak256(abi.encode(creator, salt, launchNonce));
+        bytes32 deploySalt = keccak256(abi.encode(creator, salt, creatorNonce[creator]));
         return _predict(name, symbol, deploySalt);
     }
 
@@ -254,16 +271,20 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         uint256 startingMc = startingMcForQuotePreset(quote, preset);
         uint256 startingMcOkb = quote == wokb ? startingMc : 0;
 
-        address recipient = feeRecipient == address(0) ? msg.sender : feeRecipient;
-        bytes32 deploySalt = keccak256(abi.encode(msg.sender, salt, launchNonce));
-        launchNonce += 1;
+        bool useDividendPool = dividendFactoryLocked && feeRecipient == dividendFactory;
+        uint256 nonce = creatorNonce[msg.sender];
+        bytes32 deploySalt = keccak256(abi.encode(msg.sender, salt, nonce));
+        creatorNonce[msg.sender] = nonce + 1;
         address predicted = _predict(name, symbol, deploySalt);
         if (predicted.code.length != 0 || isLaunchToken[predicted]) revert SaltUsed();
         token = address(new LaunchpadToken{salt: deploySalt}(name, symbol, address(this)));
         isLaunchToken[token] = true;
-        feeRecipientOf[token] = recipient;
         quoteOf[token] = quote;
         extraTaxBpsOf[token] = extraTaxBps;
+        address recipient = useDividendPool
+            ? IHolderDividendFactory(dividendFactory).ensurePool(token)
+            : (feeRecipient == address(0) ? msg.sender : feeRecipient);
+        feeRecipientOf[token] = recipient;
 
         bool tokenIsToken0 = token < quote;
         (address token0, address token1) = tokenIsToken0 ? (token, quote) : (quote, token);
@@ -276,7 +297,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         if (v3Factory.getPool(token0, token1, POOL_FEE) != pool) revert PoolMismatch();
         (uint160 livePrice,,,,,,) = IUniswapV3Pool(pool).slot0();
         if (livePrice != sqrtPriceX96) revert PoolPriceMismatch();
-        IUniswapV3Pool(pool).increaseObservationCardinalityNext(16);
+        IUniswapV3Pool(pool).increaseObservationCardinalityNext(32);
 
         IERC20(token).forceApprove(address(positionManager), TOTAL_SUPPLY);
         (positionId,,,) = positionManager.mint(

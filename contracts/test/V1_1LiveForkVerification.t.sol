@@ -28,6 +28,10 @@ contract DustToken is ERC20 {
 /// @notice Defensive fork verification directly against the LIVE deployed OKPad V1.1 contracts
 ///         on X Layer Mainnet (chainId 196). Run with:
 ///         forge test --match-path test/V1_1LiveForkVerification.t.sol --fork-url https://rpc.xlayer.tech -vv
+interface ILegacyV1FeeRouter {
+    function executeBuybackAndBurnQuote(address quote, uint256 minTokensOut) external returns (uint256 tokensBurned);
+}
+
 contract V1_1LiveForkVerification is Test {
     // Live deployed OKPad V1.1 Mainnet 196 addresses
     DirectLaunchFactory public constant FACTORY =
@@ -248,11 +252,11 @@ contract V1_1LiveForkVerification is Test {
 
         // ZeroMinOut guard reverts when minTokensOut == 0
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        FEE_ROUTER.executeBuybackAndBurnQuote(USDC, 0);
+        ILegacyV1FeeRouter(address(FEE_ROUTER)).executeBuybackAndBurnQuote(USDC, 0);
 
         // Execute live USDC -> WOKB -> withdraw() -> receive() -> mainToken -> burn()
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        uint256 burned = FEE_ROUTER.executeBuybackAndBurnQuote(USDC, 1);
+        uint256 burned = ILegacyV1FeeRouter(address(FEE_ROUTER)).executeBuybackAndBurnQuote(USDC, 1);
         assertGt(burned, 0);
         assertEq(FEE_ROUTER.pendingBuybackQuote(USDC), 0);
         assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);

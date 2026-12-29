@@ -6,7 +6,7 @@
 export const CHAIN_ID = 196;
 export const NETWORK = "xlayer";
 /** DirectLaunchFactory deployment block. */
-export const START_BLOCK = 79_743_789n;
+export const START_BLOCK = 79_791_453n;
 
 export const DEFAULT_RPC_URLS = [
   "https://rpc.xlayer.tech",
@@ -14,11 +14,11 @@ export const DEFAULT_RPC_URLS = [
 ] as const;
 
 export const CONTRACTS = {
-  DirectLaunchFactory: "0x9f86ee6bfb1a2b2f987e50b1278bed04abc6571b",
-  FeeRouter: "0x14489bc7ed406bb64c21632fb2a8b0c29c581ef1",
-  LpLocker: "0x2b04be3ad0a6fef5fea96f23490d693c3d68529c",
-  TaxRouter: "0x67f693f774667ee555c088ed2aa28c46cb969ba5",
-  HolderDividendFactory: "0x4631d63bd7ef9bfcc6d51d03807f5cc173c53b74",
+  DirectLaunchFactory: "0xb168b75fb978f0133a414f75a351142ef78af874",
+  FeeRouter: "0x69c0ddeb1c230f26bdcfb15e9611e7d2e1203fa8",
+  LpLocker: "0x9ebf608fed22f5c149784ff2a11a1b62d36fd2cb",
+  TaxRouter: "0xb88ae7d084ee1369a5b7ec60d62b9004ef2d5d9e",
+  HolderDividendFactory: "0x0c4635d1e3af24586bd7bee1bc1fde0f1d1705ca",
 } as const;
 
 export type ContractName = keyof typeof CONTRACTS;

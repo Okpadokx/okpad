@@ -6,8 +6,8 @@ import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 
 /// @notice Deploy HolderDividendFactory wired to the live OKPad V1 FeeRouter and DirectLaunchFactory.
 contract DeployHolderDividends is Script {
-    address internal constant XLAYER_FEE_ROUTER = 0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1;
-    address internal constant XLAYER_LAUNCH_FACTORY = 0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B;
+    address internal constant XLAYER_FEE_ROUTER = 0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8;
+    address internal constant XLAYER_LAUNCH_FACTORY = 0xB168b75fb978f0133A414F75a351142eF78Af874;
 
     function run() external returns (HolderDividendFactory factory) {
         address feeRouter = vm.envOr("OKPAD_FEE_ROUTER", XLAYER_FEE_ROUTER);

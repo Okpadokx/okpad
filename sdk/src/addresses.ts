@@ -10,14 +10,14 @@ export const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000
 /** Verified X Layer Mainnet (Chain 196) OKPad protocol deployment. */
 export const XLAYER_MAINNET_ADDRESSES = {
   chainId: XLAYER_MAINNET_CHAIN_ID,
-  deployBlock: 79_743_789n,
-  DirectLaunchFactory: "0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B" as Address,
-  FeeRouter: "0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1" as Address,
-  LpLocker: "0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c" as Address,
-  TaxRouter: "0x67F693f774667ee555c088ED2aa28C46Cb969bA5" as Address,
-  /** Holder Dividends add-on: CREATE2 factory for per-token HolderDividendPool clones (deployed at block 79,744,089). */
-  HolderDividendFactory: "0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74" as Address,
-  HolderDividendPoolImplementation: "0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558" as Address,
+  deployBlock: 79_791_453n,
+  DirectLaunchFactory: "0xB168b75fb978f0133A414F75a351142eF78Af874" as Address,
+  FeeRouter: "0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8" as Address,
+  LpLocker: "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb" as Address,
+  TaxRouter: "0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E" as Address,
+  /** Holder Dividends add-on: CREATE2 factory for per-token HolderDividendPool clones (deployed at block 79,791,529). */
+  HolderDividendFactory: "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca" as Address,
+  HolderDividendPoolImplementation: "0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E" as Address,
   PLATFORM_TREASURY: "0x3679a78B588e75877017875Da74ea62ea966239A" as Address,
   /** Platform main token is intentionally unset until locked via one-shot setAndLockMainToken(). */
   mainToken: null as Address | null,

@@ -25,6 +25,7 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
 
     uint24 public constant POOL_FEE = 10_000;
     uint32 public constant TWAP_WINDOW = 300;
+    uint32 public constant MIN_TWAP_WINDOW = 60;
     uint256 public constant MAX_SLIPPAGE_BPS = 500;
     uint256 public constant BPS_DENOMINATOR = 10_000;
 
@@ -51,6 +52,10 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
     error UnexpectedNft();
     error NothingToCollect();
     error Slippage();
+    error TwapUnavailable();
+    error OnlyAuthorizedCollector();
+    error InvalidAmount();
+    error ZeroMinOut();
 
     event FactorySet(address indexed factory);
     event PositionLocked(address indexed token, uint256 indexed tokenId);
@@ -66,6 +71,7 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         address indexed token, address indexed quote, uint256 quoteFees, uint256 tokenFees, uint256 routedQuote
     );
     event TokenFeesPending(address indexed token, uint256 amount);
+    event PendingTokenFeesSwapped(address indexed token, address indexed quote, uint256 amountIn, uint256 quoteOut);
 
     constructor(address owner_, address positionManager_, address wokb_, address swapRouter_, address feeRouter_)
         Ownable(owner_)
@@ -87,9 +93,12 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         emit FactorySet(factory_);
     }
 
-    function onERC721Received(address, address, uint256, bytes calldata) external view returns (bytes4) {
+    function onERC721Received(address operator, address from, uint256, bytes calldata) external view returns (bytes4) {
         if (msg.sender != address(positionManager)) revert UnexpectedNft();
         if (!factoryLocked) revert UnexpectedNft();
+        if (operator != address(factory) || (from != address(0) && from != address(factory))) {
+            revert UnexpectedNft();
+        }
         return IERC721Receiver.onERC721Received.selector;
     }
 
@@ -144,6 +153,59 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         return _collectFees(tokenId, minQuoteOut);
     }
 
+    /// @notice Authorized chunked swap of parked token-side fees when full-balance swap exceeds TWAP slippage.
+    /// @dev Enforces max(minQuoteOut, twapMin) whenever TWAP is available; only owner may swap without a TWAP floor.
+    function swapPendingTokenFees(address token, uint256 amountIn, uint256 minQuoteOut)
+        external
+        nonReentrant
+        returns (uint256 quoteOut)
+    {
+        if (positionOf[token] == 0) revert UnknownToken();
+        if (!_isAuthorizedCollector(token, msg.sender)) revert OnlyAuthorizedCollector();
+        uint256 pending = pendingTokenFees[token];
+        if (pending == 0) revert NothingToCollect();
+        if (amountIn == 0 || amountIn > pending) revert InvalidAmount();
+        if (minQuoteOut == 0) revert ZeroMinOut();
+
+        address quote = factory.quoteOf(token);
+        if (quote == address(0)) quote = wokb;
+
+        (uint256 twapMin, bool twapAvailable) = _twapMinQuoteOut(token, quote, amountIn);
+        uint256 effectiveMinOut;
+        if (!twapAvailable) {
+            if (msg.sender != owner()) revert TwapUnavailable();
+            effectiveMinOut = minQuoteOut;
+        } else {
+            effectiveMinOut = minQuoteOut > twapMin ? minQuoteOut : twapMin;
+        }
+
+        pendingTokenFees[token] = pending - amountIn;
+        quoteOut = _swapTokenFees(token, quote, amountIn, effectiveMinOut, true);
+        totalTokenFeesSwapped += amountIn;
+
+        if (quote == wokb) {
+            uint256 wokbBalance = IERC20(wokb).balanceOf(address(this));
+            uint256 nativeBefore = address(this).balance;
+            if (wokbBalance > 0) {
+                IWOKB(wokb).withdraw(wokbBalance);
+            }
+            uint256 routedOkb = address(this).balance - nativeBefore;
+            if (routedOkb > 0) {
+                feeRouter.routeFee{value: routedOkb}(token, factory.feeRecipientOf(token));
+            }
+            quoteOut = routedOkb;
+        } else {
+            uint256 routedQuote = IERC20(quote).balanceOf(address(this));
+            if (routedQuote > 0) {
+                IERC20(quote).forceApprove(address(feeRouter), routedQuote);
+                feeRouter.routeFeeToken(token, factory.feeRecipientOf(token), quote, routedQuote);
+            }
+            quoteOut = routedQuote;
+        }
+
+        emit PendingTokenFeesSwapped(token, quote, amountIn, quoteOut);
+    }
+
     function _collectFees(uint256 tokenId, uint256 minQuoteOut) internal nonReentrant returns (uint256 routedOkb) {
         address token = tokenOfPosition[tokenId];
         if (token == address(0)) revert UnknownToken();
@@ -170,9 +232,18 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
 
         uint256 swapped = 0;
         if (tokenFees > 0) {
-            uint256 twapMin = _twapMinQuoteOut(token, quote, tokenFees);
-            uint256 effectiveMinOut = minQuoteOut > twapMin ? minQuoteOut : twapMin;
-            swapped = _swapTokenFees(token, quote, tokenFees, effectiveMinOut, minQuoteOut > 0);
+            (uint256 twapMin, bool twapAvailable) = _twapMinQuoteOut(token, quote, tokenFees);
+            if (!twapAvailable) {
+                if (minQuoteOut > 0) {
+                    if (msg.sender != owner()) revert TwapUnavailable();
+                    swapped = _swapTokenFees(token, quote, tokenFees, minQuoteOut, true);
+                }
+            } else {
+                uint256 effectiveMinOut = minQuoteOut > twapMin ? minQuoteOut : twapMin;
+                if (effectiveMinOut > 0) {
+                    swapped = _swapTokenFees(token, quote, tokenFees, effectiveMinOut, minQuoteOut > 0);
+                }
+            }
             if (swapped == 0) {
                 pendingTokenFees[token] = tokenFees;
                 emit TokenFeesPending(token, tokenFees);
@@ -204,35 +275,85 @@ contract LpLocker is Ownable, ReentrancyGuard, IERC721Receiver {
         }
     }
 
-    /// @notice Compute a 5-minute Uniswap V3 TWAP minimum quote output (5% max slippage).
-    /// @dev Returns 0 if the pool is unavailable or lacks a full TWAP_WINDOW of oracle history.
-    function _twapMinQuoteOut(address token, address quote, uint256 amountIn) internal view returns (uint256) {
+    function _isAuthorizedCollector(address token, address caller) internal view returns (bool) {
+        if (caller == owner()) return true;
+        if (caller == factory.feeRecipientOf(token)) return true;
+        if (caller == factory.creatorOf(token)) return true;
+        return false;
+    }
+
+    /// @notice Compute a Uniswap V3 TWAP minimum quote output (5% max slippage) over the actual available
+    ///         oracle window clamped to [MIN_TWAP_WINDOW, TWAP_WINDOW].
+    /// @dev Returns (0, false) if the pool is unavailable or lacks at least MIN_TWAP_WINDOW of history.
+    function _twapMinQuoteOut(address token, address quote, uint256 amountIn)
+        internal
+        view
+        returns (uint256 minOut, bool twapAvailable)
+    {
         address v3FactoryAddr = feeRouter.v3Factory();
-        if (v3FactoryAddr == address(0)) return 0;
+        if (v3FactoryAddr == address(0)) return (0, false);
         address pool = IUniswapV3Factory(v3FactoryAddr).getPool(token, quote, POOL_FEE);
-        if (pool == address(0)) return 0;
+        if (pool == address(0)) return (0, false);
+
+        uint16 obsIndex;
+        uint16 obsCardinality;
+        try IUniswapV3Pool(pool).slot0() returns (uint160, int24, uint16 idx, uint16 card, uint16, uint8, bool) {
+            obsIndex = idx;
+            obsCardinality = card;
+        } catch {
+            return (0, false);
+        }
+        if (obsCardinality == 0) return (0, false);
+
+        uint16 oldestIndex = (obsIndex + 1) % obsCardinality;
+        uint32 oldestTs;
+        bool initialized;
+        try IUniswapV3Pool(pool).observations(oldestIndex) returns (uint32 ts, int56, uint160, bool initd) {
+            oldestTs = ts;
+            initialized = initd;
+        } catch {
+            return (0, false);
+        }
+        if (!initialized) {
+            try IUniswapV3Pool(pool).observations(0) returns (uint32 ts0, int56, uint160, bool initd0) {
+                oldestTs = ts0;
+                initialized = initd0;
+            } catch {
+                return (0, false);
+            }
+            if (!initialized) return (0, false);
+        }
+
+        uint32 availableAge;
+        unchecked {
+            availableAge = uint32(block.timestamp) - oldestTs;
+        }
+        if (availableAge < MIN_TWAP_WINDOW) return (0, false);
+
+        uint32 window = availableAge < TWAP_WINDOW ? availableAge : TWAP_WINDOW;
 
         uint32[] memory secondsAgos = new uint32[](2);
-        secondsAgos[0] = TWAP_WINDOW;
+        secondsAgos[0] = window;
         secondsAgos[1] = 0;
 
         try IUniswapV3Pool(pool).observe(secondsAgos) returns (
             int56[] memory tickCumulatives,
             uint160[] memory
         ) {
-            if (tickCumulatives.length < 2) return 0;
+            if (tickCumulatives.length < 2) return (0, false);
             int56 tickDelta = tickCumulatives[1] - tickCumulatives[0];
-            int56 window = int56(uint56(TWAP_WINDOW));
-            int24 twapTick = int24(tickDelta / window);
-            if (tickDelta < 0 && (tickDelta % window != 0)) {
+            int56 w = int56(uint56(window));
+            int24 twapTick = int24(tickDelta / w);
+            if (tickDelta < 0 && (tickDelta % w != 0)) {
                 twapTick--;
             }
 
             uint160 sqrtPriceX96 = LaunchMath.getSqrtRatioAtTick(twapTick);
             uint256 expectedQuoteOut = _quoteFromSqrtPrice(amountIn, sqrtPriceX96, token < quote);
-            return (expectedQuoteOut * (BPS_DENOMINATOR - MAX_SLIPPAGE_BPS)) / BPS_DENOMINATOR;
+            minOut = (expectedQuoteOut * (BPS_DENOMINATOR - MAX_SLIPPAGE_BPS)) / BPS_DENOMINATOR;
+            return (minOut, true);
         } catch {
-            return 0;
+            return (0, false);
         }
     }
 

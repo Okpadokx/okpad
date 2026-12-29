@@ -69,7 +69,11 @@ interface IFeeRouter {
 
     function setAndLockMainToken(address mainToken_) external;
 
-    function executeBuybackAndBurn(uint256 minTokensOut) external returns (uint256 tokensBurned);
+    function buybackExecutor() external view returns (address);
 
-    function executeBuybackAndBurnQuote(address quote, uint256 minTokensOut) external returns (uint256 tokensBurned);
+    function setBuybackExecutor(address executor_) external;
+
+    function executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut) external returns (uint256 tokensBurned);
+
+    function executeBuybackAndBurnQuote(address quote, uint256 amountIn, bytes calldata path, uint256 minWokbOut, uint256 minTokensOut) external returns (uint256 tokensBurned);
 }

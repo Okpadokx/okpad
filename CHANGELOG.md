@@ -2,6 +2,20 @@
 
 All notable changes to OKPad are documented in this file.
 
+## [1.7.0] - 2026-12-29
+
+### Security & Contracts (OKPad V1.4 on X Layer Mainnet 196)
+- **Strict TWAP floor across all fee swap paths (`LpLocker` V1.4):** Enforced `max(minQuoteOut, twapMin)` on both `_collectFees` and `swapPendingTokenFees` whenever the adaptive `[60s, 300s]` TWAP window is available, and restricted the no-TWAP-floor path strictly to `owner()`. Closes the creator dump-and-buyback bypass on token-side LP fees while keeping TWAP-protected chunked recovery working. Zero ABI changes.
+- **Executor-only buybacks with explicit validated V3 routes (`FeeRouter`):** Restricted `executeBuybackAndBurn(amountIn, minTokensOut)` and `executeBuybackAndBurnQuote(quote, amountIn, path, minWokbOut, minTokensOut)` to an owner-set `buybackExecutor`. Removed automatic pool discovery and enforced canonical 1–3 hop V3 path validation with nonzero minimums on both legs.
+- **Per-creator CREATE2 nonce & atomic dividend attachment (`DirectLaunchFactory`):** Replaced global `launchNonce` with per-creator `creatorNonce[creator]` and added one-shot `setDividendFactory` with atomic `HolderDividendPool` deployment/attachment when `feeRecipient == dividendFactory`.
+- **Safe TWAP fee collection & NFT guard (`LpLocker`):** Bumped pool observation cardinality to 32, added adaptive `[60s, 300s]` TWAP window via `slot0()` + `observations()`, removed the zero-minimum swap fallback, added authorized chunked `swapPendingTokenFees(token, amountIn, minQuoteOut)`, and hardened `onERC721Received` to reject arbitrary NFTs.
+- **Mainnet deployment & verification:** Deployed all 6 V1.4 contracts on X Layer Mainnet 196 (blocks `79,791,453`–`79,791,529`) with 6/6 Sourcify `exact_match`; verified via live E2E (`V14STD`, LP `#99915`, 70/10/20 routing) and full Foundry regression suite (237 non-fork tests across 28 suites + live fork checks).
+
+### Web, SDK, CLI, MCP, Indexer & Reproducible Security Evidence
+- Wired `deployments/xlayer-196.json` (preserving V1.3 as `previousV1_3` and V1.2 as `previousV1_2`), `abis/`, `web/`, `sdk/`, `cli/`, `mcp/`, and `indexer/` to V1.4 contracts, atomic dividend launches, `creatorNonce`, and V1.4 parked-fee rules.
+- Hardened the web app from the internal app review: gated buyback UI to `buybackExecutor` with a QuoterV2 slippage floor, added human-readable decoders for all V1.3/V1.4 custom errors, and added IP rate limiting prior to signature verification on `POST /api/comments`.
+- Added reproducible internal verification evidence (`make security-evidence`, `scripts/security-evidence.mjs`), published `docs/RISK_TO_TEST_MAP.md`, `docs/V1_4_MAINNET_VERIFICATION.md`, and `docs/INTERNAL_REVIEW_HISTORY.md`.
+
 ## [1.6.1] - 2026-12-29
 
 ### Changed

@@ -6,11 +6,15 @@ import {
   verifyAndStoreComment,
   type CommentSubmission,
 } from "@/lib/comments";
+import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_REQUEST_BYTES = 8192;
+const COMMENT_POST_RATE_LIMIT = 30;
+const COMMENT_POST_WINDOW_MS = 60_000;
+const commentPostRateLimiter = new SlidingWindowIpRateLimiter(COMMENT_POST_RATE_LIMIT, COMMENT_POST_WINDOW_MS, 2_000);
 
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
@@ -46,6 +50,15 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const ip = extractClientIp(request.headers);
+  const limit = commentPostRateLimiter.allow(ip);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many comment requests. Please wait a moment." },
+      { status: 429, headers: { ...SECURITY_HEADERS, "Retry-After": String(limit.retryAfterSec ?? 60) } },
+    );
+  }
+
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
     return NextResponse.json(

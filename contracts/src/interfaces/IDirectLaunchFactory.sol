@@ -11,6 +11,14 @@ interface IDirectLaunchFactory {
 
     function feeRecipientOf(address token) external view returns (address);
 
+    function creatorOf(address token) external view returns (address);
+
+    function creatorNonce(address creator) external view returns (uint256);
+
+    function dividendFactory() external view returns (address);
+
+    function dividendFactoryLocked() external view returns (bool);
+
     function quoteOf(address token) external view returns (address);
 
     function extraTaxBpsOf(address token) external view returns (uint16);
@@ -36,7 +44,6 @@ interface IDirectLaunchFactory {
 
     function launchFeeOKB() external view returns (uint256);
 
-    function launchNonce() external view returns (uint256);
 
     function tokenCount() external view returns (uint256);
 

@@ -14,6 +14,6 @@ An enabled quote is expected to be a standard ERC-20 on X Layer Mainnet (196):
 
 ## Currently configured quotes
 
-The live V1.2 factory is configured with **29** quotes: OKB (WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The machine-readable list is [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json). Details are in [`QUOTES.md`](./QUOTES.md).
+The live V1.3 factory is configured with **29** quotes: OKB (WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The machine-readable list is [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json). Details are in [`QUOTES.md`](./QUOTES.md).
 
 WOKB is enabled in the factory constructor with presets `32`, `100`, and `200` OKB.

@@ -307,6 +307,7 @@ export function rebuildDerived(state: IndexerState, unknownLogCount = 0): void {
         sums.buybackAccumulated += big(event, "amount");
         break;
       case "FeeRouter.BuybackAndBurn":
+      case "FeeRouter.QuoteBuybackAndBurn":
         stats.buybackBurnCount++;
         break;
       case "FeeRouter.CreatorFeesClaimed":

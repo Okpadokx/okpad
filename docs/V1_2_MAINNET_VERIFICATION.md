@@ -1,5 +1,7 @@
 # OKPad V1.2 Live X Layer Mainnet (196) Verification & Security QA Report
 
+> **Historical:** This report covers the V1.2 deployment, which has been superseded by the live V1.3 deployment. See [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md) for the current contracts and proofs.
+
 **Date:** December 28, 2026  
 **Network:** X Layer Mainnet (`chainId: 196`, RPC `https://rpc.xlayer.tech`)  
 **Source Base:** `45cb298` (includes PR #77 contract hardening fixes) — verified 6/6 `exact_match` on Sourcify v2 with byte-for-byte parity against `contracts/src/`
