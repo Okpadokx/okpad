@@ -95,7 +95,7 @@ export function DailyChart({ daily }: { daily: DailyMetricPoint[] }) {
           </h2>
           <p className="mt-1 text-xs text-mute">
             {metric === "revenue"
-              ? "Daily protocol revenue (treasury + buyback flow)."
+              ? "Daily protocol revenue (treasury + buyback flow + launch fees)."
               : metric === "volume"
                 ? "Daily trading volume across launched pools."
                 : metric === "fees"

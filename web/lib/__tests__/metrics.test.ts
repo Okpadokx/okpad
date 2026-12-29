@@ -771,3 +771,162 @@ test("swap rollups from compact snapshots count toward total and daily volume bu
   assert.equal(res.daily.find((d) => d.date === date)?.volumeUsd, 700);
   assert.equal(res.last24h.volumeUsd, 200);
 });
+
+test("scanLogsAdaptive drops logs outside the contiguous scanned range (ascending split chunk and holes)", async () => {
+  const mkLog = (block: number, idx: number) => ({
+    address: TOKEN_STD,
+    topics: [],
+    data: "0x",
+    blockNumber: "0x" + block.toString(16),
+    blockHash: "0x" + "00".repeat(32),
+    transactionHash: "0x" + idx.toString(16).padStart(64, "0"),
+    transactionIndex: "0x0",
+    logIndex: "0x" + idx.toString(16),
+  });
+  // Chunks of 100 over blocks 1..1000. Chunk 201-300 reports a range limit and splits into
+  // 201-250 and 251-300; the right half is slow and misses the budget. Chunk 501-600 is slow too,
+  // but later chunks (e.g. 601-700) may finish first.
+  const fakeFetch = async (_url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Array<{ fromBlock: string; toBlock: string }> };
+    const from = Number(BigInt(body.params?.[0]?.fromBlock ?? "0x0"));
+    const to = Number(BigInt(body.params?.[0]?.toBlock ?? "0x0"));
+    if (from === 201 && to === 300) {
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "block range too large" } }), { status: 200 });
+    }
+    const slow = (from === 251 && to === 300) || (from === 501 && to === 600);
+    await new Promise((r) => setTimeout(r, slow ? 400 : 40));
+    const logs = [mkLog(from + 9, from), mkLog(to - 5, from + 1)];
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: logs }), { status: 200 });
+  };
+  const client = new MetricsRpcClient({ urls: ["https://fake.local"], fetchFn: fakeFetch, maxRetries: 1 });
+  const res = await scanLogsAdaptive(client, {
+    fromBlock: 1n,
+    toBlock: 1000n,
+    addresses: [TOKEN_STD],
+    maxChunkSize: 100n,
+    concurrency: 1,
+    newestFirst: false,
+    budgetMs: 100,
+  });
+  assert.equal(res.complete, false);
+  assert.equal(res.hasScanned, true);
+  assert.equal(res.scannedFromBlock, 1n);
+  assert.ok(res.scannedToBlock < 300n, "scan should stop before the slow split half, got " + res.scannedToBlock);
+  assert.ok(res.logs.length > 0);
+  for (const log of res.logs) {
+    const bn = BigInt(log.blockNumber);
+    assert.ok(
+      bn >= res.scannedFromBlock && bn <= res.scannedToBlock,
+      "log at block " + bn + " is outside recorded range " + res.scannedFromBlock + "-" + res.scannedToBlock,
+    );
+  }
+});
+
+test("scanLogsAdaptive returns no logs when nothing could be recorded as scanned", async () => {
+  const fakeFetch = async (_url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Array<{ fromBlock: string; toBlock: string }> };
+    const from = Number(BigInt(body.params?.[0]?.fromBlock ?? "0x0"));
+    // Newest chunk (901-1000) is slow; older chunks finish quickly.
+    await new Promise((r) => setTimeout(r, from === 901 ? 300 : 5));
+    const log = {
+      address: TOKEN_STD, topics: [], data: "0x",
+      blockNumber: "0x" + (from + 1).toString(16), blockHash: "0x" + "00".repeat(32),
+      transactionHash: "0x" + from.toString(16).padStart(64, "0"), transactionIndex: "0x0", logIndex: "0x0",
+    };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [log] }), { status: 200 });
+  };
+  const client = new MetricsRpcClient({ urls: ["https://fake.local"], fetchFn: fakeFetch, maxRetries: 1 });
+  // Jump the clock past the budget right after the deadline is computed, so no chunk completes.
+  const realNow = Date.now;
+  let calls = 0;
+  Date.now = () => {
+    calls++;
+    return calls <= 1 ? realNow() : realNow() + 60_000;
+  };
+  let res;
+  try {
+    res = await scanLogsAdaptive(client, {
+      fromBlock: 1n,
+      toBlock: 1000n,
+      addresses: [TOKEN_STD],
+      maxChunkSize: 100n,
+      concurrency: 1,
+      newestFirst: true,
+      budgetMs: 50,
+    });
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(res.hasScanned, false);
+  assert.deepEqual(res.logs, []);
+});
+
+test("daily chart revenue includes launch fees so it matches headline revenue", async () => {
+  const { computeProtocolRevenue, computeDailyRevenue } = await import("../../components/analytics/formatters.ts");
+  const res = computeMetricsResponse({
+    state: baseState(),
+    events: baseEvents(),
+    usdPricesByAddress: { [WOKB.toLowerCase()]: 50, [USDC.toLowerCase()]: 1 },
+    nowMs: NOW_MS,
+  });
+  const sum = (vals: Array<number | null>) => vals.reduce<number>((a, v) => a + (v ?? 0), 0);
+  const dailyRevenue = sum(res.daily.map((d) => computeDailyRevenue(d)));
+  const headline = computeProtocolRevenue(res.totals);
+  assert.ok(headline !== null && headline > 0);
+  assert.ok(Math.abs(dailyRevenue - headline) < 1e-6, "daily " + dailyRevenue + " vs headline " + headline);
+  assert.equal(sum(res.daily.map((d) => d.launchFeesUsd)), res.totals.launchFeesUsd);
+});
+
+test("unknown quotes are skipped instead of being priced with assumed 18 decimals", () => {
+  const UNKNOWN = "0x00000000000000000000000000000000000000ee" as Address;
+  const UNKNOWN_TOKEN = "0x4444444444444444444444444444444444444444" as Address;
+  const state = baseState();
+  // A token whose quote is not in state.quotes and whose on-chain quoteDecimals is unavailable.
+  state.tokens.push({
+    address: UNKNOWN_TOKEN,
+    creator: CREATOR,
+    feeRecipient: CREATOR,
+    pool: "0x0505050505050505050505050505050505050505" as Address,
+    quote: UNKNOWN,
+    quoteDecimals: 0,
+    tokenIsToken0: true,
+    extraTaxBps: 0,
+    createdAt: ONE_HOUR_AGO,
+    dividendPool: null,
+  });
+  const events = baseEvents();
+  events.feeRouted.push({
+    kind: "quote",
+    token: UNKNOWN_TOKEN,
+    quote: UNKNOWN,
+    feeRecipient: CREATOR,
+    totalFee: 5_000_000n,
+    creatorShare: 3_500_000n,
+    treasuryShare: 500_000n,
+    buybackShare: 1_000_000n,
+    blockNumber: 79_799_700n,
+    timestamp: ONE_HOUR_AGO,
+    txHash: "0x00000000000000000000000000000000000000000000000000000000000000bb" as const,
+    logIndex: 0,
+  });
+  events.swaps.push({
+    pool: "0x0505050505050505050505050505050505050505" as Address,
+    token: UNKNOWN_TOKEN,
+    quote: UNKNOWN,
+    quoteVolume: 1_000_000n,
+    blockNumber: 79_799_701n,
+    timestamp: ONE_HOUR_AGO,
+    txHash: "0x00000000000000000000000000000000000000000000000000000000000000bc" as const,
+    logIndex: 0,
+  });
+  const res = computeMetricsResponse({
+    state,
+    events,
+    usdPricesByAddress: { [WOKB.toLowerCase()]: 50, [USDC.toLowerCase()]: 1, [UNKNOWN.toLowerCase()]: 1 },
+    nowMs: NOW_MS,
+  });
+  assert.equal(res.totals.feesUsd, 160);
+  assert.equal(res.totals.volumeUsd, 700);
+  assert.equal(res.totals.trades, 2);
+  assert.equal(res.byAsset.some((a) => a.address.toLowerCase() === UNKNOWN.toLowerCase()), false);
+});

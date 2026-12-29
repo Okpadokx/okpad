@@ -22,6 +22,8 @@ export type DailyMetricsRow = {
   creatorUsd: number | null;
   holderUsd: number | null;
   launches: number;
+  /** Launch fees paid on this day (included in daily revenue, matching headline revenue). */
+  launchFeesUsd: number | null;
 };
 
 export type AssetMetricsRow = {
