@@ -17,7 +17,8 @@ OKPad has two generations:
 | `FeeRouter` | `contracts/src/FeeRouter.sol` | Splits collected fees 70 / 10 / 20, holds claimable balances, runs buyback-and-burn once a main token is locked | Yes |
 | `TaxRouter` | `contracts/src/TaxRouter.sol` | Optional launch-time extra tax (0–5%) on swaps routed through it | Yes |
 | `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | Deploys deterministic EIP-1167 `HolderDividendPool` clones with CREATE2 | Yes |
-| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token staking vault that pays the creator fee share to stakers pro rata | Yes (implementation; clones deployed on demand) |
+| `LaunchpadTokenDeployer` *(V1.5, TODO-VERIFY)* | `contracts/src/LaunchpadTokenDeployer.sol` | Extracted CREATE2 deployer for `LaunchpadToken` (one-shot `setFactory`, `predict`, `deploy`) keeping `DirectLaunchFactory` under EIP-170 | Pre-deploy (V1.5) |
+| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token dividend pool (V1.4 live: staking vault; V1.5: automatic on-chain time-weighted rounds with wallet push payouts and `claim()` fallback — TODO-VERIFY) | Yes (V1.4 impl; V1.5 pre-deploy) |
 | `LaunchMath` | `contracts/src/libraries/LaunchMath.sol` | Fixed-point tick and sqrt-price helpers for non-WOKB quote ranges | Library (linked into the factory) |
 | `OKPadV2Factory` | `contracts/src/v2/OKPadV2Factory.sol` | Registers and initializes V4 pools through `OKPadV2Hook` | No |
 | `OKPadV2Hook` | `contracts/src/v2/OKPadV2Hook.sol` | V4 hook: LP removal lock, anti-snipe fee decay, modules, fee accounting | No |
@@ -143,6 +144,17 @@ Collected tax is forwarded to `FeeRouter` and split 70 / 10 / 20 like LP fees. T
 
 ### 3.5 Holder dividends (100% of the creator share)
 
+> **V1.5 update (draft, TODO-VERIFY):** V1.5 replaces the V1.4 staking pool below with **automatic, no-staking holder dividends** using backward-looking time-weighted rounds computed 100% on-chain:
+> - `LaunchpadTokenDeployer` deploys `LaunchpadToken` via `CREATE2` so `DirectLaunchFactory` stays well below the 24,576-byte EIP-170 limit. `LaunchpadToken` adds a one-shot `setDividendPool(address)` setter and an `_update` hook calling `HolderDividendPool.onTokenTransfer(from, to, value)` when dividends are enabled (zero overhead when disabled).
+> - Each eligible holder's round weight is `balance × seconds held since the previous round`. When `syncRewards()` closes a round, accrued fees (including the creator share of optional extra tax routed through `TaxRouter` — TODO-VERIFY) are credited in full.
+> - Selling everything (`balance == 0`) before a round closes forfeits that round's weight to the remaining holders; partial sells keep accumulated weight. There is no minimum balance or minimum holding time, and the creator counts like any holder.
+> - Exclusions are fixed to the token's own V3 pool, OKPad protocol contracts, and burn addresses (`0x0`, `0xdead`, `0x1`); other contracts count as holders (TODO-VERIFY exact exclusion list and drop of `setExcludedContract` / `excludeV3Pool`).
+> - If total weight is `0`, fees carry over. A short on-chain minimum round length acts as an anti-gaming guard (TODO-VERIFY constant).
+> - A permissionless keeper closes rounds around ~$1.50 accrued and pushes payouts directly to wallets (carrying over per-holder shares under ~$0.15; both configurable keeper settings), while any holder can call `claim()` directly on-chain as a fallback. Undeliverable payouts stay claimable for 90 days before returning to the pot (TODO-VERIFY).
+> - Views: `roundInfo`, `roundWeight`, `roundCount`, plus `streamInfo()` compatibility view returning `streamStart = round start` and `streamTotal = streamDistributed = last round amount` (TODO-VERIFY). See [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md).
+
+#### V1.4 live behavior (staking pools)
+
 A creator who wants holder dividends sets the token's `feeRecipient` to the token's deterministic `HolderDividendPool`. Then 100% of the 70% creator share flows to that pool. There is no partial split: the fee recipient is a single address.
 
 - `HolderDividendFactory` deploys EIP-1167 clones with `salt = bytes32(uint256(uint160(launchToken)))`, so `predictPool(launchToken)` is known before the token exists. `deployPool` and `ensurePool` are permissionless.
@@ -173,7 +185,7 @@ A creator who wants holder dividends sets the token's `feeRecipient` to the toke
    trader ──▶ TaxRouter ───┤ (optional extra tax)
                            ▼
                        FeeRouter ──┬── creatorFees ──▶ feeRecipient (claim)
-                                   │                   └─▶ HolderDividendPool ──▶ stakers
+                                   │                   └─▶ HolderDividendPool ──▶ holders (V1.5 auto rounds / V1.4 stakers)
                                    ├── treasuryFees ─▶ platformTreasury (claim)
                                    └── pendingBuyback ─▶ buy and burn mainToken (after lock)
 

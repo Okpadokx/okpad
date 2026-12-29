@@ -9,9 +9,9 @@ Test, Slither, and live Mainnet 196 on-chain verification results are published 
 
 Token launchpad on X Layer Mainnet (Chain ID 196).
 
-**Core protocol contracts:** [`DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) · [`FeeRouter.sol`](./contracts/src/FeeRouter.sol) · [`LpLocker.sol`](./contracts/src/LpLocker.sol) · [`LaunchpadToken.sol`](./contracts/src/LaunchpadToken.sol) · [`HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol)
+**Core protocol contracts:** [`DirectLaunchFactory.sol`](./contracts/src/DirectLaunchFactory.sol) · [`LaunchpadTokenDeployer.sol`](./contracts/src/LaunchpadTokenDeployer.sol) *(V1.5, TODO-VERIFY)* · [`FeeRouter.sol`](./contracts/src/FeeRouter.sol) · [`LpLocker.sol`](./contracts/src/LpLocker.sol) · [`LaunchpadToken.sol`](./contracts/src/LaunchpadToken.sol) · [`HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol)
 
-Every token launches with a fixed `1,000,000,000` supply directly into a single-sided 1% Uniswap V3 pool, permanently locks its LP NFT in `LpLocker`, and routes all trading and optional tax fees through `FeeRouter` on an exact **70% creator / 10% treasury / 20% buyback & burn** split — with a binary **Holder Dividends** option that routes 100% of the 70% creator share to token stakers.
+Every token launches with a fixed `1,000,000,000` supply directly into a single-sided 1% Uniswap V3 pool, permanently locks its LP NFT in `LpLocker`, and routes all trading and optional tax fees through `FeeRouter` on an exact **70% creator / 10% treasury / 20% buyback & burn** split — with a binary **Holder Dividends** option that routes 100% of the 70% creator share to token holders (on V1.5: automatic no-staking time-weighted rounds computed on-chain with wallet push payouts and a `claim()` fallback — TODO-VERIFY; on V1.4: staking pools).
 
 - **Live App:** [okpad.family](https://okpad.family)
 - **Current Release:** [Latest release](https://github.com/Okpadokx/okpad/releases/latest) (see [`CHANGELOG.md`](./CHANGELOG.md))
@@ -19,8 +19,9 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
 - **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)
 - **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
-- **V1.4 Live Mainnet Verification & QA:** [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md)
-- **Internal Security Review History (V1.1 → V1.4 + App):** [`docs/INTERNAL_REVIEW_HISTORY.md`](./docs/INTERNAL_REVIEW_HISTORY.md)
+- **V1.4 Live Mainnet Verification & QA (currently deployed):** [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md)
+- **V1.5 Mainnet Verification & QA (draft, pre-deploy):** [`docs/V1_5_MAINNET_VERIFICATION.md`](./docs/V1_5_MAINNET_VERIFICATION.md)
+- **Internal Security Review History (V1.1 → V1.5 + App):** [`docs/INTERNAL_REVIEW_HISTORY.md`](./docs/INTERNAL_REVIEW_HISTORY.md)
 - **Risk-to-Test Map (internal verification):** [`docs/RISK_TO_TEST_MAP.md`](./docs/RISK_TO_TEST_MAP.md), regenerated with `make security-evidence`
 
 ---
@@ -39,7 +40,7 @@ flowchart LR
     Tax -->|net swap| Pool
     Router -->|70% Creator Share<br/>default| CreatorClaim([Creator Fee Recipient])
     Router -->|70% Creator Share<br/>100% binary toggle| DivPool[HolderDividendPool<br/>CREATE2 Clone via HolderDividendFactory]
-    DivPool -->|pro-rata claim| Stakers([Token Stakers])
+    DivPool -->|V1.5 auto rounds + claim fallback| Holders([Token Holders])
     Router -->|10% Treasury| Treasury([PlatformTreasury])
     Router -->|20% Buyback & Burn| Buyback[pendingBuybackOKB / Quote<br/>mainToken unset & unlocked]
 ```
@@ -49,7 +50,7 @@ flowchart LR
 2. **Liquidity Provisioning (`DirectLaunchFactory._launch`):** Creates and initializes a 1% (`10_000`) Uniswap V3 pool against any of the 29 allowlisted quote assets using `LaunchMath.singleSidedRange` (or fixed WOKB preset ranges), mints a single-sided full-supply LP position directly to `LpLocker`, and burns any leftover dust.
 3. **Permanent LP Locking (`LpLocker.lockPosition`):** Records the LP NFT owned by `LpLocker`. `LpLocker` contains no withdrawal, decrease-liquidity, rescue, or NFT transfer function.
 4. **Fee Collection & Routing (`LpLocker.collectFees` & `TaxRouter` → `FeeRouter`):** Anyone can trigger `LpLocker.collectFees`, which collects accrued 1% V3 fees, swaps token-side fees into the quote asset, and routes them into `FeeRouter`. Optional immutable launch taxes (`0–5%`, hard-capped at `500` bps) route through `TaxRouter` into `FeeRouter`.
-5. **Exact 70 / 10 / 20 Split & Holder Dividends (`FeeRouter` → `HolderDividendPool`):** `FeeRouter` allocates `10%` to `PlatformTreasury`, `20%` to buyback-and-burn (`pendingBuybackOKB` / `pendingBuybackQuote`, accumulating while `mainToken` is unset), and the exact remainder (`70%` + any floor-division dust) to the launch's `feeRecipient`. Setting `feeRecipient` to a token's deterministic `HolderDividendPool` clone routes 100% of that 70% creator share to token stakers.
+5. **Exact 70 / 10 / 20 Split & Holder Dividends (`FeeRouter` → `HolderDividendPool`):** `FeeRouter` allocates `10%` to `PlatformTreasury`, `20%` to buyback-and-burn (`pendingBuybackOKB` / `pendingBuybackQuote`, accumulating while `mainToken` is unset), and the exact remainder (`70%` + any floor-division dust) to the launch's `feeRecipient`. Setting `feeRecipient` to a token's deterministic `HolderDividendPool` clone routes 100% of that 70% creator share to token holders (on V1.5 via automatic on-chain time-weighted rounds with full-exit forfeiture, automatic keeper payouts, and a `claim()` fallback — TODO-VERIFY; on V1.4 via staking).
 
 ---
 
@@ -67,7 +68,8 @@ Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directl
 | `FeeRouter` | [`contracts/src/FeeRouter.sol`](./contracts/src/FeeRouter.sol) | 356 | Exact `70 / 10 / 20` native OKB and ERC-20 quote fee splitting (`routeFee`, `routeFeeToken`), pull-based `nonReentrant` claims (`claimCreatorFees*`, `claimTreasuryFees*`), one-shot `setWiring` / `setTaxRouter` / `setAndLockMainToken`, and executor-only `executeBuybackAndBurn*` |
 | `TaxRouter` | [`contracts/src/TaxRouter.sol`](./contracts/src/TaxRouter.sol) | 152 | Optional immutable `0–5%` launch-tax swap router (`buyWithOkb`, `buyWithQuote`, `sellForQuote`) reading `extraTaxBpsOf` from `DirectLaunchFactory` and forwarding taxes to `FeeRouter` |
 | `HolderDividendFactory` | [`contracts/src/HolderDividendFactory.sol`](./contracts/src/HolderDividendFactory.sol) | 73 | Deterministic CREATE2 `Clones` factory (`predictPool`, `deployPool`, `ensurePool`) deploying per-token `HolderDividendPool` vaults so 100% of the 70% creator share can be routed to holders before launch |
-| `HolderDividendPool` | [`contracts/src/HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol) | 408 | Per-token staking & multi-asset dividend distributor (`stake`, `unstake`, `syncRewards*`, `claim*`) with `1e27` accumulator precision, same-block unstake flash-loan guard, and implementation-lock constructor |
+| `HolderDividendPool` | [`contracts/src/HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol) | 408 | V1.4 live: per-token staking & multi-asset dividend distributor. **V1.5 (TODO-VERIFY):** rewritten for automatic no-staking on-chain time-weighted rounds (`onTokenTransfer`, `syncRewards`, `batchClaimFor`, `claim`, `roundInfo`/`roundWeight`/`roundCount`), full-exit forfeiture, and 90-day expiry on undeliverable payouts |
+| `LaunchpadTokenDeployer` *(V1.5, TODO-VERIFY)* | `contracts/src/LaunchpadTokenDeployer.sol` | TBD | Extracted CREATE2 deployer (`setFactory`, `predict`, `deploy`) moving `LaunchpadToken` creation bytecode out of `DirectLaunchFactory` for EIP-170 size headroom |
 | `LaunchMath` | [`contracts/src/libraries/LaunchMath.sol`](./contracts/src/libraries/LaunchMath.sol) | 123 | Pure Uniswap V3 `sqrtPriceX96`, tick-spacing alignment, and `singleSidedRange` math for arbitrary quote decimals and starting market-cap presets |
 
 ### V2 Uniswap V4 Hooks (Source-Only — Not Deployed to Mainnet)
@@ -100,7 +102,7 @@ All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified on X La
 
 - **Launch Fee:** `0.01 OKB`
 - **Pool Fee Tier:** `1%` (`10_000`), single-sided full-supply Uniswap V3 LP locked permanently in `LpLocker`
-- **Fee Split:** `70%` creator (or 100% of that 70% to token stakers via `HolderDividendPool`) · `10%` treasury · `20%` buyback & burn
+- **Fee Split:** `70%` creator (or 100% of that 70% to token holders via `HolderDividendPool`) · `10%` treasury · `20%` buyback & burn
 - **Optional Immutable Tax:** `0%–5%` (`0..500` bps) via `TaxRouter`
 - **Supported Quotes:** 29 live-verified assets on `DirectLaunchFactory` (`allowedQuoteCount() == 29`; see [`deployments/xlayer-196-quotes.json`](./deployments/xlayer-196-quotes.json) and [`docs/QUOTES.md`](./docs/QUOTES.md))
 - **Main Token:** Unset (`0x0000...0000`, `mainTokenLocked = false`); 20% buyback share accumulates in `FeeRouter.pendingBuybackOKB` / `pendingBuybackQuote`

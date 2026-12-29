@@ -13,7 +13,7 @@ V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limita
 | Creator fee balances | `FeeRouter.creatorFees`, `creatorFeesQuote` | The fee recipient, by claiming |
 | Treasury fee balances | `FeeRouter.treasuryFees`, `treasuryFeesQuote` | `platformTreasury`, by claiming |
 | Buyback balances | `FeeRouter.pendingBuybackOKB`, `pendingBuybackQuote` | Buyback-and-burn of the locked main token |
-| Staked launch tokens and dividends | `HolderDividendPool` clones | The staker who deposited them |
+| Launch token dividends (and staked tokens on V1.4 pools) | `HolderDividendPool` clones | On V1.5: holders keep tokens in their own wallets; dividend balances belong to eligible holders (auto-pushed by keeper or claimed via `claim()`, with 90-day expiry on undeliverable payouts — TODO-VERIFY). On V1.4: the staker who deposited tokens |
 | Launch configuration (quote allowlist, launch fee) | `DirectLaunchFactory` | Owner, for future launches only |
 
 ## 2. Actors
@@ -24,8 +24,8 @@ V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limita
 | **Trader** | Swap directly on the V3 pool or through `TaxRouter`; set slippage limits | Withdraw liquidity; bypass the 1% pool fee |
 | **Sniper / searcher** | Buy in the launch block or right after; sandwich permissionless swaps that have weak slippage bounds | Remove LP; change launch settings |
 | **LP collector** (anyone) | Call `LpLocker.collectFees` to realize accrued swap fees and route them | Redirect fees: the recipient is always `factory.feeRecipientOf(token)` |
-| **Fee recipient** | Claim its creator share; if it is a `HolderDividendPool`, stakers claim instead | Claim another recipient's balance |
-| **Staker** | Stake and unstake launch tokens in a dividend pool, claim dividends | Claim dividends accrued before staking or drain another staker's principal |
+| **Fee recipient** | Claim its creator share; if it is a `HolderDividendPool`, eligible holders receive payouts (V1.5 automatic rounds with `claim()` fallback; V1.4 stakers claim) | Claim another recipient's balance |
+| **Dividend holder / keeper (V1.5) or Staker (V1.4)** | On V1.5: hold launch tokens in any non-excluded wallet to accrue time-weighted round shares automatically; anyone (or the keeper) can trigger `syncRewards()` / `batchClaimFor()` / `claim()`. On V1.4: stake and unstake launch tokens and claim dividends | Alter on-chain weight math, redirect another holder's payout, or drain principal |
 | **Owner** (deployer `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` on 196) | `setLaunchFeeOKB`, `setQuote`, one-shot `setDividendFactory` (already locked on V1.4), one-shot `setAndLockMainToken`, `setBuybackExecutor`, transfer or renounce ownership | Withdraw LP, change fee splits, change a launched token's recipient, quote, or tax, mint, pause, or blacklist |
 | **Platform treasury** (`0x3679a78B588e75877017875Da74ea62ea966239A`) | Claim treasury fees; receives each launch fee | Anything else in the protocol |
 | **Relayer / frontend / RPC proxy** | Submit transactions and serve reads for users | Custody user funds: users sign their own transactions |
@@ -93,11 +93,12 @@ Live confirmation: all six V1.4 contracts are Sourcify `exact_match` on X Layer 
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Flash-loan dividend capture | `stake` syncs rewards before adding stake, so rewards already released before a stake cannot be captured by staking after the fact; `unstake` reverts with `SameBlockUnstake` in the same block as the stake | The same-block guard does not stop an actor who stays staked for one or more later blocks |
-| 1-block sniping of uncollected LP fees (NEW-M1) | **V1.4 (deployed):** none beyond the same-block guard. `stake` syncs only fees already in `FeeRouter`, not LP fees still uncollected in the Uniswap V3 position. **V1.5 (TODO-VERIFY):** synced rewards stream linearly to current stakers over 24 hours per reward asset, so a short stake earns only the fraction released while it is staked | **V1.4:** an actor can stake, trigger fee collection and `syncRewards()` in the same block, and unstake and claim in the next block, taking a pro-rata share of fees built up earlier (87.29% of the dividend share in the live-fork proof). **V1.5 (TODO-VERIFY):** a staker who stays staked for part of a stream still earns that part, and new rewards fold the unstreamed remainder into a fresh 24-hour stream |
-| Capturing rewards accrued with no stakers (NEW-L1) | **V1.4 (deployed):** rewards that arrive while `totalStaked == 0` are held as `undistributed`. **V1.5 (TODO-VERIFY):** when staking resumes, `undistributed` starts a fresh 24-hour stream; when the last staker exits, active streams pause and their remainder returns to `undistributed` | **V1.4:** `undistributed` is released in full at the next sync, so a first staker with `1 wei` could take 100% of it and exit one block later. **V1.5 (TODO-VERIFY):** confirm with the final NEW-L1 regression tests |
-| Unsupported reward asset | `_ensureTrackedQuote` only tracks assets with a creator balance in `FeeRouter` or the launch's own ERC-20 quote; max 8 assets | Direct token donations of untracked assets are ignored |
-| Griefing clone deployment | Clone parameters are fixed by the factory; deployment is permissionless and deterministic | None known |
+| Flash-loan / short-hold dividend capture | **V1.5 (TODO-VERIFY):** No staking; `LaunchpadToken._update` reports every transfer to `HolderDividendPool.onTokenTransfer`. Each round weights holders on-chain by `balance × seconds held since the previous round`, so a same-block flash loan has `0` seconds of weight, and selling out (`balance == 0`) before round close forfeits that round's weight. **V1.4 (deployed):** `stake` synced fees already in `FeeRouter` and `unstake` reverted with `SameBlockUnstake` in the same block | **V1.4:** The same-block guard did not stop an actor who stayed staked for one or more later blocks. **V1.5 (TODO-VERIFY):** Confirm exact behavior of the on-chain minimum round length anti-gaming guard in final tests |
+| 1-block sniping of uncollected LP fees (NEW-M1) | **V1.4 (deployed):** none beyond the same-block guard; `stake` synced only fees already in `FeeRouter`, not uncollected V3 LP fees. **V1.5 (TODO-VERIFY):** backward-looking time-weighted rounds (`balance × seconds held`) mean buying just before fee collection and round close earns negligible weight relative to holders who held through the round, and exiting before round close forfeits the round's weight | **V1.4:** an actor could stake, trigger fee collection and `syncRewards()` in the same block, and unstake and claim in the next block, capturing 87.29% of the dividend share in the live-fork proof. **V1.5 (TODO-VERIFY):** confirm with final NEW-M1 regression tests |
+| Capturing rewards accrued with zero eligible weight (NEW-L1) | **V1.4 (deployed):** rewards arriving while `totalStaked == 0` sat in `undistributed` and released in full at the next sync. **V1.5 (TODO-VERIFY):** if total eligible weight is `0` when fees arrive, fees carry over to subsequent rounds rather than releasing to a single 1-wei holder | **V1.4:** a first staker with `1 wei` could take 100% of `undistributed` and exit one block later. **V1.5 (TODO-VERIFY):** confirm with final NEW-L1 regression tests |
+| Keeper downtime or reverting recipient in push payouts | **V1.5 (TODO-VERIFY):** Keeper calls are permissionless; if the keeper is offline, any holder can call `claim()` directly on-chain. Push payouts use a bounded gas stipend so a reverting contract cannot block a batch, and undeliverable payouts stay claimable for 90 days before returning to the pot | **V1.5 (TODO-VERIFY):** A recipient contract that never claims an undeliverable payout within 90 days forfeits it back to the pot |
+| Unsupported reward asset / exclusions | **V1.5 (TODO-VERIFY):** Pool tracks native OKB and verified quote assets; exclusions are fixed to the token's own V3 pool, protocol contracts, and burn addresses (`0x0`, `0xdead`, `0x1`), while other contracts count as holders | Direct donations of untracked ERC-20s are ignored |
+| Griefing clone deployment / token hook tampering | Clone parameters and `LaunchpadToken.setDividendPool` are one-shot locked during `DirectLaunchFactory._launch()` (with `LaunchpadTokenDeployer.setFactory` one-shot locked) | None known (**TODO-VERIFY** front-running guard on `LaunchpadTokenDeployer.setFactory` in final code) |
 
 ### 5.5 Owner compromise
 
@@ -109,13 +110,13 @@ Live confirmation: all six V1.4 contracts are Sourcify `exact_match` on X Layer 
 | `setBuybackExecutor` | Rotates the address authorized to execute buyback-and-burn swaps |
 | `transferOwnership` / `renounceOwnership` | Moves or removes owner control. If renounced before the main token is locked, buybacks can never be enabled |
 
-The owner cannot withdraw LP, change splits, alter launched tokens, or seize creator, treasury, or staker balances.
+The owner cannot withdraw LP, change splits, alter launched tokens, or seize creator, treasury, or holder dividend balances.
 
 ### 5.6 Chain compatibility (V1.5)
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Bytecode using opcodes the target chain does not support | The V1.4 contracts were compiled for the Osaka EVM target and contained the `CLZ` opcode (`0x1e`), which X Layer Mainnet (`196`) rejects, so launches quoted in anything other than OKB reverted with `NotActivated`. V1.5 pins `evm_version = "cancun"` and `hardfork = "cancun"` in `contracts/foundry.toml`, pins OpenZeppelin Contracts `v5.7.0`, and runs `scripts/check-evm-opcodes.mjs` in CI to reject non-Cancun artifacts, oversized bytecode, and unsupported opcodes | The guard checks the compiled artifacts in the repository; deployed bytecode should still be compared with the verified build after each deployment |
+| Bytecode using opcodes the target chain does not support | The V1.4 contracts were compiled for the Osaka EVM target and contained the `CLZ` opcode (`0x1e`), which X Layer Mainnet (`196`) rejects, so launches quoted in anything other than OKB reverted with `NotActivated`. V1.5 pins `evm_version = "cancun"` and `hardfork = "cancun"` in `contracts/foundry.toml`, pins OpenZeppelin Contracts `v5.7.0`, extracts `LaunchpadTokenDeployer` so `DirectLaunchFactory` stays well under EIP-170, and runs `scripts/check-evm-opcodes.mjs` in CI to reject non-Cancun artifacts, oversized bytecode, and unsupported opcodes | The guard checks the compiled artifacts in the repository; deployed bytecode should still be compared with the verified build after each deployment |
 
 ## 6. Out of scope
 

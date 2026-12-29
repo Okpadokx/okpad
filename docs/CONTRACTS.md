@@ -29,10 +29,11 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 - Initializes a 1% (`10_000`) Uniswap V3 pool using single-sided tick math (`LaunchMath.sol`), mints the full-supply LP position, and transfers the LP NFT to `LpLocker`.
 - Optionally executes an atomic initial buy in the same transaction.
 
-### 2. `LaunchpadToken.sol`
+### 2. `LaunchpadToken.sol` & `LaunchpadTokenDeployer.sol` (V1.5)
 - Minimal OpenZeppelin `ERC20` + `ERC20Burnable`.
 - Fixed `MAX_SUPPLY = 1_000_000_000 ether` minted once to `DirectLaunchFactory` in the constructor.
 - Zero owner, zero mint function, zero pause/blacklist/transfer-tax hooks.
+- **V1.5 (TODO-VERIFY):** `LaunchpadTokenDeployer` is extracted as a dedicated CREATE2 deployer (`setFactory`, `predict`, `deploy`) so `DirectLaunchFactory` stays well below EIP-170. `LaunchpadToken` adds a one-shot `setDividendPool(address)` setter and an `_update` hook that notifies `HolderDividendPool.onTokenTransfer` only when Holder Dividends are enabled (no-op on standard launches).
 
 ### 3. `LpLocker.sol`
 - Accepts Uniswap V3 LP NFTs strictly from `DirectLaunchFactory`.
