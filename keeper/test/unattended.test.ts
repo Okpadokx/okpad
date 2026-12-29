@@ -193,7 +193,7 @@ test("live price refresh updates thresholds via QuoterV2 and falls back to stati
   assert.equal(fallbackClose, BigInt(table.byAddress.get(WOKB.toLowerCase())!.roundCloseThreshold));
 });
 
-test("reclaims expired failed payouts (>90d), sweeps treasury fees, and enforces >=1M gas on syncRewards", async () => {
+test("reclaims expired failed payouts (>90d), sweeps treasury fees, and enforces >=2M gas on syncRewards", async () => {
   const nowSec = 3_000_000_000n;
   const expiredAt = nowSec - 91n * 24n * 3600n;
   const recentAt = nowSec - 10n * 24n * 3600n;
@@ -413,7 +413,7 @@ test("reclaims expired failed payouts (>90d), sweeps treasury fees, and enforces
 
   const report = await runOnce({ rpc, config, adapter, executor, persistState: true });
   // 1. syncRewards reserved >= 1M gas
-  assert.ok(BigInt(report.gasUsed) >= SYNC_REWARDS_MIN_GAS, "gasUsed should include >=1M syncRewards floor");
+  assert.ok(BigInt(report.gasUsed) >= SYNC_REWARDS_MIN_GAS, "gasUsed should include >=2M syncRewards floor");
 
   // 2. Expired failed payout reclaimed for ALICE only (BOB is only 10d old)
   const reclaimCall = callsSeen.find((c) => c.fn === "batchReclaimExpired");
@@ -432,4 +432,320 @@ test("reclaims expired failed payouts (>90d), sweeps treasury fees, and enforces
     "expected claimTreasuryFeesQuote(USDC)",
   );
   assert.equal(report.treasuryOutcomes.length, 2);
+});
+
+test("H1: HTTP 400 with -32602 block range error is parsed and halves chunk size", async () => {
+  const { isRangeLimitError, RpcError } = await import("../src/rpc.js");
+  const cfg = loadConfig({}, {});
+  assert.equal(cfg.chunkSize, 100n, "default chunkSize must be 100 for X Layer");
+
+  const spans: bigint[] = [];
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    maxRetries: 2,
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      if (body.method === "eth_getBlockByNumber") {
+        return new Response(JSON.stringify({ result: { hash: "0x" + "aa".repeat(32) } }), { status: 200 });
+      }
+      if (body.method === "eth_getCode") {
+        return new Response(JSON.stringify({ result: "0x6080" }), { status: 200 });
+      }
+      const f = body.params[0];
+      const span = BigInt(f.toBlock) - BigInt(f.fromBlock) + 1n;
+      spans.push(span);
+      if (span > 100n) {
+        return new Response(
+          JSON.stringify({ code: -32602, message: "block range greater than 100 max" }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ result: [] }), { status: 200 });
+    },
+  });
+
+  // Verify HTTP 400 body parsing directly
+  try {
+    await rpc.getLogs({ fromBlock: 1n, toBlock: 200n, address: TOKEN, topics: [TRANSFER_TOPIC] });
+    assert.fail("expected HTTP 400 range error");
+  } catch (e) {
+    assert.ok(e instanceof RpcError);
+    assert.equal(e.code, -32602);
+    assert.ok(isRangeLimitError(e), "must classify HTTP 400 -32602 as range limit");
+  }
+
+  // Verify scanHolders halves from 200 -> 100 and succeeds
+  spans.length = 0;
+  const r = await scanHolders({ rpc, token: TOKEN, startBlock: 1n, toBlock: 200n, chunkSize: 200n, state: emptyScanState() });
+  assert.equal(r.complete, true);
+  assert.deepEqual(spans, [200n, 100n, 100n]);
+});
+
+test("H1+H4: multi-address scan batches multiple tokens in one getLogs per chunk and checkpoints mid-scan", async () => {
+  const { scanMultiAddressLogs, applyTransfers } = await import("../src/holders.js");
+  const T1 = A(0x1111);
+  const T2 = A(0x2222);
+  let getLogsCalls = 0;
+  let checkpoints = 0;
+
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      if (body.method === "eth_getCode") return new Response(JSON.stringify({ result: "0x6080" }), { status: 200 });
+      if (body.method === "eth_getBlockByNumber") {
+        return new Response(JSON.stringify({ result: { hash: "0x" + "bb".repeat(32) } }), { status: 200 });
+      }
+      if (body.method === "eth_getLogs") {
+        getLogsCalls++;
+        assert.ok(Array.isArray(body.params[0].address), "expected multi-address array in eth_getLogs");
+        assert.equal(body.params[0].address.length, 2);
+        return new Response(JSON.stringify({ result: [] }), { status: 200 });
+      }
+      throw new Error("unexpected " + body.method);
+    },
+  });
+
+  const targets = [T1, T2].map((address) => ({
+    address,
+    state: emptyScanState(),
+    resetState: () => emptyScanState(),
+    applyLogs: (s: ReturnType<typeof emptyScanState>, logs: any[]) => applyTransfers(s.balances, logs, s.seen),
+  }));
+
+  const res = await scanMultiAddressLogs({
+    rpc,
+    targets,
+    topic0: TRANSFER_TOPIC,
+    startBlock: 1n,
+    toBlock: 300n,
+    chunkSize: 100n,
+    checkpointEveryChunks: 2,
+    onCheckpoint: () => {
+      checkpoints++;
+    },
+  });
+
+  assert.equal(getLogsCalls, 3, "300 blocks / 100 chunk = 3 multi-address getLogs calls total for 2 tokens");
+  assert.ok(checkpoints >= 2, "expected mid-scan checkpoint + final checkpoint");
+  assert.equal(res.complete.get(T1.toLowerCase()), true);
+  assert.equal(res.complete.get(T2.toLowerCase()), true);
+});
+
+test("H2: SYNC_REWARDS_MIN_GAS is >= 2M and respects on-chain minRoundReward()", async () => {
+  assert.ok(SYNC_REWARDS_MIN_GAS >= 2_000_000n, "gas floor must be at least 2M");
+
+  const enc = (name: string, result: unknown) => {
+    const item = ALL_ABI.find((x) => x.type === "function" && x.name === name)!;
+    return encodeFunctionResult({ abi: [item], functionName: name, result } as never);
+  };
+
+  // Pool reports minRoundReward = 0.05 OKB, credited = 0.01 OKB (< minRoundReward), no LP fees
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      if (body.method === "eth_getBlockByNumber") {
+        return new Response(JSON.stringify({ result: { timestamp: "0x" + (3_000_000_000n).toString(16) } }), { status: 200 });
+      }
+      const d = decodeFunctionData({ abi: ALL_ABI, data: body.params[0].data });
+      switch (d.functionName) {
+        case "rewardAsset": return new Response(JSON.stringify({ result: enc("rewardAsset", A(0)) }), { status: 200 });
+        case "creatorFees": return new Response(JSON.stringify({ result: enc("creatorFees", 10_000_000_000_000_000n) }), { status: 200 });
+        case "currentRoundInfo": return new Response(JSON.stringify({ result: enc("currentRoundInfo", [1n, 0n, 0n, 1000n, 0n, 0n, 0n]) }), { status: 200 });
+        case "streamInfo": return new Response(JSON.stringify({ result: enc("streamInfo", [A(0), 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 100n]) }), { status: 200 });
+        case "minRoundReward": return new Response(JSON.stringify({ result: enc("minRoundReward", 50_000_000_000_000_000n) }), { status: 200 });
+        case "MIN_COLLECT_GAS": return new Response(JSON.stringify({ result: enc("MIN_COLLECT_GAS", 1_500_000n) }), { status: 200 });
+        default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
+      }
+    },
+  });
+
+  const cfg = loadConfig({ KEEPER_LIVE_PRICES: "false", KEEPER_ROUND_CLOSE_THRESHOLD: "native:1000000000000000" }, {});
+  const adapter = new AutoDividendAdapter(cfg);
+  const plan = await adapter.roundCalls(
+    { rpc, config: cfg, block: 100n },
+    { token: TOKEN, distributor: POOL, quote: WOKB, pool: V3, creator: ALICE, positionId: 1n, distributorDeployed: true, symbol: "T" },
+  );
+  assert.equal(plan.calls.length, 0, "must respect higher on-chain minRoundReward when no LP fees waiting");
+  assert.ok(plan.note.includes("onchainMinRoundReward=50000000000000000"));
+});
+
+test("H3+M2: failing token is isolated so later tokens and treasury sweep still run, and reportHasFailure is true", async () => {
+  const { reportHasFailure } = await import("../src/runner.js");
+  const BAD_POOL = A(0xbad1);
+  const enc = (name: string, result: unknown) => {
+    const item = ALL_ABI.find((x) => x.type === "function" && x.name === name)!;
+    return encodeFunctionResult({ abi: [item], functionName: name, result } as never);
+  };
+
+  let sweptNative = false;
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      const { method, params } = body;
+      if (method === "eth_chainId") return new Response(JSON.stringify({ result: "0xc4" }), { status: 200 });
+      if (method === "eth_blockNumber") return new Response(JSON.stringify({ result: "0x10" }), { status: 200 });
+      if (method === "eth_gasPrice") return new Response(JSON.stringify({ result: "0x1312d01" }), { status: 200 });
+      if (method === "eth_getBalance") return new Response(JSON.stringify({ result: "0x" + (1_000_000_000_000_000n).toString(16) }), { status: 200 });
+      if (method === "eth_getCode") return new Response(JSON.stringify({ result: "0x6080" }), { status: 200 });
+      if (method === "eth_getBlockByNumber") return new Response(JSON.stringify({ result: { hash: "0x" + "cc".repeat(32), timestamp: "0x100" } }), { status: 200 });
+      if (method === "eth_getLogs") return new Response(JSON.stringify({ result: [] }), { status: 200 });
+      if (method === "eth_estimateGas") return new Response(JSON.stringify({ result: "0x186a0" }), { status: 200 });
+      if (method === "eth_call") {
+        const tx = params[0] as { to: string; data: Hex };
+        const d = decodeFunctionData({ abi: ALL_ABI, data: tx.data });
+        if (tx.to.toLowerCase() === BAD_POOL.toLowerCase() && d.functionName === "rewardAsset") {
+          return new Response(JSON.stringify({ error: { code: 3, message: "execution reverted: broken pool" } }), { status: 200 });
+        }
+        switch (d.functionName) {
+          case "poolCount": return new Response(JSON.stringify({ result: enc("poolCount", 1n) }), { status: 200 });
+          case "poolAt": return new Response(JSON.stringify({ result: enc("poolAt", BAD_POOL) }), { status: 200 });
+          case "launchToken": return new Response(JSON.stringify({ result: enc("launchToken", TOKEN) }), { status: 200 });
+          case "v3Pool": return new Response(JSON.stringify({ result: enc("v3Pool", V3) }), { status: 200 });
+          case "treasuryFees": return new Response(JSON.stringify({ result: enc("treasuryFees", 5_000_000_000_000_000n) }), { status: 200 });
+          case "claimTreasuryFees": sweptNative = true; return new Response(JSON.stringify({ result: "0x" }), { status: 200 });
+          case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 0n) }), { status: 200 });
+          default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
+        }
+      }
+      throw new Error("unexpected " + method);
+    },
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "keeper-h3-"));
+  const cfg = loadConfig(
+    {
+      KEEPER_FACTORY: FACTORY,
+      KEEPER_DIVIDEND_FACTORY: DF,
+      KEEPER_LP_LOCKER: LOCKER,
+      KEEPER_FEE_ROUTER: FEEROUTER,
+      KEEPER_START_BLOCK: "1",
+      KEEPER_STATE_PATH: join(dir, "state.json"),
+      KEEPER_VERIFY_BALANCES: "false",
+      KEEPER_LIVE_PRICES: "false",
+    },
+    { execute: false },
+  );
+  const adapter = new AutoDividendAdapter(cfg);
+  const executor = new TxExecutor({
+    rpc,
+    chainId: 196,
+    dryRun: true,
+    simulationSender: A(0x4ee9e7),
+    gasLimitBufferBps: cfg.gasLimitBufferBps,
+    txTimeoutMs: 1000,
+    maxAttempts: 1,
+    sleep: async () => {},
+  });
+
+  const report = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(sweptNative, true, "treasury sweep must still run after a broken dividend pool");
+  assert.equal(report.treasuryOutcomes.length, 1);
+  assert.ok(report.tokens[0]!.error, "broken token error must be recorded");
+  assert.equal(reportHasFailure(report), true, "reportHasFailure must be true when any token errored");
+});
+
+test("M4: live price outside 3x of static snapshot is clamped back to snapshot and recorded", async () => {
+  const table = loadThresholds();
+  const cfg = loadConfig({}, {});
+  // Mock absurdly manipulated QuoterV2 price: 0.001 OKB -> 1000 USDC ($1,000,000/OKB vs ~$85 snapshot)
+  const manipulatedRpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async () => {
+      const encoded = encodeFunctionResult({
+        abi: quoterV2Abi,
+        functionName: "quoteExactInputSingle",
+        result: [1_000_000_000n, 0n, 0, 50_000n],
+      });
+      return new Response(JSON.stringify({ result: encoded }), { status: 200 });
+    },
+  });
+  const cache = new Map();
+  const threshold = await resolveThresholdFor(manipulatedRpc, 100n, table, cache, WOKB, "roundClose", cfg);
+  assert.equal(threshold, BigInt(table.byAddress.get(WOKB.toLowerCase())!.roundCloseThreshold));
+  assert.equal(cache.get(WOKB.toLowerCase())!.source, "static-clamped");
+});
+
+test("M1: pending tx halts all further sends for the rest of the run", async () => {
+  const { reportHasFailure } = await import("../src/runner.js");
+  const enc = (name: string, result: unknown) => {
+    const item = ALL_ABI.find((x) => x.type === "function" && x.name === name)!;
+    return encodeFunctionResult({ abi: [item], functionName: name, result } as never);
+  };
+
+  const uniqueRawTxs = new Set<string>();
+  const rpc = new RpcClient({
+    urls: ["https://fake.example"],
+    sleep: async () => {},
+    fetchFn: async (_url, init) => {
+      const body = JSON.parse(String(init.body));
+      const { method, params } = body;
+      if (method === "eth_chainId") return new Response(JSON.stringify({ result: "0xc4" }), { status: 200 });
+      if (method === "eth_blockNumber") return new Response(JSON.stringify({ result: "0x10" }), { status: 200 });
+      if (method === "eth_gasPrice") return new Response(JSON.stringify({ result: "0x1312d01" }), { status: 200 });
+      if (method === "eth_getBalance") return new Response(JSON.stringify({ result: "0x" + (10_000_000_000_000_000n).toString(16) }), { status: 200 });
+      if (method === "eth_getTransactionCount") return new Response(JSON.stringify({ result: "0x5" }), { status: 200 });
+      if (method === "eth_sendRawTransaction") {
+        uniqueRawTxs.add(String(params[0]));
+        return new Response(JSON.stringify({ result: "0x" + "99".repeat(32) }), { status: 200 });
+      }
+      if (method === "eth_getTransactionReceipt") return new Response(JSON.stringify({ result: null }), { status: 200 });
+      if (method === "eth_estimateGas") return new Response(JSON.stringify({ result: "0x186a0" }), { status: 200 });
+      if (method === "eth_call") {
+        const d = decodeFunctionData({ abi: ALL_ABI, data: params[0].data });
+        switch (d.functionName) {
+          case "poolCount": return new Response(JSON.stringify({ result: enc("poolCount", 0n) }), { status: 200 });
+          case "treasuryFees": return new Response(JSON.stringify({ result: enc("treasuryFees", 5_000_000_000_000_000n) }), { status: 200 });
+          case "claimTreasuryFees": return new Response(JSON.stringify({ result: "0x" }), { status: 200 });
+          case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 1n) }), { status: 200 });
+          case "allowedQuotes": return new Response(JSON.stringify({ result: enc("allowedQuotes", USDC) }), { status: 200 });
+          case "treasuryFeesQuote": return new Response(JSON.stringify({ result: enc("treasuryFeesQuote", 500_000n) }), { status: 200 });
+          case "claimTreasuryFeesQuote": return new Response(JSON.stringify({ result: "0x" }), { status: 200 });
+          default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
+        }
+      }
+      throw new Error("unexpected " + method);
+    },
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "keeper-m1-"));
+  const cfg = loadConfig(
+    {
+      OKPAD_KEEPER_PRIVATE_KEY: "0x" + "01".repeat(32),
+      KEEPER_FACTORY: FACTORY,
+      KEEPER_DIVIDEND_FACTORY: DF,
+      KEEPER_LP_LOCKER: LOCKER,
+      KEEPER_FEE_ROUTER: FEEROUTER,
+      KEEPER_START_BLOCK: "1",
+      KEEPER_STATE_PATH: join(dir, "state.json"),
+      KEEPER_LIVE_PRICES: "false",
+      KEEPER_TX_TIMEOUT_MS: "10",
+    },
+    { execute: true },
+  );
+  const adapter = new AutoDividendAdapter(cfg);
+  const account = privateKeyToAccount(cfg.privateKey!);
+  const executor = new TxExecutor({
+    rpc,
+    chainId: 196,
+    dryRun: false,
+    account,
+    gasLimitBufferBps: cfg.gasLimitBufferBps,
+    txTimeoutMs: 10,
+    maxAttempts: 1,
+    sleep: async () => {},
+  });
+
+  const report = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.equal(uniqueRawTxs.size, 1, "must NOT sign/send a second tx after the first timed out as pending");
+  assert.equal(report.treasuryOutcomes.length, 1);
+  assert.ok(report.deferred.some((d) => d.reason.includes("paused after pending tx")));
+  assert.equal(reportHasFailure(report), true);
 });

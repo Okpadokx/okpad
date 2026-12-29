@@ -8,6 +8,8 @@ export const KEEPER_STATE_VERSION = 1;
 export interface FailedPayoutScanState {
   lastBlock: string | null;
   lastBlockHash: string | null;
+  /** Cached contract deployment block so cold starts never scan before creation. */
+  deploymentBlock?: string | null;
   /** Lowercase addresses that emitted PayoutFailed and have not yet cleared to 0. */
   users: Record<string, 1>;
 }

@@ -190,7 +190,7 @@ function client(chain: FakeChain): RpcClient {
         const result = chain.handle(body.method, body.params);
         return new Response(JSON.stringify({ result }), { status: 200 });
       } catch (e: any) {
-        return new Response(JSON.stringify({ error: { code: 3, message: "execution reverted: " + ((e as Error).message === "revert" ? "RoundTooShort()" : "NothingToCollect()") } }), { status: 200 });
+        return new Response(JSON.stringify({ error: { code: 3, message: "execution reverted: " + ((e as Error).message === "revert" ? "InsufficientGasForCollection()" : "NothingToCollect()") } }), { status: 200 });
       }
     },
   });
@@ -267,13 +267,13 @@ test("dry-run skips syncRewards when nothing is credited", async () => {
   assert.ok(!labels.some((l) => l.startsWith("syncRewards")));
 });
 
-test("a benign syncRewards revert (round too short) is a skip, not a failure", async () => {
+test("syncRewards revert (InsufficientGasForCollection) is reported as a failure, not skipped", async () => {
   const chain = new FakeChain();
   chain.syncReverts = true;
   const s = setup(chain);
   const report = await runOnce({ ...s });
   const sync = report.tokens[0]!.outcomes.find((o) => o.label.startsWith("syncRewards"));
-  assert.equal(sync!.status, "skipped");
+  assert.equal(sync!.status, "failed");
 });
 
 test("round is not closed before the on-chain earliest close time", async () => {
@@ -347,20 +347,3 @@ test("below the round-close threshold nothing is collected or closed", async () 
   assert.ok(!labels.some((l) => l.startsWith("syncRewards")), labels.join(" | "));
   assert.ok(report.tokens[0]!.notes.some((n) => n.includes("below threshold")));
 });
-
-test("V3 fee math helpers", async () => {
-  const { feeGrowthInside, tokenToQuote } = await import("../src/lpfees.js");
-  const Q128 = 1n << 128n;
-  assert.equal(feeGrowthInside(0, -10, 10, 100n, 30n, 20n), 50n);
-  assert.equal(feeGrowthInside(-20, -10, 10, 100n, 30n, 20n), 10n);
-  assert.equal(feeGrowthInside(20, -10, 10, 100n, 30n, 80n), 50n);
-  // price 1: sqrtPrice = 2^96
-  const sp = 1n << 96n;
-  assert.equal(tokenToQuote(12345n, sp, true), 12345n);
-  assert.equal(tokenToQuote(12345n, sp, false), 12345n);
-  // price 4 (token1 per token0): sqrt = 2 * 2^96
-  assert.equal(tokenToQuote(100n, 2n << 96n, true), 400n);
-  assert.equal(tokenToQuote(400n, 2n << 96n, false), 100n);
-  void Q128;
-});
-

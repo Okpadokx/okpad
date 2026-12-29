@@ -18,7 +18,7 @@ export const dividendFactoryAbi = parseAbi([
   "function predictPool(address launchToken) view returns (address)",
   "function poolCount() view returns (uint256)",
   "function poolAt(uint256 index) view returns (address)",
-  "event PoolDeployed(address indexed launchToken, address indexed pool)",
+  "event PoolDeployed(address indexed launchToken, address indexed pool, address indexed v3Pool, address rewardAsset)",
 ]);
 
 export const lpLockerAbi = parseAbi([
@@ -37,7 +37,6 @@ export const feeRouterAbi = parseAbi([
   "function claimTreasuryFees()",
   "function claimTreasuryFeesQuote(address quote)",
   "error NothingToClaim()",
-  "error OnlyTreasury()",
 ]);
 
 export const erc20Abi = parseAbi([

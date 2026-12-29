@@ -7,16 +7,16 @@
  *        70% of uncollected LP fees (read from the locked V3 position)
  *        + fees already credited to the pool in FeeRouter
  *        + rewards sitting in the pool waiting for the next round (currentRoundInfo.waitingRewards)
- *   2. If that is at least the round-close threshold for the quote (about $1.50)
- *      and the on-chain minimum round length has elapsed, call pool.syncRewards()
- *      with at least 1,000,000 gas (above MIN_COLLECT_GAS = 600,000).
- *   3. Read pool.batchPendingRewards(candidates) in chunks of 200 and push to
- *      holders at or above the payout threshold (about $0.15) via pool.batchClaimFor(batch)
- *      (default batch size 50, ~86k gas per holder).
- *   4. Reclaim any failed payouts older than EXPIRY_DURATION (90 days) back to the
- *      reward pot via pool.batchReclaimExpired(users).
- *
- * Payout amounts are computed entirely on-chain; every call is permissionless.
+ *   2. Read the pool's on-chain minRoundReward() floor and MIN_COLLECT_GAS() constant.
+ *   3. Call pool.syncRewards() with at least 2,000,000 gas (above MIN_COLLECT_GAS = 1,500,000
+ *      + intrinsic/calldata margin) when either:
+ *        (a) accrued rewards reach max(keeperThreshold, pool.minRoundReward()), the minimum
+ *            round length has elapsed, and eligible weight > 0 (closes the round), OR
+ *        (b) uncollected LP fees alone reach the ~$1.50 threshold, so treasury/buyback fees
+ *            still flow even while the dividend round waits for minRoundReward or MIN_ROUND_DURATION.
+ *   4. Read pool.batchPendingRewards(candidates) in chunks of 200 and push to holders at or
+ *      above the payout threshold (~$0.15) via pool.batchClaimFor(batch) (default batch 50).
+ *   5. Reclaim failed payouts older than EXPIRY_DURATION (90 days) via pool.batchReclaimExpired(users).
  */
 import { decodeFunctionResult, getAddress, parseAbi, type Address, type Hex } from "viem";
 import { encodeCall, readContract } from "./chain.js";
@@ -29,7 +29,7 @@ import {
   loadThresholds,
   resolveThresholdFor,
   thresholdFor,
-  type QuoteThreshold,
+  type LivePriceEntry,
   type ThresholdTable,
 } from "./thresholds.js";
 import {
@@ -41,8 +41,10 @@ import {
   type RewardAsset,
 } from "./adapters.js";
 
-/** Minimum gas limit for syncRewards() (pool requires >= 600k MIN_COLLECT_GAS; use >= 1M). */
-export const SYNC_REWARDS_MIN_GAS = 1_000_000n;
+/** Minimum gas limit for syncRewards() (pool MIN_COLLECT_GAS is 1,500,000; floor at 2,000,000). */
+export const SYNC_REWARDS_MIN_GAS = 2_000_000n;
+/** Margin added if an on-chain pool reports a higher MIN_COLLECT_GAS(). */
+const COLLECT_GAS_MARGIN = 300_000n;
 /** Default fallback expiry duration (90 days in seconds). */
 export const DEFAULT_EXPIRY_DURATION = 90n * 24n * 3600n;
 
@@ -54,7 +56,9 @@ export const dividendPoolAbi = parseAbi([
   "function isExcluded(address account) view returns (bool)",
   "function pendingRewards(address user) view returns (uint256)",
   "function batchPendingRewards(address[] users) view returns (uint256[] amounts)",
+  "function MIN_COLLECT_GAS() view returns (uint256)",
   "function EXPIRY_DURATION() view returns (uint256)",
+  "function minRoundReward() view returns (uint256)",
   "function failedPayoutOf(address user) view returns (uint256 amount, uint64 failedAt)",
   "function currentRoundInfo() view returns (uint256 roundId, uint64 roundStart, uint64 earliestClose, uint256 liveTotalWeight, uint256 waitingRewards, uint256 lastRoundAmount, uint64 lastClosedAt)",
   "function roundInfo(uint256 roundId) view returns (uint256 rewardPerWeight, uint256 accAtEnd, uint64 startTime, uint64 endTime, uint256 totalWeight, uint256 distributed)",
@@ -66,6 +70,10 @@ export const dividendPoolAbi = parseAbi([
   "function batchClaimFor(address[] users) returns (uint256 paidCount, uint256 totalPaid)",
   "function reclaimExpired(address user) returns (uint256 reclaimed)",
   "function batchReclaimExpired(address[] users) returns (uint256 reclaimedCount, uint256 totalReclaimed)",
+  "error InsufficientGasForCollection()",
+  "error CollectionFailed()",
+  "error PayoutNotExpired()",
+  "error EmptyBatch()",
   "event PayoutFailed(address indexed user, address indexed rewardAsset, uint256 amount)",
   "event ExpiredPayoutReclaimed(address indexed user, address indexed rewardAsset, uint256 amount)",
   "event RewardsClaimed(address indexed user, address indexed rewardAsset, uint256 amount, address indexed caller)",
@@ -87,7 +95,7 @@ export class AutoDividendAdapter implements DividendAdapter {
   readonly candidateMode = "ever-held" as const;
   readonly managesCollection = true;
   private thresholds: ThresholdTable;
-  private livePriceCache = new Map<string, QuoteThreshold | null>();
+  readonly livePriceCache = new Map<string, LivePriceEntry>();
 
   constructor(private readonly config: KeeperConfig) {
     this.thresholds = loadThresholds(config.thresholdsPath);
@@ -175,10 +183,30 @@ export class AutoDividendAdapter implements DividendAdapter {
     }
   }
 
+  private async poolMinCollectGas(ctx: AdapterContext, t: DividendToken): Promise<bigint> {
+    try {
+      const g = BigInt(await readContract<bigint>(ctx.rpc, t.distributor, dividendPoolAbi, "MIN_COLLECT_GAS", [], ctx.block));
+      const needed = g + COLLECT_GAS_MARGIN;
+      return needed > SYNC_REWARDS_MIN_GAS ? needed : SYNC_REWARDS_MIN_GAS;
+    } catch {
+      return SYNC_REWARDS_MIN_GAS;
+    }
+  }
+
+  private async poolMinRoundReward(ctx: AdapterContext, t: DividendToken): Promise<bigint> {
+    try {
+      return BigInt(await readContract<bigint>(ctx.rpc, t.distributor, dividendPoolAbi, "minRoundReward", [], ctx.block));
+    } catch {
+      return 0n;
+    }
+  }
+
   /**
-   * Decide whether to close a round. Returns a single syncRewards call when the
-   * accrued holder-side fees reach the threshold and the minimum round length has
-   * elapsed; otherwise nothing.
+   * Decide whether to call syncRewards():
+   *  - Closes the round when accrued >= max(keeperThreshold, pool.minRoundReward()),
+   *    minimum round length has elapsed, and eligible weight > 0.
+   *  - Also calls syncRewards() when uncollected LP fees alone reach the ~$1.50 threshold
+   *    so treasury & buyback fees keep flowing even if the dividend round stays open.
    */
   async roundCalls(ctx: AdapterContext, t: DividendToken): Promise<{ calls: PlannedCall[]; note: string }> {
     const asset = await this.rewardAssetOf(ctx, t);
@@ -210,37 +238,75 @@ export class AutoDividendAdapter implements DividendAdapter {
       quote,
       block: ctx.block,
     });
+    if (!lp) {
+      ctx.log?.(`warn: LP fee estimate unavailable for ${t.token} (pool ${t.pool})`);
+    }
     const lpHolderShare = lp ? (lp.quoteFees * HOLDER_SHARE_BPS) / 10_000n : 0n;
     const accrued = credited + undistributed + lpHolderShare;
-    const threshold = await this.roundCloseThreshold(ctx, asset);
+    const keeperThreshold = await this.roundCloseThreshold(ctx, asset);
+    const onchainMinRound = await this.poolMinRoundReward(ctx, t);
+    const effectiveThreshold = onchainMinRound > keeperThreshold ? onchainMinRound : keeperThreshold;
+    const minGas = await this.poolMinCollectGas(ctx, t);
+
     const base =
-      String(asset) + ": accruedForRound=" + accrued + " (lpHolderShare=" + (lp ? lpHolderShare : "unknown") +
-      " credited=" + credited + " waiting=" + undistributed + ") roundCloseThreshold=" + threshold;
-    if (threshold > 0n && accrued < threshold) {
-      return { calls: [], note: base + "; below threshold, round left open" };
-    }
-    if (accrued === 0n) return { calls: [], note: base + "; nothing accrued" };
-    if (liveWeight !== null && liveWeight === 0n) return { calls: [], note: base + "; no eligible weight, fees carry over" };
-    if (earliestClose !== null) {
-      const now = await this.blockTimestamp(ctx);
-      if (now < earliestClose) {
-        return { calls: [], note: base + "; minimum round length not elapsed (earliest close " + earliestClose + ")" };
-      }
-    }
-    return {
+      String(asset) +
+      ": accruedForRound=" +
+      accrued +
+      " (lpHolderShare=" +
+      (lp ? lpHolderShare : "unavailable") +
+      " credited=" +
+      credited +
+      " waiting=" +
+      undistributed +
+      ") roundCloseThreshold=" +
+      effectiveThreshold +
+      (onchainMinRound > 0n ? " (onchainMinRoundReward=" + onchainMinRound + ")" : "");
+
+    const uncollectedMeaningful = Boolean(
+      lp && lp.quoteFees > 0n && (keeperThreshold === 0n || lp.quoteFees >= keeperThreshold),
+    );
+
+    const makeSyncCall = (reason: string): { calls: PlannedCall[]; note: string } => ({
       calls: [
         {
           kind: "harvest",
-          label: "syncRewards (collect LP fees + close round) " + t.distributor,
+          label: "syncRewards (" + reason + ") " + t.distributor,
           to: t.distributor,
           data: encodeCall(dividendPoolAbi, "syncRewards"),
           token: t.token,
           asset,
-          minGasLimit: SYNC_REWARDS_MIN_GAS,
-          benignReverts: ["RoundTooShort", "TooEarly", "NothingToSync", "NothingToClaim"],
+          minGasLimit: minGas,
+          // syncRewards() does not revert when a round is too short; InsufficientGasForCollection
+          // and CollectionFailed are real failures that must be reported, not skipped.
+          benignReverts: [],
         },
       ],
-      note: base + "; closing round",
+      note: base + "; " + reason,
+    });
+
+    const canCloseByAmount = effectiveThreshold > 0n ? accrued >= effectiveThreshold : accrued > 0n;
+    const hasWeight = liveWeight === null || liveWeight > 0n;
+    let timeElapsed = true;
+    if (earliestClose !== null) {
+      const now = await this.blockTimestamp(ctx);
+      if (now < earliestClose) timeElapsed = false;
+    }
+
+    if (canCloseByAmount && hasWeight && timeElapsed) {
+      return makeSyncCall("collect LP fees + close round");
+    }
+    if (uncollectedMeaningful) {
+      return makeSyncCall("collect LP fees for treasury flow; round stays open");
+    }
+    if (!canCloseByAmount) {
+      return { calls: [], note: base + (accrued === 0n ? "; nothing accrued" : "; below threshold, round left open") };
+    }
+    if (!hasWeight) {
+      return { calls: [], note: base + "; no eligible weight, fees carry over" };
+    }
+    return {
+      calls: [],
+      note: base + "; minimum round length not elapsed (earliest close " + earliestClose + ")",
     };
   }
 

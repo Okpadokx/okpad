@@ -25,6 +25,17 @@ import type { RpcClient } from "./rpc.js";
 
 export const DEFAULT_ROUND_CLOSE_USD = 1.5;
 export const DEFAULT_HOLDER_PAYOUT_USD = 0.15;
+/** Max allowed ratio between live QuoterV2 price and static snapshot (3x up or down). */
+export const LIVE_PRICE_MAX_DEVIATION_FACTOR = 3;
+
+export type PriceSourceKind = "live" | "static-stable" | "static-fallback" | "static-clamped" | "static-disabled";
+
+export interface LivePriceEntry {
+  row: QuoteThreshold | null;
+  source: PriceSourceKind;
+  liveUsd?: number;
+  staticUsd?: number | null;
+}
 
 const STABLE_TOKENS: Record<string, { address: Address; decimals: number }> = {
   USDC: { address: "0xB6CEceAB302E2E4948951eE7843FC24E92933061", decimals: 6 },
@@ -182,11 +193,17 @@ export function thresholdFor(
  * Resolve threshold with optional live QuoterV2 price refresh (cached per quote in `liveCache`),
  * falling back cleanly to the static thresholds.json row on any error.
  */
+export function isLivePriceWithinBounds(liveUsd: number, staticUsd: number | null, factor = LIVE_PRICE_MAX_DEVIATION_FACTOR): boolean {
+  if (!Number.isFinite(liveUsd) || liveUsd <= 0) return false;
+  if (staticUsd === null || !Number.isFinite(staticUsd) || staticUsd <= 0) return true;
+  return liveUsd >= staticUsd / factor && liveUsd <= staticUsd * factor;
+}
+
 export async function resolveThresholdFor(
   rpc: RpcClient,
   block: bigint,
   table: ThresholdTable,
-  liveCache: Map<string, QuoteThreshold | null>,
+  liveCache: Map<string, LivePriceEntry>,
   quote: Address,
   kind: "roundClose" | "holderPayout",
   config: Pick<
@@ -203,7 +220,15 @@ export async function resolveThresholdFor(
   const staticRow = table.byAddress.get(key);
   if (staticRow) {
     let effectiveRow = staticRow;
-    if (config.livePriceRefresh && parsePriceRoute(staticRow.priceRoute)) {
+    if (!parsePriceRoute(staticRow.priceRoute)) {
+      if (!liveCache.has(key)) {
+        liveCache.set(key, { row: null, source: "static-stable", staticUsd: staticRow.usdPrice });
+      }
+    } else if (!config.livePriceRefresh) {
+      if (!liveCache.has(key)) {
+        liveCache.set(key, { row: null, source: "static-disabled", staticUsd: staticRow.usdPrice });
+      }
+    } else {
       if (!liveCache.has(key)) {
         const live = await fetchLiveQuoteThreshold(
           rpc,
@@ -213,9 +238,25 @@ export async function resolveThresholdFor(
           table.holderPayoutUsd,
           block,
         );
-        liveCache.set(key, live);
+        if (!live || live.usdPrice === null) {
+          liveCache.set(key, { row: null, source: "static-fallback", staticUsd: staticRow.usdPrice });
+        } else if (!isLivePriceWithinBounds(live.usdPrice, staticRow.usdPrice)) {
+          liveCache.set(key, {
+            row: null,
+            source: "static-clamped",
+            liveUsd: live.usdPrice,
+            staticUsd: staticRow.usdPrice,
+          });
+        } else {
+          liveCache.set(key, {
+            row: live,
+            source: "live",
+            liveUsd: live.usdPrice,
+            staticUsd: staticRow.usdPrice,
+          });
+        }
       }
-      effectiveRow = liveCache.get(key) ?? staticRow;
+      effectiveRow = liveCache.get(key)?.row ?? staticRow;
     }
     const v = BigInt(kind === "roundClose" ? effectiveRow.roundCloseThreshold : effectiveRow.holderPayoutThreshold);
     return (v * config.thresholdScaleBps) / 10_000n;

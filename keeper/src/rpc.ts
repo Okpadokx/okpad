@@ -84,7 +84,8 @@ export function isRangeLimitError(error: RpcError): boolean {
     /limit exceeded/.test(message) ||
     /response size/.test(message) ||
     /too many results/.test(message) ||
-    error.code === -32005
+    error.code === -32005 ||
+    (error.code === -32602 && /range|max|limit|blocks/.test(message))
   );
 }
 
@@ -137,12 +138,37 @@ export class RpcClient {
       });
       if (!response.ok) {
         const retryAfter = response.headers?.get?.("retry-after");
+        let parsedCode: number | undefined;
+        let parsedMsg = "";
+        let parsedData: unknown = retryAfter ? { retryAfter } : undefined;
+        try {
+          const text = await response.text();
+          if (text) {
+            try {
+              const j = JSON.parse(text) as {
+                code?: number;
+                message?: string;
+                data?: unknown;
+                error?: { code?: number; message?: string; data?: unknown };
+              };
+              const errObj = j.error ?? j;
+              if (typeof errObj.code === "number") parsedCode = errObj.code;
+              if (typeof errObj.message === "string" && errObj.message) parsedMsg = errObj.message;
+              if (errObj.data !== undefined && !retryAfter) parsedData = errObj.data;
+            } catch {
+              parsedMsg = text.slice(0, 200);
+            }
+          }
+        } catch {
+          // Ignore body read failures on error responses.
+        }
+        const detail = parsedMsg ? `: ${parsedMsg}` : "";
         throw new RpcError(
-          `HTTP ${response.status} from ${url}${retryAfter ? ` (retry-after ${retryAfter})` : ""}`,
-          undefined,
+          `HTTP ${response.status} from ${url}${retryAfter ? ` (retry-after ${retryAfter})` : ""}${detail}`,
+          parsedCode,
           url,
           response.status,
-          retryAfter ? { retryAfter } : undefined,
+          parsedData,
         );
       }
       const body = (await response.json()) as JsonRpcResponse<T>;

@@ -32,6 +32,7 @@ export interface KeeperAddresses {
   lpLocker: Address;
   feeRouter: Address;
   dividendFactory: Address;
+  taxRouter?: Address;
 }
 
 export interface DeploymentDefaults {
@@ -46,8 +47,16 @@ export interface KeeperConfig {
   startBlock: bigint;
   confirmations: bigint;
   chunkSize: bigint;
-  /** Max blocks scanned per token per run on cold start so runs stay bounded. */
+  /** Max blocks scanned per run on cold start so runs stay bounded. */
   maxScanBlocksPerRun: bigint;
+  /** Soft wall-clock budget for one runOnce() tick (ms) so scans checkpoint and exit cleanly. */
+  runTimeBudgetMs: number;
+  /** Warn when keeper balance drops below this refill threshold (wei). */
+  lowBalanceWarningWei: bigint;
+  /** Optional SwapRouter excluded from holder candidate sets to match HolderDividendPool. */
+  swapRouter?: Address;
+  /** Max consecutive failed daemon ticks before exiting non-zero. */
+  maxConsecutiveFailures: number;
   statePath: string;
   adapter: string;
   adapterConfigPath?: string;
@@ -143,6 +152,7 @@ export function loadDeploymentDefaults(explicitPath?: string): DeploymentDefault
       LpLocker?: string;
       FeeRouter?: string;
       HolderDividendFactory?: string;
+      TaxRouter?: string;
     };
   };
   const c = parsed.contracts ?? {};
@@ -156,6 +166,7 @@ export function loadDeploymentDefaults(explicitPath?: string): DeploymentDefault
         DEFAULT_ADDRESSES.dividendFactory,
         "deployment.contracts.HolderDividendFactory",
       ),
+      taxRouter: c.TaxRouter && isAddress(c.TaxRouter) ? getAddress(c.TaxRouter) : undefined,
     },
     startBlock:
       parsed.deploymentBlock !== undefined
@@ -221,11 +232,19 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       lpLocker: addr(env.KEEPER_LP_LOCKER, deployment.addresses.lpLocker, "KEEPER_LP_LOCKER"),
       feeRouter: addr(env.KEEPER_FEE_ROUTER, deployment.addresses.feeRouter, "KEEPER_FEE_ROUTER"),
       dividendFactory: addr(env.KEEPER_DIVIDEND_FACTORY, deployment.addresses.dividendFactory, "KEEPER_DIVIDEND_FACTORY"),
+      taxRouter: env.KEEPER_TAX_ROUTER
+        ? addr(env.KEEPER_TAX_ROUTER, DEFAULT_ADDRESSES.factory, "KEEPER_TAX_ROUTER")
+        : deployment.addresses.taxRouter,
     },
     startBlock: big(env.KEEPER_START_BLOCK, deployment.startBlock, "KEEPER_START_BLOCK"),
     confirmations: big(env.KEEPER_CONFIRMATIONS, 5n, "KEEPER_CONFIRMATIONS"),
-    chunkSize: big(env.KEEPER_CHUNK_SIZE, 2_000n, "KEEPER_CHUNK_SIZE"),
-    maxScanBlocksPerRun: big(env.KEEPER_MAX_SCAN_BLOCKS, 200_000n, "KEEPER_MAX_SCAN_BLOCKS"),
+    // X Layer public RPCs enforce a 100-block max range on eth_getLogs (HTTP 400 -32602).
+    chunkSize: big(env.KEEPER_CHUNK_SIZE, 100n, "KEEPER_CHUNK_SIZE"),
+    maxScanBlocksPerRun: big(env.KEEPER_MAX_SCAN_BLOCKS, 20_000n, "KEEPER_MAX_SCAN_BLOCKS"),
+    runTimeBudgetMs: int(env.KEEPER_RUN_TIME_BUDGET_MS, 150_000, "KEEPER_RUN_TIME_BUDGET_MS"),
+    lowBalanceWarningWei: big(env.KEEPER_LOW_BALANCE_WARN_WEI, 2_000_000_000_000_000n, "KEEPER_LOW_BALANCE_WARN_WEI"),
+    swapRouter: env.KEEPER_SWAP_ROUTER ? addr(env.KEEPER_SWAP_ROUTER, DEFAULT_ADDRESSES.factory, "KEEPER_SWAP_ROUTER") : undefined,
+    maxConsecutiveFailures: int(env.KEEPER_MAX_CONSECUTIVE_FAILURES, 3, "KEEPER_MAX_CONSECUTIVE_FAILURES"),
     statePath: flags.statePath ?? env.KEEPER_STATE_PATH ?? "keeper-data/state.json",
     adapter: flags.adapter ?? env.KEEPER_ADAPTER ?? "auto-dividend",
     adapterConfigPath: env.KEEPER_ADAPTER_CONFIG,
