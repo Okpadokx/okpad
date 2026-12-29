@@ -28,6 +28,7 @@ import {
   LAUNCH_FEE_OKB,
   LAUNCHPAD_ADDRESS,
   LP_LOCKER_ADDRESS,
+  HOLDER_DIVIDEND_FACTORY_ADDRESS,
   holderDividendFactoryReady,
   defaultPublicTradeToken,
   publicPendingBuybackOkb,
@@ -1064,9 +1065,7 @@ function LaunchView({
         if (!holderDividendFactoryReady()) {
           throw new Error("Holder dividends are not available on this network yet.");
         }
-        const predicted = await predictLaunchDividendPool(chainKey, account, cleanName, cleanSymbol, salt);
-        if (!predicted?.pool) throw new Error("Could not prepare the holder dividend pool. Please try again.");
-        recipient = predicted.pool;
+        recipient = HOLDER_DIVIDEND_FACTORY_ADDRESS as `0x${string}`;
       }
       const metadataURI = encodeMetadata({ description, image, twitter, telegram, website });
       const buyAmount = devBuy.trim()
@@ -1818,7 +1817,23 @@ function EarnView({
         collected += 1;
       }
       if (collected === 0) throw new Error(lastRevert);
-      setStatus("Pool fees collected.");
+      let parkedCount = 0;
+      for (const token of targets) {
+        try {
+          const parked = (await client.readContract({
+            address: LP_LOCKER_ADDRESS as Address,
+            abi: lpLockerAbi,
+            functionName: "pendingTokenFees",
+            args: [token.address],
+          })) as bigint;
+          if (parked > 0n) parkedCount += 1;
+        } catch {}
+      }
+      setStatus(
+        parkedCount > 0
+          ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) remain parked until TWAP settles or are swapped in chunks."
+          : "Pool fees collected.",
+      );
       onDone();
     } catch (err) {
       setStatus(walletErrorMessage(err, "Collect failed"));
@@ -2001,12 +2016,14 @@ function BurnView({
     if (!walletClient || !account || !provider) return setStatus("Connect a wallet to send the buyback transaction.");
     try {
       await assertSelectedChain(provider, chainKey);
+      const pending = feeRouter?.pendingBuybackOKB ?? 0n;
+      if (pending === 0n) throw new Error("No pending buyback OKB.");
       await preflightContract(getPublicClient(chainKey), {
         account,
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
         functionName: "executeBuybackAndBurn",
-        args: [1n],
+        args: [pending, 1n],
       });
       const hash = await walletClient.writeContract({
         account,
@@ -2014,7 +2031,7 @@ function BurnView({
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
         functionName: "executeBuybackAndBurn",
-        args: [1n],
+        args: [pending, 1n],
       });
       await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
       setStatus("Buyback and burn submitted.");

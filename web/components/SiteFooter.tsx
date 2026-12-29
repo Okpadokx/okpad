@@ -3,7 +3,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { GithubMark } from "@/components/GithubStarButton";
 import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
 
-const EXPLORER_URL = "https://www.oklink.com/xlayer/address/0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B";
+const EXPLORER_URL = "https://www.oklink.com/xlayer/address/0x7cB17386c57036759610B8F663fDA51EBECC886c";
 const SECURITY_URL = `${APP_GITHUB_URL}/actions/workflows/security.yml`;
 
 const PROTOCOL_LINKS = [

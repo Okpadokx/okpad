@@ -143,7 +143,7 @@ const ABI_SIGNATURES = [
   "claimCreatorFees()",
   "claimTreasuryFees()",
   "setAndLockMainToken(address mainToken)",
-  "executeBuybackAndBurn(uint256 minTokensOut)",
+  "executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut)",
 ].join("\n");
 
 export default function DocsPage() {
