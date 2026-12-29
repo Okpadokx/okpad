@@ -7,7 +7,7 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 // Item 10
 test("tax setting and taxed token pages say direct Uniswap trades skip the tax", () => {
   const note = "Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.";
-  assert.ok(read("components/LaunchApp.tsx").includes(note));
+  assert.ok(read("components/launch/StepFees.tsx").includes(note));
   const view = read("components/TokenView.tsx");
   assert.ok(view.includes(note));
   assert.match(view, /token\.extraTaxBps > 0 \? \(/);

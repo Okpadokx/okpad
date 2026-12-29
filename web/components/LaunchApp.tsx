@@ -2,7 +2,9 @@
 import { isHiddenExploreToken } from "@/lib/config";
 import { filterModeratedTokens } from "@/lib/moderation";
 
-import { bufferedContractGas } from "@/lib/gasBuffer";
+import { bufferedContractGas, launchContractGas } from "@/lib/gasBuffer";
+import { PENDING_DROP_MS, quoteFor, readPendingLaunch, toLaunchInput, writePendingLaunch, type PendingLaunch } from "@/lib/launchForm";
+import { readLaunchedToken } from "@/lib/launchReceipt";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,8 +14,8 @@ import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
-import { LaunchCopycatWarning } from "@/components/CopycatWarning";
-import { VanitySaltMiner } from "@/components/VanitySaltMiner";
+import { LaunchWizard } from "@/components/launch/LaunchWizard";
+import { useLaunchForm } from "@/components/launch/useLaunchForm";
 import { CommandJump } from "@/components/CommandJump";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import {
@@ -24,26 +26,21 @@ import {
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
-import { ActionFeedback, revealField, type ActionNote } from "@/components/ActionFeedback";
+import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
 import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
 import {
   READ_TIMEOUT_MS,
   countLaunchErrors,
-  firstLaunchErrorField,
   plainActionError,
   validateLaunchForm,
   isRevertError,
   waitForWallet,
   withTimeout,
-  type LaunchField,
-  type LaunchFieldErrors,
 } from "@/lib/formErrors";
-import type { LaunchFormInput } from "@/lib/formErrors";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import {
   APP_NAME,
-  DEFAULT_MC_PRESET,
   FEE_ROUTER_ADDRESS,
   LAUNCH_FEE_OKB,
   LAUNCHPAD_ADDRESS,
@@ -57,12 +54,12 @@ import {
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
-import { predictLaunchDividendPool, resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
+import { resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatPctChange, formatPoolQuoteLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
-import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
-import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
+import { quoteByAddress, quoteKind } from "@/lib/quotes";
+import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices } from "@/lib/prices";
 import {
   computeMinAmountOut,
   computePriceImpactBps,
@@ -76,7 +73,7 @@ import {
   readPoolSpotPrice,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
-import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
+import { encodeMetadata, parseMetadata, sanitizeLaunchText } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
@@ -1029,6 +1026,9 @@ function ExploreView({
   );
 }
 
+/** Shared by every copy of the launch form, so leaving the tab while the wallet is open can't start a second launch. */
+const launchLock = { current: false };
+
 function LaunchView({
   account,
   walletClient,
@@ -1048,50 +1048,29 @@ function LaunchView({
   setStatus: (v: string) => void;
   onLaunched: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [symbol, setSymbol] = useState("");
-  const [description, setDescription] = useState("");
-  const [image, setImage] = useState("");
-  const [twitter, setTwitter] = useState("");
-  const [telegram, setTelegram] = useState("");
-  const [website, setWebsite] = useState("");
-  const [feeRecipient, setFeeRecipient] = useState("");
-  const [holderDividends, setHolderDividends] = useState(false);
+  const launch = useLaunchForm();
+  const { form, setNote } = launch;
+  const { name, symbol, description, image, twitter, telegram, website, devBuy, preset, taxBps } = form;
+  const holderDividends = form.feeTarget === "holders";
+  const feeRecipient = form.feeTarget === "other" ? form.feeRecipient : "";
+  const quoteAsset = quoteFor(form);
+  /** Set only when someone picks a custom token address; every other launch gets a random salt. */
   const [launchSalt, setLaunchSalt] = useState<`0x${string}` | "">("");
-  const [vanitySaltChosen, setVanitySaltChosen] = useState(false);
-  const [predictedPool, setPredictedPool] = useState("");
-  const [devBuy, setDevBuy] = useState("");
-  const [preset, setPreset] = useState<number>(DEFAULT_MC_PRESET);
-  const [quoteId, setQuoteId] = useState("OKB");
-  const [taxBps, setTaxBps] = useState(0);
   const [usdPrices, setUsdPrices] = useState<Record<string, number>>(() => mergeUsdPrices(fallbackUsdPrices(), snapshotUsdPrices));
-  const quoteAsset = QUOTE_ASSETS.find((item) => item.id === quoteId) ?? QUOTE_ASSETS[0];
   const session = useWalletSession();
-  const [fieldErrors, setFieldErrors] = useState<LaunchFieldErrors>({});
-  const [note, setNote] = useState<ActionNote>(null);
   const [launching, setLaunching] = useState(false);
-  const launchLock = useRef(false);
   /** A launch that was broadcast but not confirmed yet. While set, Launch only re-checks it and never sends another. */
-  const pendingLaunch = useRef<string | null>(null);
-  const fieldRefs = useRef<Partial<Record<LaunchField, HTMLElement | null>>>({});
+  const [pendingLaunch, setPendingLaunchState] = useState<PendingLaunch | null>(null);
 
-  function currentForm(): LaunchFormInput {
-    return { name, symbol, image, description, twitter, telegram, website, feeRecipient, holderDividends, devBuy, quote: quoteAsset };
+  function setPendingLaunch(pending: PendingLaunch | null) {
+    writePendingLaunch(pending);
+    setPendingLaunchState(pending);
   }
 
-  /** Clears a field's red error as soon as the user fixes it. */
-  function clearFixedError(field: LaunchField, patch: Partial<LaunchFormInput>) {
-    if (!fieldErrors[field]) return;
-    const next = validateLaunchForm({ ...currentForm(), ...patch });
-    if (!next[field]) {
-      setFieldErrors((prev) => {
-        const copy = { ...prev };
-        delete copy[field];
-        if (countLaunchErrors(copy) === 0) setNote((n) => (n?.tone === "error" && /above/.test(n.message) ? null : n));
-        return copy;
-      });
-    }
-  }
+  // Leaving the page mid-launch must not lose track of it, or the restored form could launch twice.
+  useEffect(() => {
+    setPendingLaunchState(readPendingLaunch(account));
+  }, [account]);
 
   useEffect(() => {
     setUsdPrices((prev) => mergeUsdPrices(prev, snapshotUsdPrices));
@@ -1120,65 +1099,42 @@ function LaunchView({
     };
   }, [chainKey]);
 
-  useEffect(() => {
-    if (!holderDividends) {
-      setPredictedPool("");
-      return;
-    }
-    if (!launchSalt) {
-      setLaunchSalt(
-        `0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
-          .map((b) => b.toString(16).padStart(2, "0"))
-          .join("")}` as `0x${string}`,
-      );
-      return;
-    }
-    const cleanName = sanitizeLaunchText(name, 32);
-    const cleanSymbol = sanitizeLaunchText(symbol, 12);
-    if (!account || !cleanName || !cleanSymbol || !holderDividendFactoryReady()) {
-      setPredictedPool("");
-      return;
-    }
-    let cancelled = false;
-    predictLaunchDividendPool(chainKey, account, cleanName, cleanSymbol, launchSalt)
-      .then((result) => {
-        if (!cancelled) setPredictedPool(result?.pool ?? "");
-      })
-      .catch(() => {
-        if (!cancelled) setPredictedPool("");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [holderDividends, launchSalt, account, name, symbol, chainKey]);
-
   async function submit() {
-    if (launchLock.current) return;
-    if (pendingLaunch.current) {
-      const pending = pendingLaunch.current;
+    if (launchLock.current) {
+      if (!launching) setNote({ tone: "info", message: "A launch is already open in your wallet. Confirm or reject it there first." });
+      return;
+    }
+    const pending = pendingLaunch ?? readPendingLaunch(account);
+    if (pending) {
+      const short = pending.hash.slice(0, 10) + "…";
       launchLock.current = true;
       setLaunching(true);
       setNote({ tone: "info", message: "Checking whether your earlier launch was confirmed…" });
+      const notFoundAsNull = (err: unknown) => {
+        if (err instanceof Error && /not.*found|could not be found/i.test(err.message + " " + err.name)) return null;
+        throw err;
+      };
       try {
-        const receipt = await withTimeout(
-          getPublicClient(chainKey).getTransactionReceipt({ hash: pending as never }).catch((err: unknown) => {
-            if (err instanceof Error && /not.*found|could not be found/i.test(err.message + " " + String((err as { name?: string }).name ?? ""))) return null;
-            throw err;
-          }),
-          READ_TIMEOUT_MS,
-        );
-        if (!receipt) {
-          setNote({ tone: "error", message: "Your earlier launch (" + pending.slice(0, 10) + "…) is still waiting to be confirmed. No new launch was sent. Check it in your wallet or on the X Layer explorer." });
-        } else if (receipt.status === "success") {
-          pendingLaunch.current = null;
-          setNote({ tone: "success", message: "Your earlier launch was confirmed. Your token is live on X Layer." });
+        const client = getPublicClient(chainKey);
+        const receipt = await withTimeout(client.getTransactionReceipt({ hash: pending.hash }).catch(notFoundAsNull), READ_TIMEOUT_MS);
+        if (receipt?.status === "success") {
+          setPendingLaunch(null);
+          launch.finish({ hash: pending.hash, ...(readLaunchedToken(receipt) ?? { address: null, name, symbol, image }) });
           onLaunched();
-        } else {
-          pendingLaunch.current = null;
+        } else if (receipt) {
+          setPendingLaunch(null);
           setNote({ tone: "error", message: "Your earlier launch failed on X Layer, so no token was created. You can launch again." });
+        } else if (
+          Date.now() - pending.sentAt > PENDING_DROP_MS &&
+          !(await withTimeout(client.getTransaction({ hash: pending.hash }).catch(notFoundAsNull), READ_TIMEOUT_MS))
+        ) {
+          setPendingLaunch(null);
+          setNote({ tone: "error", message: "X Layer has no record of your earlier launch (" + short + "), so it was dropped. Check your wallet activity, then you can launch again." });
+        } else {
+          setNote({ tone: "error", message: "Your earlier launch (" + short + ") is still waiting to be confirmed. No new launch was sent. Check it in your wallet or on the X Layer explorer." });
         }
       } catch {
-        setNote({ tone: "error", message: "Couldn't check your earlier launch (" + pending.slice(0, 10) + "…) right now. No new launch was sent. Try checking again in a moment." });
+        setNote({ tone: "error", message: "Couldn't check your earlier launch (" + short + ") right now. No new launch was sent. Try checking again in a moment." });
       } finally {
         launchLock.current = false;
         setLaunching(false);
@@ -1187,19 +1143,11 @@ function LaunchView({
     }
 
     // 1. Check the form itself first, before any wallet step.
-    const errors = validateLaunchForm(currentForm());
-    const firstBad = firstLaunchErrorField(errors);
-    if (firstBad) {
-      setFieldErrors(errors);
-      const count = countLaunchErrors(errors);
-      setNote({
-        tone: "error",
-        message: count === 1 ? "Fix the field marked in red above, then launch again." : "Fix the " + count + " fields marked in red above, then launch again.",
-      });
-      revealField(fieldRefs.current[firstBad]);
+    const errors = validateLaunchForm(toLaunchInput(form));
+    if (countLaunchErrors(errors) > 0) {
+      launch.showErrors(errors);
       return;
     }
-    setFieldErrors({});
 
     // 2. Wallet and network checks, reported right under the button.
     if (!deployed) {
@@ -1356,7 +1304,7 @@ function LaunchView({
         throw new Error(plain || plainActionError(err, "The launch would fail on X Layer right now. Nothing was sent. Try again in a moment.", quoteAsset.symbol));
       }
       setNote({ tone: "info", message: "Confirm the launch in your wallet." });
-      const gas = await withTimeout(bufferedContractGas(client, {
+      const gas = await withTimeout(launchContractGas(client, {
         account,
         address: LAUNCHPAD_ADDRESS as Address,
         abi: launchpadAbi,
@@ -1375,11 +1323,11 @@ function LaunchView({
         gas,
       }), () => setNote({ tone: "info", message: "Still waiting for your wallet. Confirm or reject the launch there. Don't start it again." }));
       launchSentHash = hash;
-      pendingLaunch.current = hash;
+      setPendingLaunch({ hash, account, sentAt: Date.now() });
       setNote({ tone: "info", message: "Launch sent. Waiting for X Layer to confirm it…" });
-      await waitForWallet(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), () => setNote({ tone: "info", message: "Launch sent. X Layer is taking longer than usual to confirm it. Don't launch again." }));
-      pendingLaunch.current = null;
-      setNote({ tone: "success", message: "Your token is live on X Layer." });
+      const receipt = await waitForWallet(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), () => setNote({ tone: "info", message: "Launch sent. X Layer is taking longer than usual to confirm it. Don't launch again." }));
+      setPendingLaunch(null);
+      launch.finish({ hash, ...(readLaunchedToken(receipt) ?? { address: null, name, symbol, image }) });
       setStatus("");
       onLaunched();
     } catch (err) {
@@ -1388,7 +1336,7 @@ function LaunchView({
         setNote({
           tone: "error",
           message: isRevertError(err)
-            ? ((pendingLaunch.current = null), "The launch transaction failed on X Layer, so no token was created. You can try again.")
+            ? (setPendingLaunch(null), "The launch transaction failed on X Layer, so no token was created. You can try again.")
             : "Your launch was sent but X Layer hasn't confirmed it yet. It may still go through. Check transaction " + launchSentHash.slice(0, 10) + "… in your wallet or on the X Layer explorer before launching again, so you don't launch twice.",
         });
       } else if (approvalSent) {
@@ -1402,267 +1350,20 @@ function LaunchView({
     }
   }
 
-  let previewImage = "";
-  try {
-    previewImage = sanitizeUrl(image);
-  } catch {
-    previewImage = "";
-  }
-  const presetMeta = quoteAsset.presets.find((item) => item.id === preset) ?? quoteAsset.presets[0];
-  const quoteUsd = usdPrices[quoteAsset.id] ?? fallbackUsdPrices()[quoteAsset.id] ?? 0;
-  const presetLabel = startingMcLabel(quoteAsset, presetMeta.amount, quoteUsd);
-
   return (
-    <div className="grid gap-4 pb-8 lg:grid-cols-2">
-      <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
-        <span aria-hidden="true" className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/60 to-transparent" />
-        <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">Launch a token</h2>
-        <p className="tabular mb-4 mt-1.5 text-sm text-mute">
-          1B fixed supply · 100% LP permanently locked · {LAUNCH_FEE_OKB} OKB fee
-        </p>
-        <div className="grid gap-3">
-          <Field label="Name" value={name} onChange={(v) => { setName(v); clearFixedError("name", { name: v }); }} error={fieldErrors.name} inputRef={(el) => { fieldRefs.current.name = el; }} fieldId="launch-name" />
-          <Field label="Ticker" value={symbol} onChange={(v) => { setSymbol(v); clearFixedError("symbol", { symbol: v }); }} error={fieldErrors.symbol} inputRef={(el) => { fieldRefs.current.symbol = el; }} fieldId="launch-symbol" />
-          <Field label="Artwork URL" value={image} onChange={(v) => { setImage(v); clearFixedError("image", { image: v }); }} error={fieldErrors.image} inputRef={(el) => { fieldRefs.current.image = el; }} fieldId="launch-image" />
-          <LaunchCopycatWarning name={name} symbol={symbol} image={image} />
-          <label className="text-sm text-mute">
-            Description
-            <textarea
-              ref={(el) => { fieldRefs.current.description = el; }}
-              id="launch-description"
-              aria-invalid={fieldErrors.description ? true : undefined}
-              aria-describedby={fieldErrors.description ? "launch-description-error" : undefined}
-              className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors " + (fieldErrors.description ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
-              rows={3}
-              value={description}
-              onChange={(e) => { setDescription(e.target.value); clearFixedError("description", { description: e.target.value }); }}
-            />
-            {fieldErrors.description ? <span id="launch-description-error" className="mt-1 block text-xs text-sell">{fieldErrors.description}</span> : null}
-          </label>
-          <Field label="X profile URL" value={twitter} onChange={(v) => { setTwitter(v); clearFixedError("twitter", { twitter: v }); }} error={fieldErrors.twitter} inputRef={(el) => { fieldRefs.current.twitter = el; }} fieldId="launch-twitter" />
-          <Field label="Telegram" value={telegram} onChange={(v) => { setTelegram(v); clearFixedError("telegram", { telegram: v }); }} error={fieldErrors.telegram} inputRef={(el) => { fieldRefs.current.telegram = el; }} fieldId="launch-telegram" />
-          <Field label="Website" value={website} onChange={(v) => { setWebsite(v); clearFixedError("website", { website: v }); }} error={fieldErrors.website} inputRef={(el) => { fieldRefs.current.website = el; }} fieldId="launch-website" />
-          <div className="scroll-mb-32 space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-5">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={holderDividends}
-              aria-label="Send 100% of Creator Fees to Token Holders"
-              onClick={() => setHolderDividends((value) => !value)}
-              className="flex w-full items-center justify-between gap-4 text-left"
-            >
-              <span className="text-sm font-medium text-ink">Send 100% of Creator Fees to Token Holders</span>
-              <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${holderDividends ? "bg-[#00E38A]" : "bg-white/10"}`}>
-                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-paper transition ${holderDividends ? "left-5" : "left-0.5"}`} />
-              </span>
-            </button>
-            {holderDividends ? (
-              <p className="text-sm leading-relaxed text-mute">Fee sharing: 100% of creator fees go to holders automatically, just for holding. Paid in rounds based on how much and how long each holder holds. No staking needed.</p>
-            ) : null}
-          </div>
-          {holderDividends ? null : (
-            <div className="scroll-mb-32">
-              <label className="text-sm text-mute">
-                Creator fee recipient (optional)
-                <input
-                  ref={(el) => { fieldRefs.current.feeRecipient = el; }}
-                  id="launch-fee-recipient"
-                  aria-invalid={fieldErrors.feeRecipient ? true : undefined}
-                  className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors " + (fieldErrors.feeRecipient ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
-                  placeholder="0x... X Layer wallet address"
-                  value={feeRecipient}
-                  onChange={(e) => { setFeeRecipient(e.target.value); clearFixedError("feeRecipient", { feeRecipient: e.target.value }); }}
-                  aria-describedby={fieldErrors.feeRecipient ? "launch-fee-recipient-error" : "fee-recipient-help"}
-                />
-              </label>
-              {fieldErrors.feeRecipient ? <p id="launch-fee-recipient-error" className="mt-1 text-xs text-sell">{fieldErrors.feeRecipient}</p> : null}
-              <p id="fee-recipient-help" className="mt-1 text-xs text-mute">
-                Wallet address (0x...) that receives the creator fees. Leave blank to use your connected wallet.
-              </p>
-            </div>
-          )}
-          <div className="text-sm text-mute">
-            Pair With
-            <div className="mt-2 grid gap-3">
-              {QUOTE_GROUPS.map((group) => (
-                <div key={group.id}>
-                  <div className="mb-1.5 text-[11px] uppercase tracking-[0.16em] text-mute">{group.label}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUOTE_ASSETS.filter((item) => item.group === group.id).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setQuoteId(item.id);
-                          setPreset(0);
-                        }}
-                        className={`rounded-full border px-2.5 py-1.5 text-xs ${quoteId === item.id ? "border-cta bg-cta hover:bg-cta-hover text-cta-ink" : "border-line text-mute hover:text-ink"}`}
-                      >
-                        {item.group === "equities" ? `${item.ticker} · ${item.symbol}` : item.symbol}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="text-sm text-mute">
-            Tax
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <input
-                type="range"
-                min={0}
-                max={500}
-                step={100}
-                value={taxBps}
-                aria-label="Tax"
-                className="h-1.5 w-full accent-[#00E38A]"
-                onChange={(e) => setTaxBps(Number(e.target.value))}
-              />
-              <span className="tabular shrink-0 text-sm text-ink">{taxBps / 100}%</span>
-            </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {TAX_PRESETS.map((item) => (
-                <button
-                  key={item.bps}
-                  type="button"
-                  aria-label={`Tax ${item.label}`}
-                  onClick={() => setTaxBps(item.bps)}
-                  className={`rounded-lg border px-2.5 py-1.5 text-xs ${taxBps === item.bps ? "border-cta bg-cta hover:bg-cta-hover text-cta-ink" : "border-line text-mute"}`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-1 text-xs">Locked permanently at launch · max 5%</p>
-            <p className="mt-1 text-xs" data-testid="tax-scope-note">
-              Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
-            </p>
-          </div>
-          <div className="text-sm text-mute">
-            Starting market cap
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              {quoteAsset.presets.map((item) => {
-                const label = startingMcLabel(quoteAsset, item.amount, quoteUsd);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid="launch-preset"
-                    onClick={() => setPreset(item.id)}
-                    className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${preset === item.id ? "border-[#00E38A]/60 bg-[#00E38A]/[0.08] shadow-[0_0_18px_rgba(0,227,138,0.10)]" : "border-white/[0.08] bg-white/[0.02] text-mute hover:border-white/20"}`}
-                  >
-                    <div className="tabular text-sm text-ink">{label}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <Field label={quoteAsset.kind === "okb" ? "Initial buy in OKB (optional)" : `Initial buy in ${quoteAsset.symbol} (optional)`} value={devBuy} onChange={(v) => { setDevBuy(v); clearFixedError("devBuy", { devBuy: v }); }} error={fieldErrors.devBuy} inputRef={(el) => { fieldRefs.current.devBuy = el; }} fieldId="launch-dev-buy" />
-          <div className="flex flex-wrap gap-1.5">
-            {(quoteAsset.kind === "okb" ? ["0", "0.1", "0.5", "1"] : ["0"]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => { const v = value === "0" ? "" : value; setDevBuy(v); clearFixedError("devBuy", { devBuy: v }); }}
-                className={`rounded-lg border px-2.5 py-1 text-xs tabular ${((value === "0" && !devBuy) || devBuy === value) ? "border-emerald text-emerald" : "border-line text-mute"}`}
-              >
-                {value} {quoteAsset.symbol}
-              </button>
-            ))}
-          </div>
-          <VanitySaltMiner
-            chainKey={chainKey}
-            creator={account}
-            tokenName={name}
-            tokenSymbol={symbol}
-            currentSalt={launchSalt}
-            onSaltMined={(salt) => {
-              setVanitySaltChosen(true);
-              setLaunchSalt(salt);
-            }}
-          />
-        </div>
-        <button
-          type="button"
-          data-testid="launch-submit"
-          disabled={launching}
-          aria-busy={launching}
-          className="mt-4 w-full scroll-mb-32 rounded-xl bg-cta px-3 py-2.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)] disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={() => void submit()}
-        >
-          {launching ? "Launching…" : "Launch token"}
-        </button>
-        <div className="mb-2">
-          <ActionFeedback note={note} testId="launch-feedback" />
-        </div>
-        {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
-      </section>
-      <aside className="panel relative self-start overflow-hidden rounded-2xl p-4 sm:p-5">
-        <span aria-hidden="true" className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
-        <h2 className="mb-3 font-display text-base font-semibold text-white">Token card preview</h2>
-        <div className="rounded-2xl border border-white/[0.07] bg-[#0E131B] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-          <div className="flex items-center gap-2">
-            {previewImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={previewImage} alt="" className="h-10 w-10 rounded-xl border border-line object-cover" />
-            ) : (
-              <TokenAvatar symbol={symbol || "TKN"} />
-            )}
-            <div>
-              <div className="font-display font-medium">{name || "Token name"}</div>
-              <div className="text-sm text-mute">{symbol || "TICKER"}</div>
-            </div>
-          </div>
-          <p className="mt-2 text-sm text-mute">{description || "Description appears here."}</p>
-          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
-            <Stat label="Starting MC" value={presetLabel} />
-            <Stat label="Pair" value={`${quoteAsset.symbol} · 1%`} />
-          </div>
-          <div className="mt-2 text-sm text-ink">{`Transfer tax: ${taxBps / 100}% (locked forever)`}</div>
-          <div className="mt-2 text-xs text-mute">
-            Fee recipient: {holderDividends ? "Holders (paid automatically)" : feeRecipient || account || "connected wallet"}
-          </div>
-          <div className="mt-1 inline-flex items-center gap-1 text-xs text-emerald">
-            <ShieldIcon />
-            LP locked from block 1
-          </div>
-        </div>
-      </aside>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  error,
-  inputRef,
-  fieldId,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  error?: string;
-  inputRef?: (el: HTMLInputElement | null) => void;
-  fieldId?: string;
-}) {
-  const errorId = fieldId ? fieldId + "-error" : undefined;
-  return (
-    <label className="text-sm text-mute">
-      {label}
-      <input
-        ref={inputRef}
-        id={fieldId}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error && errorId ? errorId : undefined}
-        className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors " + (error ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {error ? <span id={errorId} className="mt-1 block text-xs text-sell">{error}</span> : null}
-    </label>
+    <LaunchWizard
+      launch={launch}
+      chainKey={chainKey}
+      account={account}
+      okbBalance={session.balance}
+      usdPrices={usdPrices}
+      deployed={deployed}
+      launching={launching}
+      pendingHash={pendingLaunch?.hash ?? null}
+      customSalt={launchSalt}
+      onCustomSalt={setLaunchSalt}
+      onSubmit={() => void submit()}
+    />
   );
 }
 

@@ -1,11 +1,14 @@
 import { isAddress } from "viem";
 import { parseQuoteUnits } from "./format.ts";
-import { sanitizeLaunchText, sanitizeText, sanitizeUrl } from "./metadata.ts";
+import { encodeMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "./metadata.ts";
 
 /**
  * Plain-language form validation and error text for the launch form and the
  * other wallet actions. Pure functions so they can be unit tested without a browser.
  */
+
+/** The launch contract refuses metadata longer than this many bytes. */
+export const MAX_METADATA_BYTES = 2048;
 
 export type LaunchField =
   | "name"
@@ -22,15 +25,15 @@ export type LaunchFieldErrors = Partial<Record<LaunchField, string>>;
 
 /** Order the fields appear on the form, so the first problem is the topmost one. */
 export const LAUNCH_FIELD_ORDER: readonly LaunchField[] = [
+  "image",
   "name",
   "symbol",
-  "image",
   "description",
+  "devBuy",
+  "feeRecipient",
   "twitter",
   "telegram",
   "website",
-  "feeRecipient",
-  "devBuy",
 ];
 
 export type LaunchFormInput = {
@@ -43,6 +46,8 @@ export type LaunchFormInput = {
   website: string;
   feeRecipient: string;
   holderDividends: boolean;
+  /** Set when "Another wallet" is chosen, so a blank address is an error instead of meaning "my wallet". */
+  feeRecipientRequired?: boolean;
   devBuy: string;
   quote: { kind: string; symbol: string; decimals: number };
 };
@@ -55,6 +60,9 @@ function textProblem(raw: string, max: number, label: string, launchText = false
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
     if (/exceeds/i.test(message)) return label + " can be at most " + max + " characters. Shorten it.";
+    if (!launchText && /script/i.test(raw) && !/[<>]/.test(raw)) {
+      return label + " can't contain the letters \"script\", even inside another word. Reword it.";
+    }
     return label + " contains characters that aren't allowed (< > or hidden characters). Remove them.";
   }
 }
@@ -99,6 +107,14 @@ export function validateLaunchForm(input: LaunchFormInput): LaunchFieldErrors {
   const website = urlProblem(input.website, "Website");
   if (website) errors.website = website;
 
+  if (!image && !description && !twitter && !telegram && !website) {
+    const size = new TextEncoder().encode(encodeMetadata(input)).length;
+    if (size > MAX_METADATA_BYTES) errors.description = "The description and links are too long to store together. Shorten the description.";
+  }
+
+  if (!input.holderDividends && input.feeRecipientRequired && !input.feeRecipient.trim()) {
+    errors.feeRecipient = "Enter the wallet address that should earn the creator fees, or choose My wallet.";
+  }
   if (!input.holderDividends && input.feeRecipient.trim() && !isAddress(input.feeRecipient.trim())) {
     errors.feeRecipient = "Enter a wallet address starting with 0x, or leave this blank to use your own wallet.";
   }

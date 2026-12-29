@@ -1,11 +1,12 @@
 import type { ChainKey } from "./chains";
 import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
-import { isHiddenExploreToken, publicLaunchSnapshot } from "./config";
+import { LAUNCHPAD_ADDRESS, isHiddenExploreToken, publicLaunchSnapshot } from "./config";
 import { readOwnerHiddenTokens } from "./moderation";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
-import { readLaunchpadState, readTelemetry } from "./rpc";
+import { getPublicClient, readLaunchpadState, readTelemetry } from "./rpc";
 import { snapshotToJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
+import { createLaunchCheck, type LaunchCheck } from "./tokenLookup";
 
 const FRESH_MS = 8_000;
 const STALE_MS = 60_000;
@@ -76,11 +77,18 @@ export async function readCachedLaunchSnapshotFull(chainKey: ChainKey): Promise<
   const cached = snapshotCache.get(chainKey);
   if (cached && cached.freshUntil > now) return cached.value;
 
-  const pending = snapshotInflight.get(chainKey);
-  if (pending) {
-    if (cached && cached.staleUntil > now) return cached.value;
-    return pending;
+  const task = refreshSnapshot(chainKey);
+  if (cached && cached.staleUntil > now) {
+    void task.catch(() => undefined);
+    return cached.value;
   }
+  return task;
+}
+
+/** Builds a new snapshot, or joins the one already being built. */
+function refreshSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
+  const pending = snapshotInflight.get(chainKey);
+  if (pending) return pending;
 
   const task = buildSnapshot(chainKey)
     .then((value) => {
@@ -92,27 +100,52 @@ export async function readCachedLaunchSnapshotFull(chainKey: ChainKey): Promise<
       snapshotInflight.delete(chainKey);
     });
   snapshotInflight.set(chainKey, task);
-
-  if (cached && cached.staleUntil > now) {
-    void task.catch(() => undefined);
-    return cached.value;
-  }
   return task;
 }
 
+const checkMainnetLaunch = createLaunchCheck(
+  (address) =>
+    getPublicClient("mainnet").readContract({
+      address: LAUNCHPAD_ADDRESS,
+      abi: [
+        { type: "function", name: "isLaunchToken", stateMutability: "view", inputs: [{ name: "token", type: "address" }], outputs: [{ type: "bool" }] },
+      ] as const,
+      functionName: "isLaunchToken",
+      args: [address],
+    }),
+);
+
+const FORCED_REFRESH_GAP_MS = 5_000;
+let lastForcedRefresh = 0;
+
 export async function getTokenSnapshot(chainKey: ChainKey, address: string): Promise<TokenSnapshot> {
-  // Direct token pages keep working for tokens the owner hid from public lists.
-  const snapshot = publicLaunchSnapshot(await readCachedLaunchSnapshotFull(chainKey));
-  // Internal pre-launch verification tokens are never served on their own token page, API, or share card.
-  const token = isHiddenExploreToken(address)
-    ? null
-    : snapshot.tokens.find((row) => row.address.toLowerCase() === address.toLowerCase()) ?? null;
-  return {
-    chainKey,
-    deployed: snapshot.deployed,
-    feeRouter: snapshot.feeRouter,
-    token,
+  return (await findToken(chainKey, address)).snapshot;
+}
+
+/** Token row for one address, plus whether the address is a real launch when no row was found. */
+export async function findToken(chainKey: ChainKey, address: string): Promise<{ snapshot: TokenSnapshot; check: LaunchCheck }> {
+  const wanted = address.toLowerCase() as `0x${string}`;
+  const pick = (full: LaunchSnapshot): TokenSnapshot => {
+    // Direct token pages keep working for tokens the owner hid from public lists.
+    const snapshot = publicLaunchSnapshot(full);
+    return {
+      chainKey,
+      deployed: snapshot.deployed,
+      feeRouter: snapshot.feeRouter,
+      token: snapshot.tokens.find((row) => row.address.toLowerCase() === wanted) ?? null,
+    };
   };
+  let snapshot = pick(await readCachedLaunchSnapshotFull(chainKey));
+  if (snapshot.token) return { snapshot, check: "launched" };
+  // Internal pre-launch verification tokens are never served on their own token page, API, or share card.
+  if (isHiddenExploreToken(address)) return { snapshot, check: "unknown" };
+  const check = chainKey === "mainnet" ? await checkMainnetLaunch(wanted) : "unsure";
+  if (check === "launched" && Date.now() - lastForcedRefresh > FORCED_REFRESH_GAP_MS) {
+    // Launched after the cached list was built, so build a new one instead of showing "not found".
+    lastForcedRefresh = Date.now();
+    snapshot = pick(await refreshSnapshot(chainKey).catch(() => readCachedLaunchSnapshotFull(chainKey)));
+  }
+  return { snapshot, check };
 }
 
 export const SNAPSHOT_CACHE_CONTROL = "public, s-maxage=10, stale-while-revalidate=60";
