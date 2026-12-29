@@ -311,13 +311,13 @@ async function runViewport(browser, viewport, label) {
 
   await clickTab(formPage, "Trade");
   await formPage.getByLabel("OKB amount").fill("NaN");
-  await formPage.getByRole("button", { name: "Buy on Uniswap V3" }).click();
+  await formPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
   await formPage.getByText("Enter a valid amount.").waitFor();
   await formPage.getByLabel("OKB amount").fill("0");
-  await formPage.getByRole("button", { name: "Buy on Uniswap V3" }).click();
+  await formPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
   await formPage.getByText("Enter an amount greater than 0.").waitFor();
   await formPage.getByLabel("OKB amount").fill("1000001");
-  await formPage.getByRole("button", { name: "Buy on Uniswap V3" }).click();
+  await formPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
   await formPage.getByText("Amount is too large.").waitFor();
   await assertNoOverflow(formPage, `${label} forms`);
   await assertClean(formBag, `${label} forms`);
@@ -369,11 +369,11 @@ async function runViewport(browser, viewport, label) {
 
   await clickTab(happyPage, "Trade");
   await happyPage.getByLabel("OKB amount").fill("0.05");
-  await happyPage.getByRole("button", { name: "Buy on Uniswap V3" }).click();
+  await happyPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
   await happyPage.getByText("Buy submitted.").waitFor({ timeout: 90_000 });
   await happyPage.getByRole("button", { name: "Sell", exact: true }).click();
   await happyPage.getByLabel("Token amount").fill("1");
-  await happyPage.getByRole("button", { name: "Sell on Uniswap V3" }).click();
+  await happyPage.getByTestId("trade-submit").filter({ hasText: /^Sell / }).click();
   await happyPage.getByText("Sell submitted.").waitFor({ timeout: 90_000 });
   if (label === "mobile") {
     await happyPage.screenshot({ path: path.join(ARTIFACTS, "v3-fork-trade-mobile.png"), fullPage: true });

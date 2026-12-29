@@ -362,7 +362,7 @@ export function TokenView({
         {!valid ? (
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">Invalid address</h1>
-            <p className="mt-2 text-sm text-mute">This token URL is not a valid EVM address.</p>
+            <p className="mt-2 text-sm text-mute">Check the token link and try again.</p>
           </section>
         ) : !loaded ? (
           <p className="text-sm text-mute">Reading token.</p>
@@ -370,7 +370,7 @@ export function TokenView({
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">Token not found</h1>
             <p className="mt-2 text-sm text-mute">
-              {deployed ? "This address is not a launch on the current deployment." : "Awaiting deployment. Token count is 0."}
+              {deployed ? "This token is not listed on OKPad." : "Awaiting deployment."}
             </p>
           </section>
         ) : (
@@ -452,7 +452,7 @@ export function TokenView({
                 <Stat
                   label="24h Change"
                   value={formatPctChange(priceChange24hPct)}
-                  hint={`Uniswap V3 1% · ${token.quoteSymbol}`}
+                  hint={`Paired with ${token.quoteSymbol}`}
                   tone={priceChange24hPct === null ? undefined : priceChange24hPct > 0 ? "up" : priceChange24hPct < 0 ? "down" : undefined}
                 />
               </div>
@@ -568,19 +568,25 @@ export function TokenView({
                       </button>
                     ))}
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {["0.5", "1", "3"].map((value) => (
-                  <button
-                    key={value}
-                    className={`rounded border px-2.5 py-1 text-xs tabular ${slippage === value ? "border-ink text-ink" : "border-line text-mute"}`}
-                    onClick={() => setSlippage(value)}
-                  >
-                    {value}%
-                  </button>
-                ))}
+              <div role="group" aria-label="Slippage" className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-mute">Slippage</span>
+                <div className="flex items-center gap-1">
+                  {["0.5", "1", "2"].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={slippage === value}
+                      className={`rounded-full border px-2.5 py-1 text-xs tabular transition-colors ${slippage === value ? "border-ink bg-white/10 text-ink" : "border-line text-mute hover:text-ink"}`}
+                      onClick={() => setSlippage(value)}
+                    >
+                      {value}%
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="mt-3 rounded-xl border border-white/[0.06] bg-black/25 p-3 text-sm tabular shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-                Quoted out: {side === "buy" ? formatTokens(quote) : `${formatQuote(quote, payWithOkb || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${payWithOkb || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 rounded-xl border border-white/[0.06] bg-black/25 px-3 py-2 text-sm tabular">
+                <span className="text-mute">You receive (est.)</span>
+                <span>{side === "buy" ? formatTokens(quote) : `${formatQuote(quote, payWithOkb || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${payWithOkb || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}{side === "buy" ? ` ${token.symbol}` : ""}</span>
               </div>
               <button
                 type="button"
@@ -594,8 +600,8 @@ export function TokenView({
                     ? "Buying…"
                     : "Selling…"
                   : side === "buy"
-                    ? "Buy on Uniswap V3"
-                    : "Sell on Uniswap V3"}
+                    ? `Buy ${token.symbol}`
+                    : `Sell ${token.symbol}`}
               </button>
               <TradeFeedbackBanner feedback={feedback} explorer={chain.explorer} />
             </section>
@@ -607,7 +613,7 @@ export function TokenView({
                   <span className="tabular text-xs text-mute">Top 10: {top10Pct}%</span>
                 </div>
                 {displayHolders.length === 0 ? (
-                  <p className="text-sm text-mute">{marketLoading ? "Scanning holders…" : "No holder balances found."}</p>
+                  <p className="text-sm text-mute">{marketLoading ? "Loading holders…" : "No holder balances found."}</p>
                 ) : (
                   <ul className="space-y-1.5 text-sm">
                     {displayHolders.slice(0, 15).map((holder) => (
@@ -631,7 +637,7 @@ export function TokenView({
               </section>
               <section className="panel relative overflow-hidden rounded-2xl p-3.5">
                 <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/70 to-transparent" />
-                <h2 className="mb-2 border-b border-white/[0.06] pb-2 font-display text-sm font-semibold tracking-tight text-white">Trade tape</h2>
+                <h2 className="mb-2 border-b border-white/[0.06] pb-2 font-display text-sm font-semibold tracking-tight text-white">Recent trades</h2>
                 {market && market.trades.length > 0 ? (
                   market.trades.slice(0, 15).map((item) => (
                     <div key={`${item.txHash}-${item.kind}`} className="border-b border-line py-2 text-sm last:border-0">
