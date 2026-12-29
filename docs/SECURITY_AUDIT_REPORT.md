@@ -43,7 +43,7 @@ Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), r
 
 ### Suite-by-suite results (`forge test --summary`, `main` at v1.7.0)
 
-| Test suite | File | Passed | Failed | Kind |
+| Test suite | File | Tests | Failed | Kind |
 | --- | --- | ---: | ---: | --- |
 | `AdversarialDrainAuditTest` | `test/AdversarialDrainAudit.t.sol` | 16 | 0 | unit / adversarial |
 | `AdversarialProtocolInvariantTest` | `test/AdversarialDrainAudit.t.sol` | 1 | 0 | invariant |
@@ -54,10 +54,10 @@ Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), r
 | `GasBenchmarks` | `test/GasBenchmarks.t.sol` | 14 | 0 | gas |
 | `GasBenchmarksV2Hook` | `test/GasBenchmarks.t.sol` | 6 | 0 | gas |
 | `InvariantProtocolTest` | `test/InvariantProtocol.t.sol` | 1 | 0 | invariant |
-| `MultiQuoteTaxForkTest` | `test/MultiQuoteTaxForkTest.t.sol` | 7 | 0 | fork |
+| `MultiQuoteTaxForkTest` | `test/MultiQuoteTaxForkTest.t.sol` | 7 | — | fork |
 | `OKPadFeeRouterTest` | `test/OKPadFeeRouter.t.sol` | 8 | 0 | unit |
 | `OKPadHolderDividendsTest` | `test/OKPadHolderDividends.t.sol` | 10 | 0 | unit / fuzz |
-| `OKPadHolderDividendsForkTest` | `test/OKPadHolderDividendsFork.t.sol` | 1 | 0 | fork |
+| `OKPadHolderDividendsForkTest` | `test/OKPadHolderDividendsFork.t.sol` | 1 | — | fork |
 | `OKPadHolderDividendsInvariantTest` | `test/OKPadHolderDividendsInvariant.t.sol` | 1 | 0 | invariant |
 | `OKPadInvariantTest` | `test/OKPadInvariant.t.sol` | 1 | 0 | invariant |
 | `OKPadLpLockerTest` | `test/OKPadLpLocker.t.sol` | 6 | 0 | unit |
@@ -66,23 +66,25 @@ Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), r
 | `OKPadReferralVaultInvariantTest` | `test/OKPadReferralVaultInvariant.t.sol` | 1 | 0 | invariant |
 | `OKPadSecurityEdgeCasesTest` | `test/OKPadSecurityEdgeCases.t.sol` | 18 | 0 | unit / fuzz |
 | `OKPadTaxRouterTest` | `test/OKPadTaxRouter.t.sol` | 6 | 0 | unit |
-| `OKPadV1_1MainnetForkTest` | `test/OKPadV1_1MainnetFork.t.sol` | 1 | 0 | fork |
+| `OKPadV1_1MainnetForkTest` | `test/OKPadV1_1MainnetFork.t.sol` | 1 | — | fork |
 | `OKPadV1_1SecurityFixesTest` | `test/OKPadV1_1SecurityFixes.t.sol` | 8 | 0 | unit / regression |
-| `V1_1LiveForkVerification` | `test/V1_1LiveForkVerification.t.sol` | 4 | 0 | fork |
-| `XLayerMainnetForkTest` | `test/XLayerMainnetForkTest.t.sol` | 8 | 0 | fork |
+| `V1_1LiveForkVerification` | `test/V1_1LiveForkVerification.t.sol` | 4 | — | fork |
+| `XLayerMainnetForkTest` | `test/XLayerMainnetForkTest.t.sol` | 8 | — | fork |
 | `OKPadV2AntiSniperTest` | `test/v2/OKPadV2AntiSniper.t.sol` | 11 | 0 | unit / fuzz |
-| `OKPadV2ForkTest` | `test/v2/OKPadV2Fork.t.sol` | 2 | 0 | fork |
+| `OKPadV2ForkTest` | `test/v2/OKPadV2Fork.t.sol` | 2 | — | fork |
 | `OKPadV2HookTest` | `test/v2/OKPadV2Hook.t.sol` | 10 | 0 | unit / fuzz |
 | `OKPadV2InvariantTest` | `test/v2/OKPadV2Invariant.t.sol` | 1 | 0 | invariant |
 | `OKPadV2SecurityFixesTest` | `test/v2/OKPadV2SecurityFixes.t.sol` | 4 | 0 | unit / regression |
 | `V1_2SecurityHardeningPassTest` | `contracts/test/V1_2SecurityHardeningPass.t.sol` | 9 | 0 | V1.2 fuzz & adversarial regression pass (4,000 fuzz runs) |
-| `V1_2LiveForkVerificationTest` | `contracts/test/V1_2LiveForkVerification.t.sol` | 2 | 0 | Live V1.2 xBTC dual-ordering & PR #77 fork proofs (superseded V1.2 addresses) |
-| `V1_2AllQuotesForkMatrixTest` | `contracts/test/V1_2AllQuotesForkMatrix.t.sol` | 2 | 0 | Live V1.2 29-quote × 2-ordering + 3-preset fork matrix (88 launches, superseded V1.2 addresses) |
+| `V1_2LiveForkVerificationTest` | `contracts/test/V1_2LiveForkVerification.t.sol` | 2 | — | Live V1.2 xBTC dual-ordering & PR #77 fork proofs (superseded V1.2 addresses) |
+| `V1_2AllQuotesForkMatrixTest` | `contracts/test/V1_2AllQuotesForkMatrix.t.sol` | 2 | — | Live V1.2 29-quote × 2-ordering + 3-preset fork matrix (88 launches, superseded V1.2 addresses) |
 | `V1_3SecurityFixesTest` | `contracts/test/V1_3SecurityFixes.t.sol` | 8 | 0 | V1.3 regression tests (executor-only buybacks, per-creator nonce, atomic dividends, TWAP fee collection, parked-fee recovery, NFT rejection) |
-| `V1_3MainnetForkRehearsalTest` | `contracts/test/V1_3MainnetForkRehearsal.t.sol` | 5 | 0 | V1.4 Mainnet 196 fork rehearsal (29 quotes × 2 orderings, atomic dividends, buybacks, fee collection, parked-fee recovery) |
+| `V1_3MainnetForkRehearsalTest` | `contracts/test/V1_3MainnetForkRehearsal.t.sol` | 5 | — | V1.4 Mainnet 196 fork rehearsal (29 quotes × 2 orderings, atomic dividends, buybacks, fee collection, parked-fee recovery) |
 | `V1_4InternalReviewRegressionsTest` | `contracts/test/V1_4InternalReviewRegressions.t.sol` | 5 | 0 | Internal review regression scenarios adapted for CI (V1.2 → V1.3 → V1.4) |
 | `V1_4TwapEnforcementTest` | `contracts/test/V1_4TwapEnforcement.t.sol` | 3 | 0 | V1.4 TWAP floor enforcement on all `LpLocker` fee swap paths |
-| **Total** | **37 suites** | **269** | **0** | 28 non-fork suites = 237; 9 fork suites = 32 |
+| **Total** | **37 suites** | **269** | **0** (non-fork only) | 28 non-fork suites = 237 passed, 0 failed; 9 fork suites = 32 tests (not counted in the Failed column) |
+
+The fork rows list the number of tests in each suite, not a pass count. The fork suites are run separately from CI, and their pass/fail results are recorded per run.
 
 ### CI checks
 
@@ -406,7 +408,7 @@ Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 con
 | **V1.1-01** | `FeeRouter.sol` | `executeBuybackAndBurnQuote` calls `IWOKB(wokb).withdraw(wokbOut)` into `FeeRouter`, which lacked a `receive()` handler and reverted on every ERC-20 quote buyback. | Added WOKB-restricted `receive() external payable { if (msg.sender != wokb) revert OnlyWokb(); }`. | `test_FeeRouter_ReceiveAcceptsWokbUnwrap`, `test_FeeRouter_ReceiveRejectsDirectOKBFromStranger`, `test_FeeRouter_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken`, `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
 | **V1.1-02** | `LpLocker.sol` | `_swapTokenFees` swapped collected token-side LP fees with `amountOutMinimum: 0`, making permissionless `collectFees` sandwichable. | Added overloaded `collectFees(uint256 tokenId, uint256 minQuoteOut)` and `collectFeesForToken(address token, uint256 minQuoteOut)` (preserving 1-arg ABI compatibility) plus an on-chain 5-minute Uniswap V3 `observe([300, 0])` TWAP floor (`MAX_SLIPPAGE_BPS = 500`, 5%). Explicit `minQuoteOut > 0` strictly reverts with `Slippage()`; 1-arg permissionless calls preserve tokens in `pendingTokenFees` if a sandwich breaches the TWAP floor. | `test_LpLocker_CollectFees_ExplicitMinQuoteOutEnforced`, `test_LpLocker_CollectFees_TwapFloorBlocksSandwich`, `test_LpLocker_CollectFees_TwapFloorPassesWhenFairPrice`, `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
 | **V1.1-03** | `FeeRouter.sol` | Permissionless `executeBuybackAndBurn(uint256 minTokensOut)` and `executeBuybackAndBurnQuote(address quote, uint256 minTokensOut)` accepted `minTokensOut == 0`. | Enforced `if (minTokensOut == 0) revert ZeroMinOut();` on both buyback entry points. | `test_FeeRouter_ExecuteBuybackAndBurn_RevertsOnZeroMinOut`, `test_FeeRouter_ExecuteBuybackAndBurnQuote_RevertsOnZeroMinOut`, `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
-| **V1.1-04** | `DeployMainnet.s.sol` | Three xStock quote pairs (`wHOODx`, `wCOINx`, `wAMZNx`) had under $600 pool liquidity on X Layer Mainnet `196`. | Removed `wHOODx`, `wCOINx`, and `wAMZNx` from `DeployMainnet._configureQuotes`, leaving **29 liquid quote pairs** (WOKB + 28 deep ERC-20s). | `DeployMainnet.s.sol` dry-run (`allowedQuoteCount == 29`), `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
+| **V1.1-04** | `DeployMainnet.s.sol` | Three xStock quote pairs (`wHOODx`, `wCOINx`, `wAMZNx`) had very thin stablecoin-side liquidity on X Layer Mainnet `196` (`wHOODx` and `wCOINx` held only a few dollars; `wAMZNx` held about 601 USDG). | Removed `wHOODx`, `wCOINx`, and `wAMZNx` from `DeployMainnet._configureQuotes`, leaving **29 liquid quote pairs** (WOKB + 28 deep ERC-20s). | `DeployMainnet.s.sol` dry-run (`allowedQuoteCount == 29`), `test_Fork_V1_1_ERC20QuoteBuybackUnwrapsWokbAndBurnsMainToken` |
 
 ### V1.1 Slither `0.11.6` & Bytecode Size Results
 - **Slither `0.11.6`:** `0` new High/Critical findings (`2` previously reviewed false positives remain unchanged in `contracts/slither-reviewed.json`: `TaxRouter.sol:106 sellForQuote` and `FeeRouter.sol:263 _buyMainAndBurn`).
@@ -421,4 +423,4 @@ Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 con
 
 ## Live V1.4 X Layer Mainnet (196) Verification & Web QA
 
-See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the live V1.4 deployment and E2E verification launch (`V14STD`, LP `#99915`), exact 70/10/20 fee-split proofs, live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.
+See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the live V1.4 deployment and E2E verification launch (`V14STD`, LP `#99915`) and the exact 70/10/20 fee-split proof. The earlier V1.1 report, [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md), records the live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), the 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.
