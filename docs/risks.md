@@ -14,5 +14,5 @@ There has been **no independent third-party audit yet**. Read these known limits
 
 ## Operational Risks
 
-- **Keeper liveness:** If the dividend keeper stops running, rounds do not close automatically. Holders can still call `syncRewards()`, `closeRound()`, and `claim()` directly on-chain ([run-the-bot](./run-the-bot.md)).
+- **Keeper liveness:** If the dividend keeper stops running, rounds do not close automatically. Holders can still call `syncRewards()` (which also closes a round that is ready) and `claim()` directly on-chain ([source](../contracts/src/HolderDividendPool.sol)) ([run-the-bot](./run-the-bot.md)).
 - **RPC availability:** The web app and CLI rely on X Layer RPC endpoints (`https://rpc.xlayer.tech` and configured fallbacks).

@@ -11,6 +11,6 @@
     "verify:mainnet": "make verify-mainnet",
     "check:rpc": "make check-rpc",
     "sync:addresses": "node scripts/sync-addresses.mjs --write",
-    "verify:docs": "node scripts/sync-addresses.mjs --check && node scripts/check-docs-links.mjs"
+    "verify:docs": "node scripts/sync-addresses.mjs --check && node scripts/check-docs-links.mjs && node scripts/sync-doc-metrics.mjs --check"
   }
 }

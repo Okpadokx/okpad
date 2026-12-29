@@ -4,7 +4,7 @@
 
 V1.5 is live on X Layer Mainnet (`196`), and V1.4 is superseded. This threat model covers V1.5 and, where noted, the earlier V1.4 contracts. It describes what these contracts do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
 
-V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limitations are listed in section 8 and in [`ARCHITECTURE.md`](../overview.md#67-known-v2-limitations-on-develop).
+V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limitations are listed in section 8 and in [section 8](#8-v2-status).
 
 ## 1. Assets
 
@@ -41,7 +41,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 ```
 
 - **On-chain boundary.** OKPad trusts Uniswap V3 contracts and WOKB to behave as specified. It does not trust quote tokens beyond ERC-20 transfers; `SafeERC20` is used for transfers and approvals.
-- **Off-chain boundary.** The web app, SDK, and RPC proxy are convenience layers. A compromised frontend can mislead a user about what they sign, but cannot move funds without a user signature. Users should check the contract addresses in [`DEPLOYMENT_RUNBOOK.md`](../deploy.md).
+- **Off-chain boundary.** The web app, SDK, and RPC proxy are convenience layers. A compromised frontend can mislead a user about what they sign, but cannot move funds without a user signature. Users should check the contract addresses in [Deploy and Release](../deploy.md).
 - **Owner boundary.** The owner key controls launch configuration and the one-time main-token lock. It has no custody over LP or user balances.
 
 ## 4. Non-custodial guarantees (V1.4 and V1.5)
@@ -110,7 +110,7 @@ Live confirmation: all six V1.5 contracts are Sourcify `exact_match` on X Layer 
 | `setQuote` | Enables, disables, or reconfigures quotes for future launches |
 | `setAndLockMainToken` | Chooses the buyback token once |
 | `setBuybackExecutor` (V1.4 only; removed in V1.5) | Rotates the address authorized to execute buyback-and-burn swaps |
-| `setBuybackSchedule`, `setBuybackCallerReward`, `setBuybackPriceGuard`, `setQuoteConversionRoute` (V1.5) | Change automatic buyback cadence, clip sizes, caller reward, TWAP price guard, and quote conversion routes, within fixed on-chain bounds (see [`CONTRACTS.md`](../contracts.md)) |
+| `setBuybackSchedule`, `setBuybackCallerReward`, `setBuybackPriceGuard`, `setQuoteConversionRoute` (V1.5) | Change automatic buyback cadence, clip sizes, caller reward, TWAP price guard, and quote conversion routes, within fixed on-chain bounds (see [Contracts](../contracts.md)) |
 | `transferOwnership` / `renounceOwnership` | Moves or removes owner control. If renounced before the main token is locked, buybacks can never be enabled |
 
 The owner cannot withdraw LP, change splits, alter launched tokens, or seize creator, treasury, or holder dividend balances.
@@ -137,4 +137,4 @@ The owner cannot withdraw LP, change splits, alter launched tokens, or seize cre
 
 ## 8. V2 status
 
-V2 is not deployed and should not be treated as production-ready. Known issues on `develop`: `afterSwap` records V4 tax without collecting it; trader attribution uses the router address; the Anti-MEV swap cap compares against the launch token's total supply; and V2 ERC-20 creator fees are not recognized by `HolderDividendPool`. Details are in [`ARCHITECTURE.md`](../overview.md#67-known-v2-limitations-on-develop).
+V2 is not deployed and should not be treated as production-ready. Known issues on `develop`: `afterSwap` records V4 tax without collecting it; trader attribution uses the router address; the Anti-MEV swap cap compares against the launch token's total supply; and V2 ERC-20 creator fees are not recognized by `HolderDividendPool`. Details are in [section 8](#8-v2-status).

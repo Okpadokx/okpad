@@ -6,7 +6,7 @@ Source: [`keeper/`](../keeper/README.md) and [`dividend-keeper.yml`](../.github/
 
 On each tick, `@okpad/keeper` scans launched tokens from `DirectLaunchFactory` and:
 
-1. Calls `syncRewards()` and `closeRound()` on `HolderDividendPool` instances that meet their reward threshold and round duration.
+1. Calls `syncRewards()` (which also closes a ready round) on `HolderDividendPool` instances that meet their reward threshold and round duration.
 2. Optionally collects LP fees on standard tokens (`KEEPER_COLLECT_STANDARD_TOKENS`) and triggers permissionless `convertQuoteToBuyback` / `pokeBuyback` once `mainToken` is locked (`KEEPER_RUN_BUYBACKS`).
 3. Persists cursor state to `state.json` (synced to the orphan `keeper-state` branch when run in GitHub Actions).
 
@@ -38,4 +38,4 @@ The repository includes a scheduled GitHub Actions workflow ([dividend-keeper.ym
 
 ## Permissionless Fallback
 
-If the bot stops, **holder funds are not stuck**. Any wallet can call `syncRewards()`, `closeRound()`, and `claim()` directly on a token's `HolderDividendPool`, or through the token page on [okpad.family](https://okpad.family).
+If the bot stops, **holder funds are not stuck**. Any wallet can call `syncRewards()` and `claim()` directly on a token's `HolderDividendPool`, or through the token page on [okpad.family](https://okpad.family).

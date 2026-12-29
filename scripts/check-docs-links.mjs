@@ -22,6 +22,7 @@ const SCAN_ROOTS = [
   "mcp/README.md",
   "keeper/README.md",
   "indexer/README.md",
+  "CHANGELOG.md",
 ];
 
 function collectMarkdownFiles(entry) {
@@ -41,6 +42,38 @@ function collectMarkdownFiles(entry) {
 
 function stripCodeBlocks(md) {
   return md.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+}
+
+
+function slug(heading) {
+  return heading
+    .trim()
+    .toLowerCase()
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_~]/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/\s/g, "-");
+}
+
+function anchorsOf(file) {
+  const set = new Set();
+  const txt = fs.readFileSync(file, "utf8").replace(/```[\s\S]*?```/g, "");
+  const seen = {};
+  for (const line of txt.split("\n")) {
+    const m = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line);
+    if (!m) continue;
+    let a = slug(m[2]);
+    if (seen[a] !== undefined) {
+      seen[a] += 1;
+      a = `${a}-${seen[a]}`;
+    } else {
+      seen[a] = 0;
+    }
+    set.add(a);
+  }
+  for (const m of txt.matchAll(/id="([^"]+)"/g)) set.add(m[1]);
+  return set;
 }
 
 const files = SCAN_ROOTS.flatMap(collectMarkdownFiles);
@@ -68,6 +101,11 @@ for (const file of files) {
     const resolved = path.resolve(path.dirname(file), targetPath);
     if (!fs.existsSync(resolved)) {
       errors.push(`${relFile}: broken relative link -> ${rawTarget}`);
+      continue;
+    }
+    const hash = rawTarget.includes("#") ? rawTarget.split("#").slice(1).join("#") : "";
+    if (hash && resolved.endsWith(".md") && !anchorsOf(resolved).has(decodeURIComponent(hash))) {
+      errors.push(`${relFile}: broken anchor -> ${rawTarget}`);
     }
   }
 }

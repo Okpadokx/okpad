@@ -7,10 +7,10 @@ Source: [`HolderDividendFactory.sol`](../contracts/src/HolderDividendFactory.sol
 ## How Rounds Work
 
 1. **Balance-time tracking:** `LaunchpadToken` notifies `HolderDividendPool.onTokenTransfer(from, to, amount)` after each transfer. The pool accumulates each holder's `balance * secondsHeld` within the active round.
-2. **Excluded addresses:** The Uniswap V3 pool, `DirectLaunchFactory`, `TaxRouter`, `LpLocker`, `HolderDividendPool`, `address(0)`, and `0x...dEaD` are excluded from earning dividends.
+2. **Excluded addresses:** These addresses do not earn dividends: `address(0)`, `address(1)`, `0x...dEaD`, the pool itself, `HolderDividendFactory`, the token's Uniswap V3 pool, `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, the Uniswap SwapRouter and position manager, and `TaxRouter` ([source](../contracts/src/HolderDividendPool.sol), [factory](../contracts/src/HolderDividendFactory.sol)).
 3. **Syncing rewards:** Anyone (or the keeper bot) can call `syncRewards()`. It collects LP fees from `LpLocker`, claims the pool's share from `FeeRouter`, and records any newly received quote-asset balance.
-4. **Closing a round:** Anyone can call `closeRound()` once the round meets its minimum duration and reward threshold. The pool snapshots the round's total `eligibleBalanceTime` and total distributable reward, then starts the next round.
-5. **Claiming:** Holders call `claim(roundIds)` or `claimAll()` to withdraw their earned quote asset (OKB or the token's ERC-20 quote asset). No keeper is required; holders can trigger `syncRewards()`, `closeRound()`, and `claim()` directly ([test](../contracts/test/OKPadHolderDividends.t.sol)).
+4. **Closing a round:** `syncRewards()` also closes the active round once it is at least `MIN_ROUND_DURATION` (300 seconds) old and the waiting rewards and total weight are non-zero ([source](../contracts/src/HolderDividendPool.sol)). There is no separate `closeRound()` function. The pool records the round's total weight and reward, then starts the next round.
+5. **Claiming:** Holders call `claim()` to withdraw all of their earned quote asset (OKB or the token's ERC-20 quote asset). Anyone can also call `claimFor(address)` or `batchClaimFor(address[])` to send rewards to holders. No keeper is required; holders can trigger `syncRewards()` and `claim()` directly ([source](../contracts/src/HolderDividendPool.sol), [test](../contracts/test/OKPadHolderDividends.t.sol)).
 
 ## Worked Example in Numbers
 

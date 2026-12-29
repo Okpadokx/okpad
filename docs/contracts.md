@@ -42,4 +42,4 @@ Generated from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) (
 
 ## Compiler and Bytecode Parity
 
-Contracts compile with Solidity `0.8.28`, `evm_version = "paris"`, optimizer enabled (`200` runs), and `via_ir = true` ([foundry.toml](../contracts/foundry.toml)). An automated check in [`scripts/check-evm-opcodes.mjs`](../scripts/check-evm-opcodes.mjs) verifies that compiled bytecode contains no post-Paris opcodes unsupported on X Layer 196.
+Contracts compile with Solidity `0.8.33`, `evm_version = "cancun"`, optimizer enabled (`200` runs), and `via_ir = true` ([foundry.toml](../contracts/foundry.toml)). An automated check in [`scripts/check-evm-opcodes.mjs`](../scripts/check-evm-opcodes.mjs) verifies that compiled bytecode targets Cancun and contains no later opcodes unsupported on X Layer 196.

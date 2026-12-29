@@ -4,10 +4,12 @@ All numbers below come from real command runs on this repository. Never hand-edi
 
 ## Recorded Baseline
 
+<!-- BEGIN:GENERATED_TEST_BASELINE -->
 - **Commit:** `d63846b` (branch `develop`, V1.5 contracts)
 - **Toolchain:** `forge 1.10.1` (`solc 0.8.28`, `evm_version = "paris"`, `via_ir = true`, `optimizer_runs = 200`)
 - **Command:** `cd contracts && forge test --no-match-path "*Fork*" --summary`
 - **Result:** **301 passed, 0 failed, 0 skipped** across **32 test suites**.
+<!-- END:GENERATED_TEST_BASELINE -->
 
 ## Commands
 
@@ -44,6 +46,7 @@ cd ../web && npm ci && node --test test/*.test.mjs lib/__tests__/*.test.ts && np
 
 ## Mainnet V1.5 Deployment Gas (Recorded On-Chain)
 
+<!-- BEGIN:GENERATED_DEPLOY_GAS -->
 Recorded from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) (blocks `79,809,137` to `79,809,153`):
 
 | Contract | Deploy Gas | Block |
@@ -54,5 +57,6 @@ Recorded from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) (b
 | `DirectLaunchFactory` | 3,735,300 | 79,809,145 |
 | `TaxRouter` | 1,161,694 | 79,809,150 |
 | `HolderDividendFactory` + `HolderDividendPool` impl | 3,298,823 | 79,809,153 |
+<!-- END:GENERATED_DEPLOY_GAS -->
 
-Re-run `forge test --gas-report` after any contract change and update this page with the new commit hash.
+Regenerate this page with `node scripts/sync-doc-metrics.mjs --write --forge-log <forge-summary.log>` after contract changes. CI checks the deployment gas table against `deployments/xlayer-196.json`.

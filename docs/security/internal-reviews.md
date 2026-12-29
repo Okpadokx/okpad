@@ -4,7 +4,7 @@
 
 This page records the successive internal engineering security reviews conducted on OKPad prior to public launch, summarizing what each round found, how each finding was fixed, and which automated regression tests verify the fix.
 
-> **Scope note:** Every round below is an **internal engineering security review** performed by the OKPad team using Foundry unit/fuzz/invariant suites, live X Layer Mainnet fork simulations, Slither static analysis, and manual code review. Full risk-to-test traceability is maintained in [`docs/RISK_TO_TEST_MAP.md`](../security/risk-to-test-map.md) and reproduced with `make security-evidence`.
+> **Scope note:** Every round below is an **internal engineering security review** performed by the OKPad team using Foundry unit/fuzz/invariant suites, live X Layer Mainnet fork simulations, Slither static analysis, and manual code review. Full risk-to-test traceability is maintained in [risk-to-test map](./risk-to-test-map.md) and reproduced with `make security-evidence`.
 
 ---
 
@@ -39,7 +39,7 @@ This page records the successive internal engineering security reviews conducted
      - Whenever pool TWAP is available (`>= 60s` oracle history), **every** fee swap path (`_collectFees` and `swapPendingTokenFees`) strictly enforces `effectiveMinOut = max(minQuoteOut, twapMin)`.
      - Whenever TWAP is unavailable (`< 60s` or uninitialized), **only `owner()`** may swap token-side fees without a TWAP floor; creators, fee recipients, and strangers revert with `TwapUnavailable()`.
      - Authorized collectors can still unwind large parked balances in chunks via `swapPendingTokenFees`, with every chunk respecting the 5% TWAP floor.
-- **Known operational item (non-exploit):** Single-EOA ownership (`0xf9CA...bA1A`) remains active during initial launch and is tracked for migration to a Safe multisig in [`docs/MULTISIG_GOVERNANCE.md`](../admin-powers.md).
+- **Known operational item (non-exploit):** Single-EOA ownership (`0xf9CA...bA1A`) remains active during initial launch and is tracked for migration to a Safe multisig in [Admin Powers](../admin-powers.md).
 - **Regression suites:** `contracts/test/V1_4TwapEnforcement.t.sol`, `contracts/test/V1_4InternalReviewRegressions.t.sol`, `contracts/test/V1_3MainnetForkRehearsal.t.sol`.
 
 ---
