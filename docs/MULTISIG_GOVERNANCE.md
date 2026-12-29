@@ -15,7 +15,7 @@ Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | Contract | Address (Chain `196`) | Ownable? | Active Privileged Surface |
 | --- | --- | --- | --- |
 | `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
-| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor`, `transferOwnership`, `renounceOwnership` |
+| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor` (V1.4 only), `transferOwnership`, `renounceOwnership` |
 | `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
 | `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | **No** | None — 100% immutable |
 | `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | **No** | None — 100% immutable |
@@ -48,7 +48,7 @@ Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `DirectLaunchFactory` | `setLaunchFeeOKB(uint256)` | Changes flat OKB launch fee for **future** launches (currently `0.01 OKB`, uncapped on-chain). | A compromised EOA could set an extreme fee to DoS new launches. Does not affect existing tokens or pools. |
 | `DirectLaunchFactory` | `setQuote(address, bool, uint8, uint256, uint256, uint256)` | Adds, updates presets for, or disables quote assets for **future** launches. | A compromised EOA could disable legitimate quotes or allowlist a malicious fee-on-transfer/rebasing ERC-20 quote. |
 | `FeeRouter` | `setAndLockMainToken(address)` | **One-shot** lock setting the buyback-and-burn target token (`mainToken`). Permanently irreversible once called. | A compromised EOA could permanently lock the 20% buyback-and-burn stream to an unintended WOKB launch token. |
-| `FeeRouter` | `setBuybackExecutor(address)` | Rotates the only address allowed to run `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` (currently the deployer). | A compromised EOA could point buybacks at an address it controls; buybacks still only buy and burn the locked main token. |
+| `FeeRouter` | `setBuybackExecutor(address)` (V1.4 only; removed in V1.5) | Rotates the only address allowed to run `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` (currently the deployer). | A compromised EOA could point buybacks at an address it controls; buybacks still only buy and burn the locked main token. |
 | `DirectLaunchFactory`, `FeeRouter`, `LpLocker` | `transferOwnership(address)` / `renounceOwnership()` | Single-step `Ownable` ownership transfer. | A typo in the target address permanently bricks governance (never use `transferOwnership` without verifying target code and Safe signers first). |
 
 ---
@@ -65,7 +65,7 @@ This runbook is written for V1.4. Before it is used for V1.5, account for these 
 | `HolderDividendPool` (V1.5 clones) | none | No owner | `setExcludedContract` and `excludeV3Pool` always revert `ExclusionManagementDisabled()` |
 | `FeeRouter` | `claimTreasuryFees()` / `claimTreasuryFeesQuote(address)` | Permissionless | Anyone, including the owner, can trigger a sweep; funds always go to the immutable `platformTreasury` |
 
-The V1.5 `FeeRouter` also has owner-adjustable buyback settings; see the access-control matrix in [`CONTRACTS.md`](./CONTRACTS.md).
+The V1.5 `FeeRouter` has no `setBuybackExecutor`. Its owner can change the buyback schedule, caller reward, price guard, and quote conversion routes within fixed on-chain bounds; see the access-control matrix in [`CONTRACTS.md`](./CONTRACTS.md).
 
 ## 3. Recommended Governance Architecture on X Layer `196`
 
@@ -177,4 +177,4 @@ Queue and execute a benign no-op proposal (e.g., `setLaunchFeeOKB(10000000000000
 - **Main token lock discipline:** Before queueing `FeeRouter.setAndLockMainToken(mainToken)`, verify on-chain that:
   1. `factory.isLaunchToken(mainToken) == true`
   2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain by the live V1.4 `FeeRouter.setAndLockMainToken`, which reverts `QuoteMismatch()` if the token is not WOKB-quoted (`contracts/src/FeeRouter.sol`). Checking it before queueing the call is still recommended as a pre-flight confirmation.
-  3. The WOKB/mainToken Uniswap V3 pool has active liquidity so executor-only `executeBuybackAndBurn` calls succeed.
+  3. The WOKB/mainToken Uniswap V3 pool has active liquidity so buyback calls succeed (V1.4: executor-only `executeBuybackAndBurn`; V1.5: permissionless `pokeBuyback()`).

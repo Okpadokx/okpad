@@ -109,6 +109,43 @@ The script requires `block.chainid == 196` and performs, in order:
 11. `FeeRouter.setTaxRouter(TaxRouter)` (one-shot).
 12. `DirectLaunchFactory.setDividendFactory(HolderDividendFactory)` (one-shot).
 13. `DirectLaunchFactory.setQuote(...)` for the 28 configured non-WOKB quote assets (29 quotes including WOKB).
+14. `FeeRouter.setQuoteConversionRoute(...)` for the quote conversion routes, through `_configureQuoteConversionRoutes(feeRouter)`. This configures 25 routes: 3 direct 1-hop routes and 22 two-hop routes. Three quotes without a liquid route are left unconfigured.
+
+#### Quote conversion routes configured at deployment
+
+Each call is `setQuoteConversionRoute(quote, poolFee, intermediate, secondPoolFee, maxDeviationBps, minQuoteAmount, maxQuoteAmount)`. All pools use the 500 fee tier. `minQuoteAmount` and `maxQuoteAmount` are in the quote's own units.
+
+| Quote | Route | `maxDeviationBps` | `minQuoteAmount` | `maxQuoteAmount` |
+| --- | --- | ---: | ---: | ---: |
+| USDC | 1-hop → WOKB | 50 | 5 | 2,500 |
+| USDG | 1-hop → WOKB | 50 | 5 | 2,500 |
+| USDT0 | 1-hop → WOKB | 75 | 5 | 1,500 |
+| xBTC | 2-hop → USDG → WOKB | 100 | 0.0001 | 0.03 |
+| xETH | 2-hop → USDG → WOKB | 100 | 0.003 | 1 |
+| xSOL | 2-hop → USDG → WOKB | 100 | 0.08 | 25 |
+| wNVDAx | 2-hop → USDG → WOKB | 150 | 0.035 | 10 |
+| wSPCXx | 2-hop → USDG → WOKB | 150 | 0.03 | 10 |
+| wSPYx | 2-hop → USDG → WOKB | 150 | 0.007 | 2 |
+| wMETAx | 2-hop → USDG → WOKB | 150 | 0.007 | 2 |
+| wMSFTx | 2-hop → USDG → WOKB | 150 | 0.01 | 3 |
+| wTCENTx | 2-hop → USDG → WOKB | 150 | 0.1 | 20 |
+| wBRK.Bx | 2-hop → USDG → WOKB | 150 | 0.008 | 2 |
+| wKOx | 2-hop → USDG → WOKB | 150 | 0.05 | 10 |
+| wANTx | 2-hop → USDG → WOKB | 150 | 0.03 | 5 |
+| wMCDx | 2-hop → USDG → WOKB | 150 | 0.017 | 3 |
+| wMEITx | 2-hop → USDG → WOKB | 150 | 0.5 | 30 |
+| wTTWOx | 2-hop → USDG → WOKB | 150 | 0.025 | 2 |
+| wBABAx | 2-hop → USDG → WOKB | 150 | 0.06 | 2 |
+| wTSLAx | 2-hop → USDC → WOKB | 150 | 0.012 | 4 |
+| wAAPLx | 2-hop → USDC → WOKB | 150 | 0.015 | 4 |
+| wQQQx | 2-hop → USDC → WOKB | 150 | 0.007 | 2 |
+| wPOPMTx | 2-hop → USDC → WOKB | 150 | 0.25 | 80 |
+| wXIAOx | 2-hop → USDC → WOKB | 150 | 1.5 | 450 |
+| wGMEx | 2-hop → USDC → WOKB | 150 | 0.2 | 60 |
+
+Not configured (no liquid V3 route as of Dec 29, 2026): wGOOGLx, wMSTRx, wCRCLx. Their `pendingBuybackQuote` balances stay on `FeeRouter` until the owner configures a route for them.
+
+The route list comes from `contracts/script/DeployMainnet.s.sol`. If a route has to be set or changed after deployment, the owner calls `setQuoteConversionRoute`. The call requires `minQuoteAmount > 0`, `maxQuoteAmount` of 0 (no maximum) or at least the minimum, `maxDeviationBps` from 25 to 1000, and existing pools for every hop (`NoRoute()` otherwise). For a 1-hop route, `intermediate` is `address(0)` and `secondPoolFee` must be 0. Passing `poolFee = 0` disables conversion for that quote.
 
 After the broadcast, the script checks the wiring listed below and `allowedQuoteCount() == 29`.
 
@@ -138,6 +175,7 @@ After the broadcast, the script checks the wiring listed below and `allowedQuote
 - [ ] `FeeRouter.wiringLocked() == true`, `FeeRouter.taxRouterLocked() == true`, `LpLocker.factoryLocked() == true`.
 - [ ] `FeeRouter.platformTreasury() == 0x3679a78B588e75877017875Da74ea62ea966239A`.
 - [ ] `DirectLaunchFactory.allowedQuoteCount() == 29` and `launchFeeOKB() == 0.01 OKB`.
+- [ ] `FeeRouter.quoteConversionRoutes(quote)` matches the 25 configured routes above (`poolFee` 500, the listed intermediate, deviation, minimum, and maximum), and returns `poolFee = 0` for wGOOGLx, wMSTRx, and wCRCLx.
 - [ ] `FeeRouter.mainToken() == address(0)` and `mainTokenLocked() == false`.
 - [ ] Update `deployments/`, `sdk/src/addresses.ts`, and `web/lib/config.ts` together, then run `node scripts/check-manifests.mjs`.
 - [ ] Point the keeper at the V1.5 deployment (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).

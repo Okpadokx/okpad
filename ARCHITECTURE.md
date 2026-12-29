@@ -39,7 +39,7 @@ See [`deployments/xlayer-196.json`](deployments/xlayer-196.json) for deployment 
    - 10% platform treasury (`TREASURY_BPS = 1000`)
    - 20% buyback and burn reserve (`BUYBACK_BPS = 2000`)
 4. Creators call `claimCreatorFees` or `claimCreatorFeesQuote`. The treasury calls `claimTreasuryFees` or `claimTreasuryFeesQuote`.
-5. Buyback and burn uses the main platform token. `mainToken` is currently unset, so the 20% share accumulates in `pendingBuybackOKB`. After the owner calls the one-shot `setAndLockMainToken`, `executeBuybackAndBurn` can buy the main token and burn it.
+5. Buyback and burn uses the main platform token. `mainToken` is currently unset, so the 20% share accumulates in `pendingBuybackOKB`. After the owner calls the one-shot `setAndLockMainToken`, buybacks can run. On V1.4 they were executor-only `executeBuybackAndBurn` calls; on V1.5 anyone can trigger paced buybacks with `pokeBuyback()`, and quote reserves are converted with `convertQuoteToBuyback(address quote)` (see [`docs/FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md)).
 
 ## Optional launch tax
 

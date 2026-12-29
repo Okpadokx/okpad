@@ -143,6 +143,8 @@ const ABI_SIGNATURES = [
   "claimCreatorFees()",
   "claimTreasuryFees()",
   "setAndLockMainToken(address mainToken)",
+  "pokeBuyback()",
+  "convertQuoteToBuyback(address quote)",
 ].join("\n");
 
 export default function DocsPage() {
@@ -430,15 +432,19 @@ export default function DocsPage() {
                   <div className="tabular text-sm font-semibold leading-6 text-ink">20%</div>
                   <div className="text-sm font-semibold leading-6 text-ink">Buyback Reserve</div>
                   <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Accumulates in <code className="text-ink">pendingBuybackOKB</code> to automatically buy back
-                    and burn the Main Platform Token once deployed and locked on-chain.
+                    Accumulates in <code className="text-ink">pendingBuybackOKB</code>. Once the Main Platform Token is locked,
+                    anyone can trigger a paced buyback with <code className="text-ink">pokeBuyback()</code>. The bought tokens
+                    are sent to the dead address{" "}
+                    <code className="text-ink">0x000000000000000000000000000000000000dEaD</code>. Other quote assets are converted to OKB
+                    with <code className="text-ink">convertQuoteToBuyback()</code>, and reserves are also held in{" "}
+                    <code className="text-ink">pendingBuybackQuote</code>.
                   </p>
                 </div>
               </div>
 
               <Callout title="Main Platform Token Status: Unset">
                 {mainTokenUnset(MAIN_TOKEN_ADDRESS)
-                  ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and automatic buyback and burn activates once locked."
+                  ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and automatic buyback and burn remains closed until locked."
                   : "Main Platform Token locked at " + MAIN_TOKEN_ADDRESS + "."}
               </Callout>
             </SectionCard>
