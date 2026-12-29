@@ -132,7 +132,7 @@ contract FeeRouterTest is Test {
         vm.prank(locker);
         router.routeFee{value: 1 ether}(token, creator);
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        router.executeBuybackAndBurn(1);
+        router.executeBuybackAndBurn(0.2 ether, 1);
         assertGt(router.pendingBuybackOKB(), 0);
     }
 
@@ -193,7 +193,7 @@ contract FeeRouterTest is Test {
         vm.expectRevert(FeeRouter.OnlyTreasury.selector);
         router.claimTreasuryFees();
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        router.executeBuybackAndBurn(1);
+        router.executeBuybackAndBurn(1, 1);
     }
 
     function test_MainTokenLockIsOneShot() public {

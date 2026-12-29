@@ -123,7 +123,9 @@ contract OKPadV1_1SecurityFixesTest is Test {
 
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
         // MockSwapRouter: 10_000_000 quote -> 1_000 WOKB -> unwrapped to 1_000 wei OKB -> re-wrapped -> 10_000_000 mainToken
-        uint256 burned = feeRouter.executeBuybackAndBurnQuote(address(quote), 1);
+        bytes memory path = abi.encodePacked(address(quote), uint24(500), address(wokb));
+        vm.prank(owner);
+        uint256 burned = feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, path, 1, 1);
 
         assertGt(burned, 0);
         assertEq(feeRouter.pendingBuybackQuote(address(quote)), 0);
@@ -145,8 +147,9 @@ contract OKPadV1_1SecurityFixesTest is Test {
         vm.prank(address(locker));
         feeRouter.routeFee{value: 1 ether}(mainToken, creator);
 
+        vm.prank(owner);
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurn(0);
+        feeRouter.executeBuybackAndBurn(0.2 ether, 0);
     }
 
     function test_FeeRouter_ExecuteBuybackAndBurnQuote_RevertsOnZeroMinOut() public {
@@ -161,8 +164,9 @@ contract OKPadV1_1SecurityFixesTest is Test {
         feeRouter.routeFeeToken(quoteToken, creator, address(quote), 10_000_000);
         vm.stopPrank();
 
+        vm.prank(owner);
         vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 0);
+        feeRouter.executeBuybackAndBurnQuote(address(quote), 2_000_000, abi.encodePacked(address(quote), uint24(500), address(wokb)), 1, 0);
     }
 
     // -------------------------------------------------------------------------

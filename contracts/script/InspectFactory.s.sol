@@ -28,7 +28,8 @@ contract InspectFactory is Script {
         console2.log("tokenCount", factory.tokenCount());
         console2.log("allowedQuoteCount", factory.allowedQuoteCount());
         console2.log("launchFeeOKB", factory.launchFeeOKB());
-        console2.log("launchNonce", factory.launchNonce());
+        console2.log("dividendFactory", factory.dividendFactory());
+        console2.log("buybackExecutor", feeRouter.buybackExecutor());
         console2.log("factoryOwner", factory.owner());
         console2.log("wiringLocked", feeRouter.wiringLocked());
         console2.log("taxRouterLocked", feeRouter.taxRouterLocked());

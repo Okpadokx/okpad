@@ -10,6 +10,8 @@ interface ILpLocker {
 
     function TWAP_WINDOW() external view returns (uint32);
 
+    function MIN_TWAP_WINDOW() external view returns (uint32);
+
     function MAX_SLIPPAGE_BPS() external view returns (uint256);
 
     function positionManager() external view returns (address);
@@ -49,6 +51,10 @@ interface ILpLocker {
     function collectFees(uint256 tokenId) external returns (uint256 routedOkb);
 
     function collectFees(uint256 tokenId, uint256 minQuoteOut) external returns (uint256 routedOkb);
+
+    function swapPendingTokenFees(address token, uint256 amountIn, uint256 minQuoteOut)
+        external
+        returns (uint256 quoteOut);
 
     function onERC721Received(address operator, address from, uint256 tokenId, bytes calldata data)
         external

@@ -77,6 +77,10 @@ contract MockV3Pool is IUniswapV3Pool {
         return (sqrtPriceX96, 0, 0, 1, observationCardinalityNext, 0, true);
     }
 
+    function observations(uint256) external view override returns (uint32, int56, uint160, bool) {
+        return (uint32(block.timestamp), 0, 0, true);
+    }
+
     function observe(uint32[] calldata)
         external
         pure

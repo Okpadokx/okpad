@@ -72,11 +72,23 @@ contract MockV3Pool is IUniswapV3Pool {
 
     bool public twapEnabled;
     int24 public twapTick;
+    uint32 public oldestObservationTimestamp;
     uint16 public observationCardinalityNext = 1;
 
     function setTwap(int24 tick_) external {
         twapEnabled = true;
         twapTick = tick_;
+        unchecked {
+            oldestObservationTimestamp = uint32(block.timestamp) - 300;
+        }
+    }
+
+    function setTwapWithAge(int24 tick_, uint32 ageSeconds) external {
+        twapEnabled = true;
+        twapTick = tick_;
+        unchecked {
+            oldestObservationTimestamp = uint32(block.timestamp) - ageSeconds;
+        }
     }
 
     function increaseObservationCardinalityNext(uint16 next) external override {
@@ -87,6 +99,11 @@ contract MockV3Pool is IUniswapV3Pool {
 
     function slot0() external view override returns (uint160, int24, uint16, uint16, uint16, uint8, bool) {
         return (sqrtPriceX96, 0, 0, 1, observationCardinalityNext, 0, true);
+    }
+
+    function observations(uint256) external view override returns (uint32, int56, uint160, bool) {
+        if (!twapEnabled) return (uint32(block.timestamp), 0, 0, true);
+        return (oldestObservationTimestamp, 0, 0, true);
     }
 
     function observe(uint32[] calldata secondsAgos)
@@ -272,7 +289,19 @@ contract MockSwapRouter is ISwapRouter02 {
         IERC20(params.tokenOut).transfer(params.recipient, amountOut);
     }
 
-    function exactInput(ExactInputParams calldata) external payable override returns (uint256) {
-        revert("MockRouter: unused");
+    function exactInput(ExactInputParams calldata params) external payable override returns (uint256 amountOut) {
+        require(params.path.length >= 43, "MockRouter: short path");
+        address tokenIn = address(bytes20(params.path[0:20]));
+        address tokenOut = address(bytes20(params.path[params.path.length - 20:params.path.length]));
+        IERC20(tokenIn).transferFrom(msg.sender, address(this), params.amountIn);
+        if (tokenIn == wokb) {
+            amountOut = params.amountIn * 10_000;
+        } else {
+            amountOut = params.amountIn / 10_000;
+        }
+        uint256 avail = IERC20(tokenOut).balanceOf(address(this));
+        if (amountOut > avail) amountOut = avail;
+        require(amountOut >= params.amountOutMinimum && amountOut > 0, "MockRouter: slippage");
+        IERC20(tokenOut).transfer(params.recipient, amountOut);
     }
 }
