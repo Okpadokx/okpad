@@ -6,12 +6,12 @@ OKPad V1.4 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chai
 
 | Contract | Role | Mainnet address |
 | --- | --- | --- |
-| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0xB168b75fb978f0133A414F75a351142eF78Af874` |
-| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` |
-| `FeeRouter` | Splits collected fees and holds claimable balances | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` |
-| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` |
-| `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` |
-| `HolderDividendPool` (implementation) | Template for per-token dividend pools (V1.4 live: staking; V1.5: automatic on-chain time-weighted rounds with keeper push + `claim()` fallback) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` |
+| `DirectLaunchFactory` | Creates the ERC-20, creates or reuses the Uniswap V3 1% pool, mints the single-sided position, charges the launch fee, and stores launch metadata | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` |
+| `LpLocker` | Holds each launch LP NFT permanently and collects pool fees | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` |
+| `FeeRouter` | Splits collected fees and holds claimable balances | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` |
+| `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` |
+| `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x874383527c3d2a4284F0CeC661631B8ef2452661` |
+| `HolderDividendPool` (implementation) | Template for per-token dividend pools (V1.4 live: staking; V1.5: automatic on-chain time-weighted rounds with keeper push + `claim()` fallback) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` |
 | `LaunchpadTokenDeployer` *(V1.5)* | Extracted CREATE2 deployer for `LaunchpadToken` (`setFactory`, `predict`, `deploy`) giving `DirectLaunchFactory` EIP-170 headroom | Pre-deploy (V1.5) |
 | Platform Treasury | Receives the 10% treasury share and the launch fee | `0x3679a78B588e75877017875Da74ea62ea966239A` |
 

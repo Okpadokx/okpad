@@ -2,6 +2,21 @@
 
 All notable changes to OKPad are documented in this file.
 
+## [1.8.0] - 2026-12-29
+
+### OKPad V1.5 on X Layer Mainnet 196
+- **Cancun launch fix:** contracts compiled for `cancun` so non-OKB quoted launches work on X Layer 196; CI opcode guard added.
+- **LaunchpadTokenDeployer:** dedicated CREATE2 deployer for `LaunchpadToken`; `LaunchpadToken` transfer hook notifies dividend pools.
+- **Automatic holder dividends:** no staking; on-chain time-weighted rounds (minimum 300 seconds), full-exit forfeiture, permissionless keeper payouts, `claim()` fallback, 90-day expiry for undeliverable payouts.
+- **Permissionless treasury sweep** and **automatic TWAP-guarded buyback & burn** to `0x…dEaD` after the main token is locked.
+- **Deployment:** blocks `79,809,137`–`79,809,277`; all 7 contracts are Sourcify `exact_match` (the `HolderDividendPool` implementation matches on runtime bytecode); live E2E 126/126 checks passed, including a USDC-quoted launch, an automatic-dividend launch, and a taxed OKB launch.
+
+### Web, Tools & Docs
+- Manifest, ABIs, web, SDK, CLI, MCP, indexer, and keeper wired to V1.5; V1.4 kept as `previousV1_4`.
+- Keeper (`keeper/`), `dividend-keeper` and `metrics-snapshot` workflows, `/analytics` page and `/api/metrics`.
+- V1.5 live E2E verification tokens (V15USD, V15DIV, V15TAX) added to `HIDDEN_EXPLORE_TOKENS`.
+- Launch and action errors show inline next to the button, with invalid launch fields marked in red and a short instruction.
+
 ## [1.7.0] - 2026-12-29
 
 ### Security & Contracts (OKPad V1.4 on X Layer Mainnet 196)

@@ -10,7 +10,7 @@
 - **Source revision documented:** `main` at v1.7.0 (OKPad V1.4 contracts). Section 1 was re-executed on this revision. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
-- **V1.4 deployment status:** OKPad V1.4 was deployed to X Layer Mainnet `196` on December 29, 2026 (blocks `79,791,453`–`79,791,529`), superseding V1.3 (and the earlier V1.2 deployment from [#92](https://github.com/Okpadokx/okpad/pull/92), `e92a7ca`), with 6/6 Sourcify v2 `exact_match` and verified runtime + CBOR bytecode parity against `contracts/src/`. Live verification receipts: [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
+- **V1.4 deployment status:** OKPad V1.4 was deployed to X Layer Mainnet `196` on December 29, 2026 (blocks `79,809,137`–`79,809,277`), superseding V1.3 (and the earlier V1.2 deployment from [#92](https://github.com/Okpadokx/okpad/pull/92), `e92a7ca`), with 6/6 Sourcify v2 `exact_match` and verified runtime + CBOR bytecode parity against `contracts/src/`. Live verification receipts: [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
 - **Prior internal review:** [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) covers the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
@@ -254,7 +254,7 @@ The sections below are the previous report text. Its Foundry totals (**97 passed
 
 ## 1. Historical V1 X Layer Mainnet (`196`) Contracts (Superseded by V1.1 in PR #68)
 
-> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.4** (`DirectLaunchFactory` `0xB168b75fb978f0133A414F75a351142eF78Af874`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.4** (`DirectLaunchFactory` `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
 | Contract | Address | Sourcify Status | On-Chain State (Verified Dec 28, 2026) |
 | --- | --- | --- | --- |

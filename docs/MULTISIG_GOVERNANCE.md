@@ -14,12 +14,12 @@ Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` 
 
 | Contract | Address (Chain `196`) | Ownable? | Active Privileged Surface |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
-| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor` (V1.4 only), `transferOwnership`, `renounceOwnership` |
-| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
-| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | **No** | None — 100% immutable |
-| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | **No** | None — 100% immutable |
-| `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | **No** | None — 100% immutable (implementation locked in constructor) |
+| `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
+| `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor` (V1.4 only), `transferOwnership`, `renounceOwnership` |
+| `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
+| `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | **No** | None — 100% immutable |
+| `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | **No** | None — 100% immutable |
+| `HolderDividendPool` (impl) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | **No** | None — 100% immutable (implementation locked in constructor) |
 
 > **Note on undeployed contracts:** `ReferralVault` (`contracts/src/ReferralVault.sol`, not deployed in V1.4) already uses `Ownable2Step` with `setReferralBps` and `setAuthorizedRouter`. If deployed in a future release, deploy it directly with the Safe/Timelock as `initialOwner`.
 
@@ -38,7 +38,7 @@ Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `FeeRouter` | 70/10/20 fee split & `platformTreasury` | **Hardcoded `immutable` / constants** | **Zero** — owner cannot alter the split or redirect treasury or creator fees |
 | `LaunchpadToken` | Supply (`1,000,000,000`), transfers, no mint/pause/blacklist | **Permanently immutable** | **Zero** — tokens are freely transferable ERC-20s |
 | `TaxRouter` | Extra launch tax cap (`<= 500` bps) & per-token tax | **Permanently immutable** | **Zero** — no owner functions exist |
-| `DirectLaunchFactory` | `setDividendFactory(address)` | **Locked** (`dividendFactoryLocked == true`, set to `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca`) | **Zero** — reverts with `DividendFactoryAlreadySet()` |
+| `DirectLaunchFactory` | `setDividendFactory(address)` | **Locked** (`dividendFactoryLocked == true`, set to `0x874383527c3d2a4284F0CeC661631B8ef2452661`) | **Zero** — reverts with `DividendFactoryAlreadySet()` |
 | `HolderDividendFactory` / `HolderDividendPool` | 100% binary creator-share routing, same-block unstake guard | **Permanently immutable** | **Zero** — no owner functions exist |
 
 ### 2.2 Active Governable Functions (Require Multisig + Timelock Protection)
@@ -101,9 +101,9 @@ Set environment variables (never commit private keys or shell history):
 
 ```bash
 export RPC_URL="https://rpc.xlayer.tech"
-export FACTORY="0xB168b75fb978f0133A414F75a351142eF78Af874"
-export FEE_ROUTER="0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8"
-export LP_LOCKER="0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb"
+export FACTORY="0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529"
+export FEE_ROUTER="0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a"
+export LP_LOCKER="0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060"
 export TARGET_OWNER="<SAFE_OR_TIMELOCK_ADDRESS>"
 ```
 

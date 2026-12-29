@@ -24,7 +24,7 @@ const NORMAL2 = "0x2222222222222222222222222222222222222222";
 const HIDDEN = [V12TEST, V12DIV, V13STD, V13DIV, V14STD, V14TSTD, V14TDIV, V14TTAX];
 
 test("HIDDEN_EXPLORE_TOKENS lists the internal pre-launch verification tokens", () => {
-  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 8);
+  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 11);
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13STD));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13DIV));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14STD));
@@ -33,6 +33,9 @@ test("HIDDEN_EXPLORE_TOKENS lists the internal pre-launch verification tokens", 
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14TTAX));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12TEST));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12DIV));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has("0xf23b54765beb6cf53ce9d58d7e2a4e3e0eb0d723")); // V15USD
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has("0x1c3bc7a3557321b1a1b154ac811610e21cb86be1")); // V15DIV
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has("0x9b3a9c20c583b1f050088fa073cbb634a507badc")); // V15TAX
 });
 
 test("isHiddenExploreToken matches the V1.2 and V1.3 verification tokens case-insensitively", () => {
