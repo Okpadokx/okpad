@@ -1,0 +1,79 @@
+name: V1.6 fork suites (throwaway)
+
+on:
+  push:
+    branches: [ci/v1.6-fork-run]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fork:
+    name: ${{ matrix.target }} / ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [v16, v15]
+        suite:
+          - AutoBuybackFork
+          - MultiQuoteTaxForkTest
+          - OKPadHolderDividendsFork
+          - OKPadV1_1MainnetFork
+          - V1_1LiveForkVerification
+          - V1_2AllQuotesForkMatrix
+          - V1_2LiveForkVerification
+          - V1_3MainnetForkRehearsal
+          - V1_5AllQuotesOnePercentFeeFork
+          - V1_5AutoDividendsE2EFork
+          - V1_6OwnerSafetyFork
+          - XLayerMainnetForkTest
+        exclude:
+          - target: v15
+            suite: V1_6OwnerSafetyFork
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target == 'v16' && '7e067468ecd29fef089c91f85d9cbf130fb15c97' || 'a7fbf56639f17d4d319a5f66e6d4a7401205a8b7' }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Pick a working X Layer RPC
+        id: rpc
+        run: |
+          forge --version
+          for u in https://rpc.xlayer.tech https://xlayerrpc.okx.com; do
+            cid=$(cast chain-id --rpc-url "$u" 2>/dev/null || true)
+            echo "$u -> chain id ${cid:-none}"
+            if [ "$cid" = "196" ]; then echo "url=$u" >> "$GITHUB_OUTPUT"; exit 0; fi
+          done
+          echo "No X Layer RPC reachable"; exit 1
+      - name: Build
+        run: forge build
+      - name: Run suite WITH fork
+        run: |
+          set +e
+          echo "RPC: ${{ steps.rpc.outputs.url }}"
+          forge test --match-path "test/${{ matrix.suite }}.t.sol" --fork-url "${{ steps.rpc.outputs.url }}" -vvv 2>&1 | tee fork.log
+          echo "exit=${PIPESTATUS[0]}" | tee fork.exit
+      - name: Run suite WITHOUT fork (control, shows silent-skip gas)
+        run: |
+          set +e
+          forge test --match-path "test/${{ matrix.suite }}.t.sol" -vv 2>&1 | tee nofork.log
+          echo "exit=${PIPESTATUS[0]}" | tee nofork.exit
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}-${{ matrix.suite }}
+          path: |
+            contracts/fork.log
+            contracts/fork.exit
+            contracts/nofork.log
+            contracts/nofork.exit
+          if-no-files-found: warn
