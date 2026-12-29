@@ -541,27 +541,36 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
         uint32 window = availableAge < TWAP_WINDOW ? availableAge : TWAP_WINDOW;
 
-        uint32[] memory secondsAgos = new uint32[](2);
+        uint32[] memory secondsAgos = new uint32[](3);
         secondsAgos[0] = window;
-        secondsAgos[1] = 0;
+        secondsAgos[1] = MIN_TWAP_WINDOW;
+        secondsAgos[2] = 0;
 
         try IUniswapV3Pool(pool).observe(secondsAgos) returns (
             int56[] memory tickCumulatives,
             uint160[] memory
         ) {
-            if (tickCumulatives.length < 2) return (0, false);
-            int56 tickDelta = tickCumulatives[1] - tickCumulatives[0];
-            int56 w = int56(uint56(window));
-            int24 twapTick = int24(tickDelta / w);
-            if (tickDelta < 0 && (tickDelta % w != 0)) {
-                twapTick--;
-            }
-
-            uint160 sqrtPriceX96 = LaunchMath.getSqrtRatioAtTick(twapTick);
+            if (tickCumulatives.length < 3) return (0, false);
+            uint160 longSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[0], window);
+            uint160 shortSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[1], MIN_TWAP_WINDOW);
+            // Use whichever average values the launch token higher, so a lagging long average
+            // cannot let fees be sold far below a recently risen price.
+            bool useShort = token < quote ? shortSqrt > longSqrt : shortSqrt < longSqrt;
+            uint160 sqrtPriceX96 = useShort ? shortSqrt : longSqrt;
             return (sqrtPriceX96, true);
         } catch {
             return (0, false);
         }
+    }
+
+    /// @dev Average price over `window` seconds from a tick-cumulative delta, rounding the tick toward negative infinity.
+    function _sqrtFromCumulative(int56 tickDelta, uint32 window) internal pure returns (uint160) {
+        int56 w = int56(uint56(window));
+        int24 twapTick = int24(tickDelta / w);
+        if (tickDelta < 0 && (tickDelta % w != 0)) {
+            twapTick--;
+        }
+        return LaunchMath.getSqrtRatioAtTick(twapTick);
     }
 
     function _quoteFromSqrtPrice(uint256 amountIn, uint160 sqrtPriceX96, bool tokenIsToken0)
@@ -592,7 +601,9 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
         pure
         returns (uint256)
     {
-        uint256 expectedQuoteOut = _quoteFromSqrtPrice(amountIn, twapSqrtPriceX96, tokenIsToken0);
+        // The pool takes its fee from the input, so the floor must be based on the amount actually swapped.
+        uint256 amountInAfterFee = Math.mulDiv(amountIn, 1_000_000 - uint256(POOL_FEE), 1_000_000);
+        uint256 expectedQuoteOut = _quoteFromSqrtPrice(amountInAfterFee, twapSqrtPriceX96, tokenIsToken0);
         return (expectedQuoteOut * (BPS_DENOMINATOR - MAX_SLIPPAGE_BPS)) / BPS_DENOMINATOR;
     }
 
