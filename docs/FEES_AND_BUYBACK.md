@@ -42,7 +42,7 @@ Current V1.4 fee-split proofs are recorded in [`docs/V1_4_MAINNET_VERIFICATION.m
 ## 4. Buyback & Burn Reserve
 - The 20% buyback share accumulates in `FeeRouter.pendingBuybackOKB` (or `pendingBuybackQuote[quote]` for non-OKB quotes).
 - While `mainTokenLocked == false`, the V1.5 buyback calls `pokeBuyback()` and `convertQuoteToBuyback(address quote)` revert with `MainTokenNotLocked()` and funds remain safely segregated on `FeeRouter`.
-- Once the platform main token is locked via one-shot `setAndLockMainToken(address)`, anyone can trigger paced buybacks with `pokeBuyback()` and convert quote reserves to OKB with `convertQuoteToBuyback(address quote)`. On V1.4 (live today), buybacks were executor-only `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` calls; V1.5 removes that executor path. See "V1.5 Automatic Buyback & Burn" below.
+- Once the platform main token is locked via one-shot `setAndLockMainToken(address)`, anyone can trigger paced buybacks with `pokeBuyback()` and convert quote reserves to OKB with `convertQuoteToBuyback(address quote)`. On V1.4 (the previous deployment), buybacks were executor-only `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` calls; V1.5 removes that executor path. See "V1.5 Automatic Buyback & Burn" below.
 - **V1.5 treasury sweeps:** `FeeRouter.claimTreasuryFees()` and `claimTreasuryFeesQuote(address quote)` can be called by anyone. They always send the accrued treasury share to the immutable `platformTreasury`, so the payout bot can forward treasury fees without holding any treasury authority.
 
 ### V1.5 Automatic Buyback & Burn

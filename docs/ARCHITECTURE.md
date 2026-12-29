@@ -4,7 +4,7 @@ Technical specification of the OKPad protocol on X Layer. Every constant, formul
 
 OKPad has two generations:
 
-- **V1.4 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Six core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).
+- **V1.5 (live on Mainnet 196):** direct-to-Uniswap V3 launches. Seven core addresses are deployed and Sourcify exact-match verified (see [`DEPLOYMENT_RUNBOOK.md`](./DEPLOYMENT_RUNBOOK.md)).
 - **V2 (in the repository, not deployed):** a Uniswap V4 hook design (`contracts/src/v2/`). Nothing in V2 holds mainnet funds today.
 
 ## 1. Components
@@ -17,8 +17,8 @@ OKPad has two generations:
 | `FeeRouter` | `contracts/src/FeeRouter.sol` | Splits collected fees 70 / 10 / 20, holds claimable balances, runs buyback-and-burn once a main token is locked | Yes |
 | `TaxRouter` | `contracts/src/TaxRouter.sol` | Optional launch-time extra tax (0–5%) on swaps routed through it | Yes |
 | `HolderDividendFactory` | `contracts/src/HolderDividendFactory.sol` | Deploys deterministic EIP-1167 `HolderDividendPool` clones with CREATE2 | Yes |
-| `LaunchpadTokenDeployer` *(V1.5)* | `contracts/src/LaunchpadTokenDeployer.sol` | Extracted CREATE2 deployer for `LaunchpadToken` (one-shot `setFactory`, `predict`, `deploy`) keeping `DirectLaunchFactory` under EIP-170 | Pre-deploy (V1.5) |
-| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token dividend pool (V1.4 live: staking vault; V1.5: automatic on-chain time-weighted rounds with wallet push payouts and `claim()` fallback) | Yes (V1.4 impl; V1.5 pre-deploy) |
+| `LaunchpadTokenDeployer` *(V1.5)* | `contracts/src/LaunchpadTokenDeployer.sol` | Extracted CREATE2 deployer for `LaunchpadToken` (one-shot `setFactory`, `predict`, `deploy`) keeping `DirectLaunchFactory` under EIP-170 | Yes (V1.5) |
+| `HolderDividendPool` | `contracts/src/HolderDividendPool.sol` | Per-token dividend pool (V1.4 live: staking vault; V1.5: automatic on-chain time-weighted rounds with wallet push payouts and `claim()` fallback) | Yes (V1.5 impl) |
 | `LaunchMath` | `contracts/src/libraries/LaunchMath.sol` | Fixed-point tick and sqrt-price helpers for non-WOKB quote ranges | Library (linked into the factory) |
 | `OKPadV2Factory` | `contracts/src/v2/OKPadV2Factory.sol` | Registers and initializes V4 pools through `OKPadV2Hook` | No |
 | `OKPadV2Hook` | `contracts/src/v2/OKPadV2Hook.sol` | V4 hook: LP removal lock, anti-snipe fee decay, modules, fee accounting | No |

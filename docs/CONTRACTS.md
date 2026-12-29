@@ -1,6 +1,6 @@
-# OKPad Smart Contract Architecture (V1.4)
+# OKPad Smart Contract Architecture (V1.5)
 
-OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainnet (Chain ID 196)**. Every launched token mints a fixed supply directly into a single-sided 1% fee-tier Uniswap V3 pool with its LP NFT permanently locked in `LpLocker`.
+OKPad V1.5 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainnet (Chain ID 196)**. Every launched token mints a fixed supply directly into a single-sided 1% fee-tier Uniswap V3 pool with its LP NFT permanently locked in `LpLocker`.
 
 ## Live Mainnet (196) Contracts
 
@@ -82,5 +82,5 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 
 | Scope | Contracts | Mainnet 196 Status |
 | --- | --- | --- |
-| **Live Production (V1.4)** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl) | **Deployed & Sourcify v2 `exact_match`** (byte-for-byte parity with `contracts/src/` at the V1.4 commit `2d3f7ad` verified by `scripts/verify-live-mainnet.mjs`) |
+| **Live Production (V1.5)** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl), `LaunchpadTokenDeployer` | **Deployed & Sourcify v2 `exact_match`** (runtime bytecode of the deployed V1.5 contracts matches the V1.5 source `87aaa47`; the `HolderDividendPool` implementation matches on runtime bytecode) |
 | **Undeployed / Reference Only** | `contracts/src/v2/*` (`OKPadV2Hook`, `OKPadV2Factory`), `contracts/src/ReferralVault.sol` | **Not deployed on Mainnet 196** (tested in Foundry only) |

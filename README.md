@@ -19,8 +19,8 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
 - **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)
 - **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
-- **V1.4 Live Mainnet Verification & QA (currently deployed):** [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md)
-- **V1.5 Mainnet Verification & QA (draft, pre-deploy):** [`docs/V1_5_MAINNET_VERIFICATION.md`](./docs/V1_5_MAINNET_VERIFICATION.md)
+- **V1.4 Live Mainnet Verification & QA (previous deployment, superseded by V1.5):** [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md)
+- **V1.5 Mainnet Verification & QA (currently deployed):** [`docs/V1_5_MAINNET_VERIFICATION.md`](./docs/V1_5_MAINNET_VERIFICATION.md)
 - **Internal Security Review History (V1.1 → V1.5 + App):** [`docs/INTERNAL_REVIEW_HISTORY.md`](./docs/INTERNAL_REVIEW_HISTORY.md)
 - **Risk-to-Test Map (internal verification):** [`docs/RISK_TO_TEST_MAP.md`](./docs/RISK_TO_TEST_MAP.md), regenerated with `make security-evidence`
 
@@ -58,7 +58,7 @@ flowchart LR
 
 Every core Solidity contract, library, and planned V2 Uniswap V4 hook is directly inspectable below:
 
-### V1.4 Core Contracts (Live on X Layer Mainnet `196`)
+### V1.5 Core Contracts (Live on X Layer Mainnet `196`)
 
 Line counts in this table are for the V1.4 sources at commit [`2d3f7ad`](https://github.com/Okpadokx/okpad/commit/2d3f7ad). The current `contracts/src/` files are the V1.5 sources and have different line counts.
 
@@ -119,7 +119,7 @@ All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified on X La
 | `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.4 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
 | `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 9 tools for live X Layer Mainnet `196` reads, V2 fee/config checks, and unsigned transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, Holder Dividends UI, ABI sync check, and Playwright E2E scripts |
-| `deployments/` | Machine-readable Mainnet `196` V1.4 deployment manifest, 29-quote registry, and live on-chain verification receipts |
+| `deployments/` | Machine-readable Mainnet `196` V1.5 deployment manifest (V1.4 kept as `previousV1_4`), 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
 | `keeper/` | Off-chain keeper for V1.5 automatic holder dividends, standard-token LP fee collection, and treasury fee sweeps (see [`keeper/README.md`](./keeper/README.md)) |

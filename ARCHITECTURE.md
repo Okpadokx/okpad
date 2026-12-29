@@ -12,7 +12,7 @@ OKPad V1.4 launches tokens directly into Uniswap V3 on OKX X Layer Mainnet (chai
 | `TaxRouter` | Applies the optional immutable launch tax on OKPad-routed buys and sells | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` |
 | `HolderDividendFactory` | Creates a deterministic dividend pool for each token with Holder Dividends enabled | `0x874383527c3d2a4284F0CeC661631B8ef2452661` |
 | `HolderDividendPool` (implementation) | Template for per-token dividend pools (V1.4 live: staking; V1.5: automatic on-chain time-weighted rounds with keeper push + `claim()` fallback) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` |
-| `LaunchpadTokenDeployer` *(V1.5)* | Extracted CREATE2 deployer for `LaunchpadToken` (`setFactory`, `predict`, `deploy`) giving `DirectLaunchFactory` EIP-170 headroom | Pre-deploy (V1.5) |
+| `LaunchpadTokenDeployer` *(V1.5)* | Extracted CREATE2 deployer for `LaunchpadToken` (`setFactory`, `predict`, `deploy`) giving `DirectLaunchFactory` EIP-170 headroom | Yes (V1.5) |
 | Platform Treasury | Receives the 10% treasury share and the launch fee | `0x3679a78B588e75877017875Da74ea62ea966239A` |
 
 See [`deployments/xlayer-196.json`](deployments/xlayer-196.json) for deployment transactions.
