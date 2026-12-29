@@ -60,6 +60,10 @@ contract ReferralVault is Ownable2Step, ReentrancyGuard, IReferralVault {
     /// @dev Anyone can call. Never reverts.
     mapping(address => mapping(address => uint256)) public totalClaimed;
 
+    /// @notice Sets initialOwner as owner and stores the initial referral share in basis points.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Reverts with OwnableInvalidOwner if initialOwner is zero, or ReferralBpsExceedsMax if initialReferralBps
+    ///      exceeds MAX_REFERRAL_BPS.
     constructor(address initialOwner, uint256 initialReferralBps) Ownable(initialOwner) {
         if (initialOwner == address(0)) revert ZeroAddress();
         if (initialReferralBps > MAX_REFERRAL_BPS) {

@@ -43,6 +43,9 @@ contract TaxRouter is ReentrancyGuard {
     event TaxedBuy(address indexed token, address indexed buyer, uint256 quoteIn, uint256 taxQuote, uint256 tokensOut);
     event TaxedSell(address indexed token, address indexed seller, uint256 tokensIn, uint256 taxQuote, uint256 quoteOut);
 
+    /// @notice Sets the launch factory, fee router, swap router and WOKB used for taxed swaps.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Reverts with ZeroAddress if any address argument is zero.
     constructor(address factory_, address feeRouter_, address swapRouter_, address wokb_) {
         if (factory_ == address(0) || feeRouter_ == address(0) || swapRouter_ == address(0) || wokb_ == address(0)) {
             revert ZeroAddress();

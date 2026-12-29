@@ -22,6 +22,10 @@ contract LaunchpadToken is ERC20, ERC20Burnable, ILaunchpadToken {
     /// @dev Anyone can call. Never reverts.
     address public override dividendPool;
 
+    /// @notice Creates a token with the given name and symbol, records its factory and mints the entire MAX_SUPPLY to
+    ///         that factory.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Reverts with ZeroAddress if factory_ is zero.
     constructor(string memory name_, string memory symbol_, address factory_) ERC20(name_, symbol_) {
         if (factory_ == address(0)) revert ZeroAddress();
         factory = factory_;

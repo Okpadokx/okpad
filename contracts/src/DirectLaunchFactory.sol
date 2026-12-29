@@ -197,6 +197,10 @@ contract DirectLaunchFactory is Ownable2Step, ReentrancyGuard, IDirectLaunchFact
     event InitialBuy(address indexed token, address indexed buyer, uint256 okbIn, uint256 tokensOut);
     event InitialQuoteBuy(address indexed token, address indexed buyer, uint256 quoteIn, uint256 tokensOut);
 
+    /// @notice Sets the owner and protocol contracts and enables WOKB as a quote asset with 18 decimals and starting
+    ///         market caps of 32, 100 and 200 OKB.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Reverts with OwnableInvalidOwner if owner_ is zero, or ZeroAddress if any other address argument is zero.
     constructor(
         address owner_,
         address feeRouter_,

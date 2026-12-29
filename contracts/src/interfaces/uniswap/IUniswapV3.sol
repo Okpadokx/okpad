@@ -14,6 +14,7 @@ interface IUniswapV3Factory {
     /// @dev Anyone can call.
     /// @param fee Pool fee tier.
     /// @return Tick spacing for that fee tier.
+    /// @dev Never reverts for valid inputs; returns zero for an unsupported fee tier.
     function feeAmountTickSpacing(uint24 fee) external view returns (int24);
 }
 
@@ -21,14 +22,17 @@ interface IUniswapV3Pool {
     /// @notice First token of the pool, the lower address.
     /// @dev Anyone can call.
     /// @return Token0 address.
+    /// @dev Never reverts for valid inputs.
     function token0() external view returns (address);
     /// @notice Second token of the pool, the higher address.
     /// @dev Anyone can call.
     /// @return Token1 address.
+    /// @dev Never reverts for valid inputs.
     function token1() external view returns (address);
     /// @notice Fee tier of the pool.
     /// @dev Anyone can call.
     /// @return Fee tier.
+    /// @dev Never reverts for valid inputs.
     function fee() external view returns (uint24);
     /// @notice Current pool state, including the current price and tick.
     /// @dev Anyone can call.
@@ -39,6 +43,7 @@ interface IUniswapV3Pool {
     /// @return observationCardinalityNext Number of observation slots requested.
     /// @return feeProtocol Protocol fee setting.
     /// @return unlocked Whether the pool is unlocked.
+    /// @dev Never reverts for valid inputs.
     function slot0()
         external
         view
@@ -84,6 +89,7 @@ interface IUniswapV3Pool {
     /// @notice Requests more observation slots so the pool can store a longer price history.
     /// @dev Anyone can call.
     /// @param observationCardinalityNext Requested number of slots. Ignored if not above the current request.
+    /// @dev Never reverts for valid inputs; requests that do not increase the current value are ignored.
     function increaseObservationCardinalityNext(uint16 observationCardinalityNext) external;
 }
 
@@ -265,11 +271,13 @@ interface IWOKB {
     /// @param spender Address allowed to spend.
     /// @param amount Allowance.
     /// @return True on success.
+    /// @dev Never reverts for valid inputs.
     function approve(address spender, uint256 amount) external returns (bool);
     /// @notice WOKB balance of an account.
     /// @dev Anyone can call.
     /// @param account Account to check.
     /// @return WOKB balance.
+    /// @dev Never reverts for valid inputs.
     function balanceOf(address account) external view returns (uint256);
     /// @notice Sends WOKB from the caller to `to`.
     /// @dev Anyone holding enough WOKB can call.
