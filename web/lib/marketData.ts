@@ -10,6 +10,7 @@ import { DEPLOY_BLOCK, LP_LOCKER_ADDRESS, MULTICALL3, ZERO_ADDRESS } from "./con
 import {
   DEFAULT_TIMEFRAME,
   computeTopHolders,
+  coversBlocks,
   DEAD_ADDRESS,
   mergeTrades,
   parseMultiPoolsResponse,
@@ -60,6 +61,10 @@ export type TokenMarketPayload = {
   trades: MarketTrade[];
   holders: TokenHolder[];
   top10Pct: number;
+  /** Wallets with a balance, without the pool, the locker and burn addresses. */
+  holderCount: number;
+  /** False when only part of the transfer history was read, so there can be more holders than counted. */
+  holderCountComplete: boolean;
   updatedAt: number;
 };
 
@@ -92,8 +97,9 @@ const ohlcvCache = new Map<string, CacheEntry<OhlcvCandle[]>>();
 const ohlcvInflight = new Map<string, Promise<OhlcvCandle[]>>();
 const tradesCache = new Map<string, CacheEntry<MarketTrade[]>>();
 const tradesInflight = new Map<string, Promise<MarketTrade[]>>();
-const holdersCache = new Map<string, CacheEntry<{ holders: TokenHolder[]; top10Pct: number }>>();
-const holdersInflight = new Map<string, Promise<{ holders: TokenHolder[]; top10Pct: number }>>();
+type HolderSummary = Pick<TokenMarketPayload, "holders" | "top10Pct" | "holderCount" | "holderCountComplete">;
+const holdersCache = new Map<string, CacheEntry<HolderSummary>>();
+const holdersInflight = new Map<string, Promise<HolderSummary>>();
 const payloadCache = new Map<string, CacheEntry<TokenMarketPayload>>();
 const payloadInflight = new Map<string, Promise<TokenMarketPayload>>();
 const launchBlockCache = new Map<string, bigint>();
@@ -414,7 +420,7 @@ export async function readTokenHoldersFull(
   extraCandidates: Address[] = [],
   tradeBlocks: number[] = [],
   precomputed?: { latestBlock: bigint; launchBlock: bigint },
-): Promise<{ holders: TokenHolder[]; top10Pct: number }> {
+): Promise<HolderSummary> {
   const key = `${chainKey}:${token.address.toLowerCase()}`;
   return cachedFetch(
     key,
@@ -427,6 +433,7 @@ export async function readTokenHoldersFull(
       const latest = precomputed?.latestBlock ?? (await client.getBlockNumber());
       const launchBlock = precomputed?.launchBlock ?? (await findLaunchBlock(chainKey, token.createdAt, latest));
       const chunks = buildScanChunks(launchBlock, latest, tradeBlocks);
+      let complete = coversBlocks(chunks, launchBlock, latest);
       const transferEvent = erc20Abi.find((x) => x.type === "event" && x.name === "Transfer");
 
       const candidateMap = new Map<string, Address>();
@@ -454,7 +461,10 @@ export async function readTokenHoldersFull(
                 fromBlock: chunk.from,
                 toBlock: chunk.to,
               })
-              .catch(() => []),
+              .catch(() => {
+                complete = false;
+                return [];
+              }),
           ),
         );
         for (const logs of logBatches) {
@@ -466,7 +476,7 @@ export async function readTokenHoldersFull(
       }
 
       const addresses = [...candidateMap.values()];
-      if (addresses.length === 0) return { holders: [], top10Pct: 0 };
+      if (addresses.length === 0) return { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false };
 
       const calls = addresses.map((address) => ({
         target: token.address,
@@ -498,14 +508,15 @@ export async function readTokenHoldersFull(
         }
       });
 
-      return computeTopHolders(balances, token.totalSupply, {
+      const summary = computeTopHolders(balances, token.totalSupply, {
         pool: token.pool,
         creator: token.creator,
         feeRecipient: token.feeRecipient,
         lpLocker: LP_LOCKER_ADDRESS,
       });
+      return { ...summary, holderCountComplete: complete && summary.holderCount > 0 };
     },
-    { holders: [], top10Pct: 0 },
+    { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false },
   );
 }
 
@@ -538,7 +549,7 @@ async function buildTokenMarketData(
 
   const extraCandidates = trades.map((t) => t.trader).filter((a) => a.toLowerCase() !== ZERO_ADDRESS);
   const tradeBlocks = trades.map((t) => t.blockNumber).filter((b) => b > 0);
-  const { holders, top10Pct } = await readTokenHoldersFull(chainKey, token, extraCandidates, tradeBlocks, precomputed);
+  const holderSummary = await readTokenHoldersFull(chainKey, token, extraCandidates, tradeBlocks, precomputed);
 
   const poolKey = token.pool.toLowerCase();
   const stats: PoolMarketStats | null =
@@ -562,8 +573,7 @@ async function buildTokenMarketData(
     stats,
     ohlcv,
     trades: trades.slice(0, 50),
-    holders,
-    top10Pct,
+    ...holderSummary,
     updatedAt: Math.floor(Date.now() / 1000),
   };
 }

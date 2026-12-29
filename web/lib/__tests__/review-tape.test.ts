@@ -10,6 +10,9 @@ test("empty trade tapes say No recent trades", () => {
   const view = read("components/TokenView.tsx");
   assert.doesNotMatch(app, /No trades yet/);
   assert.doesNotMatch(view, /No trades recorded yet/);
-  assert.equal((app.match(/No recent trades/g) ?? []).length, 2);
-  assert.match(view, /No recent trades\./);
+  assert.equal((app.match(/No recent trades/g) ?? []).length, 1);
+  assert.match(read("components/token/TokenTrades.tsx"), /No recent trades\./);
+  assert.doesNotMatch(read("components/PriceChart.tsx"), /No trades yet/);
+  // The home page leaves the section out instead of showing an empty one.
+  assert.match(read("components/home/LatestTrades.tsx"), /if \(rows\.length === 0\) return null;/);
 });

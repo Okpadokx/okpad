@@ -27,7 +27,14 @@ const quickLink = "shrink-0 rounded px-2 py-1.5 transition-colors hover:text-ink
  * Header for every page except the home app. The top row only holds what always fits next to the
  * wallet button; below the lg breakpoint the other links move to a second row.
  */
-export function SiteHeader({ title }: { title?: string }) {
+export function SiteHeader({
+  title,
+  phoneBar = false,
+}: {
+  title?: string;
+  /** The page already shows the app sections in a bar at the bottom on phones. */
+  phoneBar?: boolean;
+}) {
   const wallet = useWalletSession();
   const wrongNetwork = Boolean(wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196);
   return (
@@ -83,7 +90,7 @@ export function SiteHeader({ title }: { title?: string }) {
       ) : null}
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs text-mute sm:px-3 lg:hidden">
         <div className="flex flex-wrap gap-x-1 md:hidden" aria-label="Quick links">
-          {APP_NAV.map((item) => (
+          {(phoneBar ? [] : APP_NAV).map((item) => (
             <Link key={item.href} href={item.href} className={quickLink + " text-ink"} data-testid="site-nav-mobile">
               {item.label}
             </Link>
