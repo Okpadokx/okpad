@@ -69,12 +69,12 @@ Deploy OpenZeppelin TimelockController from the version vendored in this repo
 From a checkout of the V1.6 commit:
 
     cd contracts
-    forge create src=lib/openzeppelin-contracts/contracts/governance/TimelockController.sol:TimelockController \
-      --constructor-args 86400 "[$SAFE]" "[0x0000000000000000000000000000000000000000]" 0x0000000000000000000000000000000000000000 \
-      --rpc-url "$RPC_URL" --ledger
+    forge create lib/openzeppelin-contracts/contracts/governance/TimelockController.sol:TimelockController \
+      --rpc-url "$RPC_URL" --ledger --broadcast \
+      --constructor-args 86400 "[$SAFE]" "[0x0000000000000000000000000000000000000000]" 0x0000000000000000000000000000000000000000
 
-(If forge create needs the source path differently in the installed Foundry version, deploy the same
-constructor arguments with a small script. Check forge create --help first.)
+--constructor-args must stay last, because it takes every value after it. Without --broadcast the command only
+simulates; run it that way first. Set TIMELOCK to the "Deployed to" address it prints.
 
 Verify:
 

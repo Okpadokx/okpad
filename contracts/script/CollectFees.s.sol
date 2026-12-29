@@ -11,14 +11,17 @@ import {LpLocker} from "../src/LpLocker.sol";
 ///      Broadcast only when a signer is supplied by the operator:
 ///        TOKEN=0x... forge script script/CollectFees.s.sol --rpc-url https://rpc.xlayer.tech --broadcast
 contract CollectFees is Script {
-    address public constant LP_LOCKER = 0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060;
+    /// @dev LpLocker of the current suite. Set LP_LOCKER in the environment for a token launched on an older suite.
+    string internal constant MANIFEST = "../deployments/xlayer-196.json";
 
     function run() external {
         require(block.chainid == 196, "CollectFees: expected X Layer Mainnet 196");
         address token = vm.envAddress("TOKEN");
         require(token != address(0), "CollectFees: TOKEN is zero");
 
-        LpLocker locker = LpLocker(payable(LP_LOCKER));
+        LpLocker locker = LpLocker(
+            payable(vm.envOr("LP_LOCKER", vm.parseJsonAddress(vm.readFile(MANIFEST), ".contracts.LpLocker")))
+        );
         uint256 tokenId = locker.positionOf(token);
         require(tokenId != 0, "CollectFees: token has no locked position");
 

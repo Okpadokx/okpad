@@ -9,7 +9,13 @@
  * - --broadcast to a non-local RPC additionally requires --allow-live (live X Layer mainnet).
  * - Uses env XLAYER_DEPLOYER_PRIVATE_KEY (never printed, never logged, never in argv). Simulation
  *   needs the key too, because DeployMainnet.s.sol reads PRIVATE_KEY to derive the owner.
- * - Refuses to run twice if the target output JSON or its lockfile already exists.
+ * - Refuses to run twice if the target output JSON already exists, another run is alive, or an earlier attempt
+ *   may have sent transactions. An attempt that provably sent nothing never blocks the next run.
+ * - Keeps Foundry's broadcast files in <out>.broadcast (owner-only permissions) while forge writes them, so even a
+ *   killed run can continue with --resume. The cache part holds the RPC URL, which may contain an API key: it is
+ *   gitignored and deleted once the deployment file is written.
+ * - Records the LaunchpadToken creation bytecode, checked against the deployed LaunchpadTokenDeployer, for the
+ *   site and SDK (custom token addresses depend on it byte for byte).
  * - Writes a separate V1.6 deployment file (default /workspace/okpad-v16-tools/okpad-v16-deploy.json)
  *   in the same schema as the V1.5 deployment JSON, so the V1.6 e2e script can read it.
  * - Verifies all 7 deployed contracts on Sourcify (including LaunchpadTokenDeployer
@@ -28,6 +34,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { codeFromArtifact, deployedCodeContains } from "../token-creation-code.mjs";
 
 const EXPECTED_CHAIN_ID = 196;
 const PLATFORM_TREASURY = "0x3679a78B588e75877017875Da74ea62ea966239A";
@@ -144,17 +151,43 @@ function verifyOnSourcify(contractsDir, address, contractPath) {
   }
 }
 
+/** True while any process still works inside dir, e.g. a forge left running after its parent was killed (Linux). */
+function processUsing(dir) {
+  if (!dir || !fs.existsSync("/proc")) return false;
+  for (const pid of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
+    try {
+      const cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+      if (cwd === dir || cwd.startsWith(dir + "/")) return true;
+    } catch {}
+  }
+  return false;
+}
+
+/** Owner-only access for everything below dir. */
+function restrict(dir) {
+  if (!fs.existsSync(dir)) return;
+  fs.chmodSync(dir, 0o700);
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) restrict(p);
+    else if (e.isFile()) fs.chmodSync(p, 0o600);
+  }
+}
+
 function main() {
   const opts = parseArgs(process.argv);
   const outPath = path.resolve(opts.out);
   const lockPath = `${outPath}.lock`;
 
-  // Persistent copy of the Foundry broadcast folder, kept across worktree cleanup so a failed or
-  // interrupted broadcast can be continued with --resume instead of redeploying.
+  // Foundry's own record of the broadcast, kept outside the temporary worktree. --resume needs both parts:
+  // broadcast/ (transactions, hashes, receipts) and cache/ (the RPC URL for each of them).
   const stateDir = `${outPath}.broadcast`;
   const stateBroadcast = path.join(stateDir, "broadcast");
+  const stateCache = path.join(stateDir, "cache");
   const stateMarker = path.join(stateDir, "broadcast-started");
-  const runRel = path.join("DeployMainnet.s.sol", String(EXPECTED_CHAIN_ID), "run-latest.json");
+  const scriptDir = "DeployMainnet.s.sol";
+  const runRel = path.join(scriptDir, String(EXPECTED_CHAIN_ID), "run-latest.json");
 
   const simulate = !opts.broadcast;
   if (opts.resume && simulate) throw new Error("--resume only applies to --broadcast runs");
@@ -165,10 +198,7 @@ function main() {
   if (fs.existsSync(outPath)) {
     throw new Error(`Refusing to run twice: deployment file already exists at ${outPath}`);
   }
-  if (!simulate && !opts.resume && (fs.existsSync(stateMarker) || fs.existsSync(stateBroadcast))) {
-    throw new Error(`A previous broadcast attempt exists at ${stateDir}; refusing a fresh deployment. Continue it with --resume.`);
-  }
-  if (opts.resume && !fs.existsSync(stateMarker)) {
+  if (opts.resume && !fs.existsSync(stateDir)) {
     throw new Error(`--resume given but no previous broadcast attempt found at ${stateDir}`);
   }
   let lockFd;
@@ -187,10 +217,9 @@ function main() {
         const m = /pid=(\d+)/.exec(fs.readFileSync(lockPath, "utf8"));
         if (m) { try { process.kill(Number(m[1]), 0); alive = true; } catch {} }
       } catch {}
-      if (!opts.resume || alive) {
-        throw new Error(`Refusing to run twice: deployment lockfile already exists at ${lockPath}${alive ? " (process still running)" : ""}`);
-      }
-      fs.writeFileSync(lockPath, `pid=${process.pid} resumed=${new Date().toISOString()}\n`);
+      if (alive) throw new Error(`Refusing to run twice: the run holding ${lockPath} is still running`);
+      // The lock only says a run is alive. Whether a new run is safe is decided from ${stateDir} below.
+      fs.writeFileSync(lockPath, `pid=${process.pid} started=${new Date().toISOString()}\n`);
     } else {
       throw err;
     }
@@ -264,30 +293,56 @@ function main() {
     throw new Error(`Deployer balance ${balOkb} OKB is below minimum safety floor 0.005 OKB`);
   }
 
+  // Decide what an earlier attempt left behind. Forge writes run-latest.json before it sends the first
+  // transaction, so no file plus an unchanged account nonce (mined and pending) proves nothing was sent.
+  const marker = (() => {
+    try { return JSON.parse(fs.readFileSync(stateMarker, "utf8")); } catch { return null; }
+  })();
+  const savedRun = path.join(stateBroadcast, runRel);
+  const pendingNonce = () => run(cast, ["nonce", deployer, "--block", "pending", "--rpc-url", opts.rpc]);
+  const nothingSent = (startNonce) => {
+    if (fs.existsSync(savedRun) || startNonce == null) return false;
+    try {
+      return run(cast, ["nonce", deployer, "--rpc-url", opts.rpc]) === startNonce && pendingNonce() === startNonce;
+    } catch {
+      return false;
+    }
+  };
+  if (!simulate && fs.existsSync(stateDir)) {
+    const refuse = (msg) => { dropLock(); throw new Error(msg); };
+    if (processUsing(marker?.worktree)) refuse(`forge from the previous attempt is still running in ${marker.worktree}; wait for it to finish, then use --resume`);
+    if (marker?.deployer && marker.deployer !== deployer) refuse(`The previous attempt in ${stateDir} used deployer ${marker.deployer}, not ${deployer}`);
+    if (fs.existsSync(savedRun)) {
+      if (!opts.resume) refuse(`A previous broadcast attempt exists at ${stateDir}; refusing a fresh deployment. Continue it with --resume.`);
+      if (marker?.commit && marker.commit !== resolvedSha) refuse(`--resume must use the same commit as the first attempt (${marker.commit}), got ${resolvedSha}`);
+      // A hard kill can cut off a file forge was writing. Newer Foundry keeps its own recovery copy; if there is
+      // none, the cache part can be rebuilt because it only lists the RPC URL once per transaction.
+      const readable = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+      const savedCache = path.join(stateCache, runRel);
+      if (!fs.existsSync(`${savedCache}.recovery.json`)) {
+        const saved = readable(savedRun);
+        if (!saved) refuse(`${savedRun} was cut off when the previous run was killed. Do not start over: compare the deployer's transactions on the explorer with that file first.`);
+        if (!readable(savedCache)) {
+          fs.mkdirSync(path.dirname(savedCache), { recursive: true });
+          fs.writeFileSync(savedCache, JSON.stringify({ transactions: saved.transactions.map(() => ({ rpc: opts.rpc })) }), { mode: 0o600 });
+          console.log("[deploy-v16] Rebuilt Foundry's RPC cache file for this broadcast.");
+        }
+      }
+    } else if (nothingSent(marker?.nonce)) {
+      console.log("[deploy-v16] The previous attempt stopped before sending anything; starting from the beginning.");
+      fs.rmSync(stateDir, { recursive: true, force: true });
+      opts.resume = false;
+    } else {
+      refuse(`${stateDir} has no broadcast file and it cannot be shown that nothing was sent (deployer nonce at start ${marker?.nonce ?? "unknown"}, now ${nonce}). Check the deployer's transactions on the explorer before removing that folder.`);
+    }
+  }
+
   // 3. Create detached temporary worktree in /tmp so release/v1.5-auto is untouched
   const wtDir = `/tmp/okpad-v16-deploy-wt-${process.pid}-${Date.now()}`;
   let broadcastSucceeded = false;
-  let contractsDirForSave = null;
-  const saveBroadcast = () => {
-    try {
-      if (!contractsDirForSave) return;
-      const src = path.join(contractsDirForSave, "broadcast");
-      if (fs.existsSync(src)) {
-        fs.mkdirSync(stateDir, { recursive: true });
-        fs.cpSync(src, stateBroadcast, { recursive: true });
-      }
-    } catch (e) {
-      console.error(`[deploy-v16] WARNING: could not save broadcast files: ${e?.message || e}`);
-    }
-  };
-  const onSignal = (sig) => {
-    console.error(`[deploy-v16] received ${sig}; saving broadcast files before exit`);
-    saveBroadcast();
-    process.exit(sig === "SIGINT" ? 130 : 143);
-  };
-  process.on("SIGTERM", () => onSignal("SIGTERM"));
-  process.on("SIGINT", () => onSignal("SIGINT"));
-  process.on("SIGHUP", () => onSignal("SIGHUP"));
+  // Without handlers a signal would end this process at once and leave forge sending on its own. With them, node
+  // waits for forge, which gets Ctrl-C directly from the terminal, and then cleans up.
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => {});
   try {
     run("git", ["-C", repoDir, "worktree", "add", "--detach", wtDir, resolvedSha]);
 
@@ -304,16 +359,6 @@ function main() {
     }
 
     const contractsDir = path.join(wtDir, "contracts");
-    contractsDirForSave = contractsDir;
-    if (opts.resume) {
-      const savedRun = path.join(stateBroadcast, runRel);
-      if (!fs.existsSync(savedRun)) {
-        throw new Error(`--resume: saved broadcast file missing at ${savedRun}. If the run was killed mid-broadcast, recover run-latest.json from the leftover /tmp/okpad-v16-deploy-wt-* worktree into that path, then rerun with --resume.`);
-      }
-      fs.cpSync(stateBroadcast, path.join(contractsDir, "broadcast"), { recursive: true });
-      console.log(`[deploy-v16] Resuming previous broadcast from ${savedRun}`);
-    }
-
     // 4. Build & run opcode guard in worktree
     console.log("[deploy-v16] Building contracts (cancun EVM)...");
     // Optional: seed the temporary worktree with artifacts another checkout already built from the
@@ -325,7 +370,9 @@ function main() {
       if (preHead !== resolvedSha) throw new Error("V16_PREBUILT_CONTRACTS checkout is at " + preHead + ", not the target commit " + resolvedSha);
       for (const d of ["out", "cache"]) {
         const src = path.join(pre, "contracts", d);
-        if (fs.existsSync(src)) fs.cpSync(src, path.join(contractsDir, d), { recursive: true });
+        // Skip cache/<script>.s.sol: that is another checkout's saved broadcast, not a build artifact.
+        const keep = (p) => !(path.dirname(p) === src && d === "cache" && p.endsWith(".s.sol"));
+        if (fs.existsSync(src)) fs.cpSync(src, path.join(contractsDir, d), { recursive: true, filter: keep });
       }
       console.log("[deploy-v16] Seeded build artifacts from " + pre + " (same commit " + preHead + ")");
     }
@@ -357,8 +404,23 @@ function main() {
       console.log("[deploy-v16] Simulation finished. No transactions were sent and no deployment file was written.");
       return;
     }
-    fs.mkdirSync(stateDir, { recursive: true });
-    if (!opts.resume) fs.writeFileSync(stateMarker, "started=" + new Date().toISOString() + "\n");
+    if (!opts.resume) {
+      fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(stateDir, ".gitignore"), "*\n");
+      fs.mkdirSync(stateBroadcast, { recursive: true });
+      fs.mkdirSync(path.join(stateCache, scriptDir), { recursive: true });
+    }
+    fs.writeFileSync(
+      stateMarker,
+      JSON.stringify({ started: new Date().toISOString(), ...(opts.resume ? marker : { nonce }), commit: resolvedSha, deployer, worktree: wtDir }) + "\n",
+    );
+    restrict(stateDir);
+    // Forge writes straight into the saved folder through these links, so nothing is lost if this process dies.
+    fs.rmSync(path.join(contractsDir, "broadcast"), { recursive: true, force: true });
+    fs.symlinkSync(stateBroadcast, path.join(contractsDir, "broadcast"));
+    fs.mkdirSync(path.join(contractsDir, "cache"), { recursive: true });
+    fs.rmSync(path.join(contractsDir, "cache", scriptDir), { recursive: true, force: true });
+    fs.symlinkSync(path.join(stateCache, scriptDir), path.join(contractsDir, "cache", scriptDir));
     console.log("[deploy-v16] Broadcasting DeployMainnet.s.sol to " + opts.rpc + "...");
     runInherit(
       forge,
@@ -376,7 +438,6 @@ function main() {
       { cwd: contractsDir, env: childEnv }
     );
     broadcastSucceeded = true;
-    saveBroadcast();
 
     // 6. Parse Foundry broadcast JSON
     const runFile = path.join(contractsDir, "broadcast", "DeployMainnet.s.sol", String(EXPECTED_CHAIN_ID), "run-latest.json");
@@ -480,6 +541,13 @@ function main() {
       if (!code || code === "0x") throw new Error(`No bytecode on-chain for ${k} at ${contracts[k]}`);
     }
 
+    // Exact LaunchpadToken creation bytecode, as embedded in the deployed LaunchpadTokenDeployer.
+    const tokenCode = codeFromArtifact(path.join(contractsDir, "out", "LaunchpadToken.sol", "LaunchpadToken.json"));
+    const tokenCodeOk = deployedCodeContains(run(cast, ["code", contracts.LaunchpadTokenDeployer, "--rpc-url", opts.rpc]), tokenCode);
+    if (!tokenCodeOk) {
+      console.error("[deploy-v16] WARNING: the built LaunchpadToken bytecode is not in the deployed LaunchpadTokenDeployer; it is left out of the deployment file");
+    }
+
     // 7. Verify all 7 contracts on Sourcify (including LaunchpadTokenDeployer)
     if (!opts.skipSourcify) {
       console.log("[deploy-v16] Verifying all 7 contracts on Sourcify (chain 196)...");
@@ -539,17 +607,17 @@ function main() {
       deployments,
       deploymentTransactions,
       v16Checks,
+      launchpadTokenCreationCode: tokenCodeOk ? tokenCode : null,
     };
 
     const tmpOut = `${outPath}.tmp.${process.pid}`;
     fs.writeFileSync(tmpOut, JSON.stringify(result, null, 2) + "\n", { mode: 0o644 });
     fs.renameSync(tmpOut, outPath);
+    fs.rmSync(stateCache, { recursive: true, force: true }); // no longer needed; may hold an RPC API key
     console.log(`[deploy-v16] Wrote deployment manifest to ${outPath}`);
   } finally {
-    // Keep a copy of the broadcast files (including partial ones) before the worktree is removed.
-    // Simulations never write broadcast state.
-    if (!simulate) saveBroadcast();
-    // Always remove temporary worktree cleanly; keep lockfile if broadcast ran so script cannot run twice
+    if (!simulate) restrict(stateDir);
+    // Always remove the temporary worktree (this removes the links, not the saved folder).
     try {
       run("git", ["-C", repoDir, "worktree", "remove", "--force", wtDir]);
     } catch {
@@ -557,11 +625,16 @@ function main() {
         fs.rmSync(wtDir, { recursive: true, force: true });
       } catch {}
     }
-    const broadcastWasStarted = !simulate && fs.existsSync(stateMarker);
-    if (!broadcastSucceeded && !broadcastWasStarted && fs.existsSync(lockPath)) {
-      try {
-        fs.unlinkSync(lockPath);
-      } catch {}
+    if (!simulate) {
+      if (!broadcastSucceeded && fs.existsSync(stateDir)) {
+        if (!opts.resume && nothingSent(nonce)) {
+          fs.rmSync(stateDir, { recursive: true, force: true });
+          console.error("[deploy-v16] Nothing was sent. Fix the problem and run the same command again.");
+        } else {
+          console.error(`[deploy-v16] Transactions may have been sent. Continue with the same command plus --resume (saved in ${stateDir}).`);
+        }
+      }
+      dropLock(); // ${stateDir} and the deployment file are what prevent a second deployment
     }
   }
 }

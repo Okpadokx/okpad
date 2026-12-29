@@ -181,6 +181,9 @@ jobs:
             forge script script/VerifyMainnet196.s.sol --rpc-url "$fallback" 2>&1 | tee mainnet-196-verifier.log
           fi
           echo "RPC_USED=$used" >> "$GITHUB_ENV"
+      - name: Require the site's LaunchpadToken bytecode to be the deployed one
+        working-directory: .
+        run: node scripts/token-creation-code.mjs --check --rpc https://rpc.xlayer.tech,https://xlayerrpc.okx.com
       - name: Require all on-chain checks to pass
         run: |
           set -euo pipefail
