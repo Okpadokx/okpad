@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "chainId": 196,
+  "factory": "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
+  "holders": {
+    "0x1c3bc7a3557321b1a1b154ac811610e21cb86be1": {
+      "lastBlock": "79812931",
+      "lastBlockHash": "0x4d0a9a7389a2716a8a1176450f5b97b46984845356b1d01f4f56f7925b93fd35",
+      "balances": {
+        "0x55f7cec584f95d80ada305828b2d08eabeba0559": "999999999999999999999994810"
+      },
+      "seen": {
+        "0xcf454931d8f6bf6cc13dbfff85ff1fc320319529": 1,
+        "0x55f7cec584f95d80ada305828b2d08eabeba0559": 1,
+        "0xd07857545e9cd2c6ec362e86338fcc8f0875ebc1": 1,
+        "0x68b7ba689366874294785dc9130ff921c5249c3f": 1,
+        "0xfacad26eb4755c7aa0260eda1c0312ccd95f7f66": 1,
+        "0x687fcf10e5ab8f6408f1a8212cfcc3ee6c5d838b": 1,
+        "0xa4e37db99444dda262e6f3ceb5a075b3ac1bd621": 1,
+        "0xda00ae15d3a71466517129255255db7c0c0956d3": 1,
+        "0x07fb4ce7d8c3cc34c3b048d4122e86a173f8d060": 1
+      },
+      "deploymentBlock": "79809566"
+    }
+  },
+  "failedPayouts": {
+    "0x5937681f60e17ced9cae80b2b3029fcb17749dcf": {
+      "lastBlock": "79812931",
+      "lastBlockHash": "0x4d0a9a7389a2716a8a1176450f5b97b46984845356b1d01f4f56f7925b93fd35",
+      "users": {},
+      "deploymentBlock": "79809566"
+    }
+  },
+  "tokenBackoff": {},
+  "buybackBackoff": {},
+  "lastRunAt": "2026-12-29T22:06:57.232Z",
+  "runs": 1
+}
