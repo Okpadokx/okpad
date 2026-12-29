@@ -19,7 +19,8 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
 - **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)
 - **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
-- **V1.3 Live Mainnet Verification & QA:** [`docs/V1_3_MAINNET_VERIFICATION.md`](./docs/V1_3_MAINNET_VERIFICATION.md)
+- **V1.4 Live Mainnet Verification & QA:** [`docs/V1_4_MAINNET_VERIFICATION.md`](./docs/V1_4_MAINNET_VERIFICATION.md)
+- **Internal Security Review History (V1.1 → V1.4 + App):** [`docs/INTERNAL_REVIEW_HISTORY.md`](./docs/INTERNAL_REVIEW_HISTORY.md)
 - **Risk-to-Test Map (internal verification):** [`docs/RISK_TO_TEST_MAP.md`](./docs/RISK_TO_TEST_MAP.md), regenerated with `make security-evidence`
 
 ---
@@ -89,12 +90,12 @@ All 6 deployed V1.3 core contracts are **Sourcify exact-match** verified on X La
 
 | Contract | Address | Sourcify Verification | Explorer |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | [Exact Match](https://repo.sourcify.dev/196/0x7cB17386c57036759610B8F663fDA51EBECC886c) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x7cB17386c57036759610B8F663fDA51EBECC886c) |
-| `FeeRouter` | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | [Exact Match](https://repo.sourcify.dev/196/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2) |
-| `LpLocker` | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | [Exact Match](https://repo.sourcify.dev/196/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA) |
-| `TaxRouter` | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | [Exact Match](https://repo.sourcify.dev/196/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3) |
-| `HolderDividendFactory` | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | [Exact Match](https://repo.sourcify.dev/196/0x4De88b13117332bb16e4D3517d7B8477088E1fEA) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x4De88b13117332bb16e4D3517d7B8477088E1fEA) |
-| `HolderDividendPool` (impl) | `0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7` | [Exact Match](https://repo.sourcify.dev/196/0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7) |
+| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | [Exact Match](https://repo.sourcify.dev/196/0xB168b75fb978f0133A414F75a351142eF78Af874) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xB168b75fb978f0133A414F75a351142eF78Af874) |
+| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | [Exact Match](https://repo.sourcify.dev/196/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
+| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | [Exact Match](https://repo.sourcify.dev/196/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
+| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | [Exact Match](https://repo.sourcify.dev/196/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
+| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | [Exact Match](https://repo.sourcify.dev/196/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
+| `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | [Exact Match](https://repo.sourcify.dev/196/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Treasury | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 - **Launch Fee:** `0.01 OKB`
@@ -114,11 +115,11 @@ All 6 deployed V1.3 core contracts are **Sourcify exact-match** verified on X La
 | `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.3 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
 | `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 9 tools for live X Layer Mainnet `196` reads, V2 fee/config checks, and unsigned transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, Holder Dividends UI, ABI sync check, and Playwright E2E scripts |
-| `deployments/` | Machine-readable Mainnet `196` V1.3 deployment manifest, 29-quote registry, and live on-chain verification receipts |
+| `deployments/` | Machine-readable Mainnet `196` V1.4 deployment manifest, 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
-| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.3 deploy block `79784517`, and log handlers |
-| `abis/` | Full JSON ABIs exported from compiled V1.3 contracts |
+| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.3 deploy block `79791453`, and log handlers |
+| `abis/` | Full JSON ABIs exported from compiled V1.4 contracts |
 
 ---
 

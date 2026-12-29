@@ -10,13 +10,13 @@ import {
 } from "../dist/index.js";
 
 // Live X Layer mainnet DirectLaunchFactory (V1.3) and the CREATE2 vector from vanity.test.mjs.
-const factory = "0x7cB17386c57036759610B8F663fDA51EBECC886c";
+const factory = "0xB168b75fb978f0133A414F75a351142eF78Af874";
 const creator = "0x1111111111111111111111111111111111111111";
 const below = (a) => BigInt(a.toLowerCase()) < BigInt(XBTC_QUOTE_ADDRESS.toLowerCase());
 
 test("predictLaunchTokenAddress matches the live DirectLaunchFactory CREATE2 vector", () => {
   const salt = "0x000000000000000000000000000000000000000000000000000000000000002a";
-  assert.equal(predictLaunchTokenAddress(factory, creator, "TestToken", "TEST", salt, 6n), "0xbA9333df3bFD0e70E625C56A87A5a47682C515a5");
+  assert.equal(predictLaunchTokenAddress(factory, creator, "TestToken", "TEST", salt, 6n), "0x21C259C1fBa1B9F91bb487406e58Dd9513114264");
   assert.equal(isXbtcQuote(XBTC_QUOTE_ADDRESS.toUpperCase().replace("0X", "0x")), true);
   assert.equal(isXbtcQuote("0xe538905cf8410324e03A5A23C1c177a474D59b2b"), false);
 });

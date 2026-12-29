@@ -1,17 +1,17 @@
 # OKPad Smart Contract Architecture (V1.3)
 
-OKPad V1.3 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainnet (Chain ID 196)**. Every launched token mints a fixed supply directly into a single-sided 1% fee-tier Uniswap V3 pool with its LP NFT permanently locked in `LpLocker`.
+OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainnet (Chain ID 196)**. Every launched token mints a fixed supply directly into a single-sided 1% fee-tier Uniswap V3 pool with its LP NFT permanently locked in `LpLocker`.
 
 ## Live Mainnet (196) Contracts
 
 | Contract | Address | Bytecode | Explorer |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | 24,119 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x7cB17386c57036759610B8F663fDA51EBECC886c) |
-| `FeeRouter` | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | 9,369 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2) |
-| `LpLocker` | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | 12,978 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA) |
-| `TaxRouter` | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | 5,036 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3) |
-| `HolderDividendFactory` | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | 1,489 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x4De88b13117332bb16e4D3517d7B8477088E1fEA) |
-| `HolderDividendPool` (impl) | `0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7` | 7,989 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7) |
+| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | 24,119 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xB168b75fb978f0133A414F75a351142eF78Af874) |
+| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | 9,369 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
+| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | 12,978 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
+| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | 5,036 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
+| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | 1,489 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
+| `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | 7,989 bytes | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Receiver | [View on OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 ## Contract Responsibilities

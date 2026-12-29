@@ -10,17 +10,17 @@ token / quote / dividend-pool records, and aggregate stats. It is read-only and 
 
 | Contract | Address | Events |
 | --- | --- | --- |
-| `DirectLaunchFactory` | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | `TokenLaunched`, `QuotedLaunch`, `QuoteConfigured`, `InitialBuy`, `InitialQuoteBuy`, `LaunchFeeUpdated`, `OwnershipTransferred` |
-| `FeeRouter` | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | `FeeRouted`, `QuoteFeeRouted`, `CreatorFeesClaimed`, `CreatorQuoteFeesClaimed`, `TreasuryFeesClaimed`, `TreasuryQuoteFeesClaimed`, `BuybackAccumulated`, `BuybackAndBurn`, `MainTokenLocked`, `WiringLocked`, `TaxRouterLocked`, `OwnershipTransferred` |
-| `LpLocker` | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | `FactorySet`, `PositionLocked`, `FeesCollected`, `QuoteFeesCollected`, `TokenFeesPending`, `OwnershipTransferred` |
-| `TaxRouter` | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | `TaxedBuy`, `TaxedSell` |
-| `HolderDividendFactory` | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | `PoolDeployed` |
+| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | `TokenLaunched`, `QuotedLaunch`, `QuoteConfigured`, `InitialBuy`, `InitialQuoteBuy`, `LaunchFeeUpdated`, `OwnershipTransferred` |
+| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | `FeeRouted`, `QuoteFeeRouted`, `CreatorFeesClaimed`, `CreatorQuoteFeesClaimed`, `TreasuryFeesClaimed`, `TreasuryQuoteFeesClaimed`, `BuybackAccumulated`, `BuybackAndBurn`, `MainTokenLocked`, `WiringLocked`, `TaxRouterLocked`, `OwnershipTransferred` |
+| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | `FactorySet`, `PositionLocked`, `FeesCollected`, `QuoteFeesCollected`, `TokenFeesPending`, `OwnershipTransferred` |
+| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | `TaxedBuy`, `TaxedSell` |
+| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | `PoolDeployed` |
 
 Event names and signatures match `abis/*.json` and `contracts/src/`. The factory records quote
 allow-listing with `QuoteConfigured(address indexed quote, bool allowed, uint8 decimals, uint256 preset0, uint256 preset1, uint256 preset2)`;
 there is no `QuoteAllowed` event.
 
-- Start block: `79784517` (factory deployment)
+- Start block: `79791453` (factory deployment)
 - RPC endpoints: `https://rpc.xlayer.tech`, `https://xlayerrpc.okx.com`
 
 ## Usage
@@ -49,7 +49,7 @@ node dist/cli.js status
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `XLAYER_RPC_URLS` | `https://rpc.xlayer.tech,https://xlayerrpc.okx.com` | Comma-separated RPC endpoints, tried in order with failover |
-| `INDEXER_START_BLOCK` | `79784517` | First block to scan |
+| `INDEXER_START_BLOCK` | `79791453` | First block to scan |
 | `INDEXER_CHUNK_SIZE` | `100` | Blocks per `eth_getLogs` request (public X Layer endpoints reject ranges above 100) |
 | `INDEXER_CONFIRMATIONS` | `2` | Blocks to stay behind the head |
 | `INDEXER_STATE_PATH` | `data/state.json` | Checkpoint file |
@@ -79,7 +79,7 @@ node dist/cli.js status
   "version": 1,
   "network": "xlayer",
   "chainId": 196,
-  "startBlock": 79784517,
+  "startBlock": 79791453,
   "cursor": { "lastBlock": 0, "lastBlockHash": "0x...", "updatedAt": "..." },
   "tokens": [{ "address": "0x...", "symbol": "...", "quote": "0x...", "extraTaxBps": 0, "lpLocked": true }],
   "quotes": [{ "quote": "0x...", "allowed": true, "decimals": 18 }],

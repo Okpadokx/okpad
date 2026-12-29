@@ -10,7 +10,7 @@ This document describes the security properties, verified Mainnet `196` scope, a
 | `develop` (pre-release integration branch) | Yes, fixes land here first |
 | Older releases (superseded V1 and V1.1 deployments) | No, please upgrade to the latest release |
 
-Security fixes for the deployed V1.3 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
+Security fixes for the deployed V1.4 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
 
 ## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.3)
 
@@ -18,12 +18,12 @@ All 6 deployed V1.3 core contracts are **Sourcify exact-match** verified (creati
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
-| `DirectLaunchFactory` | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | [Exact Match](https://repo.sourcify.dev/196/0x7cB17386c57036759610B8F663fDA51EBECC886c) |
-| `FeeRouter` | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | [Exact Match](https://repo.sourcify.dev/196/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2) |
-| `LpLocker` | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | [Exact Match](https://repo.sourcify.dev/196/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA) |
-| `TaxRouter` | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | [Exact Match](https://repo.sourcify.dev/196/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3) |
-| `HolderDividendFactory` | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | [Exact Match](https://repo.sourcify.dev/196/0x4De88b13117332bb16e4D3517d7B8477088E1fEA) |
-| `HolderDividendPool` (impl) | `0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7` | [Exact Match](https://repo.sourcify.dev/196/0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7) |
+| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | [Exact Match](https://repo.sourcify.dev/196/0xB168b75fb978f0133A414F75a351142eF78Af874) |
+| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | [Exact Match](https://repo.sourcify.dev/196/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
+| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | [Exact Match](https://repo.sourcify.dev/196/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
+| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | [Exact Match](https://repo.sourcify.dev/196/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
+| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | [Exact Match](https://repo.sourcify.dev/196/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
+| `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | [Exact Match](https://repo.sourcify.dev/196/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
 
 Also in scope (source-only, not yet deployed to Mainnet):
 - `contracts/src/v2/OKPadV2Hook.sol` and `contracts/src/v2/OKPadV2Factory.sol`

@@ -1,6 +1,6 @@
 # OKPad Threat Model
 
-This threat model describes what the deployed OKPad V1.3 contracts on X Layer Mainnet (`196`) do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
+This threat model describes what the deployed OKPad V1.4 contracts on X Layer Mainnet (`196`) do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
 
 V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limitations are listed in section 8 and in [`ARCHITECTURE.md`](./ARCHITECTURE.md#67-known-v2-limitations-on-develop).
 
@@ -56,7 +56,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 | **One-shot wiring** | Locker factory, fee router wiring, and tax router pointers lock after first set | `LpLocker.sol`, `FeeRouter.sol` |
 | **No admin on dividends** | `HolderDividendFactory` and `HolderDividendPool` have no owner | `HolderDividendFactory.sol`, `HolderDividendPool.sol` |
 
-Live confirmation: all six V1.3 contracts are Sourcify `exact_match` on X Layer 196, the wiring locks are set, and all launched LP NFTs are owned by `LpLocker` (`0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA`). Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
+Live confirmation: all six V1.4 contracts are Sourcify `exact_match` on X Layer 196, the wiring locks are set, and all launched LP NFTs are owned by `LpLocker` (`0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb`). Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
 
 ## 5. Threats and mitigations
 

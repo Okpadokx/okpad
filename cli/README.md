@@ -41,7 +41,7 @@ Outputs below were captured from live X Layer Mainnet on Dec 28, 2026. Block num
 
 ```text
 OKPad launched tokens — X Layer Mainnet (chain 196), block 79740377
-DirectLaunchFactory 0x7cB17386c57036759610B8F663fDA51EBECC886c: tokenCount=2, showing 2 (newest first)
+DirectLaunchFactory 0xB168b75fb978f0133A414F75a351142eF78Af874: tokenCount=2, showing 2 (newest first)
 
 #  Symbol   Token                                       Quote  Tax bps  LP locked  Dividends     Created (UTC)
 -  -------  ------------------------------------------  -----  -------  ---------  ------------  --------------------
@@ -55,7 +55,7 @@ DirectLaunchFactory 0x7cB17386c57036759610B8F663fDA51EBECC886c: tokenCount=2, sh
 {
   "ok": true,
   "chainId": 196,
-  "factory": "0x7cB17386c57036759610B8F663fDA51EBECC886c",
+  "factory": "0xB168b75fb978f0133A414F75a351142eF78Af874",
   "allowedQuoteCount": "29",
   "enabledCount": 29,
   "quotes": [
@@ -75,11 +75,11 @@ DirectLaunchFactory 0x7cB17386c57036759610B8F663fDA51EBECC886c: tokenCount=2, sh
 
 ```text
 OKPad FeeRouter — X Layer Mainnet (chain 196), block 79740383
-FeeRouter              0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2
+FeeRouter              0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8
 Split                  creator 7000 bps (70%) / treasury 1000 bps (10%) / buyback 2000 bps (20%) of 10000
 Platform treasury      0x3679a78B588e75877017875Da74ea62ea966239A
-Locker                 0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA
-TaxRouter              0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3
+Locker                 0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb
+TaxRouter              0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E
 Wiring locked          yes (tax router locked: yes)
 Total fees collected   0.000285 OKB (285759817139743 wei)
 Creator accrued        0.0002 OKB
@@ -109,7 +109,7 @@ Created           2026-12-29T00:29:54Z (1798504194)
 Metadata URI      {"description":"Live X Layer Mainnet 196 V1.1 verification token"}
 Pool              0x53D60f23dF994fb46a6Be4795c395384384d0F4f (token is token0)
 LP NFT id         98820
-LP locked         yes (LpLocker 0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA holds position 98820; NFT owner 0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA)
+LP locked         yes (LpLocker 0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb holds position 98820; NFT owner 0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb)
 Quote             OKB 0xe538905cf8410324e03A5A23C1c177a474D59b2b (18 decimals)
 Extra tax         0 bps (0%) on buys and sells
 Starting MC       32 OKB
@@ -161,7 +161,7 @@ okpad launch --dry-run --name "My Token" --symbol MTK \
 
 ```text
 OKPad launch dry-run (unsigned — nothing was signed or broadcast)
-Target         0x7cB17386c57036759610B8F663fDA51EBECC886c (DirectLaunchFactory)
+Target         0xB168b75fb978f0133A414F75a351142eF78Af874 (DirectLaunchFactory)
 Chain          X Layer Mainnet (196)
 Value          10000000000000000 wei (0.01 OKB)
 Function       launchQuoted

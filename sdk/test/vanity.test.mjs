@@ -28,13 +28,13 @@ test("computeCreate2Address matches official EIP-1014 spec vectors and live Dire
   assert.equal(v2, "0xB928f69Bb1D91Cd65274e3c79d8986362984fDA3");
 
   // Cross-check against viem's CREATE2 implementation and live X Layer DirectLaunchFactory vector
-  const factory = "0x7cB17386c57036759610B8F663fDA51EBECC886c";
+  const factory = "0xB168b75fb978f0133A414F75a351142eF78Af874";
   const creator = "0x1111111111111111111111111111111111111111";
   const userSalt = "0x000000000000000000000000000000000000000000000000000000000000002a";
   const deploySalt = computeDirectLaunchDeploySalt(creator, userSalt, 6n);
   const initCodeHash = computeLaunchTokenInitCodeHash("TestToken", "TEST", factory);
   const predicted = computeCreate2Address(factory, deploySalt, initCodeHash);
-  assert.equal(predicted, "0xbA9333df3bFD0e70E625C56A87A5a47682C515a5");
+  assert.equal(predicted, "0x21C259C1fBa1B9F91bb487406e58Dd9513114264");
   assert.equal(
     predicted,
     getContractAddress({
@@ -47,7 +47,7 @@ test("computeCreate2Address matches official EIP-1014 spec vectors and live Dire
 });
 
 test("mineVanitySalt finds a 2-hex suffix and verifies predicted address", () => {
-  const deployer = "0x7cB17386c57036759610B8F663fDA51EBECC886c";
+  const deployer = "0xB168b75fb978f0133A414F75a351142eF78Af874";
   const initCodeHash = keccak256("0xdeadbeef");
   const result = mineVanitySalt({
     deployer,
@@ -65,7 +65,7 @@ test("mineVanitySalt finds a 2-hex suffix and verifies predicted address", () =>
 });
 
 test("mineVanitySalt finds a 3-hex suffix quickly and supports prefix + suffix", () => {
-  const deployer = "0x7cB17386c57036759610B8F663fDA51EBECC886c";
+  const deployer = "0xB168b75fb978f0133A414F75a351142eF78Af874";
   const initCodeHash = keccak256("0x12345678");
   const result = mineVanitySalt({
     deployer,
@@ -94,7 +94,7 @@ test("mineVanitySalt finds a 3-hex suffix quickly and supports prefix + suffix",
 });
 
 test("mineVanitySalt supports case-sensitive EIP-55 checksum matching", () => {
-  const deployer = "0x7cB17386c57036759610B8F663fDA51EBECC886c";
+  const deployer = "0xB168b75fb978f0133A414F75a351142eF78Af874";
   const initCodeHash = keccak256("0xabcdef");
   const result = mineVanitySalt({
     deployer,
@@ -110,7 +110,7 @@ test("mineVanitySalt supports case-sensitive EIP-55 checksum matching", () => {
 });
 
 test("mineVanitySalt supports DirectLaunchFactory transformSalt derivation", () => {
-  const factory = "0x7cB17386c57036759610B8F663fDA51EBECC886c";
+  const factory = "0xB168b75fb978f0133A414F75a351142eF78Af874";
   const creator = "0x1111111111111111111111111111111111111111";
   const launchNonce = 6n;
   const initCodeHash = computeLaunchTokenInitCodeHash("TestToken", "TEST", factory);
@@ -132,7 +132,7 @@ test("mineVanitySalt supports DirectLaunchFactory transformSalt derivation", () 
 });
 
 test("vanity validation rejects non-hex, oversized (>6 chars), empty, and invalid inputs", () => {
-  const deployer = "0x7cB17386c57036759610B8F663fDA51EBECC886c";
+  const deployer = "0xB168b75fb978f0133A414F75a351142eF78Af874";
   const initCodeHash = keccak256("0xdeadbeef");
 
   assert.throws(() => normalizeVanityHex("zzzz", "suffix"), /hexadecimal/i);

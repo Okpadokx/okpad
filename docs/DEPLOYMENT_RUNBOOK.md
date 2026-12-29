@@ -2,18 +2,18 @@
 
 Reproducible deployment, verification, and post-deployment checks for OKPad. This runbook describes deployments; it does not authorize one. Never commit private keys.
 
-## 1. Live V1.3 Mainnet (196) addresses
+## 1. Live V1.4 Mainnet (196) addresses
 
 All six addresses below returned Sourcify `exact_match` for both creation and runtime bytecode (checked through `https://sourcify.dev/server/v2/contract/196/<address>`).
 
 | # | Contract | Address | Created in block | Creation tx |
 | --- | --- | --- | --- | --- |
-| 1 | `FeeRouter` | `0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2` | 79784517 | `0xfc8df040d92fbf76c879e35920c3b2f8a9e8f749e1d109da49f1bf5661df2969` |
-| 2 | `LpLocker` | `0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA` | 79784519 | `0x81b7bb50cbbaa67c4481049ad7ca150f5721df549472ca7d33501f293f879a77` |
-| 3 | `DirectLaunchFactory` | `0x7cB17386c57036759610B8F663fDA51EBECC886c` | 79784522 | `0x6fe5f41123fe736f89382bab8b1184a8225947afa5ec76bd9f5bdc85dc20a842` |
-| 4 | `TaxRouter` | `0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3` | 79784524 | `0x85d69d82811343f8c9ec066c225922d895669ee3f40af150a6ed183e9690a64e` |
-| 5 | `HolderDividendFactory` | `0x4De88b13117332bb16e4D3517d7B8477088E1fEA` | 79784527 | `0x223c5648894e940508b8092a4ce4263fb0587964b772ae1d8bee893067f248f6` |
-| 6 | `HolderDividendPool` implementation | `0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7` | 79784527 (created inside the factory constructor) | same as #5 |
+| 1 | `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | 79791453 | `0xfc8df040d92fbf76c879e35920c3b2f8a9e8f749e1d109da49f1bf5661df2969` |
+| 2 | `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | 79784519 | `0x81b7bb50cbbaa67c4481049ad7ca150f5721df549472ca7d33501f293f879a77` |
+| 3 | `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | 79784522 | `0x6fe5f41123fe736f89382bab8b1184a8225947afa5ec76bd9f5bdc85dc20a842` |
+| 4 | `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | 79784524 | `0x85d69d82811343f8c9ec066c225922d895669ee3f40af150a6ed183e9690a64e` |
+| 5 | `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | 79791529 | `0x223c5648894e940508b8092a4ce4263fb0587964b772ae1d8bee893067f248f6` |
+| 6 | `HolderDividendPool` implementation | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | 79791529 (created inside the factory constructor) | same as #5 |
 
 Sourcify lookup pages: `https://repo.sourcify.dev/196/<address>`.
 
@@ -30,7 +30,7 @@ Supporting addresses:
 | QuoterV2 | `0xD1b797D92d87B688193A2B976eFc8D577D204343` |
 | Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` |
 
-Manifests: [`deployments/xlayer-196.json`](../deployments/xlayer-196.json), [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json), [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json) (historical V1). V1.3 live test receipts are in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
+Manifests: [`deployments/xlayer-196.json`](../deployments/xlayer-196.json), [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json), [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json) (historical V1). V1.3 live test receipts are in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
 
 ## 2. Prerequisites
 

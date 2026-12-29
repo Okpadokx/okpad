@@ -16,20 +16,20 @@ X: https://x.com/okpadfamily
 
 ## Contracts (X Layer 196)
 
-- DirectLaunchFactory: 0x7cB17386c57036759610B8F663fDA51EBECC886c
-- FeeRouter: 0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2
-- LpLocker: 0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA
-- TaxRouter: 0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3
-- HolderDividendFactory: 0x4De88b13117332bb16e4D3517d7B8477088E1fEA
+- DirectLaunchFactory: 0xB168b75fb978f0133A414F75a351142eF78Af874
+- FeeRouter: 0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8
+- LpLocker: 0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb
+- TaxRouter: 0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E
+- HolderDividendFactory: 0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca
 - Platform treasury: 0x3679a78B588e75877017875Da74ea62ea966239A
 
 ## Verified source (Sourcify, exact match)
 
-- https://repo.sourcify.dev/196/0x7cB17386c57036759610B8F663fDA51EBECC886c
-- https://repo.sourcify.dev/196/0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2
-- https://repo.sourcify.dev/196/0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA
-- https://repo.sourcify.dev/196/0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3
-- https://repo.sourcify.dev/196/0x4De88b13117332bb16e4D3517d7B8477088E1fEA
+- https://repo.sourcify.dev/196/0xB168b75fb978f0133A414F75a351142eF78Af874
+- https://repo.sourcify.dev/196/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8
+- https://repo.sourcify.dev/196/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb
+- https://repo.sourcify.dev/196/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E
+- https://repo.sourcify.dev/196/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca
 
 ## HTTP API
 

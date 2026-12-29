@@ -28,16 +28,16 @@ export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as cons
 /** Verified X Layer Mainnet 196 deployment. Env vars override these defaults. */
 export const MAINNET_DEPLOYMENT = {
   chainId: 196,
-  launchpad: "0x7cB17386c57036759610B8F663fDA51EBECC886c",
-  feeRouter: "0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2",
-  lpLocker: "0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA",
-  taxRouter: "0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3",
+  launchpad: "0xB168b75fb978f0133A414F75a351142eF78Af874",
+  feeRouter: "0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8",
+  lpLocker: "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb",
+  taxRouter: "0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E",
   platformTreasury: "0x3679a78B588e75877017875Da74ea62ea966239A",
   mainToken: ZERO_ADDRESS,
   testToken: "0x345a50c1178CCc90A9F484f56B153f0651C5B0D0",
   testPool: "0x3559fC86e291266E366Cc342384Fb283cb42bd31",
   testLpNftId: 99742n,
-  deployBlock: 79784517n,
+  deployBlock: 79791453n,
 } as const;
 
 function envAddress(value: string | undefined, fallback: string): `0x${string}` {
@@ -55,9 +55,9 @@ export const PLATFORM_TREASURY_ADDRESS = envAddress(
 );
 export const MAIN_TOKEN_ADDRESS = envAddress(process.env.NEXT_PUBLIC_MAIN_TOKEN_ADDRESS, MAINNET_DEPLOYMENT.mainToken);
 export const HOLDER_DIVIDEND_FACTORY_ADDRESS = (
-  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x4De88b13117332bb16e4D3517d7B8477088E1fEA"
+  process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca"
 ).trim();
-export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7";
+export const HOLDER_DIVIDEND_POOL_IMPLEMENTATION = "0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E";
 export const TEST_TOKEN_ADDRESS = MAINNET_DEPLOYMENT.testToken;
 export const TEST_POOL_ADDRESS = MAINNET_DEPLOYMENT.testPool;
 export const TEST_LP_NFT_ID = MAINNET_DEPLOYMENT.testLpNftId;
@@ -86,7 +86,8 @@ export function holderDividendFactoryReady(): boolean {
  */
 export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
   "0x345a50c1178ccc90a9f484f56b153f0651c5b0d0", // V13STD (V1.3 pre-launch E2E proof)
-  "0x76e11840be7d1afa94e8cf9a11f868402e989cab", // V13DIV (V1.3 pre-launch atomic dividend E2E proof)
+  "0x76e11840be7d1afa94e8cf9a11f868402e989cab",
+  "0x43d04e777669482c51401bf3305a585f4839e4a0", // V13DIV (V1.3 pre-launch atomic dividend E2E proof)
   "0xe18e7d6b3f0b981dc5640f6171a7f51915199320", // V12TEST (V1.2 pre-launch E2E proof)
   "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8", // V12DIV (V1.2 pre-launch dividend E2E proof)
 ]);
