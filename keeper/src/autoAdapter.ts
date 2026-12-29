@@ -1,0 +1,264 @@
+/**
+ * Adapter for automatic (no-staking) holder dividends with backward-looking,
+ * time-weighted rounds computed on-chain (/workspace/okpad-auto-div/CHANGES.md,
+ * interfaces/IHolderDividendPool.sol).
+ *
+ * Per dividend pool, each poll (every few minutes):
+ *   1. Estimate holder-side fees accrued for the current round:
+ *        70% of uncollected LP fees (read from the locked V3 position)
+ *        + fees already credited to the pool in FeeRouter
+ *        + rewards sitting in the pool but not yet assigned to a round (streamInfo.undistributed)
+ *   2. If that is at least the round-close threshold for the quote (about $1.50)
+ *      and the on-chain minimum round length has elapsed, call pool.syncRewards().
+ *      syncRewards() collects the LP fees itself (atomic with the close), pulls the
+ *      FeeRouter credit and closes the round. Otherwise nothing is collected, so
+ *      fees keep accruing in the locked position.
+ *   3. Read pool.batchPendingRewards(candidates) in chunks. Candidates are every
+ *      address that ever held the token, so earlier rounds that were carried over
+ *      can still be pushed.
+ *   4. Keep candidates whose pending rewards are at least the holder payout
+ *      threshold for the quote (about $0.15).
+ *   5. pool.batchClaimFor(payable) in chunks; the pool pays each holder directly.
+ *
+ * Payout amounts are computed entirely on-chain; the keeper only chooses when to
+ * close a round and whom to push to. Every call is permissionless.
+ */
+import { decodeFunctionResult, getAddress, parseAbi, type Address, type Hex } from "viem";
+import { encodeCall, readContract } from "./chain.js";
+import { erc20Abi, feeRouterAbi } from "./abis.js";
+import { WOKB, type KeeperConfig } from "./config.js";
+import type { DividendToken } from "./enumerate.js";
+import { chunk } from "./allocate.js";
+import { estimateUncollectedLpFees } from "./lpfees.js";
+import { loadThresholds, thresholdFor, type ThresholdTable } from "./thresholds.js";
+import { NATIVE, type AdapterContext, type DividendAdapter, type PlannedCall, type PayoutPlan, type RewardAsset } from "./adapters.js";
+
+export const dividendPoolAbi = parseAbi([
+  "function launchToken() view returns (address)",
+  "function rewardAsset() view returns (address)",
+  "function v3Pool() view returns (address)",
+  "function totalEligibleSupply() view returns (uint256)",
+  "function isExcluded(address account) view returns (bool)",
+  "function pendingRewards(address user) view returns (uint256)",
+  "function batchPendingRewards(address[] users) view returns (uint256[] amounts)",
+  "function roundInfo() view returns (uint64 roundId, uint64 roundStart, uint64 earliestClose, uint256 liveTotalWeight, uint256 waitingRewards, uint256 lastRoundAmount, uint64 lastClosedAt)",
+  "function roundCount() view returns (uint64)",
+  "function streamInfo() view returns (address asset, uint256 accRewardPerShare, uint256 streamTotal, uint256 streamDistributed, uint64 streamStart, uint64 periodFinish, uint256 undistributed, uint256 totalReceived, uint256 totalClaimed, uint256 eligibleSupply)",
+  "function syncRewards() returns (uint256 newlyArrived)",
+  "function claimFor(address user) returns (uint256 amount)",
+  "function batchClaimFor(address[] users) returns (uint256 paidCount, uint256 totalPaid)",
+  "event PayoutFailed(address indexed user, address indexed rewardAsset, uint256 amount)",
+  "event RewardsClaimed(address indexed user, address indexed rewardAsset, uint256 amount, address indexed caller)",
+]);
+
+export const autoDividendFactoryAbi = parseAbi([
+  "function poolOf(address launchToken) view returns (address)",
+  "function poolCount() view returns (uint256)",
+  "function poolAt(uint256 index) view returns (address)",
+  "function lpLocker() view returns (address)",
+]);
+
+/** Share of collected fees routed to the dividend pool (creator share), in bps. */
+export const HOLDER_SHARE_BPS = 7000n;
+
+export class AutoDividendAdapter implements DividendAdapter {
+  readonly name = "auto-dividend";
+  readonly paysHolders = true;
+  readonly candidateMode = "ever-held" as const;
+  readonly managesCollection = true;
+  private thresholds: ThresholdTable;
+
+  constructor(private readonly config: KeeperConfig) {
+    this.thresholds = loadThresholds(config.thresholdsPath);
+  }
+
+  /** Enumerate from HolderDividendFactory.poolCount()/poolAt(i) -> pool.launchToken(). */
+  async listDividendTokens(ctx: AdapterContext): Promise<DividendToken[]> {
+    const { rpc, block } = ctx;
+    const df = this.config.addresses.dividendFactory;
+    const count = await readContract<bigint>(rpc, df, autoDividendFactoryAbi, "poolCount", [], block);
+    const out: DividendToken[] = [];
+    for (let i = 0n; i < count; i++) {
+      const distributor = getAddress(await readContract<Address>(rpc, df, autoDividendFactoryAbi, "poolAt", [i], block));
+      const token = getAddress(await readContract<Address>(rpc, distributor, dividendPoolAbi, "launchToken", [], block));
+      const v3Pool = getAddress(await readContract<Address>(rpc, distributor, dividendPoolAbi, "v3Pool", [], block));
+      out.push({
+        token,
+        distributor,
+        quote: "0x0000000000000000000000000000000000000000",
+        pool: v3Pool,
+        creator: "0x0000000000000000000000000000000000000000",
+        positionId: 0n,
+        distributorDeployed: true,
+        symbol: token.slice(0, 8),
+      });
+    }
+    return out;
+  }
+
+  async rewardAssetOf(ctx: AdapterContext, t: DividendToken): Promise<RewardAsset> {
+    const a = getAddress(await readContract<Address>(ctx.rpc, t.distributor, dividendPoolAbi, "rewardAsset", [], ctx.block));
+    return a === "0x0000000000000000000000000000000000000000" ? NATIVE : a;
+  }
+
+  async rewardAssets(ctx: AdapterContext, t: DividendToken): Promise<RewardAsset[]> {
+    return [await this.rewardAssetOf(ctx, t)];
+  }
+
+  private quoteOfAsset(asset: RewardAsset): Address {
+    return asset === NATIVE ? WOKB : asset;
+  }
+
+  async roundCloseThreshold(_ctx: AdapterContext, asset: RewardAsset): Promise<bigint> {
+    return thresholdFor(this.thresholds, this.quoteOfAsset(asset), "roundClose", this.config);
+  }
+
+  async minPayoutFor(_ctx: AdapterContext, asset: RewardAsset): Promise<bigint> {
+    return thresholdFor(this.thresholds, this.quoteOfAsset(asset), "holderPayout", this.config);
+  }
+
+  minPayout(asset: RewardAsset): bigint {
+    return thresholdFor(this.thresholds, this.quoteOfAsset(asset), "holderPayout", this.config);
+  }
+
+  private async creditedInFeeRouter(ctx: AdapterContext, t: DividendToken, asset: RewardAsset): Promise<bigint> {
+    const fr = this.config.addresses.feeRouter;
+    if (asset === NATIVE) {
+      return readContract<bigint>(ctx.rpc, fr, feeRouterAbi, "creatorFees", [t.distributor], ctx.block);
+    }
+    return readContract<bigint>(ctx.rpc, fr, feeRouterAbi, "creatorFeesQuote", [t.distributor, asset], ctx.block);
+  }
+
+  private async undistributedInPool(ctx: AdapterContext, t: DividendToken): Promise<bigint> {
+    try {
+      const info = await readContract<readonly bigint[]>(ctx.rpc, t.distributor, dividendPoolAbi, "streamInfo", [], ctx.block);
+      return BigInt(info[6] ?? 0n);
+    } catch {
+      return 0n;
+    }
+  }
+
+  /**
+   * Decide whether to close a round. Returns a single syncRewards call when the
+   * accrued holder-side fees reach the threshold and the minimum round length has
+   * elapsed; otherwise nothing.
+   */
+  async roundCalls(ctx: AdapterContext, t: DividendToken): Promise<{ calls: PlannedCall[]; note: string }> {
+    const asset = await this.rewardAssetOf(ctx, t);
+    const quote = this.quoteOfAsset(asset);
+    const credited = await this.creditedInFeeRouter(ctx, t, asset);
+    let undistributed = await this.undistributedInPool(ctx, t);
+    let earliestClose: bigint | null = null;
+    let liveWeight: bigint | null = null;
+    try {
+      const ri = await readContract<readonly [bigint, bigint, bigint, bigint, bigint, bigint, bigint]>(
+        ctx.rpc,
+        t.distributor,
+        dividendPoolAbi,
+        "roundInfo",
+        [],
+        ctx.block,
+      );
+      earliestClose = BigInt(ri[2]);
+      liveWeight = BigInt(ri[3]);
+      undistributed = BigInt(ri[4]);
+    } catch {
+      // Older pool without roundInfo: rely on streamInfo.
+    }
+    const lp = await estimateUncollectedLpFees(ctx.rpc, {
+      lpLocker: this.config.addresses.lpLocker,
+      positionManager: this.config.positionManager,
+      token: t.token,
+      pool: t.pool,
+      quote,
+      block: ctx.block,
+    });
+    const lpHolderShare = lp ? (lp.quoteFees * HOLDER_SHARE_BPS) / 10_000n : 0n;
+    const accrued = credited + undistributed + lpHolderShare;
+    const threshold = await this.roundCloseThreshold(ctx, asset);
+    const base =
+      String(asset) + ": accruedForRound=" + accrued + " (lpHolderShare=" + (lp ? lpHolderShare : "unknown") +
+      " credited=" + credited + " waiting=" + undistributed + ") roundCloseThreshold=" + threshold;
+    if (threshold > 0n && accrued < threshold) {
+      return { calls: [], note: base + "; below threshold, round left open" };
+    }
+    if (accrued === 0n) return { calls: [], note: base + "; nothing accrued" };
+    if (liveWeight !== null && liveWeight === 0n) return { calls: [], note: base + "; no eligible weight, fees carry over" };
+    if (earliestClose !== null) {
+      const now = await this.blockTimestamp(ctx);
+      if (now < earliestClose) {
+        return { calls: [], note: base + "; minimum round length not elapsed (earliest close " + earliestClose + ")" };
+      }
+    }
+    return {
+      calls: [
+        {
+          kind: "harvest",
+          label: "syncRewards (collect LP fees + close round) " + t.distributor,
+          to: t.distributor,
+          data: encodeCall(dividendPoolAbi, "syncRewards"),
+          token: t.token,
+          asset,
+          benignReverts: ["RoundTooShort", "TooEarly", "NothingToSync", "NothingToClaim"],
+        },
+      ],
+      note: base + "; closing round",
+    };
+  }
+
+  private async blockTimestamp(ctx: AdapterContext): Promise<bigint> {
+    const b = await ctx.rpc.request<{ timestamp: string } | null>("eth_getBlockByNumber", ["0x" + ctx.block.toString(16), false]);
+    return b ? BigInt(b.timestamp) : BigInt(Math.floor(Date.now() / 1000));
+  }
+
+  async harvestCalls(): Promise<PlannedCall[]> {
+    return [];
+  }
+
+  async availableRewards(ctx: AdapterContext, t: DividendToken, asset: RewardAsset): Promise<bigint> {
+    if (asset === NATIVE) return ctx.rpc.getBalance(t.distributor, ctx.block);
+    return readContract<bigint>(ctx.rpc, asset, erc20Abi, "balanceOf", [t.distributor], ctx.block);
+  }
+
+  /** Read pending rewards for candidates in chunks of 200. */
+  async pendingFor(ctx: AdapterContext, t: DividendToken, candidates: Address[]): Promise<Map<string, bigint>> {
+    const out = new Map<string, bigint>();
+    for (const part of chunk(candidates, 200)) {
+      const data = encodeCall(dividendPoolAbi, "batchPendingRewards", [part]);
+      const raw = await ctx.rpc.call({ to: t.distributor, data }, ctx.block);
+      const amounts = decodeFunctionResult({ abi: dividendPoolAbi, functionName: "batchPendingRewards", data: raw as Hex }) as readonly bigint[];
+      part.forEach((a, i) => out.set(a.toLowerCase(), BigInt(amounts[i] ?? 0n)));
+    }
+    return out;
+  }
+
+  async planPayouts(ctx: AdapterContext, t: DividendToken, asset: RewardAsset, holders: { address: Address; balance: bigint }[]): Promise<PayoutPlan> {
+    const candidates = holders.map((h) => h.address);
+    const pending = await this.pendingFor(ctx, t, candidates);
+    const min = await this.minPayoutFor(ctx, asset);
+    const payable_ = candidates.filter((a) => {
+      const p = pending.get(a.toLowerCase()) ?? 0n;
+      return p > 0n && p >= min;
+    });
+    const total = payable_.reduce((s, a) => s + (pending.get(a.toLowerCase()) ?? 0n), 0n);
+    const withPending = candidates.filter((a) => (pending.get(a.toLowerCase()) ?? 0n) > 0n).length;
+    const notes = [
+      String(asset) + ": candidates=" + candidates.length + " withPending=" + withPending + " payable=" + payable_.length +
+        " holderPayoutThreshold=" + min + " totalToPush=" + total,
+    ];
+    const calls: PlannedCall[] = chunk(payable_, this.config.batchSize).map((batch, i) => ({
+      kind: "payout" as const,
+      label: "batchClaimFor " + t.distributor + " batch " + (i + 1) + " (" + batch.length + " holders)",
+      to: t.distributor,
+      data: encodeCall(dividendPoolAbi, "batchClaimFor", [batch]),
+      token: t.token,
+      asset,
+      payouts: batch.map((a) => ({ address: a, amount: pending.get(a.toLowerCase()) ?? 0n })),
+    }));
+    return { calls, notes };
+  }
+
+  excludedHolders(t: DividendToken): Address[] {
+    return [t.distributor, t.pool];
+  }
+}

@@ -1,0 +1,188 @@
+/**
+ * Keeper configuration, built from environment variables and CLI flags.
+ *
+ * The keeper key is read ONLY from OKPAD_KEEPER_PRIVATE_KEY. The deployer key
+ * variable is never read. Dry-run is the default; broadcasting requires the
+ * explicit --execute flag (or KEEPER_EXECUTE=true).
+ */
+import { getAddress, isAddress, type Address, type Hex } from "viem";
+
+export const CHAIN_ID = 196;
+export const DEFAULT_RPC_URLS = ["https://xlayerrpc.okx.com", "https://rpc.xlayer.tech"];
+
+/** Current live V1.4 deployment (deployments/xlayer-196.json). Override for a new deployment. */
+export const DEFAULT_ADDRESSES = {
+  factory: "0xB168b75fb978f0133A414F75a351142eF78Af874" as Address,
+  lpLocker: "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb" as Address,
+  feeRouter: "0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8" as Address,
+  dividendFactory: "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca" as Address,
+};
+export const DEFAULT_START_BLOCK = 79_791_453n;
+export const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
+/** Deployer/owner address. The keeper refuses to run with a key for this address. */
+export const DEPLOYER_ADDRESS = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A" as Address;
+
+export interface KeeperAddresses {
+  factory: Address;
+  lpLocker: Address;
+  feeRouter: Address;
+  dividendFactory: Address;
+}
+
+export interface KeeperConfig {
+  chainId: number;
+  rpcUrls: string[];
+  addresses: KeeperAddresses;
+  startBlock: bigint;
+  confirmations: bigint;
+  chunkSize: bigint;
+  statePath: string;
+  adapter: string;
+  adapterConfigPath?: string;
+  dryRun: boolean;
+  privateKey?: Hex;
+  /** Minimum payout per holder, keyed by reward asset (lowercase; "native" for OKB). */
+  minPayout: Record<string, bigint>;
+  defaultMinPayout: bigint;
+  /** Max holders per payout transaction. */
+  batchSize: number;
+  /** Gas budget for one run (sum of gas limits). */
+  runGasBudget: bigint;
+  /** Max gas for a single transaction. */
+  maxTxGas: bigint;
+  /** Multiplier applied to eth_estimateGas, in basis points (12000 = 1.2x). */
+  gasLimitBufferBps: bigint;
+  /** Skip a run when gas price exceeds this (wei). */
+  maxGasPriceWei: bigint;
+  /** Warn / refuse live sends when the keeper balance is above this (low-balance hot key). */
+  maxKeeperBalanceWei: bigint;
+  /** Keep at least this much OKB on the keeper for future runs. */
+  minKeeperBalanceWei: bigint;
+  intervalSeconds: number;
+  positionManager: Address;
+  thresholdsPath?: string;
+  roundCloseOverrides: Record<string, bigint>;
+  thresholdScaleBps: bigint;
+  txTimeoutMs: number;
+  maxTxAttempts: number;
+  rpcTimeoutMs: number;
+  rpcMaxRetries: number;
+  excludedHolders: Address[];
+  verifyBalances: boolean;
+}
+
+function addr(value: string | undefined, fallback: Address, name: string): Address {
+  if (!value) return fallback;
+  if (!isAddress(value)) throw new Error(`Invalid ${name}: ${value}`);
+  return getAddress(value);
+}
+
+function big(value: string | undefined, fallback: bigint, name: string): bigint {
+  if (value === undefined || value === "") return fallback;
+  try {
+    const v = BigInt(value);
+    if (v < 0n) throw new Error("negative");
+    return v;
+  } catch {
+    throw new Error(`Invalid ${name}: ${value}`);
+  }
+}
+
+function int(value: string | undefined, fallback: number, name: string): number {
+  if (value === undefined || value === "") return fallback;
+  const v = Number(value);
+  if (!Number.isInteger(v) || v <= 0) throw new Error(`Invalid ${name}: ${value}`);
+  return v;
+}
+
+function bool(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value === "") return fallback;
+  return /^(1|true|yes)$/i.test(value);
+}
+
+/** Parse "native:1000,0xQuote:5" into a map. */
+export function parseMinPayouts(value: string | undefined): Record<string, bigint> {
+  const out: Record<string, bigint> = {};
+  if (!value) return out;
+  for (const part of value.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const [k, v] = part.split(":").map((s) => s.trim());
+    if (!k || v === undefined) throw new Error(`Invalid KEEPER_MIN_PAYOUT entry: ${part}`);
+    const key = k.toLowerCase() === "native" ? "native" : k.toLowerCase();
+    if (key !== "native" && !isAddress(key)) throw new Error(`Invalid KEEPER_MIN_PAYOUT asset: ${k}`);
+    out[key] = big(v, 0n, "KEEPER_MIN_PAYOUT");
+  }
+  return out;
+}
+
+export interface CliFlags {
+  execute?: boolean;
+  adapter?: string;
+  statePath?: string;
+}
+
+export function loadConfig(env: Record<string, string | undefined> = process.env, flags: CliFlags = {}): KeeperConfig {
+  const rpcUrls = (env.KEEPER_RPC_URLS ?? env.XLAYER_RPC_URLS ?? DEFAULT_RPC_URLS.join(","))
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (rpcUrls.length === 0) throw new Error("At least one RPC URL is required");
+
+  const rawKey = env.OKPAD_KEEPER_PRIVATE_KEY?.trim();
+  let privateKey: Hex | undefined;
+  if (rawKey) {
+    const normalized = rawKey.startsWith("0x") ? rawKey : `0x${rawKey}`;
+    if (!/^0x[0-9a-fA-F]{64}$/.test(normalized)) {
+      throw new Error("OKPAD_KEEPER_PRIVATE_KEY is not a 32-byte hex private key");
+    }
+    privateKey = normalized as Hex;
+  }
+
+  const execute = flags.execute === true || bool(env.KEEPER_EXECUTE, false);
+  const excluded = (env.KEEPER_EXCLUDED_HOLDERS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((a) => {
+      if (!isAddress(a)) throw new Error(`Invalid KEEPER_EXCLUDED_HOLDERS entry: ${a}`);
+      return getAddress(a);
+    });
+
+  return {
+    chainId: CHAIN_ID,
+    rpcUrls,
+    addresses: {
+      factory: addr(env.KEEPER_FACTORY, DEFAULT_ADDRESSES.factory, "KEEPER_FACTORY"),
+      lpLocker: addr(env.KEEPER_LP_LOCKER, DEFAULT_ADDRESSES.lpLocker, "KEEPER_LP_LOCKER"),
+      feeRouter: addr(env.KEEPER_FEE_ROUTER, DEFAULT_ADDRESSES.feeRouter, "KEEPER_FEE_ROUTER"),
+      dividendFactory: addr(env.KEEPER_DIVIDEND_FACTORY, DEFAULT_ADDRESSES.dividendFactory, "KEEPER_DIVIDEND_FACTORY"),
+    },
+    startBlock: big(env.KEEPER_START_BLOCK, DEFAULT_START_BLOCK, "KEEPER_START_BLOCK"),
+    confirmations: big(env.KEEPER_CONFIRMATIONS, 5n, "KEEPER_CONFIRMATIONS"),
+    chunkSize: big(env.KEEPER_CHUNK_SIZE, 2_000n, "KEEPER_CHUNK_SIZE"),
+    statePath: flags.statePath ?? env.KEEPER_STATE_PATH ?? "keeper-data/state.json",
+    adapter: flags.adapter ?? env.KEEPER_ADAPTER ?? "auto-dividend",
+    adapterConfigPath: env.KEEPER_ADAPTER_CONFIG,
+    dryRun: !execute,
+    privateKey,
+    minPayout: parseMinPayouts(env.KEEPER_MIN_PAYOUT),
+    defaultMinPayout: big(env.KEEPER_DEFAULT_MIN_PAYOUT, 0n, "KEEPER_DEFAULT_MIN_PAYOUT"),
+    batchSize: int(env.KEEPER_BATCH_SIZE, 100, "KEEPER_BATCH_SIZE"),
+    runGasBudget: big(env.KEEPER_RUN_GAS_BUDGET, 30_000_000n, "KEEPER_RUN_GAS_BUDGET"),
+    maxTxGas: big(env.KEEPER_MAX_TX_GAS, 12_000_000n, "KEEPER_MAX_TX_GAS"),
+    gasLimitBufferBps: big(env.KEEPER_GAS_LIMIT_BUFFER_BPS, 12_000n, "KEEPER_GAS_LIMIT_BUFFER_BPS"),
+    maxGasPriceWei: big(env.KEEPER_MAX_GAS_PRICE_WEI, 5_000_000_000n, "KEEPER_MAX_GAS_PRICE_WEI"),
+    maxKeeperBalanceWei: big(env.KEEPER_MAX_BALANCE_WEI, 50_000_000_000_000_000n, "KEEPER_MAX_BALANCE_WEI"),
+    minKeeperBalanceWei: big(env.KEEPER_MIN_BALANCE_WEI, 1_000_000_000_000_000n, "KEEPER_MIN_BALANCE_WEI"),
+    intervalSeconds: int(env.KEEPER_INTERVAL_SECONDS, 180, "KEEPER_INTERVAL_SECONDS"),
+    txTimeoutMs: int(env.KEEPER_TX_TIMEOUT_MS, 120_000, "KEEPER_TX_TIMEOUT_MS"),
+    maxTxAttempts: int(env.KEEPER_MAX_TX_ATTEMPTS, 3, "KEEPER_MAX_TX_ATTEMPTS"),
+    rpcTimeoutMs: int(env.KEEPER_RPC_TIMEOUT_MS, 20_000, "KEEPER_RPC_TIMEOUT_MS"),
+    rpcMaxRetries: int(env.KEEPER_RPC_MAX_RETRIES, 5, "KEEPER_RPC_MAX_RETRIES"),
+    excludedHolders: excluded,
+    positionManager: addr(env.KEEPER_POSITION_MANAGER, "0x315e413A11AB0df498eF83873012430ca36638Ae", "KEEPER_POSITION_MANAGER"),
+    thresholdsPath: env.KEEPER_THRESHOLDS_PATH,
+    roundCloseOverrides: parseMinPayouts(env.KEEPER_ROUND_CLOSE_THRESHOLD),
+    thresholdScaleBps: big(env.KEEPER_THRESHOLD_SCALE_BPS, 10_000n, "KEEPER_THRESHOLD_SCALE_BPS"),
+    verifyBalances: bool(env.KEEPER_VERIFY_BALANCES, true),
+  };
+}

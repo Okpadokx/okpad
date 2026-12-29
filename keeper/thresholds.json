@@ -1,0 +1,271 @@
+{
+  "description": "Keeper thresholds per quote asset. roundCloseThreshold: close a dividend round once about $1.50 of holder-side fees accrued. holderPayoutThreshold: push a holder's rewards once they reach about $0.15. Amounts are in the quote asset's smallest unit. Prices are a snapshot; override any value or refresh.",
+  "pricedAt": "2026-12-29T18:34:28.681Z",
+  "priceBlock": "79800232",
+  "priceSource": "QuoterV2 0xD1b797D92d87B688193A2B976eFc8D577D204343, X Layer 196, 0.001 unit quotes, best route",
+  "roundCloseUsd": 1.5,
+  "holderPayoutUsd": 0.15,
+  "quotes": [
+    {
+      "symbol": "OKB",
+      "address": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "decimals": 18,
+      "usdPrice": 85.435,
+      "priceRoute": "OKB/USDC fee 500",
+      "roundCloseThreshold": "17557207233569380",
+      "holderPayoutThreshold": "1755720723356938"
+    },
+    {
+      "symbol": "USDC",
+      "address": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "decimals": 6,
+      "usdPrice": 1,
+      "priceRoute": "stablecoin, assumed $1",
+      "roundCloseThreshold": "1500000",
+      "holderPayoutThreshold": "150000"
+    },
+    {
+      "symbol": "wNVDAx",
+      "address": "0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5",
+      "decimals": 18,
+      "usdPrice": 139.94,
+      "priceRoute": "wNVDAx/USDG fee 500",
+      "roundCloseThreshold": "10718879519794198",
+      "holderPayoutThreshold": "1071887951979420"
+    },
+    {
+      "symbol": "wTSLAx",
+      "address": "0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171",
+      "decimals": 18,
+      "usdPrice": 383.985,
+      "priceRoute": "wTSLAx/USDG fee 500",
+      "roundCloseThreshold": "3906402593851322",
+      "holderPayoutThreshold": "390640259385132"
+    },
+    {
+      "symbol": "wSPCXx",
+      "address": "0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072",
+      "decimals": 18,
+      "usdPrice": 156.007,
+      "priceRoute": "wSPCXx/USDG fee 500",
+      "roundCloseThreshold": "9614953175178036",
+      "holderPayoutThreshold": "961495317517804"
+    },
+    {
+      "symbol": "wAAPLx",
+      "address": "0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f",
+      "decimals": 18,
+      "usdPrice": 344.12399999999997,
+      "priceRoute": "wAAPLx/USDC fee 500",
+      "roundCloseThreshold": "4358893887087214",
+      "holderPayoutThreshold": "435889388708721"
+    },
+    {
+      "symbol": "wSPYx",
+      "address": "0xE7E553Cd128F0011777323A0b44a7b96EA1CB540",
+      "decimals": 18,
+      "usdPrice": 742.3870000000001,
+      "priceRoute": "wSPYx/USDG fee 500",
+      "roundCloseThreshold": "2020509518620342",
+      "holderPayoutThreshold": "202050951862034"
+    },
+    {
+      "symbol": "wMSTRx",
+      "address": "0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB",
+      "decimals": 18,
+      "usdPrice": 60.235,
+      "priceRoute": "wMSTRx/USDG fee 3000",
+      "roundCloseThreshold": "24902465344069064",
+      "holderPayoutThreshold": "2490246534406906"
+    },
+    {
+      "symbol": "wMETAx",
+      "address": "0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56",
+      "decimals": 18,
+      "usdPrice": 724.876,
+      "priceRoute": "wMETAx/USDG fee 500",
+      "roundCloseThreshold": "2069319442221842",
+      "holderPayoutThreshold": "206931944222184"
+    },
+    {
+      "symbol": "wGOOGLx",
+      "address": "0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f",
+      "decimals": 18,
+      "usdPrice": 286.527,
+      "priceRoute": "wGOOGLx/USDC fee 500",
+      "roundCloseThreshold": "5235108733208389",
+      "holderPayoutThreshold": "523510873320839"
+    },
+    {
+      "symbol": "wMSFTx",
+      "address": "0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0",
+      "decimals": 18,
+      "usdPrice": 463.10400000000004,
+      "priceRoute": "wMSFTx/USDG fee 500",
+      "roundCloseThreshold": "3239013266998341",
+      "holderPayoutThreshold": "323901326699834"
+    },
+    {
+      "symbol": "wCRCLx",
+      "address": "0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8",
+      "decimals": 18,
+      "usdPrice": 44.327999999999996,
+      "priceRoute": "wCRCLx/USDG fee 3000",
+      "roundCloseThreshold": "33838657282079048",
+      "holderPayoutThreshold": "3383865728207905"
+    },
+    {
+      "symbol": "USDG",
+      "address": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+      "decimals": 6,
+      "usdPrice": 1,
+      "priceRoute": "stablecoin, assumed $1",
+      "roundCloseThreshold": "1500000",
+      "holderPayoutThreshold": "150000"
+    },
+    {
+      "symbol": "USDT0",
+      "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "decimals": 6,
+      "usdPrice": 1,
+      "priceRoute": "stablecoin, assumed $1",
+      "roundCloseThreshold": "1500000",
+      "holderPayoutThreshold": "150000"
+    },
+    {
+      "symbol": "xBTC",
+      "address": "0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f",
+      "decimals": 8,
+      "usdPrice": 47807.354,
+      "priceRoute": "xBTC/USDG fee 500",
+      "roundCloseThreshold": "3138",
+      "holderPayoutThreshold": "314"
+    },
+    {
+      "symbol": "xETH",
+      "address": "0xE7B000003A45145decf8a28FC755aD5eC5EA025A",
+      "decimals": 18,
+      "usdPrice": 1529,
+      "priceRoute": "xETH/USDG fee 500",
+      "roundCloseThreshold": "981033355134075",
+      "holderPayoutThreshold": "98103335513407"
+    },
+    {
+      "symbol": "xSOL",
+      "address": "0x505000008DE8748DBd4422ff4687a4FC9bEba15b",
+      "decimals": 9,
+      "usdPrice": 58.747,
+      "priceRoute": "xSOL/USDG fee 500",
+      "roundCloseThreshold": "25533219",
+      "holderPayoutThreshold": "2553322"
+    },
+    {
+      "symbol": "wQQQx",
+      "address": "0x4C1AE29c159838fC1b224636E28E086EB69101f7",
+      "decimals": 18,
+      "usdPrice": 677.778,
+      "priceRoute": "wQQQx/USDC fee 500",
+      "roundCloseThreshold": "2213114028487204",
+      "holderPayoutThreshold": "221311402848720"
+    },
+    {
+      "symbol": "wPOPMTx",
+      "address": "0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0",
+      "decimals": 18,
+      "usdPrice": 17.813,
+      "priceRoute": "wPOPMTx/USDC fee 500",
+      "roundCloseThreshold": "84208162577892560",
+      "holderPayoutThreshold": "8420816257789255"
+    },
+    {
+      "symbol": "wXIAOx",
+      "address": "0x076CF393E701839FC7a5832D2c68AaFA235682AE",
+      "decimals": 18,
+      "usdPrice": 3.072,
+      "priceRoute": "wXIAOx/USDC fee 500",
+      "roundCloseThreshold": "488281250000000000",
+      "holderPayoutThreshold": "48828125000000000"
+    },
+    {
+      "symbol": "wGMEx",
+      "address": "0x459D3ae62B86cC6125e06260DddFd3AFED24A877",
+      "decimals": 18,
+      "usdPrice": 21.273,
+      "priceRoute": "wGMEx/USDC fee 500",
+      "roundCloseThreshold": "70511916513890856",
+      "holderPayoutThreshold": "7051191651389084"
+    },
+    {
+      "symbol": "wTCENTx",
+      "address": "0x41333Df9E7639188BBfca5522dC4844398Af9f9E",
+      "decimals": 18,
+      "usdPrice": 44.453,
+      "priceRoute": "wTCENTx/USDG fee 500",
+      "roundCloseThreshold": "33743504375407732",
+      "holderPayoutThreshold": "3374350437540773"
+    },
+    {
+      "symbol": "wBRK.Bx",
+      "address": "0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df",
+      "decimals": 18,
+      "usdPrice": 588.171,
+      "priceRoute": "wBRK.Bx/USDG fee 500",
+      "roundCloseThreshold": "2550278745466879",
+      "holderPayoutThreshold": "255027874546688"
+    },
+    {
+      "symbol": "wKOx",
+      "address": "0xE4784B45415AAc58b289f9373314261c788C91e8",
+      "decimals": 18,
+      "usdPrice": 96.97500000000001,
+      "priceRoute": "wKOx/USDG fee 500",
+      "roundCloseThreshold": "15467904098994584",
+      "holderPayoutThreshold": "1546790409899458"
+    },
+    {
+      "symbol": "wANTx",
+      "address": "0xabec6AeAb037b77c09a2a99264F9C81a35B02649",
+      "decimals": 18,
+      "usdPrice": 152.777,
+      "priceRoute": "wANTx/USDG fee 500",
+      "roundCloseThreshold": "9818231801907356",
+      "holderPayoutThreshold": "981823180190736"
+    },
+    {
+      "symbol": "wMCDx",
+      "address": "0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37",
+      "decimals": 18,
+      "usdPrice": 296.163,
+      "priceRoute": "wMCDx/USDG fee 500",
+      "roundCloseThreshold": "5064778517235441",
+      "holderPayoutThreshold": "506477851723544"
+    },
+    {
+      "symbol": "wMEITx",
+      "address": "0xad1b65C8556957cf23d1B5e9accdc449b415fA97",
+      "decimals": 18,
+      "usdPrice": 8.775,
+      "priceRoute": "wMEITx/USDG fee 500",
+      "roundCloseThreshold": "170940170940170944",
+      "holderPayoutThreshold": "17094017094017092"
+    },
+    {
+      "symbol": "wTTWOx",
+      "address": "0xC30A91A854cFff001656cEA8F76005009bf62546",
+      "decimals": 18,
+      "usdPrice": 206.52599999999998,
+      "priceRoute": "wTTWOx/USDG fee 500",
+      "roundCloseThreshold": "7263008047412917",
+      "holderPayoutThreshold": "726300804741292"
+    },
+    {
+      "symbol": "wBABAx",
+      "address": "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b",
+      "decimals": 18,
+      "usdPrice": 81.818,
+      "priceRoute": "wBABAx/USDG fee 500",
+      "roundCloseThreshold": "18333374074164612",
+      "holderPayoutThreshold": "1833337407416461"
+    }
+  ]
+}
