@@ -26,11 +26,12 @@ import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
 import {
   READ_TIMEOUT_MS,
-  WALLET_TIMEOUT_MS,
   countLaunchErrors,
   firstLaunchErrorField,
   plainActionError,
   validateLaunchForm,
+  isRevertError,
+  waitForWallet,
   withTimeout,
   type LaunchField,
   type LaunchFieldErrors,
@@ -60,7 +61,7 @@ import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
 import { executeTrade, quoteTrade } from "@/lib/trade";
-import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
+import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
@@ -1016,6 +1017,8 @@ function LaunchView({
   const [note, setNote] = useState<ActionNote>(null);
   const [launching, setLaunching] = useState(false);
   const launchLock = useRef(false);
+  /** A launch that was broadcast but not confirmed yet. While set, Launch only re-checks it and never sends another. */
+  const pendingLaunch = useRef<string | null>(null);
   const fieldRefs = useRef<Partial<Record<LaunchField, HTMLElement | null>>>({});
 
   function currentForm(): LaunchFormInput {
@@ -1076,8 +1079,8 @@ function LaunchView({
       );
       return;
     }
-    const cleanName = sanitizeText(name, 32);
-    const cleanSymbol = sanitizeText(symbol, 12);
+    const cleanName = sanitizeLaunchText(name, 32);
+    const cleanSymbol = sanitizeLaunchText(symbol, 12);
     if (!account || !cleanName || !cleanSymbol || !holderDividendFactoryReady()) {
       setPredictedPool("");
       return;
@@ -1097,6 +1100,37 @@ function LaunchView({
 
   async function submit() {
     if (launchLock.current) return;
+    if (pendingLaunch.current) {
+      const pending = pendingLaunch.current;
+      launchLock.current = true;
+      setLaunching(true);
+      setNote({ tone: "info", message: "Checking whether your earlier launch was confirmed…" });
+      try {
+        const receipt = await withTimeout(
+          getPublicClient(chainKey).getTransactionReceipt({ hash: pending as never }).catch((err: unknown) => {
+            if (err instanceof Error && /not.*found|could not be found/i.test(err.message + " " + String((err as { name?: string }).name ?? ""))) return null;
+            throw err;
+          }),
+          READ_TIMEOUT_MS,
+        );
+        if (!receipt) {
+          setNote({ tone: "error", message: "Your earlier launch (" + pending.slice(0, 10) + "…) is still waiting to be confirmed. No new launch was sent. Check it in your wallet or on the X Layer explorer." });
+        } else if (receipt.status === "success") {
+          pendingLaunch.current = null;
+          setNote({ tone: "success", message: "Your earlier launch was confirmed. Your token is live on X Layer." });
+          onLaunched();
+        } else {
+          pendingLaunch.current = null;
+          setNote({ tone: "error", message: "Your earlier launch failed on X Layer, so no token was created. You can launch again." });
+        }
+      } catch {
+        setNote({ tone: "error", message: "Couldn't check your earlier launch (" + pending.slice(0, 10) + "…) right now. No new launch was sent. Try checking again in a moment." });
+      } finally {
+        launchLock.current = false;
+        setLaunching(false);
+      }
+      return;
+    }
 
     // 1. Check the form itself first, before any wallet step.
     const errors = validateLaunchForm(currentForm());
@@ -1127,6 +1161,8 @@ function LaunchView({
     launchLock.current = true;
     setLaunching(true);
     setNote({ tone: "info", message: "Checking your wallet and balance…" });
+    let launchSentHash: string | null = null;
+    let approvalSent = false;
     try {
       try {
         await withTimeout(assertSelectedChain(provider, chainKey), READ_TIMEOUT_MS);
@@ -1136,8 +1172,8 @@ function LaunchView({
         }
         throw err;
       }
-      const cleanName = sanitizeText(name, 32);
-      const cleanSymbol = sanitizeText(symbol, 12);
+      const cleanName = sanitizeLaunchText(name, 32);
+      const cleanSymbol = sanitizeLaunchText(symbol, 12);
       let salt = (launchSalt ||
         ("0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)))
           .map((b) => b.toString(16).padStart(2, "0"))
@@ -1152,7 +1188,7 @@ function LaunchView({
       const metadataURI = encodeMetadata({ description, image, twitter, telegram, website });
       const buyAmount = devBuy.trim()
         ? quoteAsset.kind === "okb"
-          ? parseOkb(devBuy)
+          ? parseQuoteUnits(devBuy, 18)
           : parseQuoteUnits(devBuy, quoteAsset.decimals)
         : 0n;
       const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);
@@ -1190,7 +1226,7 @@ function LaunchView({
               functionName: "approve",
               args: [LAUNCHPAD_ADDRESS as Address, 0n],
             }), READ_TIMEOUT_MS);
-            const resetHash = await withTimeout(walletClient.writeContract({
+            const resetHash = await waitForWallet(walletClient.writeContract({
               account,
               chain: viemChainFor(chainKey),
               address: quoteAsset.address,
@@ -1198,8 +1234,10 @@ function LaunchView({
               functionName: "approve",
               args: [LAUNCHPAD_ADDRESS as Address, 0n],
               gas: resetGas,
-            }), WALLET_TIMEOUT_MS, "Your wallet");
-            await withTimeout(waitForSuccessfulReceipt(client, resetHash, "Approval reset"), WALLET_TIMEOUT_MS);
+            }), () => setNote({ tone: "info", message: "Still waiting for your wallet to confirm the approval. Don't start the launch again." }));
+            approvalSent = true;
+            await waitForWallet(waitForSuccessfulReceipt(client, resetHash, "Approval reset"), () => setNote({ tone: "info", message: "The approval was sent. Still waiting for X Layer to confirm it…" }));
+            approvalSent = false;
           }
           setNote({ tone: "info", message: "Approve " + quoteAsset.symbol + " in your wallet so the launch can use your initial buy." });
           const approveGas = await withTimeout(bufferedContractGas(client, {
@@ -1209,7 +1247,7 @@ function LaunchView({
             functionName: "approve",
             args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
           }), READ_TIMEOUT_MS);
-          const approveHash = await withTimeout(walletClient.writeContract({
+          const approveHash = await waitForWallet(walletClient.writeContract({
             account,
             chain: viemChainFor(chainKey),
             address: quoteAsset.address,
@@ -1217,8 +1255,10 @@ function LaunchView({
             functionName: "approve",
             args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
             gas: approveGas,
-          }), WALLET_TIMEOUT_MS, "Your wallet");
-          await withTimeout(waitForSuccessfulReceipt(client, approveHash, "Approval"), WALLET_TIMEOUT_MS);
+          }), () => setNote({ tone: "info", message: "Still waiting for your wallet to confirm the approval. Don't start the launch again." }));
+          approvalSent = true;
+          await waitForWallet(waitForSuccessfulReceipt(client, approveHash, "Approval"), () => setNote({ tone: "info", message: "The approval was sent. Still waiting for X Layer to confirm it…" }));
+          approvalSent = false;
         }
       }
       const launchArgs = [
@@ -1270,7 +1310,7 @@ function LaunchView({
         args: launchArgs,
         value,
       }), READ_TIMEOUT_MS);
-      const hash = await withTimeout(walletClient.writeContract({
+      const hash = await waitForWallet(walletClient.writeContract({
         account,
         chain: viemChainFor(chainKey),
         address: LAUNCHPAD_ADDRESS as Address,
@@ -1279,14 +1319,29 @@ function LaunchView({
         args: launchArgs,
         value,
         gas,
-      }), WALLET_TIMEOUT_MS, "Your wallet");
+      }), () => setNote({ tone: "info", message: "Still waiting for your wallet. Confirm or reject the launch there. Don't start it again." }));
+      launchSentHash = hash;
+      pendingLaunch.current = hash;
       setNote({ tone: "info", message: "Launch sent. Waiting for X Layer to confirm it…" });
-      await withTimeout(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), WALLET_TIMEOUT_MS);
+      await waitForWallet(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), () => setNote({ tone: "info", message: "Launch sent. X Layer is taking longer than usual to confirm it. Don't launch again." }));
+      pendingLaunch.current = null;
       setNote({ tone: "success", message: "Your token is live on X Layer." });
       setStatus("");
       onLaunched();
     } catch (err) {
-      setNote({ tone: "error", message: plainActionError(err, "The launch failed. Nothing was created. Try again.", quoteAsset.symbol) });
+      if (launchSentHash) {
+        // The launch was broadcast. It may still confirm, so never say it failed or invite a retry.
+        setNote({
+          tone: "error",
+          message: isRevertError(err)
+            ? ((pendingLaunch.current = null), "The launch transaction failed on X Layer, so no token was created. You can try again.")
+            : "Your launch was sent but X Layer hasn't confirmed it yet. It may still go through. Check transaction " + launchSentHash.slice(0, 10) + "… in your wallet or on the X Layer explorer before launching again, so you don't launch twice.",
+        });
+      } else if (approvalSent) {
+        setNote({ tone: "error", message: "Your " + quoteAsset.symbol + " approval was sent but hasn't been confirmed yet. Wait a moment, then launch again." });
+      } else {
+        setNote({ tone: "error", message: plainActionError(err, "The launch failed. Nothing was created. Try again.", quoteAsset.symbol) });
+      }
     } finally {
       launchLock.current = false;
       setLaunching(false);

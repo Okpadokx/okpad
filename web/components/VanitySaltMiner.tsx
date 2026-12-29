@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { isAddress, type Address, type Hex } from "viem";
 import type { ChainKey } from "@/lib/chains";
 import { LAUNCHPAD_ADDRESS, ZERO_ADDRESS , LAUNCHPAD_TOKEN_DEPLOYER_ADDRESS} from "@/lib/config";
-import { sanitizeText } from "@/lib/metadata";
+import { sanitizeLaunchText } from "@/lib/metadata";
 import { getPublicClient } from "@/lib/rpc";
 import {
   MAX_VANITY_HEX_LENGTH,
@@ -81,8 +81,8 @@ export function VanitySaltMiner({
     let cleanName = "";
     let cleanSymbol = "";
     try {
-      cleanName = sanitizeText(tokenName, 32);
-      cleanSymbol = sanitizeText(tokenSymbol, 12);
+      cleanName = sanitizeLaunchText(tokenName, 32);
+      cleanSymbol = sanitizeLaunchText(tokenSymbol, 12);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid token name or symbol.");
       return;
