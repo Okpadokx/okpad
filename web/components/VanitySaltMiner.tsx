@@ -14,12 +14,12 @@ import {
   normalizeVanityHex,
 } from "@/lib/vanity";
 
-const LAUNCH_NONCE_ABI = [
+const CREATOR_NONCE_ABI = [
   {
     type: "function",
-    name: "launchNonce",
+    name: "creatorNonce",
     stateMutability: "view",
-    inputs: [],
+    inputs: [{ name: "creator", type: "address" }],
     outputs: [{ type: "uint256" }],
   },
 ] as const;
@@ -112,8 +112,9 @@ export function VanitySaltMiner({
       const client = getPublicClient(chainKey);
       const launchNonce = (await client.readContract({
         address: factory,
-        abi: LAUNCH_NONCE_ABI,
-        functionName: "launchNonce",
+        abi: CREATOR_NONCE_ABI,
+        functionName: "creatorNonce",
+        args: [creator],
       })) as bigint;
 
       if (cancelledRef.current) return;

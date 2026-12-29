@@ -619,14 +619,14 @@ async function runViewport(browser, viewport, label) {
   if (!vision.includes("Unset (no official token deployed)")) fail(`${label} docs vision missing Unset`);
   const contracts = await page.locator("#contracts").innerText();
   for (const address of [
-    "0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B",
-    "0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1",
-    "0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c",
-    "0x67F693f774667ee555c088ED2aa28C46Cb969bA5",
+    "0x7cB17386c57036759610B8F663fDA51EBECC886c",
+    "0x7ab48FE00c22EC392Bdc268Da33293B17F5760D2",
+    "0xf45A1ea0bCcc57394E6A4cdACE8277581198C1fA",
+    "0x822E5dC006fE3069fEAbe2432A6bF14Ec92274E3",
     "0x3679a78B588e75877017875Da74ea62ea966239A",
     "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
-    "0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74",
-    "0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558",
+    "0x4De88b13117332bb16e4D3517d7B8477088E1fEA",
+    "0x342532dEF8F793B95d3D7a8602D3D6D1Ad9A60F7",
   ]) {
     if (!contracts.toLowerCase().includes(address.toLowerCase())) fail(`${label} docs missing ${address}`);
     const href = `https://www.okx.com/web3/explorer/xlayer/address/${address}`.toLowerCase();
