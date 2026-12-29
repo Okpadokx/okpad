@@ -18,6 +18,10 @@ const contracts = [
   ["LpLocker", "lpLockerAbi"],
   ["TaxRouter", "taxRouterAbi"],
   ["LaunchpadToken", "launchpadTokenAbi"],
+  ["LaunchpadTokenDeployer", null],
+  ["HolderDividendFactory", null],
+  ["HolderDividendPool", null],
+  ["ReferralVault", null],
 ];
 const checkOnly = process.argv.includes("--check");
 
@@ -56,17 +60,21 @@ if (!checkOnly) fs.mkdirSync(path.join(root, "abis"), { recursive: true });
 
 for (const [name, exportName] of contracts) {
   const abi = artifactAbi(name);
-  const compiled = new Set(abi.map(signature).filter(Boolean));
-  const sdk = sdkEntries(exportName, sdkSource);
-  const missing = sdk.filter((sig) => !compiled.has(sig));
-  if (sdk.length === 0) {
-    mismatches += 1;
-    console.error(`${name}: parsed 0 SDK ABI entries`);
-  } else if (missing.length > 0) {
-    mismatches += missing.length;
-    console.error(`${name}: SDK entries not in compiled ABI: ${missing.join(", ")}`);
+  if (exportName) {
+    const compiled = new Set(abi.map(signature).filter(Boolean));
+    const sdk = sdkEntries(exportName, sdkSource);
+    const missing = sdk.filter((sig) => !compiled.has(sig));
+    if (sdk.length === 0) {
+      mismatches += 1;
+      console.error(`${name}: parsed 0 SDK ABI entries`);
+    } else if (missing.length > 0) {
+      mismatches += missing.length;
+      console.error(`${name}: SDK entries not in compiled ABI: ${missing.join(", ")}`);
+    } else {
+      console.log(`${name}: ${sdk.length} SDK ABI entries match compiled bytecode ABI`);
+    }
   } else {
-    console.log(`${name}: ${sdk.length} SDK ABI entries match compiled bytecode ABI`);
+    console.log(`${name}: compiled bytecode ABI verified (${abi.length} entries)`);
   }
   if (!checkOnly) {
     const out = path.join(root, "abis", `${name}.json`);

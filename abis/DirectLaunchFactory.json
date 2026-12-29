@@ -36,6 +36,11 @@
         "name": "wokb_",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "tokenDeployer_",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "nonpayable"
@@ -908,6 +913,19 @@
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "tokenDeployer",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract ILaunchpadTokenDeployer"
       }
     ],
     "stateMutability": "view"
