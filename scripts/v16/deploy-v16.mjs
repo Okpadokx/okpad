@@ -316,7 +316,20 @@ function main() {
 
     // 4. Build & run opcode guard in worktree
     console.log("[deploy-v16] Building contracts (cancun EVM)...");
-    runInherit(forge, ["build"], { cwd: contractsDir });
+    // Optional: seed the temporary worktree with artifacts another checkout already built from the
+    // same commit, so forge only recompiles what differs. Avoids a full via-IR rebuild (memory heavy).
+    // forge checks sources itself, so a stale or mismatched cache only causes a rebuild.
+    if (process.env.V16_PREBUILT_CONTRACTS) {
+      const pre = process.env.V16_PREBUILT_CONTRACTS;
+      const preHead = run("git", ["-C", pre, "rev-parse", "HEAD"]).trim();
+      if (preHead !== resolvedSha) throw new Error("V16_PREBUILT_CONTRACTS checkout is at " + preHead + ", not the target commit " + resolvedSha);
+      for (const d of ["out", "cache"]) {
+        const src = path.join(pre, "contracts", d);
+        if (fs.existsSync(src)) fs.cpSync(src, path.join(contractsDir, d), { recursive: true });
+      }
+      console.log("[deploy-v16] Seeded build artifacts from " + pre + " (same commit " + preHead + ")");
+    }
+    runInherit(forge, ["build", ...(process.env.V16_FORGE_THREADS ? ["--threads", process.env.V16_FORGE_THREADS] : [])], { cwd: contractsDir });
     console.log("[deploy-v16] Running X Layer 196 EVM opcode guard...");
     runInherit("node", ["scripts/check-evm-opcodes.mjs"], { cwd: wtDir });
 

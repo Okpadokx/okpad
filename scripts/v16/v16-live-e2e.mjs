@@ -148,6 +148,9 @@ const abi = parseAbi([
   "function collectFees(uint256) returns (uint256)",
   "function collectFeesForToken(address) returns (uint256)",
   "function swapPendingTokenFees(address,uint256,uint256) returns (uint256)",
+  "function totalTokenFeesSwapped() view returns (uint256)",
+  "event PendingTokenFeesSwapped(address indexed token, address indexed quote, uint256 amountIn, uint256 quoteOut)",
+  "event TokenFeesPending(address indexed token, uint256 amount)",
   "function setFactory(address)",
   "function lockPosition(address,uint256)",
   "function factory() view returns (address)",
@@ -221,6 +224,14 @@ const abi = parseAbi([
   "function MIN_ROUND_DURATION() view returns (uint256)",
   "function MIN_COLLECT_GAS() view returns (uint256)",
   "function STREAM_DURATION() view returns (uint256)",
+  "function PARKED_STREAM_DURATION() view returns (uint256)",
+  "function pendingParkedNotification() view returns (uint256)",
+  "function streamedReserve() view returns (uint256)",
+  "function streamEnd() view returns (uint64)",
+  "function lastStreamUpdate() view returns (uint64)",
+  "function notifyParkedRelease(uint256)",
+  "event ParkedReleaseQueued(uint256 amount, uint256 streamedReserve, uint64 streamEnd)",
+  "error OnlyLpLocker()",
   "event RewardsSynced(address indexed rewardAsset, uint256 newlyArrived, uint256 distributedNow, uint256 undistributed)",
   "event RewardsClaimed(address indexed user, address indexed rewardAsset, uint256 amount, address indexed caller)",
   "event PayoutFailed(address indexed user, address indexed rewardAsset, uint256 amount)",
@@ -546,6 +557,21 @@ function events(rcpt, eventName) {
   return out;
 }
 
+// V1.6 (c77c1cc): swapPendingTokenFees passes a TWAP-derived sqrtPriceLimitX96, so a call may swap only
+// part of amountIn and leaves the rest parked. pendingTokenFees must drop by exactly the amount the
+// PendingTokenFeesSwapped event reports as spent, and 0 < spent <= amountIn.
+async function checkPartialFillSwap(label, rcpt, token, before, amountIn) {
+  const after = await read(C.locker, "pendingTokenFees", [token]);
+  const evs = events(rcpt, "PendingTokenFeesSwapped").filter((e) => e.token.toLowerCase() === token.toLowerCase());
+  const spent = evs.length === 1 ? evs[0].amountIn : null;
+  const ok = spent !== null && spent > 0n && spent <= amountIn && after === before - spent;
+  check(label + ": pendingTokenFees dropped by exactly the spent amount (0 < spent <= requested; partial fill allowed)", ok, {
+    before, requested: amountIn, spent, after, expectedAfter: spent === null ? null : before - spent,
+    partialFill: spent !== null && spent < amountIn, quoteOut: evs[0]?.quoteOut, events: evs.length, tx: rcpt.transactionHash,
+  });
+  return { after, spent };
+}
+
 // exact 70/10/20 assertion on FeeRouted / QuoteFeeRouted events in a receipt
 function assertSplit(label, rcpt, token) {
   const evs = [...events(rcpt, "FeeRouted"), ...events(rcpt, "QuoteFeeRouted")].filter((e) => !token || e.token.toLowerCase() === token.toLowerCase());
@@ -789,7 +815,7 @@ async function runV16Checks() {
           try {
             const rc = await send(who, "creator swapPendingTokenFees chunk " + chunk, C.locker, "swapPendingTokenFees", [token, chunk, 1n]);
             const after = await read(C.locker, "pendingTokenFees", [token]);
-            check("v1.6: creator chunked clear reduced pendingTokenFees by the chunk", after === before - chunk, { before, chunk, after, tx: rc.transactionHash });
+            await checkPartialFillSwap("v1.6: creator chunked clear", rc, token, before, chunk);
             assertSplit("v1.6 creator chunked clear", rc, token);
           } catch (e) {
             const msg = String(e?.message || e);
@@ -1401,9 +1427,12 @@ async function main() {
         check("v1.6 parked scenario: creator chunked clear reverts TwapUnavailable while TWAP is unavailable (floor kept)", revertedWith(early, "TwapUnavailable"), { reason: early.reason });
         await advanceTime(120);
         const chunk = parked / 2n;
+        const note0 = await read(pool, "pendingParkedNotification");
+        const reserve0 = await read(pool, "streamedReserve");
         const r1 = await send("user", "creator swapPendingTokenFees first chunk", C.locker, "swapPendingTokenFees", [token, chunk, 1n]);
-        const after1 = await read(C.locker, "pendingTokenFees", [token]);
-        check("v1.6 parked scenario: creator cleared the first chunk", after1 === parked - chunk, { parked, chunk, after: after1, tx: r1.transactionHash });
+        const s1 = await checkPartialFillSwap("v1.6 parked scenario first chunk", r1, token, parked, chunk);
+        const after1 = s1.after;
+        check("v1.6 parked scenario: first chunk made progress (spent > 0)", s1.spent !== null && s1.spent > 0n && after1 < parked, { parked, chunk, spent: s1.spent, after: after1 });
         assertSplit("v1.6 parked scenario first chunk", r1, token);
         const routes1 = events(r1, "FeeRouted").filter((e) => e.token.toLowerCase() === token.toLowerCase());
         check("v1.6 parked scenario: creator share of the chunk is routed to the dividend pool", routes1.length > 0 && routes1.every((e) => e.feeRecipient.toLowerCase() === pool.toLowerCase()), { recipients: routes1.map((e) => e.feeRecipient) });
@@ -1411,11 +1440,82 @@ async function main() {
         check("v1.6 parked scenario: third party still cannot clear parked fees", revertedWith(third, "OnlyAuthorizedCollector"), { reason: third.reason });
         const tooMuch = await expectRevertCall(USER, C.locker, "swapPendingTokenFees", [token, after1 + 1n, 1n]);
         check("v1.6 parked scenario: chunk larger than parked amount reverts InvalidAmount", revertedWith(tooMuch, "InvalidAmount"), { reason: tooMuch.reason });
-        const r2 = await send("user", "creator swapPendingTokenFees remaining chunk", C.locker, "swapPendingTokenFees", [token, after1, 1n]);
-        const after2 = await read(C.locker, "pendingTokenFees", [token]);
-        check("v1.6 parked scenario: creator cleared the remaining parked fees", after2 === 0n, { before: after1, after: after2, tx: r2.transactionHash });
-        assertSplit("v1.6 parked scenario remaining chunk", r2, token);
-        Object.assign(R.v16.parkedScenario, { firstChunkTx: r1.transactionHash, secondChunkTx: r2.transactionHash, pendingAfter: after2 });
+        // Clear the rest. With partial fills one call may leave a remainder parked, so repeat (bounded)
+        // until nothing is parked. Every call must make progress and keep the exact accounting.
+        let remaining = after1;
+        const clearTxs = [];
+        const clearReceipts = [r1];
+        for (let i = 0; remaining > 0n && i < 12; i++) {
+          const label = i === 0 ? "creator swapPendingTokenFees remaining chunk" : "creator swapPendingTokenFees remaining chunk (repeat " + i + ")";
+          const rr = await send("user", label, C.locker, "swapPendingTokenFees", [token, remaining, 1n]);
+          const sr = await checkPartialFillSwap("v1.6 parked scenario remaining chunk call " + (i + 1), rr, token, remaining, remaining);
+          check("v1.6 parked scenario: remaining-chunk call " + (i + 1) + " made progress", sr.spent !== null && sr.spent > 0n && sr.after < remaining, { before: remaining, spent: sr.spent, after: sr.after });
+          assertSplit("v1.6 parked scenario remaining chunk call " + (i + 1), rr, token);
+          clearTxs.push(rr.transactionHash);
+          clearReceipts.push(rr);
+          remaining = sr.after;
+        }
+        const after2 = remaining;
+        check("v1.6 parked scenario: creator cleared the remaining parked fees", after2 === 0n, { before: after1, after: after2, calls: clearTxs.length, txs: clearTxs });
+
+        // ---- 24h streaming of released parked dividend fees ----
+        let dur;
+        try { dur = { ok: true, value: await read(pool, "PARKED_STREAM_DURATION") }; } catch (e) { dur = { ok: false, reason: shortErr(e) }; }
+        check("v1.6 streaming: HolderDividendPool PARKED_STREAM_DURATION is 24 h", dur.ok && dur.value === 86400n, dur.ok ? { seconds: dur.value } : { reason: dur.reason });
+        let creatorReleased = 0n, routedReleased = 0n;
+        for (const rc of clearReceipts) {
+          for (const e of events(rc, "FeeRouted").filter((e) => e.token.toLowerCase() === token.toLowerCase())) {
+            creatorReleased += e.creatorShare;
+            routedReleased += e.totalFee;
+          }
+        }
+        const noteAfter = await read(pool, "pendingParkedNotification");
+        const reserveAfterClear = await read(pool, "streamedReserve");
+        const accrued = await read(C.feeRouter, "creatorFees", [pool]);
+        R.v16.streaming = { token, pool, creatorReleased, routedReleased, pendingParkedNotificationBefore: note0, pendingParkedNotificationAfterClear: noteAfter, streamedReserveBefore: reserve0, streamedReserveAfterClear: reserveAfterClear, creatorFeesAccruedInFeeRouter: accrued };
+        check("v1.6 streaming: released parked fees tagged the dividend pool with exactly the 70% creator share", creatorReleased > 0n && noteAfter - note0 === creatorReleased, { creatorReleased, routedReleased, notificationBefore: note0, notificationAfter: noteAfter, delta: noteAfter - note0 });
+        check("v1.6 streaming: tagged amount is not yet in the stream before the pool pulls it (queued on next sync)", reserveAfterClear === reserve0, { before: reserve0, afterClear: reserveAfterClear });
+        check("v1.6 streaming: tagged creator share is held in FeeRouter until the pool syncs", accrued >= creatorReleased, { accrued, creatorReleased });
+        const outsider = await expectRevertCall(KEEPER || USER, pool, "notifyParkedRelease", [1n]);
+        check("v1.6 streaming: notifyParkedRelease from a non-LpLocker caller reverts OnlyLpLocker", revertedWith(outsider, "OnlyLpLocker"), { reason: outsider.reason });
+
+        const undBefore = await read(pool, "undistributed");
+        const sync1 = await send("user", "syncRewards " + symbol + " to queue released parked fees", pool, "syncRewards", [], 0n, SYNC_GAS);
+        const q = events(sync1, "ParkedReleaseQueued").filter((e) => e.address.toLowerCase() === pool.toLowerCase());
+        const reserve1 = await read(pool, "streamedReserve");
+        const note1 = await read(pool, "pendingParkedNotification");
+        const end1 = await read(pool, "streamEnd");
+        const und1 = await read(pool, "undistributed");
+        const blk1 = await pub.getBlock({ blockNumber: sync1.blockNumber });
+        const synced1 = events(sync1, "RewardsSynced").pop();
+        Object.assign(R.v16.streaming, { queueSyncTx: sync1.transactionHash, queued: q, streamedReserveAfterQueue: reserve1, streamEnd: end1, undistributedBeforeQueue: undBefore, undistributedAfterQueue: und1, newlyArrivedAtQueue: synced1?.newlyArrived });
+        check("v1.6 streaming: syncRewards queued the released parked fees into the stream (ParkedReleaseQueued)", q.length === 1 && q[0].amount === creatorReleased, { events: q.map((e) => ({ amount: e.amount, streamedReserve: e.streamedReserve, streamEnd: e.streamEnd })), creatorReleased });
+        check("v1.6 streaming: streamedReserve holds the full released creator share right after queueing", reserve1 === reserve0 + creatorReleased, { reserve0, reserve1, creatorReleased });
+        check("v1.6 streaming: pendingParkedNotification cleared after queueing", note1 === 0n, { pendingParkedNotification: note1 });
+        check("v1.6 streaming: stream ends 24 h after queueing", BigInt(end1) === blk1.timestamp + 86400n, { streamEnd: end1, queueTimestamp: blk1.timestamp, expected: blk1.timestamp + 86400n });
+        const newly1 = synced1 ? synced1.newlyArrived : null;
+        check("v1.6 streaming: released parked fees did not enter undistributed at queue time (no instant snipe)", newly1 !== null && newly1 >= creatorReleased && und1 <= undBefore + (newly1 - creatorReleased), { undistributedBefore: undBefore, undistributedAfter: und1, newlyArrived: newly1, creatorReleased });
+
+        // halfway: about half should have dripped
+        await advanceTime(12 * 3600);
+        const sync2 = await send("user", "syncRewards " + symbol + " after 12 h of streaming", pool, "syncRewards", [], 0n, SYNC_GAS);
+        const reserve2 = await read(pool, "streamedReserve");
+        const blk2 = await pub.getBlock({ blockNumber: sync2.blockNumber });
+        const elapsed2 = blk2.timestamp - blk1.timestamp;
+        const expect2 = reserve1 - (reserve1 * elapsed2) / 86400n;
+        const tol = reserve1 / 1000n + 2n;
+        const diff2 = reserve2 > expect2 ? reserve2 - expect2 : expect2 - reserve2;
+        Object.assign(R.v16.streaming, { halfSyncTx: sync2.transactionHash, streamedReserveAt12h: reserve2, expectedAt12h: expect2, elapsedAt12h: elapsed2 });
+        check("v1.6 streaming: after 12 h about half of the reserve has streamed (linear)", reserve2 > 0n && reserve2 < reserve1 && diff2 <= tol, { reserveAtQueue: reserve1, reserveAt12h: reserve2, expected: expect2, tolerance: tol, elapsedSeconds: elapsed2 });
+
+        // past the end: everything streamed, no dust
+        await advanceTime(12 * 3600 + 60);
+        const sync3 = await send("user", "syncRewards " + symbol + " after 24 h of streaming", pool, "syncRewards", [], 0n, SYNC_GAS);
+        const reserve3 = await read(pool, "streamedReserve");
+        const blk3 = await pub.getBlock({ blockNumber: sync3.blockNumber });
+        Object.assign(R.v16.streaming, { endSyncTx: sync3.transactionHash, streamedReserveAfter24h: reserve3, elapsedAtEnd: blk3.timestamp - blk1.timestamp });
+        check("v1.6 streaming: after 24 h the streamed reserve is fully released (0 left)", blk3.timestamp >= BigInt(end1) && reserve3 === 0n, { streamedReserve: reserve3, elapsedSeconds: blk3.timestamp - blk1.timestamp, streamEnd: end1 });
+        Object.assign(R.v16.parkedScenario, { firstChunkTx: r1.transactionHash, firstChunkSpent: s1.spent, remainingChunkTxs: clearTxs, pendingAfter: after2 });
       }
     } catch (e) {
       check("v1.6 parked scenario completed", false, { reason: redact(e?.message || String(e)) });
@@ -1423,6 +1523,60 @@ async function main() {
     save();
   } else {
     R.v16.parkedScenario = { skipped: true, reason: "runs only on a local fork with --allow-time-travel" };
+  }
+
+
+  // 6. Fork-only: force a real partial fill of parked token-side fees through the TWAP sqrtPriceLimitX96.
+  // Build a larger parked backlog, move spot a few % below the TWAP but inside the 5% band, then have the
+  // creator clear everything in one call. The swap must stop at the limit, spend only part, and leave the
+  // rest parked. Runs inside an anvil snapshot that is reverted afterwards, so later steps and the
+  // net-spend check see the same state as before.
+  if (isFork && ALLOW_TT && !DRY) {
+    log("--- V1.6 partial-fill scenario (local fork, snapshot/revert) ---");
+    const snapRes = await rpcRaw("evm_snapshot");
+    const snapId = snapRes.result;
+    R.v16.partialFillScenario = { snapshot: snapId };
+    try {
+      await rpcRaw("anvil_setBalance", [USER, "0x" + parseEther("100").toString(16)]);
+      const name = LABEL + " PART", symbol = "V16PART";
+      const rc = await send("user", "launch dividend " + symbol + " for partial-fill scenario", C.factory, "launchQuoted", [name, symbol, "", C.divFactory, 0, salt("part"), 0n, WOKB, 0, 0n], fee);
+      const ev = events(rc, "TokenLaunched")[0];
+      const token = getAddress(ev.token);
+      const pool = getAddress(await read(C.divFactory, "poolOf", [token]));
+      for (let i = 0; i < 6; i++) {
+        await send("user", "partial-fill: buy " + symbol + " 10 OKB (round " + (i + 1) + ")", C.taxRouter, "buyWithOkb", [token, 1n], parseEther("10"));
+        const tb = await erc20(token, USER);
+        if (i === 0) await send("user", "partial-fill: approve " + symbol + " to TaxRouter", token, "approve", [C.taxRouter, (1n << 255n)]);
+        await send("user", "partial-fill: sell all " + symbol + " (round " + (i + 1) + ")", C.taxRouter, "sellForQuote", [token, tb, 1n]);
+      }
+      await send("user", "syncRewards " + symbol + " while TWAP history < 60 s", pool, "syncRewards", [], 0n, SYNC_GAS);
+      const parked = await read(C.locker, "pendingTokenFees", [token]);
+      check("v1.6 partial-fill scenario: a larger token-side fee backlog is parked while TWAP history is under 60 s", parked > 10n ** 24n, { pendingTokenFees: parked });
+      await advanceTime(120);
+      await send("user", "partial-fill: buy " + symbol + " 2 OKB to lift the price", C.taxRouter, "buyWithOkb", [token, 1n], parseEther("2"));
+      await advanceTime(900);
+      const held = await erc20(token, USER);
+      await send("user", "partial-fill: sell a quarter of holdings to push spot below TWAP", C.taxRouter, "sellForQuote", [token, held / 4n, 1n]);
+      const before = await read(C.locker, "pendingTokenFees", [token]);
+      const note0 = await read(pool, "pendingParkedNotification");
+      const rp = await send("user", "creator swapPendingTokenFees full parked amount (expect partial fill)", C.locker, "swapPendingTokenFees", [token, before, 1n]);
+      const sp = await checkPartialFillSwap("v1.6 partial-fill scenario", rp, token, before, before);
+      check("v1.6 partial-fill scenario: TWAP price limit stopped the swap early (0 < spent < requested) and the rest stayed parked", sp.spent !== null && sp.spent > 0n && sp.spent < before && sp.after === before - sp.spent && sp.after > 0n, { requested: before, spent: sp.spent, stillParked: sp.after, filledPct: sp.spent !== null ? Number((sp.spent * 10000n) / before) / 100 : null, tx: rp.transactionHash });
+      assertSplit("v1.6 partial-fill scenario", rp, token);
+      const routes = events(rp, "FeeRouted").filter((e) => e.token.toLowerCase() === token.toLowerCase());
+      const creatorShare = routes.reduce((a, e) => a + e.creatorShare, 0n);
+      const note1 = await read(pool, "pendingParkedNotification");
+      check("v1.6 partial-fill scenario: only the creator share of the filled part is tagged for streaming", routes.length > 0 && routes.every((e) => e.feeRecipient.toLowerCase() === pool.toLowerCase()) && note1 - note0 === creatorShare, { creatorShare, notificationDelta: note1 - note0, recipients: routes.map((e) => e.feeRecipient) });
+      Object.assign(R.v16.partialFillScenario, { token, pool, launchTx: rc.transactionHash, parkedAfterSync: parked, pendingBefore: before, spent: sp.spent, stillParked: sp.after, swapTx: rp.transactionHash });
+    } catch (e) {
+      check("v1.6 partial-fill scenario completed", false, { reason: redact(e?.message || String(e)) });
+    } finally {
+      const rv = await rpcRaw("evm_revert", [snapId]);
+      check("v1.6 partial-fill scenario: fork snapshot reverted afterwards", rv.result === true, { snapshot: snapId, reverted: rv.result });
+    }
+    save();
+  } else {
+    R.v16.partialFillScenario = { skipped: true, reason: "runs only on a local fork with --allow-time-travel" };
   }
 
   // ---------- sweep leftovers back ----------
