@@ -395,3 +395,10 @@ Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 con
   - `LpLocker`: `10,234 B` runtime (`14,342 B` margin)
 - **Live Mainnet `196` Dry-Run (`forge script script/DeployMainnet.s.sol --rpc-url https://rpc.xlayer.tech`, no `--broadcast`):**
   - Estimated gas: `19,780,770` · Estimated max fee: `0.040000001 gwei` · Estimated OKB required: **`0.00079123 OKB`**
+
+
+---
+
+## Live V1.1 X Layer Mainnet (196) Verification & Web QA
+
+See [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md) for all 21 confirmed live Mainnet `196` E2E transaction hashes (`V11TEST` + `V11DIV` Holder Dividends), exact 70/10/20 fee-split proofs, live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.

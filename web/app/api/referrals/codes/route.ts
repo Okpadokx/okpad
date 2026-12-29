@@ -50,9 +50,23 @@ export async function POST(request: NextRequest) {
   const length = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(length) && length > MAX_REQUEST_BYTES) return json({ error: "Request too large" }, 413);
 
+  let rawText = "";
+  try {
+    rawText = await request.text();
+  } catch {
+    return json({ error: "Invalid request" }, 400);
+  }
+  if (Buffer.byteLength(rawText, "utf8") > MAX_REQUEST_BYTES) {
+    return json({ error: "Request too large" }, 413);
+  }
+
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    const parsed = JSON.parse(rawText) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json({ error: "Invalid request" }, 400);
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return json({ error: "Invalid request" }, 400);
   }
