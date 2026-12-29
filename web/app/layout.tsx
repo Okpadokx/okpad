@@ -22,7 +22,7 @@ const display = Space_Grotesk({
   display: "swap",
 });
 
-const defaultDescription = `Launch tokens on X Layer into permanently locked Uniswap V3 liquidity. 70% creator fees, 10% treasury, and 20% buyback-and-burn.`;
+const defaultDescription = `Launch tokens on X Layer into permanently locked Uniswap V3 liquidity.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_SITE_URL),
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
     url: APP_SITE_URL,
     siteName: APP_NAME,
     type: "website",
-    images: [{ url: "/og.jpg", width: 1200, height: 630, type: "image/jpeg", alt: `${APP_NAME} on X Layer` }],
+    images: [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: `${APP_NAME} on X Layer` }],
   },
   twitter: {
     card: "summary_large_image",
@@ -51,7 +51,7 @@ export const metadata: Metadata = {
     creator: "@okpadfamily",
     title: `${APP_NAME} on X Layer`,
     description: defaultDescription,
-    images: ["/og.jpg"],
+    images: ["/og.jpg?v=151"],
   },
 };
 

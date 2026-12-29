@@ -11,13 +11,13 @@ export const metadata: Metadata = {
     url: "/leaderboard",
     siteName: APP_NAME,
     type: "website",
-    images: [{ url: "/og.jpg", width: 1200, height: 630, type: "image/jpeg", alt: `Leaderboard | ${APP_NAME}` }],
+    images: [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: `Leaderboard | ${APP_NAME}` }],
   },
   twitter: {
     card: "summary_large_image",
     title: `Leaderboard | ${APP_NAME}`,
     description: "Top launched tokens, creators, and traders on OKPad on X Layer Mainnet.",
-    images: ["/og.jpg"],
+    images: ["/og.jpg?v=151"],
   },
 };
 

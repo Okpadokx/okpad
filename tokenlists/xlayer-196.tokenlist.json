@@ -4,7 +4,7 @@
   "version": {
     "major": 1,
     "minor": 0,
-    "patch": 0
+    "patch": 1
   },
   "keywords": [
     "okpad",
@@ -151,16 +151,6 @@
     },
     {
       "chainId": 196,
-      "address": "0x44C7eD7fFDF8465c9d27F60AEC845EEd3d49d56e",
-      "name": "COIN xStock",
-      "symbol": "wCOINx",
-      "decimals": 18,
-      "tags": [
-        "equity"
-      ]
-    },
-    {
-      "chainId": 196,
       "address": "0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB",
       "name": "MSTR xStock",
       "symbol": "wMSTRx",
@@ -191,29 +181,9 @@
     },
     {
       "chainId": 196,
-      "address": "0x910cabdE3EBa7Fc1Ce64fD14bD680b9f60fA0F90",
-      "name": "AMZN xStock",
-      "symbol": "wAMZNx",
-      "decimals": 18,
-      "tags": [
-        "equity"
-      ]
-    },
-    {
-      "chainId": 196,
       "address": "0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0",
       "name": "MSFT xStock",
       "symbol": "wMSFTx",
-      "decimals": 18,
-      "tags": [
-        "equity"
-      ]
-    },
-    {
-      "chainId": 196,
-      "address": "0x59801175a9b2248F9bf4Ba7f82E17045C4672ec8",
-      "name": "HOOD xStock",
-      "symbol": "wHOODx",
       "decimals": 18,
       "tags": [
         "equity"

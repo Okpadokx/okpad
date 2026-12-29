@@ -6,6 +6,23 @@ All notable changes to OKPad are documented in this file.
 
 ---
 
+## [1.5.1] - 2026-12-28
+
+**Quote registry alignment, verification scripts, and share preview refresh**
+
+### Fixed
+- **Token list:** Removed the three excluded thin xStock quotes (`wCOINx`, `wAMZNx`, `wHOODx`) from [`tokenlists/xlayer-196.tokenlist.json`](./tokenlists/xlayer-196.tokenlist.json) and updated [`tokenlists/validate.mjs`](./tokenlists/validate.mjs) to expect the 29 live V1.1 quote assets.
+- **Quote registry:** Set `allowedQuoteCount` in [`deployments/xlayer-196-quotes.json`](./deployments/xlayer-196-quotes.json) to `29`, matching the 29 entries in the file and on-chain `allowedQuoteCount()`.
+- **Production verification:** [`scripts/verify-production.mjs`](./scripts/verify-production.mjs) now expects 29 quote pairs, requires at least 2 live tokens, and checks the market API with the live V1.1 token `0x744fa9A12B62393Af0557af5CC71821B78Cd066a`.
+- **`llms.txt`:** [`web/public/llms.txt`](./web/public/llms.txt) now lists 29 verified X Layer quote assets.
+
+### Changed
+- **Share previews:** The homepage `og:image` and `twitter:image` (and the other page layouts that reuse `/og.jpg`) now point to `/og.jpg?v=151`, so social platforms fetch a fresh copy of the OKPad share card.
+- **Site metadata and Launch form:** Removed fee-split figures from the default site description and the creator fee recipient helper text. Fee details remain in the documentation.
+- **Documentation (PRs #80, #81):** Dependabot updates target `develop`, and the README, changelog, governance runbook, and SDK, CLI, MCP, and indexer docs match the live V1.1 deployment.
+
+---
+
 ## [1.5.0] - 2026-12-28
 
 **OKPad V1.1 on X Layer Mainnet, Security Hardening & Unified Branding** (Release PR [#79](https://github.com/Okpadokx/okpad/pull/79))
