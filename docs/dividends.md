@@ -10,7 +10,7 @@ Source: [`HolderDividendFactory.sol`](../contracts/src/HolderDividendFactory.sol
 2. **Excluded addresses:** The Uniswap V3 pool, `DirectLaunchFactory`, `TaxRouter`, `LpLocker`, `HolderDividendPool`, `address(0)`, and `0x...dEaD` are excluded from earning dividends.
 3. **Syncing rewards:** Anyone (or the keeper bot) can call `syncRewards()`. It collects LP fees from `LpLocker`, claims the pool's share from `FeeRouter`, and records any newly received quote-asset balance.
 4. **Closing a round:** Anyone can call `closeRound()` once the round meets its minimum duration and reward threshold. The pool snapshots the round's total `eligibleBalanceTime` and total distributable reward, then starts the next round.
-5. **Claiming:** Holders call `claim(roundIds)` or `claimAll()` to withdraw their earned quote asset (OKB or the token's ERC-20 quote asset). No keeper is required; holders can trigger `syncRewards()`, `closeRound()`, and `claim()` directly ([test](../contracts/test/HolderDividendPool.t.sol)).
+5. **Claiming:** Holders call `claim(roundIds)` or `claimAll()` to withdraw their earned quote asset (OKB or the token's ERC-20 quote asset). No keeper is required; holders can trigger `syncRewards()`, `closeRound()`, and `claim()` directly ([test](../contracts/test/OKPadHolderDividends.t.sol)).
 
 ## Worked Example in Numbers
 

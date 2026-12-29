@@ -14,7 +14,7 @@ buybackShare  = (feeAmount * 2000) / 10_000;            // 20%
 creatorShare  = feeAmount - treasuryShare - buybackShare; // 70% (+ up to 2 wei rounding remainder)
 ```
 
-`creatorShare + treasuryShare + buybackShare == feeAmount` for every input. Verified by fuzz and invariant tests in [`FeeRouterFuzz.t.sol`](../contracts/test/FeeRouterFuzz.t.sol) and [`FeeRouterInvariant.t.sol`](../contracts/test/FeeRouterInvariant.t.sol).
+`creatorShare + treasuryShare + buybackShare == feeAmount` for every input. Verified by fuzz and invariant tests in [`OKPadFeeRouter.t.sol`](../contracts/test/OKPadFeeRouter.t.sol) and [`FeeRouterInvariant.t.sol`](../contracts/test/FeeRouterInvariant.t.sol).
 
 - **Standard launch:** 70% accrues to the creator's `feeRecipient` claimable balance in `FeeRouter`.
 - **Holder Dividends launch:** 70% accrues to the token's `HolderDividendPool` (0% to the creator wallet).

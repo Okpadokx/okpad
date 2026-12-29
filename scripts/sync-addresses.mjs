@@ -35,7 +35,7 @@ const CONTRACT_ORDER = [
 
 function buildTable(deploy) {
   const explorer = (deploy.explorer || "https://www.okx.com/web3/explorer/xlayer").replace(/\/+$/, "");
-  const sourcify = (deploy.sourcify || "https://repo.sourcify.dev/196").replace(/\/+$/, "");
+  const sourcify = (typeof deploy.sourcify === "string" ? deploy.sourcify : "https://repo.sourcify.dev/196").replace(/\/+$/, "");
   const lines = [
     "| Contract | Address | Explorer | Sourcify |",
     "| --- | --- | --- | --- |",
