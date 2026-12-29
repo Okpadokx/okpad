@@ -27,9 +27,6 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
       .catch(() => {
         if (active) setStorageConfigured(false);
       });
-    // Never show a broken Report button when durable report storage is not configured.
-  if (storageConfigured !== true) return null;
-
   return () => {
       active = false;
     };
@@ -61,6 +58,9 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
       setBusy(false);
     }
   }
+
+  // Never show a broken Report button when durable report storage is not configured.
+  if (storageConfigured !== true) return null;
 
   return (
     <>
