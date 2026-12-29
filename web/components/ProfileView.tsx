@@ -24,7 +24,7 @@ import {
   type LocalProfile,
 } from "@/lib/profile";
 import { feeRouterAbi, lpLockerAbi } from "@/lib/abi";
-import { QUOTE_ASSETS } from "@/lib/quotes";
+import { QUOTE_ASSETS, quoteKind } from "@/lib/quotes";
 import { formatQuote } from "@/lib/format";
 import { preflightContract } from "@/lib/preflight";
 import {
@@ -174,12 +174,12 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     }
   }
 
-  const refreshClaimableQuotes = useCallback(async () => {
+  const refreshClaimableQuotes = useCallback(async (blockNumber?: bigint) => {
     if (!address || !contractsReady(wallet.chainKey) || !FEE_ROUTER_ADDRESS) {
       setClaimableQuotes([]);
       return;
     }
-    const { rows } = await readCreatorQuoteFees(wallet.chainKey, address);
+    const { rows } = await readCreatorQuoteFees(wallet.chainKey, address, blockNumber);
     setClaimableQuotes(rows.map((r) => ({ symbol: r.symbol, decimals: r.decimals, amount: r.amount })));
   }, [address, wallet.chainKey]);
 
@@ -313,7 +313,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
             : "Pool fees collected. No creator fees are claimable yet.",
       );
       try {
-        await refreshClaimableQuotes();
+        await refreshClaimableQuotes(lastClaimBlock);
       } catch {
         /* best-effort post-claim UI refresh */
       }
@@ -757,8 +757,19 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                               </div>
                             </Link>
                             <div className="text-right">
-                              <div className="tabular text-sm font-semibold text-[#00E38A]">{formatOkb(share)} OKB</div>
-                              <div className="text-[11px] text-mute">Accrued share</div>
+                              {quoteKind(token.quote) !== "okb" && share === 0n ? (
+                                <>
+                                  <div className="tabular text-sm font-semibold text-[#00E38A]">
+                                    {token.quoteSymbol || "Quote"} fees
+                                  </div>
+                                  <div className="text-[11px] text-mute">Accrued in {token.quoteSymbol || "quote asset"}</div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="tabular text-sm font-semibold text-[#00E38A]">{formatOkb(share)} OKB</div>
+                                  <div className="text-[11px] text-mute">Accrued share</div>
+                                </>
+                              )}
                             </div>
                           </li>
                         );

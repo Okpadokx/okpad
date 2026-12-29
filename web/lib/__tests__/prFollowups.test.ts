@@ -36,7 +36,7 @@ test("ProfileView uses batched readCreatorQuoteFees and sets status before best-
   assert.ok(src.includes("readCreatorQuoteFees"));
   assert.ok(!src.includes('functionName: "creatorFeesQuote"'));
   const statusIdx = src.indexOf("setStatus(\n        quoteReadFailed");
-  const refreshIdx = src.indexOf("await refreshClaimableQuotes();", statusIdx);
+  const refreshIdx = src.indexOf("await refreshClaimableQuotes(lastClaimBlock);", statusIdx);
   assert.ok(statusIdx > 0 && refreshIdx > statusIdx, "setStatus must run before best-effort refreshClaimableQuotes");
 });
 
@@ -48,4 +48,24 @@ test("Earn tab warns when quote reads fail and BurnView describes automatic buyb
   assert.ok(!src.includes("executeBuybackAndBurn"));
   assert.ok(!src.includes("Execute Buyback & Burn"));
   assert.ok(src.includes("automatically buy back and burn"));
+});
+
+test("multi-hop sell to OKB unwraps WOKB to native OKB via multicall + unwrapWETH9", () => {
+  const tradeSrc = readWeb("lib/trade.ts");
+  const hopIdx = tradeSrc.indexOf("if (useHop) {");
+  const sellHopIdx = tradeSrc.indexOf("if (useHop) {", hopIdx + 10);
+  assert.ok(sellHopIdx > hopIdx, "expected separate buy and sell useHop branches");
+  const sellHopBranch = tradeSrc.slice(sellHopIdx, sellHopIdx + 1200);
+  assert.ok(sellHopBranch.includes('functionName: "exactInput"'));
+  assert.ok(sellHopBranch.includes("recipient: ADDRESS_THIS"));
+  assert.ok(sellHopBranch.includes('functionName: "unwrapWETH9"'));
+  assert.ok(sellHopBranch.includes('functionName: "multicall"'));
+});
+
+test("ProfileView pins post-claim quote refresh to lastClaimBlock and labels quote-paired Creator Fees rows cleanly", () => {
+  const profileSrc = readWeb("components/ProfileView.tsx");
+  assert.ok(profileSrc.includes("await refreshClaimableQuotes(lastClaimBlock);"));
+  assert.ok(profileSrc.includes('quoteKind(token.quote) !== "okb"'));
+  const rpcSrc = readWeb("lib/rpc.ts");
+  assert.ok(rpcSrc.includes("blockNumber?: bigint"));
 });

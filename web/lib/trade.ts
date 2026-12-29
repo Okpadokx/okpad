@@ -312,29 +312,43 @@ export async function executeTrade(opts: {
   if (useHop) {
     const path = hopPath(opts.quote, opts.token, false);
     if (!path) throw new Error("No live OKB route for this quote.");
-    const sellHopArgs = [{ path, recipient: opts.account, amountIn: opts.amountIn, amountOutMinimum: minAmountOut }] as const;
+    // Multi-hop sell ends in WOKB; route to SwapRouter02 and unwrapWETH9 so the seller receives native OKB.
+    const sellHopMulticallArgs = [
+      [
+        encodeFunctionData({
+          abi: swapRouterAbi,
+          functionName: "exactInput",
+          args: [{ path, recipient: ADDRESS_THIS, amountIn: opts.amountIn, amountOutMinimum: minAmountOut }],
+        }),
+        encodeFunctionData({
+          abi: swapRouterAbi,
+          functionName: "unwrapWETH9",
+          args: [minAmountOut, opts.account],
+        }),
+      ],
+    ] as const;
     await preflightContract(client, {
       account: opts.account,
       address: chain.swapRouter02,
       abi: swapRouterAbi,
-      functionName: "exactInput",
-      args: sellHopArgs,
+      functionName: "multicall",
+      args: sellHopMulticallArgs,
     });
     opts.onProgress?.("Confirm sell in wallet…");
     const gas = await bufferedContractGas(client, {
       account: opts.account,
       address: chain.swapRouter02,
       abi: swapRouterAbi,
-      functionName: "exactInput",
-      args: sellHopArgs,
+      functionName: "multicall",
+      args: sellHopMulticallArgs,
     });
     const hash = await opts.walletClient.writeContract({
       account: opts.account,
       chain: viemChainFor(opts.chainKey),
       address: chain.swapRouter02,
       abi: swapRouterAbi,
-      functionName: "exactInput",
-      args: sellHopArgs,
+      functionName: "multicall",
+      args: sellHopMulticallArgs,
       gas,
     });
     opts.onProgress?.("Waiting for X Layer confirmation…");
