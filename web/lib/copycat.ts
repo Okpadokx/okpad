@@ -22,6 +22,7 @@ export interface CopycatTarget {
   name: string;
   symbol: string;
   image?: string;
+  imageHash?: string;
   address?: string;
 }
 
@@ -39,6 +40,7 @@ export interface CopycatCandidate {
   name: string;
   symbol: string;
   image?: string;
+  imageHash?: string;
   /** When checking an existing token, its own address so it does not match itself. */
   address?: string;
 }
@@ -175,6 +177,7 @@ export function findCopycatMatches(candidate: CopycatCandidate, targets: readonl
   const name = normalizeLabel(candidate.name);
   const symbol = normalizeLabel(candidate.symbol);
   const image = normalizeImageRef(candidate.image);
+  const imageHash = candidate.imageHash?.trim().toLowerCase() || "";
   const own = candidate.address?.toLowerCase();
 
   const push = (m: CopycatMatch) => {
@@ -198,11 +201,10 @@ export function findCopycatMatches(candidate: CopycatCandidate, targets: readonl
       const hit = compareLabel(symbol, tSymbol) ?? (tName.length >= 3 ? compareLabel(symbol, tName) : null);
       if (hit) push({ field: "ticker", kind: target.kind, target: label, targetAddress: target.address, match: hit });
     }
-    if (image && target.image) {
-      const tImage = normalizeImageRef(target.image);
-      if (tImage && tImage === image) {
-        push({ field: "image", kind: target.kind, target: label, targetAddress: target.address, match: "same" });
-      }
+    const tImage = target.image ? normalizeImageRef(target.image) : "";
+    const tHash = target.imageHash?.trim().toLowerCase() || "";
+    if ((image && tImage && tImage === image) || (imageHash && tHash && tHash === imageHash)) {
+      push({ field: "image", kind: target.kind, target: label, targetAddress: target.address, match: "same" });
     }
   }
   const sorted = matches.sort((a, b) => (a.match === b.match ? 0 : a.match === "same" ? -1 : 1));
@@ -226,7 +228,7 @@ export const WELL_KNOWN_COINS: readonly CopycatTarget[] = (
     ["Avalanche", "AVAX"], ["Chainlink", "LINK"], ["Polkadot", "DOT"], ["Shiba Inu", "SHIB"],
     ["Pepe", "PEPE"], ["Litecoin", "LTC"], ["Uniswap", "UNI"], ["Bonk", "BONK"], ["dogwifhat", "WIF"],
     ["Official Trump", "TRUMP"], ["Pudgy Penguins", "PENGU"], ["Hyperliquid", "HYPE"], ["OKX", "OKX"],
-    ["pump.fun", "PUMP"], ["World Liberty Financial", "WLFI"], ["USD Coin", "USDC"], ["Dai", "DAI"],
+    ["World Liberty Financial", "WLFI"], ["USD Coin", "USDC"], ["Dai", "DAI"],
   ] as const
 ).map(([name, symbol]) => ({ kind: "well-known" as const, name, symbol }));
 

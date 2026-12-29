@@ -14,7 +14,7 @@ import {
 import { parseMetadata } from "@/lib/metadata";
 import { QUOTE_ASSETS } from "@/lib/quotes";
 
-type ListedToken = { address: string; name: string; symbol: string; metadataURI?: string };
+type ListedToken = { address: string; name: string; symbol: string; metadataURI?: string; imageHash?: string };
 
 const BASE_TARGETS: CopycatTarget[] = [
   ...HIDDEN_TEST_TOKEN_LABELS,
@@ -38,6 +38,7 @@ function loadTokenTargets(): Promise<CopycatTarget[]> {
           symbol: t.symbol,
           address: t.address,
           image: parseMetadata(t.metadataURI).image,
+          imageHash: t.imageHash,
         }));
       })
       .catch(() => {
@@ -46,6 +47,43 @@ function loadTokenTargets(): Promise<CopycatTarget[]> {
       });
   }
   return tokenTargetsPromise;
+}
+
+const clientImageHashCache = new Map<string, string | null>();
+
+function useImageContentHash(image?: string): string | undefined {
+  const [hash, setHash] = useState<string | undefined>(undefined);
+  const trimmed = image?.trim() ?? "";
+
+  useEffect(() => {
+    if (!trimmed || (!/^https:\/\//i.test(trimmed) && !/^ipfs:\/\//i.test(trimmed) && !/^ar:\/\//i.test(trimmed))) {
+      setHash(undefined);
+      return;
+    }
+    if (clientImageHashCache.has(trimmed)) {
+      setHash(clientImageHashCache.get(trimmed) ?? undefined);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetch("/api/image-hash?url=" + encodeURIComponent(trimmed))
+        .then((r) => (r.ok ? (r.json() as Promise<{ hash?: string | null }>) : { hash: null }))
+        .then((data) => {
+          const h = data?.hash ?? null;
+          clientImageHashCache.set(trimmed, h);
+          if (!cancelled) setHash(h ?? undefined);
+        })
+        .catch(() => {
+          if (!cancelled) setHash(undefined);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmed]);
+
+  return hash;
 }
 
 function useCopycatMatches(candidate: { name: string; symbol: string; image?: string; address?: string }): CopycatMatch[] {
@@ -60,9 +98,10 @@ function useCopycatMatches(candidate: { name: string; symbol: string; image?: st
     };
   }, []);
   const { name, symbol, image, address } = candidate;
+  const imageHash = useImageContentHash(image);
   return useMemo(
-    () => findCopycatMatches({ name, symbol, image, address }, [...tokenTargets, ...BASE_TARGETS]),
-    [name, symbol, image, address, tokenTargets],
+    () => findCopycatMatches({ name, symbol, image, imageHash, address }, [...tokenTargets, ...BASE_TARGETS]),
+    [name, symbol, image, imageHash, address, tokenTargets],
   );
 }
 

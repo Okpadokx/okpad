@@ -75,3 +75,21 @@ test("similar stablecoin tickers are not flagged as copies of each other, and du
   const usdcName = m.filter((x) => x.field === "name");
   assert.equal(usdcName.length, 1);
 });
+
+test("flags re-uploaded artwork with a different URL when content hash matches", () => {
+  const withHash = [
+    {
+      kind: "okpad-token" as const,
+      name: "Moon Cat",
+      symbol: "MCAT",
+      image: "https://cdn-a.example/cat.png",
+      imageHash: "sha256:deadbeef",
+      address: "0x00000000000000000000000000000000000000a1",
+    },
+  ];
+  const m = findCopycatMatches(
+    { name: "Totally Different", symbol: "DIFF", image: "https://cdn-b.example/reupload.png", imageHash: "sha256:deadbeef" },
+    withHash,
+  );
+  assert.ok(m.some((x) => x.field === "image" && x.match === "same" && x.target.includes("Moon Cat")));
+});
