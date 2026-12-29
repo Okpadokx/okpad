@@ -124,7 +124,7 @@ Do **not** add `--broadcast`. The script sends no transactions; it only reads st
 - chain id is `196` and every core address has bytecode;
 - `DirectLaunchFactory.feeRouter`, `.lpLocker`, and the `FeeRouter` / `LpLocker` / `TaxRouter` back-pointers;
 - `LpLocker.factoryLocked`, `FeeRouter.wiringLocked`, `FeeRouter.taxRouterLocked`;
-- `allowedQuoteCount() == 32` and every allowlisted quote is enabled and matches [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json) order;
+- `allowedQuoteCount() == 29` and every allowlisted quote is enabled and matches [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json) order;
 - `launchFeeOKB() == 0.01 ether`;
 - `CREATOR_BPS == 7000`, `TREASURY_BPS == 1000`, `BUYBACK_BPS == 2000`;
 - `HolderDividendFactory` implementation, fee router, and launch factory pointers;
@@ -143,7 +143,7 @@ Expected live values:
 
 | Check | Expected |
 | --- | --- |
-| `allowedQuoteCount()` | `32` |
+| `allowedQuoteCount()` | `29` |
 | `launchFeeOKB()` | `10000000000000000` (0.01 OKB) |
 | `CREATOR_BPS / TREASURY_BPS / BUYBACK_BPS` | `7000 / 1000 / 2000` |
 | `mainToken` | `0x0000000000000000000000000000000000000000` until `setAndLockMainToken` |

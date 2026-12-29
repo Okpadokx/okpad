@@ -34,7 +34,7 @@ Optional environment variable: `OKPAD_RPC_URL` sets a preferred X Layer RPC. Rea
 
 | Tool | What it does | Live RPC |
 | --- | --- | --- |
-| `okpad_list_quotes` | Lists the 32 verified X Layer quote pairs, filterable by `native`, `stable`, `bluechip`, `xstock` | No |
+| `okpad_list_quotes` | Lists the 29 verified X Layer quote pairs, filterable by `native`, `stable`, `bluechip`, `xstock` | No |
 | `okpad_get_protocol_state` | `tokenCount`, `allowedQuoteCount`, `launchFeeOKB`, `totalFeesCollected`, `pendingBuybackOKB`, main token status, `HolderDividendFactory` address | Yes |
 | `okpad_get_token` | Token info, pool, quote metadata, extra tax, LP NFT id and lock status in `LpLocker`, dividend pool status | Yes |
 | `okpad_calculate_fee_split` | Exact 70/10/20 wei split, with binary `holderDividendsEnabled` routing | No |

@@ -1,5 +1,7 @@
 # OKPad Security, Vulnerability & Adversarial Testing Report
 
+> **Formal Audit Readiness Report:** For the structured 10-section external-auditor readiness document (with live V1.1 addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized auditor focus areas), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md). OKPad has **not** yet undergone an independent third-party smart contract audit.
+
 > **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. **No external third-party audit is claimed.** Every command below can be re-run from this repository.
 
 - **Report date:** December 28, 2026
@@ -232,7 +234,9 @@ The sections below are the previous report text. Its Foundry totals (**97 passed
 
 ---
 
-## 1. Live X Layer Mainnet (`196`) Verified Contracts
+## 1. Historical V1 X Layer Mainnet (`196`) Contracts (Superseded by V1.1 in PR #68)
+
+> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.1** (`DirectLaunchFactory` `0x6312F9f362d13fc18b1CD38ADECf451175b55b74`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
 | Contract | Address | Sourcify Status | On-Chain State (Verified Dec 28, 2026) |
 | --- | --- | --- | --- |

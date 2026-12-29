@@ -1,20 +1,20 @@
 # Security Policy
 
-This document describes the security properties, verified Mainnet `196` scope, and vulnerability disclosure process for OKPad. No external third-party audit is claimed. For full reproducible Foundry fuzz, invariant, coverage, and static-analysis results, see [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md) and [`docs/SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md).
+This document describes the security properties, verified Mainnet `196` scope, and vulnerability disclosure process for OKPad. **Audit Status:** OKPad has **not** yet undergone an independent third-party smart contract security audit. Internal Foundry tests, fuzzing, stateful invariants, and Slither static analysis do not substitute for an external audit. See the formal 10-section [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) and reproducible test ledger in [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
 
 ## Supported Versions
 
 | Version | Supported |
 | --- | --- |
-| Latest tagged release (`v1.4.0`) and `main` | Yes |
+| Latest tagged release (`v1.5.0` / V1.1) and `main` | Yes |
 | `develop` (pre-release integration branch) | Yes, fixes land here first |
-| Older releases (`v1.0.0` – `v1.3.0`) | No, please upgrade to the latest release |
+| Older releases (`v1.0.0` – `v1.4.0`, superseded V1 deployment) | No, please upgrade to V1.1 |
 
-Security fixes for the deployed V1 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts cannot be upgraded in place.
+Security fixes for the deployed V1.1 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
 
-## In-Scope Live Contracts — X Layer Mainnet (`196`)
+## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.1)
 
-All 6 deployed V1 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
+All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
@@ -41,9 +41,10 @@ Also in scope (source-only, not yet deployed to Mainnet):
 
 ## Automated Verification
 
-Reproduced on Dec 28, 2026 with Foundry `1.10.1` / Solc `0.8.33`:
-- `forge test --fuzz-runs 2000`: **97 passed, 0 failed, 0 skipped** across 16 suites (including 17 live X Layer Mainnet `196` fork tests, 12,000 stateless fuzz inputs, and 32,768 randomized invariant calls with 0 reverts).
-- `forge coverage --ir-minimum --report summary`: 80%–100% line coverage across all core `contracts/src/` files.
+Reproduced on `develop` with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
+- `forge test --no-match-path "*Fork*" --summary`: **197 passed, 0 failed, 0 skipped** across **23** test suites (including 7 stateful invariant suites and 16 stateless fuzz tests at 1,000 runs each).
+- Live X Layer Mainnet `196` fork suites (`*Fork*.t.sol`): **19** fork tests across **5** suites.
+- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **212 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
 
 ## Responsible Disclosure
 
