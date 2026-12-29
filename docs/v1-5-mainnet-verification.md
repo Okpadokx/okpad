@@ -1,12 +1,12 @@
 # OKPad V1.5 Live Mainnet Verification & QA (X Layer Mainnet 196)
 
-> Deployment and live end-to-end verification are complete. Live automatic buyback verification passed 24/24 checks on a separate test deployment (section 5). Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
+> Deployment and live end-to-end verification are complete. The separate live automatic buyback test is recorded in section 5. V1.5 is live on X Layer Mainnet and supersedes V1.4. Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
 
 - **Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **Deployed:** Dec 29, 2026, 4:02 PM ET (start block) to 4:05 PM ET (final route-lock block); blocks `79,809,137`–`79,809,277`. All 66 deployment and setup transactions succeeded.
 - **Deployer / Owner:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` (matches V1.4; confirmed on-chain, `FeeRouter.owner()`)
 - **Platform Treasury:** `0x3679a78B588e75877017875Da74ea62ea966239A` (matches V1.4; confirmed on-chain, `FeeRouter.platformTreasury()`)
-- **Supersedes:** OKPad V1.4 (blocks `79,791,453`–`79,791,529`; see [`V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md))
+- **Supersedes:** OKPad V1.4 (blocks `79,791,453`–`79,791,529`; see [`V1_4_MAINNET_VERIFICATION.md`](./archive/v1-4-mainnet-verification.md))
 - **Source commit:** `87aaa473e3dcc06807171ed2e0e376ff68532022` (includes launch fix `5f7a2bd` and dividend fix `fa0076b`)
 
 ---
@@ -40,8 +40,8 @@ Route lock: `FeeRouter.lockQuoteConversionRoutes()` tx `0x23a79b0629dbca86b2ca9c
 2. **Opcode CI guard.** `scripts/check-evm-opcodes.mjs` runs in CI after `forge build` and fails if the Cancun target is not set, if any V1 contract artifact was compiled for another EVM version, if bytecode exceeds EIP-170 / EIP-3860 limits, or if an unsupported opcode (including `CLZ`) appears.
 3. **`LaunchpadTokenDeployer` & `LaunchpadToken` transfer hook.** `LaunchpadTokenDeployer` extracts `LaunchpadToken` creation bytecode out of `DirectLaunchFactory` (one-shot `setFactory`, `predict`, `deploy`) so `DirectLaunchFactory` stays comfortably below the 24,576-byte EIP-170 limit. `LaunchpadToken` adds a one-shot `setDividendPool` setter and an `_update` transfer hook that notifies `HolderDividendPool.onTokenTransfer` when Holder Dividends are enabled (no-op when disabled).
 4. **Deploy script post-deploy checks.** `DeployMainnet.s.sol` requires `PLATFORM_TREASURY` and asserts the one-shot wiring (`locker.factory`, `tokenDeployer.factory`, `feeRouter.factory`, `feeRouter.locker`, `feeRouter.taxRouter`, `factory.dividendFactory`, `dividendFactory.taxRouter`) and `allowedQuoteCount() == 29`. It configures 25 quote conversion routes and calls the one-shot `lockQuoteConversionRoutes()`.
-5. **Automatic no-staking holder dividends via on-chain time-weighted rounds.** Replaces V1.4 staking pools with backward-looking time-weighted rounds computed 100% on-chain (`weight = balance × seconds held since the previous round`). Fees are credited in full when `syncRewards()` closes a round; full exit (`balance == 0`) before round close forfeits that round's weight to remaining holders (partial sells keep weight); zero total weight carries fees over; a round closes only after 300 seconds and only once waiting rewards reach the pool's `minRoundReward` floor; exclusions are fixed to burn addresses (`0x0`, `0x1`, `0xdead`), the dividend pool, `HolderDividendFactory`, the token's own V3 pool, `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `SwapRouter02`, the V3 position manager, and `TaxRouter`; for dividend tokens, LP fees are collected only through the pool's `syncRewards()`; a permissionless keeper closes rounds around ~$1.50 accrued and pushes payouts to wallets (carrying over shares under ~$0.15) with an on-chain `claim()` fallback and 90-day expiry on undeliverable payouts. Addresses NEW-M1 and NEW-L1. See [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md).
-6. **Automatic buyback & burn.** The executor-only buyback paths are removed. Once the owner locks the platform main token, anyone can call `pokeBuyback()` and `convertQuoteToBuyback(address)`, which are TWAP-guarded and send bought tokens to `0x000000000000000000000000000000000000dEaD`. See [`FEES_AND_BUYBACK.md`](./FEES_AND_BUYBACK.md).
+5. **Automatic no-staking holder dividends via on-chain time-weighted rounds.** Replaces V1.4 staking pools with backward-looking time-weighted rounds computed 100% on-chain (`weight = balance × seconds held since the previous round`). Fees are credited in full when `syncRewards()` closes a round; full exit (`balance == 0`) before round close forfeits that round's weight to remaining holders (partial sells keep weight); zero total weight carries fees over; a round closes only after 300 seconds and only once waiting rewards reach the pool's `minRoundReward` floor; exclusions are fixed to burn addresses (`0x0`, `0x1`, `0xdead`), the dividend pool, `HolderDividendFactory`, the token's own V3 pool, `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `SwapRouter02`, the V3 position manager, and `TaxRouter`; for dividend tokens, LP fees are collected only through the pool's `syncRewards()`; a permissionless keeper closes rounds around ~$1.50 accrued and pushes payouts to wallets (carrying over shares under ~$0.15) with an on-chain `claim()` fallback and 90-day expiry on undeliverable payouts. Addresses NEW-M1 and NEW-L1. See [`HOLDER_DIVIDENDS.md`](./dividends.md).
+6. **Automatic buyback & burn.** The executor-only buyback paths are removed. Once the owner locks the platform main token, anyone can call `pokeBuyback()` and `convertQuoteToBuyback(address)`, which are TWAP-guarded and send bought tokens to `0x000000000000000000000000000000000000dEaD`. See [`FEES_AND_BUYBACK.md`](./fees-and-buybacks.md).
 
 Not changed in V1.5: NEW-L2 (`LaunchMath` tick approximation for quotes with `startingMc > ~5.5e28`) and NEW-L3 (WOKB `setQuote` metadata vs hardcoded 32 / 100 / 200 OKB ranges). Neither affects the 29 current quotes while the WOKB presets stay unchanged.
 
@@ -62,7 +62,7 @@ Not changed in V1.5: NEW-L2 (`LaunchMath` tick approximation for quotes with `st
 | Live `eth_call` simulation of launches with the V1.5 factory | Succeeds (no `NotActivated`) | Pass: launch simulation succeeded for all 29 quotes on the live V1.5 factory (read-only preflight, Dec 29, 2026, 4:07 PM ET) |
 | Dry-run deployment | Succeeds, no broadcast | Pass: `DeployMainnet.s.sol` simulation of source `87aaa47` against X Layer completed with 66 transactions and no broadcast |
 
-Other release suites on the post-deploy tree: SDK 89/89, MCP 30/30, CLI 46 passed and 1 skipped (optional live read, `OKPAD_CLI_LIVE` not set), indexer 37/37, keeper 39/39, web unit 106/106 including the inline error-handling change. Manifest parity, risk map (103 mapped test references, 37 items), and the ABI sync check passed.
+Other release suites on the post-deploy tree: SDK 89/89, MCP 30/30, CLI 46 passed and 1 skipped (optional live read, `OKPAD_CLI_LIVE` not set), indexer 37/37, keeper 39/39, web unit 101/101 including the inline error-handling change. Manifest parity, risk map (103 mapped test references, 37 items), and the ABI sync check passed.
 
 ---
 
@@ -91,32 +91,64 @@ There was no untaxed plain OKB launch in this run. The OKB-quoted launches were 
 | Buyback settings and guards while `mainToken` is unset | Pass | `BURN_ADDRESS` is `0x…dEaD`; 25 routes match the deployment script; `pokeBuyback` reverted with `MainTokenNotLocked()`; `convertQuoteToBuyback` reverted; `canPokeBuyback` reported not ready; removed executor functions no longer exist |
 | Admin calls from an ordinary wallet | Pass | 11 owner-only calls reverted for an ordinary wallet |
 | `mainToken` remains unset | Pass | `0x0000000000000000000000000000000000000000` |
-| Explore UI hiding of V1.5 test tokens | Included in this release | V15USD `0xf23B54765BEb6CF53Ce9d58d7e2a4E3e0EB0d723`, V15DIV `0x1C3Bc7A3557321b1A1B154AC811610e21CB86BE1`, V15TAX `0x9B3a9C20C583b1F050088FA073cbB634A507badC` are in `HIDDEN_EXPLORE_TOKENS` (`web/lib/config.ts`, 11 entries) |
+| Explore UI hiding of V1.5 test tokens | Added in this release (site not yet redeployed) | V15USD `0xf23B54765BEb6CF53Ce9d58d7e2a4E3e0EB0d723`, V15DIV `0x1C3Bc7A3557321b1A1B154AC811610e21CB86BE1`, V15TAX `0x9B3a9C20C583b1F050088FA073cbB634A507badC` are in `HIDDEN_EXPLORE_TOKENS` (`web/lib/config.ts`, 11 entries) |
 
 ---
 
 ## 5. Live Automatic Buyback Verification
 
-The live automatic buyback run finished on Dec 29, 2026 at 4:30 PM ET with **24/24 checks passed**. It ran on a separate test deployment of the same V1.5 bytecode (source `87aaa47`), not on the production contracts, so the production `mainToken` stays unset (`0x0000000000000000000000000000000000000000`). An independent read-only check confirmed the result.
+Run on X Layer Mainnet (`196`) on Dec 29, 2026, 4:19–4:30 PM ET, from source `fa2421353a1b41e32373d41b9c57fb63b47608d9`. Contract bytecode was built from `87aaa47`, the same source as the V1.5 deployment in section 1. Result: **24/24 checks passed**. A separate read-only review of the on-chain receipts confirmed the results.
 
-Test deployment: `FeeRouter` `0x6AFE586475f981D9fbC84e8ec1e95bA929240f7a` · `LpLocker` `0xc3dEC0b79822fD1f02A71334729037E885bFa485` · `LaunchpadTokenDeployer` `0xAa83A3a0683656Ea689CdcA0557A49429ea2de89` · `DirectLaunchFactory` `0x113864c80b951AE9741380f886605f7753d502F2`. Test main token BBTEST `0x36e2E621588ef406DE4B22BC20EC5b818fae0067`. All 98 recorded transactions succeeded.
+This test used a **separate test deployment**, so that a test token could be locked as the main token. No buyback was executed on the V1.5 `FeeRouter` in section 1. After this test, that `FeeRouter` (`0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a`) still had `mainToken` unset and `mainTokenLocked == false`. The four test contracts match the `87aaa47` build and the corresponding V1.5 contracts when immutable values are masked. The test `FeeRouter`'s treasury was the deployer.
 
-| Check | Result |
-| --- | --- |
-| Owner buyback settings reject out-of-bounds values (cooldown, pacing window below 1 hour or below 10 times the cooldown, minimum below floor, caller reward and bps caps, TWAP window below 5 minutes, deviation above 10%) | Pass, 8 checks reverted with `InvalidParameter()` |
-| Non-owner cannot call `setBuybackSchedule` | Pass, reverted with `OwnableUnauthorizedAccount` |
-| Owner settings within bounds are accepted | Pass |
-| `pokeBuyback` before the main token is locked | Pass, reverted with `MainTokenNotLocked()` |
-| `pokeBuyback` below the buyback threshold | Pass, reverted with `BelowBuybackThreshold()` |
-| Locked routes cannot be repointed (fee tier, intermediate, while paused) | Pass, 3 checks reverted with `QuoteRouteLocked()` |
-| Route with `maxQuoteAmount = 0` rejected | Pass, reverted with `InvalidParameter()` |
-| Route lock, pause, and resume | Pass |
-| `pokeBuyback` before the TWAP is available | Pass, reverted with `TwapUnavailable()` |
-| `convertQuoteToBuyback` on a paused route | Pass, reverted with `QuoteRoutePaused()` |
-| 1-hop quote conversion (USDC) | Pass, tx `0xc7ee1e615beaed03260f6283f80188aed1a7b63fd3e2e960ab455a3347edd55b`, +0.000001135056870804 OKB added to the buyback reserve |
-| 2-hop quote conversion (xETH → USDG → WOKB) | Pass, tx `0x3cdce9ae286da12273f1c458aa8c109c3cb278019b3d9ec7ee41e9592f2099c3`, +0.000001742740783914 OKB added to the buyback reserve |
-| Price guard rejects a manipulated price | Pass, reverted with `PriceOutOfRange()` |
-| `pokeBuyback` by a non-owner keeper buys and burns the main token | Pass, tx `0x6e6340e9e8c9d6978bd6996d6f4c9b055bb7aa587b13fe9e5554b21e55354a3a` (block `79810782`): 24,973.507197225186747626 BBTEST sent to `0x000000000000000000000000000000000000dEaD`, caller reward 0.0000099 OKB |
-| Second `pokeBuyback` inside the cooldown | Pass, reverted with `CooldownNotElapsed()` |
+| Contract | Separate buyback test deployment | V1.5 deployment (section 1) |
+| --- | --- | --- |
+| `FeeRouter` | `0x6AFE586475f981D9fbC84e8ec1e95bA929240f7a` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` |
+| `LpLocker` | `0xc3dEC0b79822fD1f02A71334729037E885bFa485` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` |
+| `LaunchpadTokenDeployer` | `0xAa83A3a0683656Ea689CdcA0557A49429ea2de89` | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` |
+| `DirectLaunchFactory` | `0x113864c80b951AE9741380f886605f7753d502F2` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` |
 
-Two earlier attempts stopped on test-setup problems, not contract faults. One swap ran out of gas because its gas limit was below the estimate, and one price-guard check did not trip because an outside swap had already moved the guard pool, so the planned dump moved the price too little. The reruns fixed the gas limit and used a larger dump; no check or expectation was changed. Test funds were recovered to the deployer afterwards, except about 0.0081 OKB of buyback reserve left in the test `FeeRouter`, which has no withdrawal path.
+The test main token was BBTEST (`0x36e2E621588ef406DE4B22BC20EC5b818fae0067`), locked only on the test `FeeRouter` in tx [`0x063473f3…bb4e`](https://www.oklink.com/xlayer/tx/0x063473f3d188e10bc63903b51205dae10ccbcf41a81c0eaa4480e0c52eecbb4e). It is not an official OKPad token.
+
+### Buyback, burn and conversions
+
+- **Buyback and burn:** [`0x6e6340e9…4a3a`](https://www.oklink.com/xlayer/tx/0x6e6340e9e8c9d6978bd6996d6f4c9b055bb7aa587b13fe9e5554b21e55354a3a) (block `79,810,782`), sent by the non-owner test keeper `0x7cc8017895789308FAe179ed4964795609D84355`. `pokeBuyback()` swapped `0.00099` WOKB and sent `24973.507197225186747626` BBTEST to `0x000000000000000000000000000000000000dEaD`. The burn address balance, `totalMainTokenBurned`, and the transferred amount matched. `totalSupply` was unchanged because the burn is a transfer to that address. The caller received a `0.0000099` OKB reward; the transaction used `328,097` gas (`0.000006561940328097` OKB).
+- **One-hop conversion:** [`0xc7ee1e61…d55b`](https://www.oklink.com/xlayer/tx/0xc7ee1e615beaed03260f6283f80188aed1a7b63fd3e2e960ab455a3347edd55b) converted USDC to `0.000001146522091721` WOKB and added `0.000001135056870804` OKB to the buyback reserve after the caller reward.
+- **Two-hop conversion:** [`0x3cdce9ae…99c3`](https://www.oklink.com/xlayer/tx/0x3cdce9ae286da12273f1c458aa8c109c3cb278019b3d9ec7ee41e9592f2099c3) converted xETH → USDG → WOKB and added `0.000001742740783914` OKB to the buyback reserve.
+
+### Checks
+
+| Check | Scenario | Result | Detail |
+| --- | --- | --- | --- |
+| `schedule_cooldownTooLow` | Set buyback cooldown below the minimum | Pass | Reverted with `InvalidParameter` |
+| `schedule_pacingBelow1h` | Set pacing window below 1 hour | Pass | Reverted with `InvalidParameter` |
+| `schedule_pacingLessThan10xCooldown` | Set pacing window below 10 times the cooldown | Pass | Reverted with `InvalidParameter` |
+| `schedule_minBelowFloor` | Set minimum buyback below the floor | Pass | Reverted with `InvalidParameter` |
+| `reward_aboveMaxBound` | Set caller reward above the allowed maximum | Pass | Reverted with `InvalidParameter` |
+| `reward_bpsAboveMaxBound` | Set caller reward share above the allowed maximum | Pass | Reverted with `InvalidParameter` |
+| `priceGuard_minTwapBelow5m` | Set minimum TWAP window below 5 minutes | Pass | Reverted with `InvalidParameter` |
+| `priceGuard_devAbove10pct` | Set price deviation above 10% | Pass | Reverted with `InvalidParameter` |
+| `nonOwner_setBuybackSchedule` | Non-owner changes the buyback schedule | Pass | Reverted with `OwnableUnauthorizedAccount` |
+| `ownerSettingsInBounds` | Owner sets buyback settings within bounds | Pass | Succeeded |
+| `pokeBeforeLock` | Buyback before the main token is locked | Pass | Reverted with `MainTokenNotLocked` |
+| `pokeBelowThreshold` | Buyback below the minimum reserve | Pass | Reverted with `BelowBuybackThreshold` |
+| `routeLock_repointFeeTier` | Repoint a locked route to another fee tier | Pass | Reverted with `QuoteRouteLocked` |
+| `routeLock_repointIntermediate` | Repoint a locked route to another intermediate token | Pass | Reverted with `QuoteRouteLocked` |
+| `routeLock_zeroMaxQuote` | Set a locked route's maximum quote amount to zero | Pass | Reverted with `InvalidParameter` |
+| `routeLock_repointWhilePaused` | Repoint a locked route while it is paused | Pass | Reverted with `QuoteRouteLocked` |
+| `routeLockAndPauseResume` | Pause and resume a locked route | Pass | Succeeded |
+| `pokeBeforeTwap` | Buyback before TWAP history is available | Pass | Reverted with `TwapUnavailable` |
+| `convertPausedReverts` | Convert a quote through a paused route | Pass | Reverted with `QuoteRoutePaused` |
+| `oneHopConvertUsdc` | One-hop conversion, USDC → WOKB | Pass | +0.000001135056870804 OKB |
+| `twoHopConvertXeth` | Two-hop conversion, xETH → USDG → WOKB | Pass | +0.000001742740783914 OKB |
+| `priceGuard_PriceOutOfRange` | Conversion rejected when price is outside the allowed range | Pass | Reverted with `PriceOutOfRange` |
+| `pokeBuyback` | Permissionless buyback and burn | Pass | burned=24973.507197225186747626 to 0x...dEaD, reward=0.0000099 OKB |
+| `cooldown_CooldownNotElapsed` | Second buyback before the cooldown ends | Pass | Reverted with `CooldownNotElapsed` |
+
+### Interrupted steps and recovery
+
+- One test buy, [`0x203b3428…95cf`](https://www.oklink.com/xlayer/tx/0x203b3428491e1d9f6081e477ae664c9aa8a3e81b04d77ab07c285a01ddf195cf) (block `79,810,239`), reverted because the test script set a gas limit of `129,676`, below the estimated `135,645` gas. The script's gas margin was increased and the buy succeeded when retried.
+- The first price-guard attempt did not move the guard pool's price far enough to exceed the route's 1% limit, because an outside swap had already changed that pool. A larger test swap moved the price by about −3.46%, after which the conversion reverted with the expected `PriceOutOfRange()`.
+- Neither retry changed the expected results of the checks.
+
+All 98 recorded transactions in the completed run's final record succeeded. Recoverable creator and treasury fees and test leftovers were returned to the deployer, the temporary guard-pool liquidity was removed, and the test keeper was emptied. The launch LP positions remain locked. The buyback reserve has no withdrawal path, so `0.008128799298761778` OKB remained as `pendingBuybackOKB` on the test `FeeRouter`, along with small quote-reserve and fee remainders. Outside wallets also traded the test tokens during the run; the deployer held `0.132883208689850607` OKB afterwards, compared with `0.111713038865227591` OKB before.

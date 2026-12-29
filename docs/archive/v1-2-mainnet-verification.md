@@ -1,6 +1,8 @@
+> **Superseded:** This document records the superseded V1.2 deployment. For the live V1.5 deployment on X Layer Mainnet (196), see [Contracts](../contracts.md) and [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md).
+
 # OKPad V1.2 Live X Layer Mainnet (196) Verification & Security QA Report
 
-> **Historical:** This report covers the V1.2 deployment, which has been superseded by the live V1.4 deployment. See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the current contracts and proofs.
+> **Historical:** This report covers the V1.2 deployment, which has been superseded by later deployments. V1.4 is also superseded. See [`docs/V1_5_MAINNET_VERIFICATION.md`](../v1-5-mainnet-verification.md) for the live V1.5 contracts and proofs.
 
 **Date:** December 28, 2026  
 **Network:** X Layer Mainnet (`chainId: 196`, RPC `https://rpc.xlayer.tech`)  
@@ -29,7 +31,7 @@ Deployed from `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` across blocks `79,743
 - `LpLocker.setFactory(DirectLaunchFactory)`: `0xd5cb9515a356072b3f30fa770945297497407e8b3c2356085d52b2e5f1e3e879` (block `79,743,798`, `factoryLocked == true`)
 - `FeeRouter.setWiring(DirectLaunchFactory, LpLocker)`: `0x349f3cf088a16fbd05e88fd4b0692e621ef7013f82ff2806c276267eef736e07` (block `79,743,801`, `wiringLocked == true`)
 - `FeeRouter.setTaxRouter(TaxRouter)`: `0x857330a4832907e615dae8bc7ffa6af36e4fb4fce77c8b3b28979b006b9a9b6d` (block `79,743,803`, `taxRouterLocked == true`)
-- 28 ERC-20 `DirectLaunchFactory.setQuote(...)` calls (+ WOKB in constructor = **29** allowed liquid quote pairs; `wHOODx`, `wCOINx`, `wAMZNx` remain excluded). Full 36-transaction manifest in [`deployments/xlayer-196.json`](../deployments/xlayer-196.json).
+- 28 ERC-20 `DirectLaunchFactory.setQuote(...)` calls (+ WOKB in constructor = **29** allowed liquid quote pairs; `wHOODx`, `wCOINx`, `wAMZNx` remain excluded). Full 36-transaction manifest in [`deployments/xlayer-196.json`](../../deployments/xlayer-196.json).
 
 ### Undeployed / Reference-Only Contracts in Repository
 
@@ -40,7 +42,7 @@ The following contracts exist in `contracts/src/` for Foundry testing and future
 
 ### Automated Source-Parity Enforcement
 
-[`scripts/verify-live-mainnet.mjs`](../scripts/verify-live-mainnet.mjs) (also run in CI under `.github/workflows/security.yml`) fetches Sourcify v2 `stdJsonInput` for all 6 live V1.2 contracts, asserts `match === "exact_match"`, and compares every `src/*.sol` file byte-for-byte against `contracts/src/`. Any drift between deployed Mainnet bytecode/sources and the repository fails the check.
+[`scripts/verify-live-mainnet.mjs`](../../scripts/verify-live-mainnet.mjs) (also run in CI under `.github/workflows/security.yml`) fetches Sourcify v2 `stdJsonInput` for all 6 live V1.2 contracts, asserts `match === "exact_match"`, and compares every `src/*.sol` file byte-for-byte against `contracts/src/`. Any drift between deployed Mainnet bytecode/sources and the repository fails the check.
 
 ---
 
@@ -115,7 +117,7 @@ Executed directly against the 6 live V1.2 contracts via `forge test --match-path
 
 ## 4. Explore Feed Visibility
 
-`V12TEST` and `V12DIV` were internal pre-launch end-to-end verification launches created to prove the live V1.2 contracts on X Layer Mainnet. To keep the public site free of test or spam tokens, both are filtered out of the default Explore feed, Leaderboard, Trade picker, and jump-search token list via `HIDDEN_EXPLORE_TOKENS` in [`web/lib/config.ts`](../web/lib/config.ts).
+`V12TEST` and `V12DIV` were internal pre-launch end-to-end verification launches created to prove the live V1.2 contracts on X Layer Mainnet. To keep the public site free of test or spam tokens, both are filtered out of the default Explore feed, Leaderboard, Trade picker, and jump-search token list via `HIDDEN_EXPLORE_TOKENS` in [`web/lib/config.ts`](../../web/lib/config.ts).
 
 Both tokens remain live on-chain and directly accessible via their token pages:
 - `V12TEST`: [`https://okpad.family/token/0xE18e7D6b3f0B981Dc5640f6171a7f51915199320`](https://okpad.family/token/0xE18e7D6b3f0B981Dc5640f6171a7f51915199320)

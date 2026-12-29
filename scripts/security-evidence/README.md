@@ -6,7 +6,7 @@
 - the live source-parity check from `scripts/verify-live-mainnet.mjs` (Sourcify `exact_match` plus byte-for-byte comparison with `contracts/src`)
 - keccak256 hashes of the runtime bytecode of the six live contracts in `deployments/xlayer-196.json`, with the block number
 - the full non-fork Foundry suite (`forge test --no-match-path "*Fork*"`), and with `FORK=1` the X Layer fork suites (`forge test --match-path "*Fork*" --fork-url ...`)
-- a check of `risk-test-map.json`, which maps each item in `docs/THREAT_MODEL.md` to existing test names; every mapped test must exist and pass
+- a check of `risk-test-map.json`, which maps each item in `docs/security/threat-model.md` to existing test names; every mapped test must exist and pass
 
 ## Run
 

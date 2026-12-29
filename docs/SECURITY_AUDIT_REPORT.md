@@ -1,8 +1,10 @@
 # OKPad Security, Vulnerability & Adversarial Testing Report
 
-> **Formal Audit Readiness Report:** For the structured 10-section security review report (with live V1.4 addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized review areas), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+> **Audit status:** There has been **no independent third-party audit yet**. This document records internal security review and testing by the OKPad team.
 
-> **Historical snapshot:** This report describes the V1.4 contracts and their staking-based `HolderDividendPool`. References to staking, `lastStakeBlock`, multi-asset reward tracking, `deployPool` / `ensurePool`, removed tests, source line numbers, and the `contracts/src/` file and line counts are part of that V1.4 snapshot. For V1.5 automatic holder dividends, see [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md) and round 6 of [`INTERNAL_REVIEW_HISTORY.md`](./INTERNAL_REVIEW_HISTORY.md).
+> **Audit Readiness Report:** For the structured 10-section security review report (with deployment addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized review areas), see [`docs/AUDIT_READINESS_REPORT.md`](./security/internal-reviews.md).
+
+> **Historical snapshot:** This report describes the superseded V1.4 contracts and their staking-based `HolderDividendPool`. References to staking, `lastStakeBlock`, multi-asset reward tracking, `deployPool` / `ensurePool`, removed tests, source line numbers, and the `contracts/src/` file and line counts are part of that V1.4 snapshot. For V1.5 automatic holder dividends, see [`HOLDER_DIVIDENDS.md`](./dividends.md) and round 6 of [`INTERNAL_REVIEW_HISTORY.md`](./security/internal-reviews.md).
 
 > **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. Every command below can be re-run from this repository.
 
@@ -10,8 +12,8 @@
 - **Source revision documented:** `main` at v1.7.0 (OKPad V1.4 contracts). Section 1 was re-executed on this revision. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
-- **V1.4 deployment status:** OKPad V1.4 was deployed to X Layer Mainnet `196` on December 29, 2026 (blocks `79,809,137`–`79,809,277`), superseding V1.3 (and the earlier V1.2 deployment from [#92](https://github.com/Okpadokx/okpad/pull/92), `e92a7ca`), with 6/6 Sourcify v2 `exact_match` and verified runtime + CBOR bytecode parity against `contracts/src/`. Live verification receipts: [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
-- **Prior internal review:** [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) covers the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
+- **Deployment status:** OKPad V1.5 is live on X Layer Mainnet `196`. It was deployed on December 29, 2026 (blocks `79,809,137`–`79,809,277`), with 7/7 Sourcify v2 `exact_match` runtime bytecode. Verification receipts: [`docs/V1_5_MAINNET_VERIFICATION.md`](./v1-5-mainnet-verification.md). V1.4 (blocks `79,791,453`–`79,791,529`) is superseded; its receipts are in [`docs/V1_4_MAINNET_VERIFICATION.md`](./archive/v1-4-mainnet-verification.md).
+- **Prior internal review:** [`docs/SECURITY_REVIEW.md`](./security/internal-reviews.md) covers the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
 
@@ -38,10 +40,10 @@ forge test --no-match-path "*Fork*" --summary
 | Dependency audit | `npm audit --audit-level=high`: **0** vulnerabilities in `web`, `sdk`, `cli`, `mcp`, `indexer`, `examples`. CI now fails on any High or Critical advisory (no `continue-on-error`). |
 | Slither static analysis | CI job `Slither Static Analysis` (Slither `0.11.6`) fails on any High or Critical finding that is not listed in [`contracts/slither-reviewed.json`](../contracts/slither-reviewed.json). That file lists **2** reviewed High `arbitrary-send-eth` false positives: `TaxRouter.sellForQuote` and `FeeRouter._buyMainAndBurn`. Slither was not re-run for this documentation update. |
 | Read-only Mainnet `196` verifier | CI job `Mainnet 196 On-Chain Verifier` runs `forge script script/VerifyMainnet196.s.sol` with no `--broadcast` and no private key, and requires `VerifyMainnet196 passed` plus at least **41** checks. |
-| Frontend browser E2E | Playwright scripts [`web/scripts/e2e-ui.mjs`](../web/scripts/e2e-ui.mjs) and [`web/scripts/e2e-fork.mjs`](../web/scripts/e2e-fork.mjs) (`npm run test:e2e`). These are not GitHub Actions jobs. A separate headless Playwright check of the production web build confirmed the Privy Connect dialog opens on desktop and mobile with 0 console errors after the zod override (see [`AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md) section 7.4). |
+| Frontend browser E2E | Playwright scripts [`web/scripts/e2e-ui.mjs`](../web/scripts/e2e-ui.mjs) and [`web/scripts/e2e-fork.mjs`](../web/scripts/e2e-fork.mjs) (`npm run test:e2e`). These are not GitHub Actions jobs. A separate headless Playwright check of the production web build confirmed the Privy Connect dialog opens on desktop and mobile with 0 console errors after the zod override (see [`AUDIT_READINESS_REPORT.md`](./security/internal-reviews.md) section 7.4). |
 | Web unit tests in CI | `node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts`, plus `node scripts/check-abi.mjs` and `npm run build`. |
 
-Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md), records a `--fuzz-runs 512` run. The current default in `contracts/foundry.toml` is **1,000** runs, and the runs documented here used that default.
+Fuzz note: an older review, [`docs/SECURITY_REVIEW.md`](./security/internal-reviews.md), records a `--fuzz-runs 512` run. The current default in `contracts/foundry.toml` is **1,000** runs, and the runs documented here used that default.
 
 ### Suite-by-suite results (`forge test --summary`, `main` at v1.7.0)
 
@@ -248,13 +250,13 @@ The sections below are the previous report text. Its Foundry totals (**97 passed
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **Historical V1 Verification:** All 6 deployed V1 core contracts are **Sourcify `exact_match`** verified (both creation and runtime bytecode)
-- **Prior Internal Security Review:** See [`docs/SECURITY_REVIEW.md`](./SECURITY_REVIEW.md) for the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
+- **Prior Internal Security Review:** See [`docs/SECURITY_REVIEW.md`](./security/internal-reviews.md) for the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
 
 ## 1. Historical V1 X Layer Mainnet (`196`) Contracts (Superseded by V1.1 in PR #68)
 
-> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). Live production on X Layer Mainnet `196` now runs **V1.4** (`DirectLaunchFactory` `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). X Layer Mainnet `196` now runs **V1.5** (`DirectLaunchFactory` `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [`docs/AUDIT_READINESS_REPORT.md`](./security/internal-reviews.md).
 
 | Contract | Address | Sourcify Status | On-Chain State (Verified Dec 28, 2026) |
 | --- | --- | --- | --- |
@@ -357,7 +359,7 @@ forge coverage --ir-minimum --report summary
 
 ## 5. Contract Bytecode Sizes (`forge build --sizes`)
 
-> These sizes belong to the earlier report snapshot. Live V1.4 bytecode sizes are listed in [`docs/CONTRACTS.md`](./CONTRACTS.md).
+> These sizes belong to the earlier report snapshot. Live V1.5 bytecode sizes are listed in [`docs/CONTRACTS.md`](./contracts.md).
 
 All production contracts compile cleanly under the EIP-170 runtime bytecode limit (`24,576 B`) and EIP-3860 initcode limit (`49,152 B`):
 
@@ -403,7 +405,7 @@ All production contracts compile cleanly under the EIP-170 runtime bytecode limi
 
 ## 7. V1.1 Pre-Launch Security Fixes & Slither `0.11.6` Verification
 
-Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 contract findings and three ultra-thin xStock quote pairs were resolved in `contracts/src/` and `contracts/script/DeployMainnet.s.sol`. Full upgrade and redeploy instructions live in [`docs/V1_1_UPGRADE_NOTES.md`](./V1_1_UPGRADE_NOTES.md).
+Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 contract findings and three ultra-thin xStock quote pairs were resolved in `contracts/src/` and `contracts/script/DeployMainnet.s.sol`. Full upgrade and redeploy instructions live in [`docs/V1_1_UPGRADE_NOTES.md`](./archive/v1-1-upgrade-notes.md).
 
 | ID | Contract | Finding & Root Cause | V1.1 Fix | Automated Proof |
 | --- | --- | --- | --- | --- |
@@ -423,6 +425,6 @@ Following the Dec 28, 2026 pre-launch Mainnet `196` security audit, three P1 con
 
 ---
 
-## Live V1.4 X Layer Mainnet (196) Verification & Web QA
+## Historical V1.4 X Layer Mainnet (196) Verification & Web QA
 
-See [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md) for the live V1.4 deployment and E2E verification launch (`V14STD`, LP `#99915`) and the exact 70/10/20 fee-split proof. The earlier V1.1 report, [`docs/V1_1_MAINNET_VERIFICATION.md`](./V1_1_MAINNET_VERIFICATION.md), records the live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), the 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.
+See [`docs/V1_4_MAINNET_VERIFICATION.md`](./archive/v1-4-mainnet-verification.md) for the superseded V1.4 deployment and E2E verification launch (`V14STD`, LP `#99915`) and the exact 70/10/20 fee-split proof. The earlier V1.1 report, [`docs/V1_1_MAINNET_VERIFICATION.md`](./archive/v1-1-mainnet-verification.md), records the live-address fork verification (`contracts/test/V1_1LiveForkVerification.t.sol`), the 1,500-run fuzz/invariant stress results, and the `okpad.family` defensive web/API audit.
