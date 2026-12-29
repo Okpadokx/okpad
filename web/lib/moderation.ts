@@ -10,6 +10,17 @@
  * Hiding or unhiding a token requires an EIP-191 signature from the OKPad owner wallet.
  */
 import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
+import {
+  admitReport,
+  blobReportName,
+  MAX_REPORTS_PER_REPORTER,
+  MAX_REPORTS_PER_TOKEN,
+  parseBlobReportName,
+  pickFairReports,
+  REPORTER_WINDOW_MS,
+  type ReportMeta,
+  type ReportOutcome,
+} from "./reportPolicy.ts";
 
 /** Deployer / owner wallet allowed to hide and unhide tokens. */
 export const MODERATION_OWNER: Address = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A";
@@ -47,7 +58,8 @@ export interface TokenReport {
 export type ModerationAction = "hide" | "unhide";
 
 export interface ModerationStore {
-  addReport(report: TokenReport): Promise<void>;
+  /** Saves a report unless this token or this reporter already reached its cap. */
+  addReport(report: TokenReport, reporterKey?: string): Promise<ReportOutcome>;
   listReports(limit: number): Promise<TokenReport[]>;
   listHidden(): Promise<Address[]>;
   setHidden(token: Address, hidden: boolean): Promise<void>;
@@ -67,6 +79,32 @@ const REPORTS_KEY = "okpad:reports";
 const HIDDEN_KEY = "okpad:hidden-tokens";
 const NONCE_PREFIX = "okpad:moderation-nonce:";
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
+
+const TOKEN_REPORTS_PREFIX = "okpad:reports:token:";
+const REPORTED_TOKENS_KEY = "okpad:reports:tokens";
+
+// Checks both caps and saves in one step, so parallel requests cannot slip past them.
+const ADD_REPORT_SCRIPT = [
+  "if ARGV[2]~='' and redis.call('EXISTS',KEYS[3])==1 then return 'duplicate' end",
+  "if redis.call('LLEN',KEYS[1])>=tonumber(ARGV[3]) then return 'token-full' end",
+  "if ARGV[2]~='' then",
+  "if tonumber(redis.call('GET',KEYS[2]) or '0')>=tonumber(ARGV[4]) then return 'reporter-full' end",
+  "if redis.call('INCR',KEYS[2])==1 then redis.call('PEXPIRE',KEYS[2],ARGV[5]) end",
+  "redis.call('SET',KEYS[3],'1','PX',ARGV[5])",
+  "end",
+  "redis.call('LPUSH',KEYS[1],ARGV[1])",
+  "redis.call('ZADD',KEYS[4],ARGV[6],ARGV[7])",
+  "return 'saved'",
+].join(" ");
+
+// Reads every token's own list, newest token first, then reports saved before they were grouped by token.
+const LIST_REPORTS_SCRIPT = [
+  "local out={}",
+  "for _,t in ipairs(redis.call('ZREVRANGE',KEYS[1],0,ARGV[1]-1)) do",
+  "for _,r in ipairs(redis.call('LRANGE',ARGV[2]..t,0,-1)) do out[#out+1]=r end end",
+  "for _,r in ipairs(redis.call('LRANGE',KEYS[2],0,ARGV[1]-1)) do out[#out+1]=r end",
+  "return out",
+].join(" ");
 
 export class UpstashModerationStore implements ModerationStore {
   private readonly restUrl: string;
@@ -91,13 +129,31 @@ export class UpstashModerationStore implements ModerationStore {
     return json.result;
   }
 
-  async addReport(report: TokenReport): Promise<void> {
-    await this.command(["LPUSH", REPORTS_KEY, JSON.stringify(report)]);
-    await this.command(["LTRIM", REPORTS_KEY, 0, MAX_REPORTS_STORED - 1]);
+  async addReport(report: TokenReport, reporterKey = ""): Promise<ReportOutcome> {
+    const token = report.tokenAddress.toLowerCase();
+    return (await this.command([
+      "EVAL",
+      ADD_REPORT_SCRIPT,
+      4,
+      TOKEN_REPORTS_PREFIX + token,
+      "okpad:reports:reporter:" + reporterKey,
+      "okpad:reports:once:" + token + ":" + reporterKey,
+      REPORTED_TOKENS_KEY,
+      JSON.stringify(report),
+      reporterKey,
+      MAX_REPORTS_PER_TOKEN,
+      MAX_REPORTS_PER_REPORTER,
+      REPORTER_WINDOW_MS,
+      report.createdAt,
+      token,
+    ])) as ReportOutcome;
   }
 
   async listReports(limit: number): Promise<TokenReport[]> {
-    const rows = (await this.command(["LRANGE", REPORTS_KEY, 0, Math.max(1, limit) - 1])) as string[] | null;
+    const cap = Math.max(1, Math.min(limit, MAX_REPORTS_STORED));
+    const rows = (await this.command([
+      "EVAL", LIST_REPORTS_SCRIPT, 2, REPORTED_TOKENS_KEY, REPORTS_KEY, cap, TOKEN_REPORTS_PREFIX,
+    ])) as string[] | null;
     const out: TokenReport[] = [];
     for (const row of rows ?? []) {
       try {
@@ -106,7 +162,7 @@ export class UpstashModerationStore implements ModerationStore {
         /* skip malformed rows */
       }
     }
-    return out;
+    return pickFairReports(out, cap, (r) => r.tokenAddress.toLowerCase());
   }
 
   async listHidden(): Promise<Address[]> {
@@ -144,16 +200,17 @@ export interface BlobSdkLike {
   list(options: {
     prefix?: string;
     limit?: number;
+    cursor?: string;
     token: string;
     abortSignal?: AbortSignal;
-  }): Promise<{ blobs: Array<{ url: string; pathname: string }> }>;
+  }): Promise<{ blobs: Array<{ url: string; pathname: string }>; cursor?: string; hasMore?: boolean }>;
   del(urlOrPathname: string | string[], options: { token: string; abortSignal?: AbortSignal }): Promise<void>;
 }
 
 const BLOB_REPORTS_PREFIX = "moderation/reports/";
 const BLOB_HIDDEN_PREFIX = "moderation/hidden/";
 const BLOB_NONCE_PREFIX = "moderation/nonces/";
-const INVERTED_TS_BASE = 9_999_999_999_999;
+const REPORT_LIST_MAX_PAGES = 5;
 
 /**
  * Durable private storage backed by Vercel Blob (access: "private").
@@ -171,11 +228,25 @@ export class VercelBlobModerationStore implements ModerationStore {
       : async () => (await import("@vercel/blob")) as unknown as BlobSdkLike;
   }
 
-  async addReport(report: TokenReport): Promise<void> {
+  /** Report file names, newest first. Caps are checked on names alone, without opening files. */
+  private async reportNames(sdk: BlobSdkLike): Promise<string[]> {
+    const names: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < REPORT_LIST_MAX_PAGES; page += 1) {
+      const res = await sdk.list({ prefix: BLOB_REPORTS_PREFIX, limit: 1000, cursor, token: this.token, abortSignal: storageSignal() });
+      for (const b of res.blobs) names.push(b.pathname.slice(BLOB_REPORTS_PREFIX.length));
+      if (!res.hasMore || !res.cursor) break;
+      cursor = res.cursor;
+    }
+    return names;
+  }
+
+  async addReport(report: TokenReport, reporterKey = ""): Promise<ReportOutcome> {
     const sdk = await this.sdkLoader();
-    const inv = String(Math.max(0, INVERTED_TS_BASE - report.createdAt)).padStart(13, "0");
-    const safeId = report.id.replace(/[^a-zA-Z0-9_-]/g, "");
-    const pathname = `${BLOB_REPORTS_PREFIX}${inv}-${safeId}.json`;
+    const stored = (await this.reportNames(sdk)).map(parseBlobReportName).filter((m): m is ReportMeta => m !== null);
+    const outcome = admitReport(stored, { token: report.tokenAddress, reporterKey, createdAt: report.createdAt });
+    if (outcome !== "saved") return outcome;
+    const pathname = BLOB_REPORTS_PREFIX + blobReportName(report, reporterKey);
     await sdk.put(pathname, JSON.stringify(report), {
       access: "private",
       addRandomSuffix: false,
@@ -184,20 +255,21 @@ export class VercelBlobModerationStore implements ModerationStore {
       token: this.token,
       abortSignal: storageSignal(),
     });
+    return "saved";
   }
 
   async listReports(limit: number): Promise<TokenReport[]> {
     const sdk = await this.sdkLoader();
     const cap = Math.max(1, Math.min(limit, MAX_REPORTS_STORED));
-    const { blobs } = await sdk.list({ prefix: BLOB_REPORTS_PREFIX, limit: cap, token: this.token, abortSignal: storageSignal() });
+    const names = pickFairReports(await this.reportNames(sdk), cap, (name) => parseBlobReportName(name)?.token ?? name);
     const out: TokenReport[] = [];
     const batchSize = 8;
-    for (let i = 0; i < blobs.length; i += batchSize) {
-      const slice = blobs.slice(i, i + batchSize);
+    for (let i = 0; i < names.length; i += batchSize) {
+      const slice = names.slice(i, i + batchSize);
       const loaded = await Promise.all(
-        slice.map(async (b) => {
+        slice.map(async (name) => {
           try {
-            const res = await sdk.get(b.pathname, { access: "private", token: this.token, abortSignal: storageSignal() });
+            const res = await sdk.get(BLOB_REPORTS_PREFIX + name, { access: "private", token: this.token, abortSignal: storageSignal() });
             if (!res || !res.stream) return null;
             const text = await new Response(res.stream).text();
             return JSON.parse(text) as TokenReport;
@@ -276,12 +348,17 @@ export class MemoryModerationStore implements ModerationStore {
   reports: TokenReport[] = [];
   hidden = new Set<string>();
   nonces = new Set<string>();
-  async addReport(report: TokenReport) {
+  private metas: ReportMeta[] = [];
+  async addReport(report: TokenReport, reporterKey = ""): Promise<ReportOutcome> {
+    const meta = { token: report.tokenAddress, reporterKey, createdAt: report.createdAt };
+    const outcome = admitReport(this.metas, meta);
+    if (outcome !== "saved") return outcome;
+    this.metas.push(meta);
     this.reports.unshift(report);
-    this.reports = this.reports.slice(0, MAX_REPORTS_STORED);
+    return "saved";
   }
   async listReports(limit: number) {
-    return this.reports.slice(0, limit);
+    return pickFairReports(this.reports, limit, (r) => r.tokenAddress.toLowerCase());
   }
   async listHidden() {
     return [...this.hidden].map((a) => getAddress(a));

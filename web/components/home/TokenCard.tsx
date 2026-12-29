@@ -1,0 +1,77 @@
+import Link from "next/link";
+import { PriceChange } from "@/components/PriceChange";
+import { TokenArtwork } from "@/components/TokenArtwork";
+import { WatchButton } from "@/components/WatchButton";
+import { Sparkline } from "@/components/home/Sparkline";
+import { formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
+import { parseMetadata } from "@/lib/metadata";
+import type { TokenRow } from "@/lib/rpc";
+
+/** Market cap in dollars, or in the pair's own asset when no dollar price is known. */
+export function marketCapText(token: TokenRow): string {
+  return token.marketCapUsd > 0
+    ? formatUsdCompact(token.marketCapUsd)
+    : `${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`;
+}
+
+export function TokenAge({ createdAt }: { createdAt: bigint }) {
+  const seconds = Number(createdAt);
+  if (!(seconds > 0)) return null;
+  return (
+    // The age can tick over between the server render and the browser render.
+    <time dateTime={new Date(seconds * 1000).toISOString()} suppressHydrationWarning>
+      {formatRelativeTime(seconds)}
+    </time>
+  );
+}
+
+export function TokenCard({
+  token,
+  spark,
+  watched,
+  eager,
+  onToggleWatch,
+}: {
+  token: TokenRow;
+  spark?: number[];
+  watched: boolean;
+  eager: boolean;
+  onToggleWatch: () => void;
+}) {
+  return (
+    <li className="relative min-w-0" data-testid="token-card">
+      <Link
+        href={`/token/${token.address}`}
+        className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-card transition-colors hover:border-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald"
+      >
+        <TokenArtwork address={token.address} image={parseMetadata(token.metadataURI).image} eager={eager} className="w-full" />
+        <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
+          <span className="flex min-w-0 items-baseline gap-1.5" data-testid="token-ticker">
+            <span className="truncate font-display text-[15px] font-semibold text-ink">{token.name}</span>
+            <span className="max-w-[45%] shrink-0 truncate text-xs text-mute">{token.symbol}</span>
+          </span>
+          <span className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
+            <span className="tabular text-lg font-semibold leading-6 text-ink">
+              <span className="sr-only">Market cap </span>
+              {marketCapText(token)}
+            </span>
+            <PriceChange value={token.priceChange24hPct} className="text-[13px]" />
+          </span>
+          {spark ? <Sparkline values={spark} className="mt-2 h-7 w-full" /> : null}
+          <span className="mt-auto flex flex-wrap justify-between gap-x-2 pt-2 text-xs text-mute">
+            <span>
+              {token.quoteSymbol} pair{token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : ""}
+            </span>
+            <TokenAge createdAt={token.createdAt} />
+          </span>
+        </span>
+      </Link>
+      <WatchButton
+        name={token.name}
+        watched={watched}
+        onToggle={onToggleWatch}
+        className="absolute right-1.5 top-1.5 bg-black/60"
+      />
+    </li>
+  );
+}

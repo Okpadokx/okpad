@@ -10,12 +10,13 @@ import Link from "next/link";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
+import { TabIcon, type AppTab } from "@/components/TabIcon";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
+import { HomeView } from "@/components/home/HomeView";
 import { LaunchCopycatWarning } from "@/components/CopycatWarning";
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import { CommandJump } from "@/components/CommandJump";
-import { CopyAddressButton } from "@/components/CopyAddressButton";
 import {
   CLEAR_TOKEN_SEARCH_EVENT,
   FOCUS_TOKEN_SEARCH_EVENT,
@@ -40,7 +41,7 @@ import {
   type LaunchFieldErrors,
 } from "@/lib/formErrors";
 import type { LaunchFormInput } from "@/lib/formErrors";
-import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
+import { DEFAULT_FEED, type FeedOptions } from "@/lib/homeFeed";
 import {
   APP_NAME,
   DEFAULT_MC_PRESET,
@@ -59,7 +60,7 @@ import { claimableNote, claimCreatorBalances, claimResultNote, collectPoolFees, 
 import { suiteForToken } from "@/lib/suites";
 import { predictLaunchDividendPool, resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatPctChange, formatPoolQuoteLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount,
+import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
@@ -87,13 +88,10 @@ import {
   readCreatorFees,
   readCreatorQuoteFees,
   readHolders,
-  protocolStatsFrom,
   readLaunchpadState,
-  readSwapHistory,
   readTelemetry,
   readTradeTape,
   type CreatorOkbFees,
-  type ProtocolStats,
   type BurnTapeItem,
   type FeeRouterState,
   type Telemetry,
@@ -104,8 +102,7 @@ import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWal
 
 const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
 
-type Tab = "explore" | "launch" | "trade" | "earn" | "burn";
-type Filter = "all" | "trending" | "volume" | "newest" | "tax" | "dividends" | "mcap" | "movers" | "last" | "watch";
+type Tab = AppTab;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
@@ -151,7 +148,7 @@ function bootLaunchSnapshot(snapshot?: LaunchSnapshot | null) {
     deployed: snapshot.deployed,
     chainId: snapshot.chainId,
     blockNumber: snapshot.blockNumber ? BigInt(snapshot.blockNumber) : null,
-    stats: protocolStatsFrom(tokens, feeRouter, []),
+    launchFee: snapshot.chainId !== null ? BigInt(snapshot.launchFee) : null,
     quoteUsdPrices: mergeUsdPrices(quoteUsdPricesFromJson(snapshot.quoteUsdPrices), pricesFromTokens(tokens)),
   };
 }
@@ -176,19 +173,14 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   const [ready, setReady] = useState(Boolean(boot));
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [burns, setBurns] = useState<BurnTapeItem[]>([]);
-  const [stats, setStats] = useState<ProtocolStats>(boot?.stats ?? { tokensLaunched: 0, volume24h: 0n, totalTrades: 0, pendingBuybackOKB: 0n });
-  const [swaps, setSwaps] = useState<TradeTapeItem[]>([]);
-  const [watchlist, setWatchlist] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("trending");
-  const [quoteFilter, setQuoteFilter] = useState<"all" | "okb" | "usdc" | "stock">("all");
+  const [feedOptions, setFeedOptions] = useState<FeedOptions>(DEFAULT_FEED);
+  // Null until the factory's launch fee was read, so the page never shows an assumed one.
+  const [launchFee, setLaunchFee] = useState<bigint | null>(boot?.launchFee ?? null);
   const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
   const [status, setStatus] = useState("");
   const [creatorClaim, setCreatorClaim] = useState<CreatorOkbFees>(NO_CREATOR_FEES);
   const [quoteUsdPrices, setQuoteUsdPrices] = useState<Record<string, number>>(boot?.quoteUsdPrices ?? {});
-  const [dividendTokens, setDividendTokens] = useState<Set<string>>(new Set());
-  const [dividendsChecked, setDividendsChecked] = useState(false);
-  const dividendCache = useRef(new Map<string, boolean>());
   const searchFocusPending = useRef(false);
 
   const chain = CHAINS[chainKey];
@@ -198,7 +190,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
     if (refreshLock.current) return;
     refreshLock.current = true;
     try {
-      let state: { tokens: TokenRow[]; feeRouter: FeeRouterState | null; deployed: boolean };
+      let state: { tokens: TokenRow[]; feeRouter: FeeRouterState | null; deployed: boolean; launchFee: bigint };
       let tel: Telemetry;
       let nextQuoteUsdPrices: Record<string, number> = {};
       try {
@@ -234,19 +226,16 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
       setDeployed(state.deployed);
       setQuoteUsdPrices((prev) => mergeUsdPrices(prev, nextQuoteUsdPrices));
       setReady(true);
-      setStats(protocolStatsFrom(state.tokens, state.feeRouter, []));
+      if (tel.rpcOk) setLaunchFee(state.launchFee);
       if (!selected && state.tokens[0]) setSelected(state.tokens[0].address);
 
       void Promise.all([
         readBurnTape(chainKey).catch(() => []),
         readTradeTape(chainKey, state.tokens).catch(() => []),
-        readSwapHistory(chainKey, state.tokens).catch(() => []),
         tel.gasPrice === null ? readTelemetry(chainKey).catch(() => tel) : Promise.resolve(tel),
-      ]).then(([burnLogs, trades, history, nextTel]) => {
+      ]).then(([burnLogs, trades, nextTel]) => {
         setBurns(burnLogs);
         setTape(trades);
-        setSwaps(history);
-        setStats(protocolStatsFrom(state.tokens, state.feeRouter, history));
         setTelemetry(nextTel);
       });
     } finally {
@@ -262,10 +251,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   }, [refresh]);
 
   useEffect(() => {
-    setWatchlist(readWatchlist());
-  }, []);
-
-  useEffect(() => {
     const next = new URLSearchParams(window.location.search).get("tab");
     if (next === "explore" || next === "launch" || next === "trade" || next === "earn" || next === "burn") {
       setTab(next);
@@ -275,40 +260,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
       searchFocusPending.current = true;
     }
   }, []);
-
-  // Resolve which launches route creator fees to a HolderDividendPool, only when that filter is used.
-  useEffect(() => {
-    if (filter !== "dividends" || tokens.length === 0) return;
-    let cancelled = false;
-    const cache = dividendCache.current;
-    (async () => {
-      const entries = await Promise.all(
-        tokens.map(async (token) => {
-          const key = chainKey + ":" + token.address.toLowerCase();
-          const cached = cache.get(key);
-          if (cached !== undefined) return [token.address.toLowerCase(), cached] as const;
-          try {
-            const resolved = await resolveDividendPool(chainKey, token);
-            cache.set(key, resolved.enabled);
-            return [token.address.toLowerCase(), resolved.enabled] as const;
-          } catch {
-            return [token.address.toLowerCase(), false] as const;
-          }
-        }),
-      );
-      if (cancelled) return;
-      setDividendTokens(new Set(entries.filter(([, enabled]) => enabled).map(([address]) => address)));
-      setDividendsChecked(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [filter, tokens, chainKey]);
-
-  useEffect(() => {
-    setDividendsChecked(false);
-    setDividendTokens(new Set());
-  }, [chainKey]);
 
   // "/" shortcut: switch to Explore if needed, then focus the feed search.
   useEffect(() => {
@@ -358,50 +309,6 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   // The same verification tokens stay out of the Trade picker, its default selection and its recent trades.
   const tradeTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
   const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected), [tokens, selected]);
-  const exploreStats = useMemo(
-    () => ({ ...stats, tokensLaunched: exploreTokens.length }),
-    [stats, exploreTokens],
-  );
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    let rows = exploreTokens.filter(
-      (t) => !q || t.name.toLowerCase().includes(q) || t.symbol.toLowerCase().includes(q) || t.address.toLowerCase().includes(q),
-    );
-    if (filter === "watch") rows = rows.filter((token) => watchlist.includes(token.address.toLowerCase()));
-    if (filter === "tax") rows = rows.filter((token) => token.extraTaxBps > 0);
-    if (filter === "dividends") rows = rows.filter((token) => dividendTokens.has(token.address.toLowerCase()));
-    if (quoteFilter !== "all") rows = rows.filter((token) => quoteKind(token.quote) === quoteFilter);
-    if (filter === "trending" || filter === "tax" || filter === "dividends") {
-      const score = (token: TokenRow) => {
-        const txCount = (token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0);
-        return txCount * 10 + (token.volume24hUsd || 0);
-      };
-      rows = [...rows].sort((a, b) => (score(b) - score(a)) || (b.marketCapUsd - a.marketCapUsd) || Number(b.createdAt - a.createdAt));
-    } else if (filter === "volume") {
-      rows = [...rows].sort((a, b) => ((b.volume24hUsd || 0) - (a.volume24hUsd || 0)) || Number(b.createdAt - a.createdAt));
-    } else if (filter === "mcap") {
-      rows = [...rows].sort((a, b) => (b.marketCapUsd - a.marketCapUsd) || Number(b.marketCap - a.marketCap));
-    } else if (filter === "last") {
-      const last = new Map<string, bigint>();
-      for (const item of swaps) last.set(item.token.toLowerCase(), item.blockNumber);
-      rows = [...rows].sort((a, b) => Number((last.get(b.address.toLowerCase()) ?? 0n) - (last.get(a.address.toLowerCase()) ?? 0n)));
-    } else if (filter === "movers") {
-      const move = (token: TokenRow) => {
-        if (token.priceChange24hPct !== null && Number.isFinite(token.priceChange24hPct)) {
-          return Math.abs(token.priceChange24hPct) * 100;
-        }
-        if (token.startingMcOkb === 0n || token.totalSupply === 0n) return 0;
-        const start = (token.startingMcOkb * 10n ** 18n) / token.totalSupply;
-        if (start === 0n) return 0;
-        const delta = token.price > start ? token.price - start : start - token.price;
-        return Number((delta * 10_000n) / start);
-      };
-      rows = [...rows].sort((a, b) => move(b) - move(a));
-    } else rows = [...rows].sort((a, b) => Number(b.createdAt - a.createdAt));
-    return rows;
-  }, [exploreTokens, query, filter, swaps, watchlist, quoteFilter, dividendTokens]);
-
   const active = tradeToken;
   const rawStatus = status || session.status;
   // "Connected 0x…" is redundant with the wallet button, so it never gets a banner.
@@ -427,17 +334,10 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <button
-              type="button"
-              className={`hidden rounded-lg px-2 py-1.5 text-xs sm:inline-flex md:hidden ${tab === "burn" ? "text-ink" : "text-mute hover:text-ink"}`}
-              onClick={() => setTab("burn")}
-            >
-              Burn
-            </button>
-            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm">
+            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Analytics
             </Link>
-            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm">
+            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Leaderboard
             </Link>
             <Link
@@ -445,7 +345,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Docs (opens in a new tab)"
-              className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex md:text-sm"
+              className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm"
             >
               Docs ↗
             </Link>
@@ -454,28 +354,28 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
           </div>
         </div>
         <CommandJump trigger={false} />
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:hidden" aria-label="Quick links">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs text-mute sm:px-3 lg:hidden" aria-label="Quick links">
           <button
             type="button"
-            className={`rounded border border-line px-2 py-1 ${tab === "burn" ? "text-ink" : ""}`}
+            className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
             onClick={() => setTab("burn")}
           >
             Burn
           </button>
-          <Link href="/analytics" className="rounded border border-line px-2 py-1">
+          <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink">
             Analytics
           </Link>
-          <Link href="/leaderboard" className="rounded border border-line px-2 py-1">
+          <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink">
             Leaderboard
           </Link>
-          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1">
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink">
             Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
           </Link>
         </div>
       </header>
 
       <main className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
-        {!ready ? (
+        {tab === "explore" ? null : !ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
@@ -495,22 +395,23 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
         ) : null}
 
         {tab === "explore" && (
-          <ExploreView
-            tokens={filtered}
+          <HomeView
+            chainKey={chainKey}
+            explorer={chain.explorer}
+            tokens={exploreTokens}
+            tape={exploreTape}
+            ready={ready}
+            online={telemetry.rpcOk}
+            launchFee={launchFee}
             query={query}
             setQuery={setQuery}
-            filter={filter}
-            setFilter={setFilter}
-            tape={exploreTape}
-            stats={exploreStats}
-            watchlist={watchlist}
-            dividendsChecked={dividendsChecked}
-            onToggleWatch={(addr) => setWatchlist(toggleWatchlist(addr))}
-            explorer={chain.explorer}
-            deployed={deployed}
-            ready={ready}
-            feeRouter={feeRouter}
-            onLaunch={() => setTab("launch")}
+            options={feedOptions}
+            setOptions={setFeedOptions}
+            onRetry={() => void refresh()}
+            onLaunch={() => {
+              setTab("launch");
+              window.scrollTo({ top: 0 });
+            }}
             onTrade={(addr) => {
               setSelected(addr);
               setTab("trade");
@@ -606,428 +507,12 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   );
 }
 
-function TabIcon({ id, active }: { id: Tab; active: boolean }) {
-  const stroke = active ? "#00E38A" : "#8B93A7";
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      {id === "explore" ? <circle cx="8" cy="8" r="4.5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
-      {id === "explore" ? <path d="M11.4 11.4 15 15" stroke={stroke} strokeWidth="1.4" /> : null}
-      {id === "launch" ? <path d="M9 3.5v11M3.5 9h11" stroke={stroke} strokeWidth="1.4" /> : null}
-      {id === "trade" ? <path d="M4 12.5 8 7.5l3 2.5 3-5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
-      {id === "earn" ? <rect x="3.5" y="5" width="11" height="8" rx="1.5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}
-      {id === "burn" ? <path d="M9 3.5c2 2.2 3.5 3.6 3.5 6A3.5 3.5 0 0 1 5.5 9.5c0-1.4.7-2.4 1.6-3.4.3 1 .8 1.6 1.4 2 .2-1.6.4-3 .5-4.6Z" fill="none" stroke={stroke} strokeWidth="1.3" /> : null}
-    </svg>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  hint,
-  variant = "tile",
-  accent = false,
-  pill,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  variant?: "tile" | "hero" | "metric";
-  accent?: boolean;
-  pill?: React.ReactNode;
-}) {
-  if (variant === "hero") {
-    return (
-      <div
-        className={`group relative min-w-0 overflow-hidden rounded-xl border bg-card px-3.5 py-3 transition-colors duration-150 ${
-          accent ? "border-[#00E38A]/20 hover:border-[#00E38A]/40" : "border-white/[0.07] hover:border-white/[0.16]"
-        }`}
-        style={{
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06), 0 10px 30px -22px rgba(0,0,0,0.9)",
-          backgroundImage: accent
-            ? "linear-gradient(180deg, rgba(0,227,138,0.07) 0%, rgba(0,227,138,0) 70%)"
-            : "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0) 70%)",
-        }}
-      >
-        <span
-          aria-hidden="true"
-          className={`absolute inset-x-3 top-0 h-px ${
-            accent
-              ? "bg-gradient-to-r from-transparent via-[#00E38A]/80 to-transparent"
-              : "bg-gradient-to-r from-transparent via-white/20 to-transparent"
-          }`}
-        />
-        <div className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">{label}</div>
-        <div className="tabular mt-1.5 truncate text-xl font-semibold tracking-tight text-white sm:text-2xl">{value}</div>
-        {hint ? <div className="tabular mt-1 truncate text-[11px] text-zinc-500">{hint}</div> : null}
-      </div>
-    );
-  }
-  if (variant === "metric") {
-    return (
-      <div className="min-w-0 px-3 py-1.5">
-        <div className="truncate text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">{label}</div>
-        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="tabular truncate text-sm font-semibold text-white">{value}</span>
-          {pill}
-        </div>
-        {hint ? <div className="tabular mt-0.5 truncate text-[11px] text-zinc-500">{hint}</div> : null}
-      </div>
-    );
-  }
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="min-w-0 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
       <div className="text-[11px] uppercase tracking-[0.06em] text-zinc-400">{label}</div>
       <div className="tabular mt-0.5 text-sm font-semibold text-white">{value}</div>
       {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
-    </div>
-  );
-}
-
-function ChangePill({ value }: { value: number }) {
-  const tone =
-    value > 0
-      ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]"
-      : value < 0
-        ? "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"
-        : "border-white/10 bg-white/[0.05] text-zinc-300";
-  return (
-    <span className={`tabular inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${tone}`}>
-      {formatPctChange(value)}
-    </span>
-  );
-}
-
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "trending", label: "Trending" },
-  { id: "newest", label: "New" },
-  { id: "volume", label: "Top Volume" },
-  { id: "tax", label: "Tax" },
-];
-
-function ExploreView({
-  tokens,
-  query,
-  setQuery,
-  filter,
-  setFilter,
-  tape,
-  stats,
-  watchlist,
-  dividendsChecked,
-  onToggleWatch,
-  explorer,
-  deployed,
-  ready,
-  feeRouter,
-  onLaunch,
-  onTrade,
-}: {
-  tokens: TokenRow[];
-  query: string;
-  setQuery: (v: string) => void;
-  filter: Filter;
-  setFilter: (v: Filter) => void;
-  tape: TradeTapeItem[];
-  stats: ProtocolStats;
-  watchlist: string[];
-  dividendsChecked: boolean;
-  onToggleWatch: (addr: string) => void;
-  explorer: string;
-  deployed: boolean;
-  ready: boolean;
-  feeRouter: FeeRouterState | null;
-  onLaunch: () => void;
-  onTrade: (addr: Address) => void;
-}) {
-  return (
-    <div className="grid min-w-0 gap-3">
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center" data-testid="explore-toolbar">
-        <div
-          className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          role="tablist"
-          aria-label="Token feed filters"
-        >
-          {FILTERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={filter === item.id}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${
-                filter === item.id
-                  ? "border-[#00E38A] bg-[#00E38A] font-semibold text-[#05070B] shadow-[0_0_16px_rgba(0,227,138,0.18)]"
-                  : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
-              }`}
-              onClick={() => setFilter(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex min-w-0 items-center gap-2 sm:ml-auto">
-          <div className="relative min-w-0 flex-1 sm:w-44 sm:flex-none md:w-60 lg:w-72">
-          <input
-            data-token-search
-            type="search"
-            aria-label="Search tokens"
-            autoComplete="off"
-            spellCheck={false}
-            className="h-8 w-full rounded-lg border border-white/[0.08] bg-[#080B10] pl-8 pr-9 text-sm text-ink outline-none transition-colors placeholder:text-zinc-500 focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25 [&::-webkit-search-cancel-button]:hidden"
-            placeholder="Search tokens..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                if (query) setQuery("");
-                else e.currentTarget.blur();
-              }
-            }}
-          />
-          <svg
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500"
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-          >
-            <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-          {query ? (
-            <button
-              type="button"
-              aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded border border-line px-1.5 py-0.5 text-[11px] text-mute hover:text-ink"
-              onClick={() => setQuery("")}
-            >
-              Clear
-            </button>
-          ) : (
-            <kbd
-              aria-hidden="true"
-              className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-white/10 bg-white/[0.04] px-1.5 font-mono text-[11px] leading-5 text-zinc-400"
-            >
-              /
-            </kbd>
-          )}
-        </div>
-          <button
-            type="button"
-            onClick={onLaunch}
-            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-cta px-3 text-xs font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-cta-glow sm:px-3.5 sm:text-sm"
-          >
-            Launch Token
-          </button>
-        </div>
-      </div>
-      <div className="grid min-w-0 gap-3 lg:grid-cols-[1fr_280px]">
-        <section className="panel min-w-0 rounded-2xl p-2 sm:p-2.5">
-          {!ready ? (
-            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
-              <div className="text-sm font-medium">Reading live markets.</div>
-              <p className="mt-1 text-sm text-mute">Loading tokens and counters from X Layer.</p>
-            </div>
-          ) : filter === "dividends" && !dividendsChecked ? (
-            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
-              <div className="text-sm font-medium">Checking dividend tokens.</div>
-              <p className="mt-1 text-sm text-mute">Reading HolderDividendPool fee recipients from X Layer.</p>
-            </div>
-          ) : tokens.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
-              <div className="text-sm font-medium">
-                {filter === "watch"
-                  ? "No watched tokens"
-                  : filter === "tax"
-                    ? "No tax tokens"
-                    : filter === "dividends"
-                      ? "No dividend tokens"
-                      : query
-                        ? "No matching tokens"
-                        : "No tokens launched yet"}
-              </div>
-              <p className="mt-1 text-sm text-mute">
-                {filter === "watch"
-                  ? "Star a token to keep it on this list."
-                  : filter === "tax"
-                    ? "Tokens with an immutable extra transfer tax show up here."
-                    : filter === "dividends"
-                      ? "Tokens that send creator fees to a HolderDividendPool show up here."
-                      : query
-                        ? "Try another name, ticker, or contract address."
-                        : deployed
-                    ? "Be the first to launch a token on X Layer."
-                    : "Awaiting deployment. Token count is 0."}
-              </p>
-              {deployed && !query && filter !== "watch" && filter !== "tax" && filter !== "dividends" ? (
-                <button
-                  type="button"
-                  onClick={onLaunch}
-                  className="mt-4 inline-flex h-8 items-center justify-center rounded-lg bg-cta px-3.5 text-xs font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-cta-glow sm:text-sm"
-                >
-                  Launch Token
-                </button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="grid gap-1.5">
-              {tokens.map((token) => {
-                const meta = parseMetadata(token.metadataURI);
-                const watched = watchlist.includes(token.address.toLowerCase());
-                const poolLiquidity = formatPoolQuoteLiquidity(
-                  token.poolQuoteBalance,
-                  token.quoteDecimals,
-                  token.quoteSymbol,
-                  token.quoteUsd,
-                );
-                return (
-                  <article key={token.address} data-testid="token-card" className="group min-w-0 rounded-xl border border-white/[0.07] bg-[#0E131B] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:-translate-y-[1px] hover:border-[#00E38A]/40 hover:bg-[#101620] hover:shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                        <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={38} />
-                        <div className="min-w-0 flex-1">
-                          <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block min-w-0 truncate font-display text-[15px] font-semibold tracking-tight text-white hover:underline">
-                            {token.name} <span className="text-mute">{token.symbol}</span>
-                          </Link>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                            <span>
-                              Creator <AddressLink address={token.creator} />
-                            </span>
-                            <CopyAddressButton
-                              address={token.address}
-                              label="CA"
-                              showAddress
-                              title={"Copy contract address " + token.address}
-                              className="inline-flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[11px] text-mute transition-colors hover:border-hairline hover:text-ink"
-                            />
-                          </div>
-                          {meta.description ? <p className="mt-1 line-clamp-2 text-sm text-mute">{meta.description}</p> : null}
-                          {meta.twitter || meta.telegram || meta.website ? (
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                              {meta.twitter ? <a className="text-cobalt hover:underline" href={meta.twitter} target="_blank" rel="noopener noreferrer">X</a> : null}
-                              {meta.telegram ? <a className="text-cobalt hover:underline" href={meta.telegram} target="_blank" rel="noopener noreferrer">Telegram</a> : null}
-                              {meta.website ? <a className="text-cobalt hover:underline" href={meta.website} target="_blank" rel="noopener noreferrer">Website</a> : null}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
-                          aria-pressed={watched}
-                          className={`rounded-lg border px-2 py-1 text-sm transition-colors ${watched ? "border-[#00E38A]/50 bg-[#00E38A]/10 text-[#00E38A]" : "border-white/[0.08] text-mute hover:border-white/20 hover:text-ink"}`}
-                          onClick={() => onToggleWatch(token.address)}
-                        >
-                          ★
-                        </button>
-                        <button
-                          data-testid="token-trade"
-                          className="shrink-0 rounded-lg bg-cta px-3.5 py-1.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]"
-                          onClick={() => onTrade(token.address)}
-                        >
-                          Trade
-                        </button>
-                      </div>
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-mute">
-                      <span className="text-ink">{token.quoteSymbol}</span>
-                      <span>·</span>
-                      <span>{token.extraTaxBps === 0 ? "0% Tax" : `${token.extraTaxBps / 100}% Immutable`}</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <ShieldIcon />
-                        LP Locked
-                      </span>
-                    </div>
-                    <div className="mt-2.5 grid grid-cols-2 overflow-hidden rounded-lg border border-white/[0.05] bg-black/20 py-0.5 sm:grid-cols-4 sm:divide-x sm:divide-white/[0.06] [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-white/[0.06] sm:[&>*:nth-child(n+3)]:border-t-0 [&>*:nth-child(2)]:border-l [&>*:nth-child(2)]:border-white/[0.06] [&>*:nth-child(4)]:border-l [&>*:nth-child(4)]:border-white/[0.06]">
-                      <Stat
-                        variant="metric"
-                        label="Price"
-                        value={formatUsdPrice(token.priceUsd)}
-                        pill={token.priceChange24hPct !== null ? <ChangePill value={token.priceChange24hPct} /> : undefined}
-                        hint={token.priceChange24hPct !== null ? undefined : `${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
-                      />
-                      <Stat
-                        variant="metric"
-                        label="Market cap"
-                        value={formatUsdCompact(token.marketCapUsd)}
-                        hint={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`}
-                      />
-                      <Stat
-                        variant="metric"
-                        label="24h Volume"
-                        value={formatUsdVolume(token.volume24hUsd)}
-                        hint={`${(token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0)} txns`}
-                      />
-                      <div data-testid="token-liquidity" className="min-w-0">
-                        <Stat
-                          variant="metric"
-                          label={`Liquidity (${token.quoteSymbol} in pool)`}
-                          value={poolLiquidity.value}
-                          hint={poolLiquidity.usd || undefined}
-                        />
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-        <aside className="panel relative self-start overflow-hidden rounded-2xl" aria-label="Live trade tape">
-          <span aria-hidden="true" className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/70 to-transparent" />
-          <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-3.5 py-3">
-            <h2 className="font-display text-sm font-semibold tracking-tight text-white">Live trade tape</h2>
-            <span className="tabular text-[10px] font-medium uppercase tracking-[0.08em] text-zinc-500">
-              {tape.length ? `${tape.length} trades` : "Idle"}
-            </span>
-          </div>
-          {tape.length === 0 ? (
-            <div className="px-4 py-8 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-3 text-[#00E38A]/70" width="72" height="22" viewBox="0 0 72 22" fill="none">
-                <path d="M1 14h10l5-8 6 12 6-9 5 5h8l5-10 6 14 5-7 5 3h9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <div className="text-sm font-medium text-white">Tape idle</div>
-              <p className="mt-1 text-xs leading-relaxed text-zinc-400">No recent trades. New buys and sells will show up here.</p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-white/[0.06] px-3.5 text-sm">
-              {tape.map((item) => (
-                <li key={`${item.txHash}-${item.kind}`} className="py-2.5" data-testid="trade-tape-row">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center rounded-md border px-1.5 py-px text-[11px] font-semibold leading-4 ${
-                        item.kind === "buy"
-                          ? "border-[#00E38A]/25 bg-[#00E38A]/[0.12] text-[#00E38A]"
-                          : "border-rose-500/25 bg-rose-500/[0.12] text-rose-400"
-                      }`}
-                    >
-                      {item.kind === "buy" ? "Buy" : "Sell"}
-                    </span>
-                    <span className={`tabular text-sm font-semibold ${item.kind === "buy" ? "text-[#00E38A]" : "text-rose-400"}`}>
-                      {formatOkb(item.okb)} OKB
-                    </span>
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                    <AddressLink address={item.trader} />
-                    <span className="text-mute">·</span>
-                    <a className="tabular text-xs text-cobalt hover:underline" href={`${explorer}/tx/${item.txHash}`} target="_blank" rel="noopener noreferrer">
-                      {shortAddr(item.txHash)}
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </aside>
-      </div>
-      <p className="tabular px-1 text-[11px] text-zinc-500" data-testid="explore-stats-strip" aria-label="Protocol stats">
-        {ready
-          ? `${stats.tokensLaunched} Tokens · ${formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0))} 24h Vol`
-          : "Loading live stats…"}
-      </p>
     </div>
   );
 }

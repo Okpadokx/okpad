@@ -438,8 +438,8 @@ export function PriceChart({
         </div>
       ) : !hasData ? (
         <div className="rounded border border-dashed border-line px-3 py-10 text-center">
-          <div className="text-sm font-medium">No trades yet</div>
-          <p className="mt-1 text-sm text-mute">The chart stays empty until the first on-chain swap.</p>
+          <div className="text-sm font-medium">No recent trades</div>
+          <p className="mt-1 text-sm text-mute">The chart fills in when someone trades this token.</p>
         </div>
       ) : (
         <div

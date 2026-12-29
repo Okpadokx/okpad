@@ -68,8 +68,8 @@ test("pool quote balance survives the snapshot round trip and stays undefined wh
 });
 
 test("token cards show pool quote liquidity instead of raw Uniswap L", () => {
-  const app = read("components/LaunchApp.tsx");
+  const app = read("components/home/TokenTable.tsx");
   assert.match(app, /formatPoolQuoteLiquidity\(/);
   assert.doesNotMatch(app, /formatPoolLiquidity\(/);
-  assert.match(app, /in pool\)/);
+  assert.match(app, /Liquidity in pool/);
 });

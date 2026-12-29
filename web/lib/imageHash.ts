@@ -136,6 +136,14 @@ function cacheSet(key: string, hash: string | null) {
   cache.set(key, { hash, expiresAt: Date.now() + CACHE_TTL_MS });
 }
 
+/** The stored hash without any download: null when the image could not be hashed, undefined when not tried yet. */
+export function cachedImageContentHash(rawUrl: string | null | undefined): string | null | undefined {
+  const url = normalizeFetchableImageUrl(rawUrl);
+  if (!url) return null;
+  const hit = cache.get(url.toString());
+  return hit && hit.expiresAt > Date.now() ? hit.hash : undefined;
+}
+
 /**
  * Downloads an image safely (SSRF-guarded, size-capped, timeout-capped) and returns
  * `sha256:<hex>`, or null if the URL is invalid, blocked, unreachable, or not an image.

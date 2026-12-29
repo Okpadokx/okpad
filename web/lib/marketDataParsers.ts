@@ -340,7 +340,7 @@ export function computeTopHolders(
   balances: Array<{ address: Address; balance: bigint }>,
   totalSupply: bigint,
   ctx: { pool: string; creator: string; feeRecipient?: string; lpLocker?: string },
-): { holders: TokenHolder[]; top10Pct: number } {
+): { holders: TokenHolder[]; top10Pct: number; holderCount: number } {
   const dedup = new Map<string, { address: Address; balance: bigint }>();
   for (const row of balances) {
     if (row.balance <= 0n) continue;
@@ -363,15 +363,26 @@ export function computeTopHolders(
   const excluded = new Set(
     [ctx.pool, ctx.lpLocker || DEFAULT_LP_LOCKER, DEAD_ADDRESS, ZERO_ADDR].map((a) => a.toLowerCase()),
   );
-  const top10Sum = sorted
-    .filter((row) => !excluded.has(row.address.toLowerCase()))
+  const realHolders = sorted.filter((row) => !excluded.has(row.address.toLowerCase()));
+  const top10Sum = realHolders
     .slice(0, 10)
     .reduce((s, r) => s + r.balance, 0n);
   const top10Bps = supply > 0n ? Number((top10Sum * 10_000n) / supply) : 0;
   return {
     holders: top25,
     top10Pct: Math.min(100, Math.round(top10Bps) / 100),
+    holderCount: realHolders.length,
   };
+}
+
+/** True when the scanned block ranges leave no gap between two blocks. */
+export function coversBlocks(ranges: readonly { from: bigint; to: bigint }[], from: bigint, to: bigint): boolean {
+  let next = from;
+  for (const range of [...ranges].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))) {
+    if (range.from > next) return false;
+    if (range.to >= next) next = range.to + 1n;
+  }
+  return next > to;
 }
 
 export function usdVolumeToOkbWei(volumeUsd: number, okbUsd: number): bigint {

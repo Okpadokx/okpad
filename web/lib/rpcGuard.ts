@@ -142,7 +142,11 @@ export type RpcCacheEntry = { body: string; expires: number };
 export class LruResponseCache {
   private readonly store = new Map<string, RpcCacheEntry>();
 
-  constructor(private readonly maxEntries = MAX_RPC_CACHE_ENTRIES) {}
+  private readonly maxEntries: number;
+
+  constructor(maxEntries = MAX_RPC_CACHE_ENTRIES) {
+    this.maxEntries = maxEntries;
+  }
 
   get size(): number {
     return this.store.size;
@@ -185,11 +189,19 @@ export class LruResponseCache {
 export class SlidingWindowIpRateLimiter {
   private readonly hitsByIp = new Map<string, number[]>();
 
+  private readonly maxRequests: number;
+  private readonly windowMs: number;
+  private readonly maxIps: number;
+
   constructor(
-    private readonly maxRequests = RPC_RATE_LIMIT_MAX_REQUESTS,
-    private readonly windowMs = RPC_RATE_LIMIT_WINDOW_MS,
-    private readonly maxIps = MAX_RATE_LIMIT_IPS,
-  ) {}
+    maxRequests = RPC_RATE_LIMIT_MAX_REQUESTS,
+    windowMs = RPC_RATE_LIMIT_WINDOW_MS,
+    maxIps = MAX_RATE_LIMIT_IPS,
+  ) {
+    this.maxRequests = maxRequests;
+    this.windowMs = windowMs;
+    this.maxIps = maxIps;
+  }
 
   get trackedIpCount(): number {
     return this.hitsByIp.size;
