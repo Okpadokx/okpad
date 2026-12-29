@@ -1,4 +1,23 @@
 export const directLaunchFactoryAbi = [
+  {
+    type: "function",
+    name: "tokenDeployer",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "predictToken",
+    stateMutability: "view",
+    inputs: [
+      { name: "creator", type: "address" },
+      { name: "name", type: "string" },
+      { name: "symbol", type: "string" },
+      { name: "salt", type: "bytes32" },
+    ],
+    outputs: [{ name: "", type: "address" }],
+  },
   { type: "function", name: "TOTAL_SUPPLY", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "POOL_FEE", stateMutability: "view", inputs: [], outputs: [{ type: "uint24" }] },
   { type: "function", name: "MAX_EXTRA_TAX_BPS", stateMutability: "view", inputs: [], outputs: [{ type: "uint16" }] },

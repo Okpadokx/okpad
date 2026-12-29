@@ -715,7 +715,7 @@ async function buildDividendTx(args: Args) {
     token: token ?? null,
     holder,
     holders,
-    tx: { to: pool, data, value: 0n, valueHex: "0x0", chainId: XLAYER_MAINNET_CHAIN_ID },
+    tx: { to: pool, data, value: 0n, valueHex: "0x0", chainId: XLAYER_MAINNET_CHAIN_ID, ...(action === "syncRewards" ? { recommendedMinGas: 2_000_000n } : {}) },
     note:
       action === "syncRewards"
         ? "Permissionless: collects LP fees, pulls from FeeRouter, and closes the current payout round once the 5-minute minimum window has elapsed (calling earlier still syncs fees without closing the round). For dividend tokens, only the pool may collect LP fees."
@@ -868,6 +868,7 @@ async function getDividendPool(args: Args) {
     roundsPaid: state.roundsPaid,
     lastRoundAmount: state.currentRound?.lastRoundAmount ?? state.stream?.lastRoundAmount ?? 0n,
     waitingForNextRound: state.undistributed + state.uncollectedFeeRouter,
+    minRoundReward: state.minRoundReward,
     uncollectedFeeRouter: state.uncollectedFeeRouter,
     roundStart: state.currentRound?.roundStart ?? state.stream?.roundStart ?? 0n,
     earliestClose: state.currentRound?.earliestClose ?? state.stream?.earliestClose ?? 0n,
@@ -943,4 +944,5 @@ export async function callTool(name: string, rawArgs: unknown): Promise<unknown>
 export function jsonReplacer(_key: string, value: unknown): unknown {
   return typeof value === "bigint" ? value.toString() : value;
 }
+
 

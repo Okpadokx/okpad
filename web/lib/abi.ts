@@ -126,7 +126,6 @@ export const feeRouterAbi = [
   { type: "function", name: "totalMainTokenBurned", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "treasuryFees", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "creatorFees", stateMutability: "view", inputs: [{ name: "", type: "address" }], outputs: [{ type: "uint256" }] },
-  { type: "function", name: "creatorFeesQuote", stateMutability: "view", inputs: [{ name: "creator", type: "address" }, { name: "quote", type: "address" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "claimCreatorFees", stateMutability: "nonpayable", inputs: [], outputs: [] },
   {
     type: "function",
@@ -419,7 +418,10 @@ export const holderDividendPoolAbi = [
   },
   // Real round views and actions from HolderDividendPool.sol (CHANGES.md).
   { type: "function", name: "MIN_ROUND_DURATION", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "MIN_COLLECT_GAS", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "MIN_ROUND_REWARD_DIVISOR", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "EXPIRY_DURATION", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "minRoundReward", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "roundCount", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   {
     type: "function",

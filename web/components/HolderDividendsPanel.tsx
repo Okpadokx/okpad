@@ -9,6 +9,7 @@ import { formatTokens } from "@/lib/format";
 import { quoteByAddress } from "@/lib/quotes";
 import { getPublicClient, type TokenRow } from "@/lib/rpc";
 import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
+import { bufferedContractGas } from "@/lib/gasBuffer";
 import { preflightContract } from "@/lib/preflight";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
 import { viemChainFor } from "@/lib/chains";
@@ -32,6 +33,27 @@ function formatReward(value: bigint, decimals: number): string {
   if (n === 0) return "0";
   if (n < 0.0001) return "<0.0001";
   return n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 6 : 4 });
+}
+
+const FAILED_PAYOUT_EXPIRY_SECONDS = 90n * 86_400n;
+
+function formatFailedPayoutExpiry(failedAt: bigint): { expired: boolean; text: string } {
+  const expiresAtSec = Number(failedAt + FAILED_PAYOUT_EXPIRY_SECONDS);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const dateStr = new Date(expiresAtSec * 1000).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const remainingSec = expiresAtSec - nowSec;
+  if (remainingSec <= 0) {
+    return { expired: true, text: `Expired on ${dateStr} — claim now before it is reclaimed to the pool.` };
+  }
+  const days = Math.ceil(remainingSec / 86_400);
+  return {
+    expired: false,
+    text: `Claimable until ${dateStr} (${days} day${days === 1 ? "" : "s"} left) before it returns to the pool.`,
+  };
 }
 
 function formatRoundShare(userWeight: bigint, totalWeight: bigint): string {
@@ -117,12 +139,19 @@ export function HolderDividendsPanel({
         abi: holderDividendPoolAbi,
         functionName: "claim",
       });
+      const gas = await bufferedContractGas(client, {
+        account: activeAccount,
+        address: pool,
+        abi: holderDividendPoolAbi,
+        functionName: "claim",
+      });
       const hash = await walletClient.writeContract({
         account: activeAccount,
         chain: viemChainFor(wallet.chainKey),
         address: pool,
         abi: holderDividendPoolAbi,
         functionName: "claim",
+        gas,
       });
       await waitForSuccessfulReceipt(client, hash, "Claim");
     });
@@ -144,7 +173,10 @@ export function HolderDividendsPanel({
 
   const reward = rewardMeta(state, token);
   const round = state.round;
-  const hasPending = state.pending > 0n;
+  const failedAmount = state.failedPayout?.amount ?? 0n;
+  const hasFailedPayout = Boolean(account && failedAmount > 0n && state.failedPayout && state.failedPayout.failedAt > 0n);
+  const failedExpiry = hasFailedPayout && state.failedPayout ? formatFailedPayoutExpiry(state.failedPayout.failedAt) : null;
+  const hasPending = state.pending > 0n || failedAmount > 0n;
   const uncollectedTotal = round ? round.uncollectedFeeRouter + round.uncollectedLpShare : 0n;
   const hasRoundShare = Boolean(account && state.roundWeight && state.roundWeight.totalWeight > 0n);
 
@@ -191,9 +223,16 @@ export function HolderDividendsPanel({
                 label="Waiting for the next round"
                 value={formatReward(round.waitingRewards, reward.decimals) + " " + reward.symbol}
                 note={
-                  uncollectedTotal > 0n
-                    ? "Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected"
-                    : undefined
+                  [
+                    uncollectedTotal > 0n
+                      ? "Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected"
+                      : null,
+                    round.minRoundReward > 0n
+                      ? "Min round payout " + formatReward(round.minRoundReward, reward.decimals) + " " + reward.symbol
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
                 }
               />
               <Stat
@@ -207,6 +246,17 @@ export function HolderDividendsPanel({
                 />
               ) : null}
             </dl>
+          ) : null}
+
+          {hasFailedPayout && failedExpiry ? (
+            <div className="mt-3 border-t border-white/[0.06] pt-3 text-xs">
+              <div className="font-medium text-ink">
+                Undelivered payout: {formatReward(failedAmount, reward.decimals)} {reward.symbol}
+              </div>
+              <p className="mt-0.5 text-mute">
+                An automatic wallet push could not be delivered. {failedExpiry.text} Use Claim now below to pull it directly.
+              </p>
+            </div>
           ) : null}
 
           {account && state.excluded ? (

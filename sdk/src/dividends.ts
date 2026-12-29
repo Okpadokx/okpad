@@ -22,20 +22,30 @@ export const DIVIDEND_STREAM_DURATION = 300n;
 /** MIN_ROUND_DURATION() on HolderDividendPool: minimum payout round length in seconds (5 minutes). */
 export const DIVIDEND_MIN_ROUND_LENGTH = 300n;
 
-/** Gas cap used by batchClaimFor for each native OKB push (smart-wallet / multisig safe). */
-export const DIVIDEND_PUSH_GAS_LIMIT = 50_000n;
+/** Gas cap used by batchClaimFor for each native OKB push (smart-wallet / multisig safe with cold SSTORE). */
+export const DIVIDEND_PUSH_GAS_LIMIT = 100_000n;
 
 /** Gas cap used by batchClaimFor for each ERC-20 reward push. */
 export const DIVIDEND_PUSH_ERC20_GAS_LIMIT = 150_000n;
 
-/** Minimum gasleft() required by syncRewards() before attempting atomic LpLocker collection. */
-export const DIVIDEND_MIN_COLLECT_GAS = 600_000n;
+/** Minimum gasleft() required on entry to syncRewards() before attempting atomic LpLocker collection (1.5M). */
+export const DIVIDEND_MIN_COLLECT_GAS = 1_500_000n;
 
-/** Gas stipend forwarded to LpLocker.collectFeesForToken inside syncRewards(). */
-export const DIVIDEND_COLLECT_STIPEND_GAS = 500_000n;
+/** Recommended minimum gas limit for syncRewards() transactions: max(estimate * 1.3, 2_000_000). */
+export const DIVIDEND_SYNC_REWARDS_MIN_GAS = 2_000_000n;
+
+/** Divisor applied to preset-0 starting MC to derive per-pool minRoundReward(). */
+export const DIVIDEND_MIN_ROUND_REWARD_DIVISOR = 4_000n;
 
 /** Duration (90 days in seconds) before an undeliverable failed payout may be reclaimed to the pot. */
 export const DIVIDEND_EXPIRY_DURATION = 7_776_000n;
+
+/** Compute a safe gas limit for HolderDividendPool.syncRewards(): max(ceil(estimate * 1.3), 2_000_000). */
+export function computeSyncRewardsGas(estimate?: bigint | null): bigint {
+  if (!estimate || estimate <= 0n) return DIVIDEND_SYNC_REWARDS_MIN_GAS;
+  const buffered = (estimate * 13_000n + 9_999n) / 10_000n;
+  return buffered > DIVIDEND_SYNC_REWARDS_MIN_GAS ? buffered : DIVIDEND_SYNC_REWARDS_MIN_GAS;
+}
 
 /** Burn address 0x...0001 permanently excluded from HolderDividendPool. */
 export const DIVIDEND_BURN_ADDRESS_ONE: Address = "0x0000000000000000000000000000000000000001";
@@ -397,7 +407,14 @@ export const holderDividendPoolAbi = [
   },
   {
     type: "function",
-    name: "COLLECT_STIPEND_GAS",
+    name: "MIN_ROUND_REWARD_DIVISOR",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "minRoundReward",
     stateMutability: "view",
     inputs: [],
     outputs: [{ name: "", type: "uint256" }],
@@ -746,6 +763,8 @@ export interface DividendPoolState {
   readonly roundWeight: DividendRoundWeight | null;
   /** Holder's isolated failed push payout from failedPayoutOf(account), or null if no account or unavailable. */
   readonly failedPayout: DividendFailedPayout | null;
+  /** Minimum undistributed reward required to close a round (minRoundReward()). */
+  readonly minRoundReward: bigint;
   /** Fees already sitting in FeeRouter for this pool waiting to be pulled by syncRewards(). */
   readonly uncollectedFeeRouter: bigint;
   readonly totalReceived: bigint;
@@ -926,6 +945,7 @@ export async function getDividendPoolState(
       currentRound: null,
       roundWeight: null,
       failedPayout: null,
+      minRoundReward: 0n,
       uncollectedFeeRouter: 0n,
       totalReceived: 0n,
       totalClaimed: 0n,
@@ -967,7 +987,7 @@ export async function getDividendPoolState(
         : Promise.resolve(0n),
     ]);
 
-  const [roundsPaid, currentRoundTuple, roundWeightTuple, failedPayoutTuple, uncollectedFeeRouter] = await Promise.all([
+  const [roundsPaid, currentRoundTuple, roundWeightTuple, failedPayoutTuple, uncollectedFeeRouter, minRoundReward] = await Promise.all([
     client
       .readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "roundCount" })
       .catch(() => null),
@@ -1008,6 +1028,9 @@ export async function getDividendPoolState(
           args: [normalizedPool, rewardAsset],
         })
     ).catch(() => 0n),
+    client
+      .readContract({ address: normalizedPool, abi: holderDividendPoolAbi, functionName: "minRoundReward" })
+      .catch(() => 0n),
   ]);
 
   const nowSec = options?.nowSec ?? BigInt(Math.floor(Date.now() / 1000));
@@ -1050,6 +1073,7 @@ export async function getDividendPoolState(
     currentRound,
     roundWeight,
     failedPayout,
+    minRoundReward,
     uncollectedFeeRouter,
     totalReceived: stream.totalReceived,
     totalClaimed: stream.totalClaimed,
@@ -1325,4 +1349,5 @@ export function encodeBatchReclaimExpiredDividends(users: readonly Address[]): H
     args: [users.map((u, i) => normalizeAddress(u, "users[" + i + "]"))],
   });
 }
+
 
