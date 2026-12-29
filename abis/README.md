@@ -1,6 +1,6 @@
 # Contract ABIs
 
-JSON ABIs exported from the Foundry artifacts of the deployed V1 contracts:
+JSON ABIs exported from the Foundry artifacts of the deployed V1.5 contracts:
 
 - `DirectLaunchFactory.json`
 - `FeeRouter.json`
