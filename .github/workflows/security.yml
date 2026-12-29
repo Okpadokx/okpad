@@ -86,27 +86,21 @@ jobs:
           node-version: 20
       - name: Audit SDK dependencies (high+)
         working-directory: sdk
-        continue-on-error: true
         run: npm audit --audit-level=high
       - name: Audit Web dependencies (high+)
         working-directory: web
-        continue-on-error: true
         run: npm audit --audit-level=high
       - name: Audit CLI dependencies (high+)
         working-directory: cli
-        continue-on-error: true
         run: npm audit --audit-level=high
       - name: Audit MCP server dependencies (high+)
         working-directory: mcp
-        continue-on-error: true
         run: npm audit --audit-level=high
       - name: Audit Indexer dependencies (high+)
         working-directory: indexer
-        continue-on-error: true
         run: npm audit --audit-level=high
       - name: Audit Examples dependencies (high+)
         working-directory: examples
-        continue-on-error: true
         run: npm audit --audit-level=high
 
   slither:

@@ -1,7 +1,7 @@
 # OKPad Protocol — Security Hardening & Audit Readiness Report
 
 - **Repository:** `Okpadokx/okpad`
-- **Branch / Baseline:** `develop` (post-V1.1 deployment, PR #68 / PR #69)
+- **Branch / Baseline:** `develop` at `45cb298` (includes PR #68 through PR #77). Test counts below were executed on this commit; the dependency, CI, and documentation reconciliation that follows it changes no contract or test source.
 - **Target Network:** X Layer Mainnet (Chain ID `196`, V1.1 deployed at block `79,733,501`)
 - **Compiler & Tooling:** Solc `0.8.33` (`contracts/foundry.toml`), Foundry, Slither, Node.js `20+`
 - **Date:** December 28, 2026
@@ -147,17 +147,18 @@ All security regressions and adversarial scenarios are checked into `contracts/t
 
 ---
 
-## 7. Tests Executed (Live Verified Baseline on `develop`)
+## 7. Tests Executed (Live Verified Baseline on `develop` at `45cb298`)
 
-Reproduced directly on `develop` before publishing this report:
+Executed locally on `develop` at `45cb298` (Foundry `1.10.1`, Solc `0.8.33`, Node.js) before publishing this reconciliation. These are internal engineering results, not an independent third-party audit.
 
 ### 7.1 Foundry Non-Fork Suite (`cd contracts && forge test --no-match-path "*Fork*" --summary`)
-**Result: `197` passed, `0` failed, `0` skipped across `23` test suites** (Solc `0.8.33`).
+**Result: `212` passed, `0` failed, `0` skipped across `24` test suites.** This is the command CI runs in `Contracts (Foundry)`.
 
 | Test Suite | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
 | `AdversarialDrainAuditTest` | 16 | 0 | 0 |
 | `AdversarialProtocolInvariantTest` | 1 | 0 | 0 |
+| `AuditEconomicHardeningTest` | 14 | 0 | 0 |
 | `EdgeCaseAdversarialTest` | 30 | 0 | 0 |
 | `FeeRouterTest` | 12 | 0 | 0 |
 | `FeeRouterInvariantTest` | 1 | 0 | 0 |
@@ -179,27 +180,50 @@ Reproduced directly on `develop` before publishing this report:
 | `OKPadV2HookTest` | 10 | 0 | 0 |
 | `OKPadV2InvariantTest` | 1 | 0 | 0 |
 | `OKPadV2SecurityFixesTest` | 4 | 0 | 0 |
-| **Total (Non-Fork)** | **197** | **0** | **0** |
+| **Total (Non-Fork)** | **212** | **0** | **0** |
 
-### 7.2 Foundry Live X Layer Mainnet `196` Fork Suites (`*Fork*.t.sol`)
-**`19` fork tests across `5` suites** (run against live RPC `https://rpc.xlayer.tech` via `forge test --match-path "*Fork*" -vv`):
-- `XLayerMainnetForkTest.t.sol` (8 tests)
-- `MultiQuoteTaxForkTest.t.sol` (7 tests)
-- `OKPadHolderDividendsFork.t.sol` (1 test)
-- `OKPadV1_1MainnetFork.t.sol` (1 test)
-- `v2/OKPadV2Fork.t.sol` (2 tests)
+Breakdown of the `212` non-fork tests:
+- **Unit / scenario / gas tests:** `187`
+- **Stateless fuzz tests:** `18` (16 named `testFuzz_*`, plus `test_ExactSplitZeroDustFuzz` and `test_SplitRoundingFuzzConservesEveryWei`), each at `1,000` runs (`foundry.toml`), `18,000` fuzz inputs, 0 failures.
+- **Stateful invariant suites:** `7` suites (`AdversarialProtocolInvariantTest`, `FeeRouterInvariantTest`, `InvariantProtocolTest`, `OKPadHolderDividendsInvariantTest`, `OKPadInvariantTest`, `OKPadReferralVaultInvariantTest`, `OKPadV2InvariantTest`) covering `23` invariant properties. Six ran `128` runs x `64` depth = `8,192` calls each; `InvariantProtocolTest` ran `256` runs = `16,384` calls. Total `65,536` invariant calls, all passed.
+
+### 7.2 Foundry Including Live X Layer Fork Suites (`cd contracts && forge test --summary`)
+**Result: `235` passed, `0` failed, `0` skipped across `30` test suites.**
+
+The `23` additional tests are live fork tests in `6` suites, run against the public X Layer RPC `https://rpc.xlayer.tech`:
+- `XLayerMainnetForkTest` (8 tests)
+- `MultiQuoteTaxForkTest` (7 tests)
+- `V1_1LiveForkVerification` (4 tests)
+- `OKPadV2ForkTest` (2 tests)
+- `OKPadHolderDividendsForkTest` (1 test)
+- `OKPadV1_1MainnetForkTest` (1 test)
+
+CI excludes `*Fork*` paths, so the CI Foundry job reports the `212` non-fork result.
 
 ### 7.3 JS / TypeScript Packages & Integrity Checks
-**Result: `212` passed, `1` skipped (optional live CLI RPC test `OKPAD_CLI_LIVE=1`), `0` failed.**
+**Result: `216` passed, `1` skipped (optional live CLI RPC test, enabled with `OKPAD_CLI_LIVE=1`), `0` failed.**
 
 | Workspace / Check | Command | Passed | Failed | Skipped |
 | --- | --- | ---: | ---: | ---: |
 | Manifest & Quote Parity | `node scripts/check-manifests.mjs` | Pass | 0 | 0 |
-| `@okpad/sdk` | `cd sdk && npm test` | 76 | 0 | 0 |
+| Frontend ABI parity | `cd web && node scripts/check-abi.mjs` | Pass | 0 | 0 |
+| `@okpad/sdk` | `cd sdk && npm test` | 80 | 0 | 0 |
 | `@okpad/cli` | `cd cli && npm test` | 46 | 0 | 1 |
 | `@okpad/mcp` | `cd mcp && npm test` | 30 | 0 | 0 |
 | `@okpad/indexer` | `cd indexer && npm test` | 35 | 0 | 0 |
 | `web` security & market tests | `cd web && node --test test/rpc.test.mjs test/comments.test.mjs lib/__tests__/marketData.test.ts` | 25 | 0 | 0 |
+| **Total JS/TS** | | **216** | **0** | **1** |
+
+With `OKPAD_CLI_LIVE=1`, the CLI suite reports `47` passed, `0` skipped.
+
+### 7.4 Dependency Audit (`npm audit`)
+`npm audit --audit-level=high` exits `0` with `found 0 vulnerabilities` in all six workspaces: `web`, `sdk`, `cli`, `mcp`, `indexer`, `examples`.
+
+The last `web` advisories were `10` High entries, all tracing to one root advisory, `GHSA-mrhx-c7xc-m3w5` (zod `<4.6.6`), through `zod@3.22.4` nested under `@reown/appkit-wallet@1.8.19`, which `@privy-io/react-auth@3.54.0` pulls in via `@walletconnect/ethereum-provider`. The other nine entries were parent packages flagged only because they depend on that package. `@privy-io/react-auth@3.54.0` and `@reown/appkit-wallet@2.0.0` are the latest published versions, and both still pin `zod@3.22.4`, so no upstream release removes it. The fix is a scoped npm override in `web/package.json`: `"@reown/appkit-wallet": { "zod": "4.6.7" }`.
+
+Verification of that override: `npm ci` succeeds, `npm run build` succeeds, the web unit tests pass (`25/25`), and a headless Playwright check on the production build (`next start`, `http://localhost:3000`) loaded `/` with HTTP 200 on desktop (1440x900) and mobile (390x844). The `Connect` button rendered, and clicking it opened the Privy "Connect to OKPad" dialog with OKX Wallet, MetaMask, Phantom, Other wallets, and email/social login visible; "Other wallets" opened "Select your wallet". There were `0` console errors and `0` page errors. The `@reown/appkit-wallet` frame-message schemas (`frameEvent`, `appEvent`) returned the same `safeParse` results under zod `4.6.7` as under zod `3.22.4` for every sample tried.
+
+`.github/workflows/security.yml` previously set `continue-on-error: true` on all six `npm audit` steps, so a High or Critical advisory could not fail the job. That flag is removed: every workspace now runs `npm audit --audit-level=high` and fails the job on any High or Critical advisory.
 
 ---
 

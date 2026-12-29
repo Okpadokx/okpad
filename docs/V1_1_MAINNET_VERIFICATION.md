@@ -94,7 +94,7 @@ Executed via `forge test --match-path test/V1_1LiveForkVerification.t.sol --fork
 ### B. Full Fuzz (`--fuzz-runs 1500`) & Stateful Invariant Stress Suite
 Executed via `forge test --no-match-path ".*Fork.*" --fuzz-runs 1500 --summary`:
 
-- **Result:** **29 test suites · 221 tests passed · 0 failed · 0 skipped**
+- **Result (point-in-time, commit base `68de6ed`):** **29 test suites · 221 tests passed · 0 failed · 0 skipped**. This is a historical snapshot of that run. The current baseline on `develop` at `45cb298` is **212 passed across 24 non-fork suites** (`forge test --no-match-path "*Fork*" --summary`) and **235 passed across 30 suites** including live fork suites (`forge test --summary`); see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 - Covers `AdversarialDrainAuditTest` (16 tests), `EdgeCaseAdversarialTest` (30 tests), `OKPadSecurityEdgeCasesTest` (18 tests), `OKPadV1_1SecurityFixesTest` (8 tests), `OKPadReferralVaultTest` (26 tests), and **7 stateful invariant suites** (`AdversarialProtocolInvariantTest`, `InvariantProtocolTest`, `FeeRouterInvariantTest`, `OKPadInvariantTest`, `OKPadHolderDividendsInvariantTest`, `OKPadReferralVaultInvariantTest`, `OKPadV2InvariantTest`) at `128` runs × `64` depth (`8,192` calls each).
 
 ---
