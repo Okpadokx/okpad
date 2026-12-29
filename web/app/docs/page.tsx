@@ -474,6 +474,18 @@ export default function DocsPage() {
                 are non-custodial: holders earn automatically just by holding the token, and each round is sent
                 to holder wallets. A holder can also claim directly as a fallback.
               </Callout>
+
+              {/* TODO-VERIFY: the V1.5 24-hour streaming change in HolderDividendPool is still being finalized; re-check this wording against the final code before release. */}
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-semibold text-ink">How dividends are paid out</h3>
+                <p className="mt-1.5 text-sm leading-6 text-mute">
+                  On V1.5 pools, rewards that reach the pool are paid out gradually to current stakers over 24 hours
+                  for each reward asset, instead of all at once. A holder earns only the part released while their
+                  tokens are staked, so staking briefly around a fee collection earns only a small share. Rewards
+                  that arrive while nobody is staked are held and start a 24-hour payout once staking resumes.
+                  Pools deployed by V1.4 pay synced rewards out immediately.
+                </p>
+              </div>
             </SectionCard>
 
             <SectionCard

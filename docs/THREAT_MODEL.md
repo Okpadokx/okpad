@@ -93,8 +93,9 @@ Live confirmation: all six V1.4 contracts are Sourcify `exact_match` on X Layer 
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
-| Flash-loan dividend capture | `stake` syncs rewards before adding stake, so rewards already accrued before a stake cannot be captured by staking after the fact | A staker who stakes right before a future fee collection and unstakes after can share in that collection proportionally to their staked share |
-| Capturing rewards accrued with no stakers | — | Rewards that arrive while `totalStaked == 0` are held as `undistributed` and go to whoever is staked at the next sync |
+| Flash-loan dividend capture | `stake` syncs rewards before adding stake, so rewards already released before a stake cannot be captured by staking after the fact; `unstake` reverts with `SameBlockUnstake` in the same block as the stake | The same-block guard does not stop an actor who stays staked for one or more later blocks |
+| 1-block sniping of uncollected LP fees (NEW-M1) | **V1.4 (deployed):** none beyond the same-block guard. `stake` syncs only fees already in `FeeRouter`, not LP fees still uncollected in the Uniswap V3 position. **V1.5 (TODO-VERIFY):** synced rewards stream linearly to current stakers over 24 hours per reward asset, so a short stake earns only the fraction released while it is staked | **V1.4:** an actor can stake, trigger fee collection and `syncRewards()` in the same block, and unstake and claim in the next block, taking a pro-rata share of fees built up earlier (87.29% of the dividend share in the live-fork proof). **V1.5 (TODO-VERIFY):** a staker who stays staked for part of a stream still earns that part, and new rewards fold the unstreamed remainder into a fresh 24-hour stream |
+| Capturing rewards accrued with no stakers (NEW-L1) | **V1.4 (deployed):** rewards that arrive while `totalStaked == 0` are held as `undistributed`. **V1.5 (TODO-VERIFY):** when staking resumes, `undistributed` starts a fresh 24-hour stream; when the last staker exits, active streams pause and their remainder returns to `undistributed` | **V1.4:** `undistributed` is released in full at the next sync, so a first staker with `1 wei` could take 100% of it and exit one block later. **V1.5 (TODO-VERIFY):** confirm with the final NEW-L1 regression tests |
 | Unsupported reward asset | `_ensureTrackedQuote` only tracks assets with a creator balance in `FeeRouter` or the launch's own ERC-20 quote; max 8 assets | Direct token donations of untracked assets are ignored |
 | Griefing clone deployment | Clone parameters are fixed by the factory; deployment is permissionless and deterministic | None known |
 
@@ -109,6 +110,12 @@ Live confirmation: all six V1.4 contracts are Sourcify `exact_match` on X Layer 
 | `transferOwnership` / `renounceOwnership` | Moves or removes owner control. If renounced before the main token is locked, buybacks can never be enabled |
 
 The owner cannot withdraw LP, change splits, alter launched tokens, or seize creator, treasury, or staker balances.
+
+### 5.6 Chain compatibility (V1.5)
+
+| Threat | Mitigation | Residual risk |
+| --- | --- | --- |
+| Bytecode using opcodes the target chain does not support | The V1.4 contracts were compiled for the Osaka EVM target and contained the `CLZ` opcode (`0x1e`), which X Layer Mainnet (`196`) rejects, so launches quoted in anything other than OKB reverted with `NotActivated`. V1.5 pins `evm_version = "cancun"` and `hardfork = "cancun"` in `contracts/foundry.toml`, pins OpenZeppelin Contracts `v5.7.0`, and runs `scripts/check-evm-opcodes.mjs` in CI to reject non-Cancun artifacts, oversized bytecode, and unsupported opcodes | The guard checks the compiled artifacts in the repository; deployed bytecode should still be compared with the verified build after each deployment |
 
 ## 6. Out of scope
 
