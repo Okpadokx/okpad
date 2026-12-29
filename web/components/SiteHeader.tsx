@@ -8,6 +8,13 @@ import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
 
+const APP_NAV = [
+  { href: "/?tab=explore", label: "Explore" },
+  { href: "/?tab=launch", label: "Launch" },
+  { href: "/?tab=trade", label: "Trade" },
+  { href: "/?tab=earn", label: "Earn" },
+] as const;
+
 export function SiteHeader({ title }: { title?: string }) {
   const wallet = useWalletSession();
   return (
@@ -22,6 +29,17 @@ export function SiteHeader({ title }: { title?: string }) {
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <CommandJump trigger={false} />
+          <nav className="hidden items-center gap-0.5 md:flex" aria-label="App sections" data-testid="site-nav">
+            {APP_NAV.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="rounded-lg px-2.5 py-1.5 text-sm text-mute transition-colors hover:text-ink md:px-3"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
           <Link href="/analytics" className="hidden rounded border border-line px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink sm:inline-flex sm:text-sm">
             Analytics
           </Link>
@@ -52,6 +70,11 @@ export function SiteHeader({ title }: { title?: string }) {
           </span>
         ) : null}
         <div className="flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
+          {APP_NAV.map((item) => (
+            <Link key={item.href} href={item.href} className="rounded px-2 py-1 text-ink" data-testid="site-nav-mobile">
+              {item.label}
+            </Link>
+          ))}
           <Link href="/?tab=burn" className="rounded border border-line px-2 py-1">
             Burn
           </Link>
