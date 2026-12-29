@@ -245,6 +245,35 @@ export function HolderDividendsPanel({
                 label="Received by the pool"
                 value={formatReward(round.totalReceived, reward.decimals) + " " + reward.symbol}
               />
+              {state.parkedStream && state.parkedStream.active ? (
+                <Stat
+                  label="Streaming to holders over 24h"
+                  value={
+                    formatReward(
+                      state.parkedStream.remaining + state.parkedStream.pendingNotification,
+                      reward.decimals,
+                    ) +
+                    " " +
+                    reward.symbol
+                  }
+                  note={
+                    [
+                      state.parkedStream.remaining > 0n
+                        ? formatStreamRemaining(state.parkedStream.secondsRemaining) + " left in the current stream"
+                        : null,
+                      state.parkedStream.pendingNotification > 0n
+                        ? formatReward(state.parkedStream.pendingNotification, reward.decimals) +
+                          " " +
+                          reward.symbol +
+                          " starts streaming at the next fee sync"
+                        : null,
+                      "Released parked fees are paid out gradually instead of all at once",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || undefined
+                  }
+                />
+              ) : null}
               {hasRoundShare && state.roundWeight ? (
                 <Stat
                   label="Your current round share"
@@ -321,3 +350,11 @@ function Stat({
   );
 }
 
+function formatStreamRemaining(seconds: bigint): string {
+  const total = seconds > 0n ? Number(seconds) : 0;
+  if (total <= 0) return "under a minute";
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (hours === 0) return mins === 0 ? "under a minute" : mins + "m";
+  return mins > 0 ? hours + "h " + mins + "m" : hours + "h";
+}

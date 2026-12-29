@@ -9,3 +9,4 @@ export * from "./market.js";
 export * from "./partner.js";
 export * from "./v2.js";
 export * from "./vanity.js";
+export * from "./ownership.js";

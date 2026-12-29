@@ -114,6 +114,19 @@
   },
   {
     "type": "function",
+    "name": "PARKED_STREAM_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "PUSH_ERC20_GAS_LIMIT",
     "inputs": [],
     "outputs": [
@@ -512,6 +525,19 @@
   },
   {
     "type": "function",
+    "name": "lastStreamUpdate",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "lastWeightUpdateTime",
     "inputs": [],
     "outputs": [
@@ -564,6 +590,19 @@
   },
   {
     "type": "function",
+    "name": "notifyParkedRelease",
+    "inputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "onTokenTransfer",
     "inputs": [
       {
@@ -584,6 +623,19 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "pendingParkedNotification",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -750,6 +802,19 @@
   },
   {
     "type": "function",
+    "name": "streamEnd",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "streamInfo",
     "inputs": [],
     "outputs": [
@@ -800,6 +865,19 @@
       },
       {
         "name": "eligibleSupply",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "streamedReserve",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -924,6 +1002,31 @@
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ParkedReleaseQueued",
+    "inputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "streamedReserve",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "streamEnd",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -1105,6 +1208,11 @@
   {
     "type": "error",
     "name": "OnlyLaunchToken",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "OnlyLpLocker",
     "inputs": []
   },
   {
