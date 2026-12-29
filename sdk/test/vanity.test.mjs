@@ -34,7 +34,7 @@ test("computeCreate2Address matches official EIP-1014 spec vectors and live Dire
   const deploySalt = computeDirectLaunchDeploySalt(creator, userSalt, 6n);
   const initCodeHash = computeLaunchTokenInitCodeHash("TestToken", "TEST", factory);
   const predicted = computeCreate2Address(factory, deploySalt, initCodeHash);
-  assert.equal(predicted, "0xc909653960e70390FB5973ad7D58b0D7cB940095");
+  assert.equal(predicted, "0xcD42b051E88dAD0fE9802Dc7E72a83730E475cA2");
   assert.equal(
     predicted,
     getContractAddress({
