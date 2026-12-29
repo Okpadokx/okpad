@@ -1,4 +1,4 @@
-# OKPad V1.4 Live Mainnet Verification & QA (X Layer Mainnet 196)
+# OKPad V1.4 Mainnet Verification & QA (previous deployment, superseded by V1.5)
 
 - **Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **Deployed:** December 29, 2026 (blocks `79,791,453`–`79,791,529`)

@@ -11,7 +11,7 @@ Integration guide for DEX aggregators, price trackers, wallets, indexers, and AI
 | Public RPC | `https://rpc.xlayer.tech` (fallback `https://xlayerrpc.okx.com`) |
 | Explorer | [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer) |
 | Native gas token | OKB (18 decimals) |
-| Deployment start block | `79809137` (V1.4 `FeeRouter`; `DirectLaunchFactory` was created in block `79791458`) |
+| Deployment start block | `79809137` (V1.5 `FeeRouter`; `DirectLaunchFactory` was created in block `79809145`) |
 
 ## OKPad contracts
 
@@ -64,7 +64,7 @@ These pools were created by the superseded V1 `DirectLaunchFactory` (`0x404d34F4
 
 ## Quote assets and token list
 
-OKPad V1.4 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
+OKPad V1.5 supports 29 verified quote assets on X Layer: OKB (as WOKB), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities. The canonical registry is [`web/lib/quotes.ts`](../web/lib/quotes.ts) and [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json).
 
 A Uniswap Token Lists formatted file is published at [`tokenlists/xlayer-196.tokenlist.json`](../tokenlists/xlayer-196.tokenlist.json). Validate it with:
 

@@ -70,7 +70,7 @@ Line counts in this table are for the V1.4 sources at commit [`2d3f7ad`](https:/
 | `FeeRouter` | [`contracts/src/FeeRouter.sol`](./contracts/src/FeeRouter.sol) | 356 | Exact `70 / 10 / 20` native OKB and ERC-20 quote fee splitting (`routeFee`, `routeFeeToken`), pull-based `nonReentrant` claims (`claimCreatorFees*`, `claimTreasuryFees*`; V1.5: `claimTreasuryFees*` are permissionless sweeps that always pay `platformTreasury`), one-shot `setWiring` / `setTaxRouter` / `setAndLockMainToken`, and executor-only `executeBuybackAndBurn*` (V1.4). V1.5 removes the executor path; anyone can trigger paced buybacks with `pokeBuyback()` and convert quote reserves with `convertQuoteToBuyback(address quote)`, and `claimTreasuryFees*` are permissionless treasury sweeps |
 | `TaxRouter` | [`contracts/src/TaxRouter.sol`](./contracts/src/TaxRouter.sol) | 152 | Optional immutable `0–5%` launch-tax swap router (`buyWithOkb`, `buyWithQuote`, `sellForQuote`) reading `extraTaxBpsOf` from `DirectLaunchFactory` and forwarding taxes to `FeeRouter` |
 | `HolderDividendFactory` | [`contracts/src/HolderDividendFactory.sol`](./contracts/src/HolderDividendFactory.sol) | 73 | Deterministic CREATE2 `Clones` factory (`predictPool`, `deployPool`, `ensurePool` on V1.4; on V1.5 only `deployPoolForLaunch`, callable by the launch factory) deploying per-token `HolderDividendPool` vaults so 100% of the 70% creator share can be routed to holders before launch |
-| `HolderDividendPool` | [`contracts/src/HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol) | 408 | V1.4 live: per-token staking & multi-asset dividend distributor. **V1.5:** rewritten for automatic no-staking on-chain time-weighted rounds (`onTokenTransfer`, `syncRewards`, `batchClaimFor`, `claim`, `roundInfo`/`roundWeight`/`roundCount`), full-exit forfeiture, and 90-day expiry on undeliverable payouts |
+| `HolderDividendPool` | [`contracts/src/HolderDividendPool.sol`](./contracts/src/HolderDividendPool.sol) | 408 | V1.4 (previous deployment): per-token staking & multi-asset dividend distributor. **V1.5:** rewritten for automatic no-staking on-chain time-weighted rounds (`onTokenTransfer`, `syncRewards`, `batchClaimFor`, `claim`, `roundInfo`/`roundWeight`/`roundCount`), full-exit forfeiture, and 90-day expiry on undeliverable payouts |
 | `LaunchpadTokenDeployer` *(V1.5)* | `contracts/src/LaunchpadTokenDeployer.sol` | 47 | Extracted CREATE2 deployer (`setFactory`, `predict`, `deploy`) moving `LaunchpadToken` creation bytecode out of `DirectLaunchFactory` for EIP-170 size headroom |
 | `LaunchMath` | [`contracts/src/libraries/LaunchMath.sol`](./contracts/src/libraries/LaunchMath.sol) | 123 | Pure Uniswap V3 `sqrtPriceX96`, tick-spacing alignment, and `singleSidedRange` math for arbitrary quote decimals and starting market-cap presets |
 
@@ -90,7 +90,7 @@ Line counts in this table are for the V1.4 sources at commit [`2d3f7ad`](https:/
 
 ## Live Mainnet (196) Verified Contracts
 
-All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (both creation and runtime bytecode):
+All 7 deployed V1.5 core contracts are **Sourcify exact-match** verified on X Layer Mainnet (`196`) (creation and runtime bytecode; the `HolderDividendPool` implementation matches on runtime bytecode):
 
 | Contract | Address | Sourcify Verification | Explorer |
 | --- | --- | --- | --- |
@@ -100,6 +100,7 @@ All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified on X La
 | `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | [Exact Match](https://repo.sourcify.dev/196/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
 | `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | [Exact Match](https://repo.sourcify.dev/196/0x874383527c3d2a4284F0CeC661631B8ef2452661) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x874383527c3d2a4284F0CeC661631B8ef2452661) |
 | `HolderDividendPool` (impl) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | [Exact Match](https://repo.sourcify.dev/196/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) |
+| `LaunchpadTokenDeployer` | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` | [Exact Match](https://repo.sourcify.dev/196/0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Treasury | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 - **Launch Fee:** `0.01 OKB`
@@ -116,15 +117,15 @@ All 6 deployed V1.4 core contracts are **Sourcify exact-match** verified on X La
 | Directory / File | Description |
 | --- | --- |
 | `contracts/` | Solidity V1 & V2 contracts, Foundry unit/fuzz/invariant/fork suites, git submodules (`forge-std`, `openzeppelin-contracts`), and `.gas-snapshot` |
-| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.4 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
+| `sdk/` | `@okpad/sdk` TypeScript SDK: verified V1.5 addresses, 29 quote assets, typed V1 & V2 ABIs, exact `70/10/20` & `sqrtPriceX96` math, Holder Dividends, Partner SDK, and unit tests |
 | `mcp/` | `@okpad/mcp` Agent MCP server: JSON-RPC 2.0 over stdio with 9 tools for live X Layer Mainnet `196` reads, V2 fee/config checks, and unsigned transaction building (see [`mcp/README.md`](./mcp/README.md)) |
 | `web/` | Next.js 15 frontend ([okpad.family](https://okpad.family)) with Privy auth, multi-quote launch flow, Holder Dividends UI, ABI sync check, and Playwright E2E scripts |
 | `deployments/` | Machine-readable Mainnet `196` V1.5 deployment manifest (V1.4 kept as `previousV1_4`), 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
 | `keeper/` | Off-chain keeper for V1.5 automatic holder dividends, standard-token LP fee collection, and treasury fee sweeps (see [`keeper/README.md`](./keeper/README.md)) |
-| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.4 deployment block `79809137`, and log handlers |
-| `abis/` | Full JSON ABIs exported from compiled V1.4 contracts |
+| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.5 deployment block `79809137`, and log handlers |
+| `abis/` | Full JSON ABIs exported from compiled V1.5 contracts |
 
 ---
 

@@ -59,7 +59,7 @@ Queries `https://rpc.xlayer.tech` directly (zero external dependencies) to confi
 - Deployed bytecode on all 6 core contracts
 - Locked wiring (`FeeRouter.wiringLocked`, `FeeRouter.taxRouterLocked`, `LpLocker.factory`)
 - `tokenCount >= 1`, `allowedQuoteCount == 29`, `launchFeeOKB == 0.01 OKB`
-- Every LP NFT launched by the live V1.4 factory (including `#99915`) is owned by `LpLocker`
+- Every LP NFT launched by the previous V1.4 factory (including `#99915`) is owned by `LpLocker`
 
 ## 5. Live Mainnet Test Receipts
 

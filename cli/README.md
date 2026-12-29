@@ -35,7 +35,7 @@ Exit codes: `0` success, `1` usage or RPC error, `2` validation failed (invalid 
 
 ## Examples
 
-Outputs below were captured from live X Layer Mainnet on Dec 29, 2026 against the V1.4 contracts. Block numbers and balances change over time.
+Outputs below were captured from live X Layer Mainnet on Dec 29, 2026 against the deployed V1.5 contracts. Block numbers and balances change over time.
 
 ### `okpad tokens --limit 3`
 
@@ -173,7 +173,7 @@ Salt           0x010101010101010101010101010101010101010101010101010101010101010
 Calldata       0xf6be8246...
 ```
 
-To route the creator share to holders, add `--holder-dividends`. The CLI sets `feeRecipient` to the `HolderDividendFactory` (read from `DirectLaunchFactory.dividendFactory()` when it connects to the chain), and the V1.4 factory deploys and attaches the token's `HolderDividendPool` in the launch transaction. Adding `--creator <address>` also predicts the token address and its dividend pool for display. Running `okpad launch` without `--dry-run` is refused, and private-key flags are rejected.
+To route the creator share to holders, add `--holder-dividends`. The CLI sets `feeRecipient` to the `HolderDividendFactory` (read from `DirectLaunchFactory.dividendFactory()` when it connects to the chain), and the V1.5 factory deploys and attaches the token's `HolderDividendPool` in the launch transaction. Adding `--creator <address>` also predicts the token address and its dividend pool for display. Running `okpad launch` without `--dry-run` is refused, and private-key flags are rejected.
 
 Other launch options: `--metadata-uri <uri>`, `--preset <0|1|2>`, `--quote <symbol|address>`, `--extra-tax-bps <n>` (0–500), `--fee-recipient <address>`, `--min-tokens-out <wei>`, `--initial-okb-buy-wei <wei>` (OKB only), and `--quote-buy-amount <units>` (initial buy pulled from the creator). Add `--check-live` to verify that the quote is enabled and to read the live launch fee.
 

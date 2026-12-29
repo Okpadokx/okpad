@@ -28,7 +28,7 @@ At launch time, a creator may configure `extraTaxBps` between `0` and `500` bps 
 - Routed into `FeeRouter` with the exact same `70% / 10% / 20%` split.
 - Note: Launch-time initial buys execute atomically inside `DirectLaunchFactory` and do not incur `extraTaxBps`.
 
-Current V1.4 fee-split proofs are recorded in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md). Earlier V1.3 proofs are in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
+Current V1.5 fee-split proofs are recorded in [`docs/V1_5_MAINNET_VERIFICATION.md`](./V1_5_MAINNET_VERIFICATION.md). Previous V1.4 proofs are recorded in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md). Earlier V1.3 proofs are in [`docs/V1_3_MAINNET_VERIFICATION.md`](./V1_3_MAINNET_VERIFICATION.md).
 
 ### Historical V1 Mainnet `196` Verified Split Proof (`OKTAX3`, 300 bps)
 - **50% Sell via `TaxRouter.sellForQuote`** (`0xc0bb093d25572e5102e3438f21e85bdd00a9ba8956df1b38ab4e7c9e7d2edb86`):

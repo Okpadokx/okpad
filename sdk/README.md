@@ -1,6 +1,6 @@
 # @okpad/sdk
 
-TypeScript SDK for **OKPad** — the direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain 196)**. It targets the V1.4 contracts, whose `DirectLaunchFactory` is at `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`.
+TypeScript SDK for **OKPad** — the direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain 196)**. It targets the deployed V1.5 contracts, whose `DirectLaunchFactory` is at `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`.
 
 ## Features
 

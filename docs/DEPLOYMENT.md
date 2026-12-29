@@ -21,7 +21,7 @@ For the full operational runbook (including Sourcify verification and live deplo
 ### Web App (`web/`)
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_LAUNCHPAD_ADDRESS` | Optional (defaults to V1.4 manifest) | `DirectLaunchFactory` address |
+| `NEXT_PUBLIC_LAUNCHPAD_ADDRESS` | Optional (defaults to the V1.5 manifest) | `DirectLaunchFactory` address |
 | `NEXT_PUBLIC_FEE_ROUTER_ADDRESS` | Optional | `FeeRouter` address |
 | `NEXT_PUBLIC_LP_LOCKER_ADDRESS` | Optional | `LpLocker` address |
 | `NEXT_PUBLIC_TAX_ROUTER_ADDRESS` | Optional | `TaxRouter` address |
