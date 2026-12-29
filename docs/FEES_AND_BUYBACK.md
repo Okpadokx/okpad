@@ -6,7 +6,7 @@
 - **Historical V1 Mainnet Proof:** Across 6 live launches (`OKTEST`, `OKTEST2`, `OKTAX1`, `OKTAX2`, `OKRECIP`, `OKTAX3`), `platformTreasury` received exactly `0.06 OKB`.
 
 ## 2. Uniswap V3 Pool Fee (1%) — 70 / 10 / 20 Split
-Every pool is created on the `10_000` (1%) Uniswap V3 fee tier. Anyone can trigger `LpLocker.collectFeesForToken(token)` to harvest accumulated LP fees and route them to `FeeRouter`.
+Every pool is created on the `10_000` (1%) Uniswap V3 fee tier. Anyone can trigger `LpLocker.collectFeesForToken(token)` to harvest accumulated LP fees and route them to `FeeRouter`. On V1.5 Holder Dividends tokens, `LpLocker` accepts collection only from the token's dividend pool. For V1.5 Holder Dividends tokens, anyone can instead call the pool's `syncRewards()`, which collects the fees.
 
 `FeeRouter.previewSplit(uint256 feeAmount)` computes:
 

@@ -57,7 +57,7 @@ const VERIFIED_CONTRACTS: VerifiedContract[] = [
   },
   {
     name: "FeeRouter",
-    role: "Splits collected pool and tax fees 70/10/20 with pull-based claims.",
+    role: "Splits collected pool and tax fees 70/10/20 with pull-based creator claims and automatic treasury sweeps.",
     address: FEE_ROUTER_ADDRESS,
   },
   {
@@ -419,8 +419,11 @@ export default function DocsPage() {
                   <div className="tabular text-sm font-semibold leading-6 text-ink">10%</div>
                   <div className="text-sm font-semibold leading-6 text-ink">Platform Treasury</div>
                   <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Supports protocol infrastructure, RPC reliability, and ongoing X Layer development. Claimed via
-                    pull-based <code className="text-ink">claimTreasuryFees</code>.
+                    Supports protocol infrastructure, RPC reliability, and ongoing X Layer development. Sent to
+                    the platform treasury automatically by the payout bot. Anyone can trigger{" "}
+                    <code className="text-ink">claimTreasuryFees()</code> or{" "}
+                    <code className="text-ink">claimTreasuryFeesQuote()</code>, and the funds always go to the
+                    platform treasury.
                   </p>
                 </div>
                 <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">

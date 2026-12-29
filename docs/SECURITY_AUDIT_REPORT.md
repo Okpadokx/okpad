@@ -2,6 +2,8 @@
 
 > **Formal Audit Readiness Report:** For the structured 10-section security review report (with live V1.4 addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized review areas), see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
+> **Historical snapshot:** This report describes the V1.4 contracts and their staking-based `HolderDividendPool`. References to staking, `lastStakeBlock`, multi-asset reward tracking, `deployPool` / `ensurePool`, removed tests, source line numbers, and the `contracts/src/` file and line counts are part of that V1.4 snapshot. For V1.5 automatic holder dividends, see [`HOLDER_DIVIDENDS.md`](./HOLDER_DIVIDENDS.md) and round 6 of [`INTERNAL_REVIEW_HISTORY.md`](./INTERNAL_REVIEW_HISTORY.md).
+
 > **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. Every command below can be re-run from this repository.
 
 - **Report date:** December 28, 2026

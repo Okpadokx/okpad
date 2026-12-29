@@ -79,5 +79,5 @@ OKPad V1.4 is a direct-to-Uniswap V3 token launchpad deployed on **X Layer Mainn
 
 | Scope | Contracts | Mainnet 196 Status |
 | --- | --- | --- |
-| **Live Production (V1.4)** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl) | **Deployed & Sourcify v2 `exact_match`** (byte-for-byte parity with `contracts/src/` verified by `scripts/verify-live-mainnet.mjs`) |
+| **Live Production (V1.4)** | `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `TaxRouter`, `HolderDividendFactory`, `HolderDividendPool` (impl) | **Deployed & Sourcify v2 `exact_match`** (byte-for-byte parity with `contracts/src/` at the V1.4 commit `2d3f7ad` verified by `scripts/verify-live-mainnet.mjs`) |
 | **Undeployed / Reference Only** | `contracts/src/v2/*` (`OKPadV2Hook`, `OKPadV2Factory`), `contracts/src/ReferralVault.sol` | **Not deployed on Mainnet 196** (tested in Foundry only) |

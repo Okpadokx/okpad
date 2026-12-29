@@ -31,7 +31,7 @@ Creator
   │  launch(...)  or  launchQuoted(...)        msg.value >= launchFeeOKB
   ▼
 DirectLaunchFactory
-  ├─ CREATE2 LaunchpadToken(name, symbol, recipient = factory)   supply = 1,000,000,000e18
+  ├─ CREATE2 LaunchpadToken via LaunchpadTokenDeployer (V1.5; V1.4 deployed from the factory)   supply = 1,000,000,000e18
   ├─ positionManager.createAndInitializePoolIfNecessary(token0, token1, 10000, sqrtPriceX96)
   ├─ require slot0 sqrtPrice == expected sqrtPriceX96           (PoolPriceMismatch)
   ├─ positionManager.mint(single-sided, recipient = LpLocker)
@@ -61,7 +61,7 @@ DirectLaunchFactory
 
 ```
 deploySalt = keccak256(abi.encode(creator, salt, creatorNonce[creator]))
-token      = CREATE2(factory, deploySalt, keccak256(creationCode ‖ abi.encode(name, symbol, factory)))
+token      = CREATE2(tokenDeployer, deploySalt, keccak256(creationCode ‖ abi.encode(name, symbol, factory)))   (V1.5; V1.4 used CREATE2(factory, ...))
 ```
 
 `creatorNonce[creator]` increments on each launch by that creator, so launches by other creators cannot change a mined salt; only the same creator launching first changes it. `predictToken` is a view helper for this calculation. If the predicted address already has code, the launch reverts with `SaltUsed`.
@@ -102,7 +102,7 @@ The factory constructor allowlists WOKB with presets 32 / 100 / 200 OKB. The own
 
 ### 3.2 Trading fee split (70 / 10 / 20)
 
-Uniswap V3 charges a 1% swap fee on the pool. Anyone can call `LpLocker.collectFees(tokenId)` or `collectFeesForToken(token)`. The locker collects both sides of the position, swaps the launch-token side into the quote through SwapRouter02, and forwards the quote proceeds to `FeeRouter`.
+Uniswap V3 charges a 1% swap fee on the pool. Anyone can call `LpLocker.collectFees(tokenId)` or `collectFeesForToken(token)`. On V1.5 Holder Dividends tokens, `LpLocker` accepts collection only from the token's dividend pool. For V1.5 Holder Dividends tokens, anyone can instead call the pool's `syncRewards()`, which collects the fees. The locker collects both sides of the position, swaps the launch-token side into the quote through SwapRouter02, and forwards the quote proceeds to `FeeRouter`.
 
 `FeeRouter.routeFee` (native OKB) and `routeFeeToken` (ERC-20 quote) compute:
 
@@ -157,7 +157,7 @@ Collected tax is forwarded to `FeeRouter` and split 70 / 10 / 20 like LP fees. T
 
 A creator who wants holder dividends sets the token's `feeRecipient` to the token's deterministic `HolderDividendPool`. Then 100% of the 70% creator share flows to that pool. There is no partial split: the fee recipient is a single address.
 
-- `HolderDividendFactory` deploys EIP-1167 clones with `salt = bytes32(uint256(uint160(launchToken)))`, so `predictPool(launchToken)` is known before the token exists. `deployPool` and `ensurePool` are permissionless.
+- `HolderDividendFactory` deploys EIP-1167 clones with `salt = bytes32(uint256(uint160(launchToken)))`, so `predictPool(launchToken)` is known before the token exists. `deployPool` and `ensurePool` are permissionless on V1.4. On V1.5 the factory deploys pools only through `deployPoolForLaunch(token, v3Pool, quote)`, callable only by the launch factory during `_launch`.
 - The clone's constructor-equivalent `initialize` can run once; the implementation itself is initialized at construction so it cannot be initialized by anyone.
 - Stakers call `stake(amount)` with launch tokens and earn rewards in native OKB (`address(0)`) and tracked ERC-20 quote assets, up to `MAX_REWARD_ASSETS = 8`.
 - Accounting uses the standard accumulator with `ACC_PRECISION = 1e27`:
@@ -216,7 +216,7 @@ These are the properties the design relies on. The read-only script [`contracts/
 6. **Main token immutability.** After `mainTokenLocked` becomes true it can never return to false. (live: still false, `mainToken == 0`)
 7. **Fixed token supply at launch.** `LaunchpadToken` supply is minted once; it can only decrease through burns.
 8. **Launch record consistency.** `isLaunchToken[token]`, `quoteOf[token]`, `feeRecipientOf[token]`, and `extraTaxBpsOf[token]` are written once during `_launch` and never modified.
-9. **Dividend clone determinism.** `poolOf[launchToken]` is set once; a second `deployPool` reverts with `PoolAlreadyDeployed`.
+9. **Dividend clone determinism.** `poolOf[launchToken]` is set once; a second `deployPool` (V1.4) or `deployPoolForLaunch` (V1.5) reverts with `PoolAlreadyDeployed`.
 
 ## 6. V2 architecture (Uniswap V4 hook, not deployed)
 
@@ -228,7 +228,7 @@ These are the properties the design relies on. The read-only script [`contracts/
 
 `OKPadV2Factory.registerAndInitializePool` resolves the fee recipient, asks the hook to `registerPool`, then calls `poolManager.initialize`. Pools use `DYNAMIC_FEE_FLAG` (`0x800000`).
 
-Binary holder dividends: if `holderDividendsEnabled` is true, the fee recipient is `holderDividendFactory.ensurePool(launchToken)`; otherwise it is `params.feeRecipient` or `msg.sender`.
+Binary holder dividends: if `holderDividendsEnabled` is true, the fee recipient is `holderDividendFactory.ensurePool(launchToken)`; otherwise it is `params.feeRecipient` or `msg.sender`. V2 calls `ensurePool` through `ILegacyHolderDividendFactory`, which the V1.5 `HolderDividendFactory` does not implement, so V2 needs a legacy dividend factory or an update before it can use V1.5 pools.
 
 `editableProfile` is stored at launch. If false, `updateMetadataURI` reverts with `ProfileImmutable`; if true, only the creator can update metadata.
 
@@ -292,7 +292,7 @@ These are recorded so reviewers do not mistake V2 for production-ready. V2 is no
 1. `afterSwap` computes `taxFeePart` and adds `lpFeePart + taxFeePart` to `_poolAccounting`, but returns a zero delta and never calls `poolManager.take`. The V4 buy/sell tax is therefore not collected from traders, and the accounting totals are not backed by tokens. A later `depositAndAccrueFee` accrues the deposited amount again.
 2. `_resolveTrader` returns the PoolManager `sender`, which is the router contract for swaps sent through a router. Anti-MEV throttles and `exemptWallets` therefore key on the router, not the end user.
 3. The Anti-MEV max-swap check compares `amountSpecified` against `launchToken.totalSupply()` (1e27 for an 18-decimal token), regardless of which currency `amountSpecified` is denominated in.
-4. `HolderDividendPool._ensureTrackedQuote` recognizes an ERC-20 reward asset only through V1 `FeeRouter` balances or the V1 factory's `quoteOf`, so ERC-20 creator fees from a V2 pool are not claimable by stakers through the current pool.
+4. The V1 dividend pools were built for V1 fee routing, so ERC-20 creator fees from a V2 pool are not claimable through them. Each V1.5 `HolderDividendPool` accepts exactly one reward asset (native OKB or the launch quote) and has no staking; V2 has not been rechecked against the V1.5 pool.
 
 ## 7. Off-chain components
 
@@ -302,6 +302,7 @@ These are recorded so reviewers do not mistake V2 for production-ready. V2 is no
 | `sdk/` | `@okpad/sdk` TypeScript SDK |
 | `mcp/` | `@okpad/mcp` agent MCP server |
 | `cli/` | `@okpad/cli` developer CLI backed by `@okpad/sdk` |
+| `keeper/` | Off-chain keeper for V1.5 automatic holder dividends, standard-token LP fee collection, and treasury fee sweeps |
 | `indexer/` | TypeScript X Layer event indexer |
 | `deployments/` | Mainnet manifests for contracts, quotes, and live tests |
 | `scripts/` | Manifest parity, RPC health, ABI export, and live mainnet checks |

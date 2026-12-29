@@ -35,7 +35,7 @@ Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `LpLocker` | `setFactory(address)` | **Locked** (`factoryLocked == true`) | **Zero** — reverts with `FactoryAlreadyLocked()` |
 | `FeeRouter` | `setWiring(address, address)` | **Locked** (`wiringLocked == true`) | **Zero** — reverts with `WiringAlreadyLocked()` |
 | `FeeRouter` | `setTaxRouter(address)` | **Locked** (`taxRouterLocked == true`) | **Zero** — reverts with `TaxRouterAlreadyLocked()` |
-| `FeeRouter` | 70/10/20 fee split & `platformTreasury` | **Hardcoded `immutable` / constants** | **Zero** — owner cannot alter split or claim treasury/creator fees |
+| `FeeRouter` | 70/10/20 fee split & `platformTreasury` | **Hardcoded `immutable` / constants** | **Zero** — owner cannot alter the split or redirect treasury or creator fees |
 | `LaunchpadToken` | Supply (`1,000,000,000`), transfers, no mint/pause/blacklist | **Permanently immutable** | **Zero** — tokens are freely transferable ERC-20s |
 | `TaxRouter` | Extra launch tax cap (`<= 500` bps) & per-token tax | **Permanently immutable** | **Zero** — no owner functions exist |
 | `DirectLaunchFactory` | `setDividendFactory(address)` | **Locked** (`dividendFactoryLocked == true`, set to `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca`) | **Zero** — reverts with `DividendFactoryAlreadySet()` |
@@ -52,6 +52,20 @@ Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `DirectLaunchFactory`, `FeeRouter`, `LpLocker` | `transferOwnership(address)` / `renounceOwnership()` | Single-step `Ownable` ownership transfer. | A typo in the target address permanently bricks governance (never use `transferOwnership` without verifying target code and Safe signers first). |
 
 ---
+
+## 2a. V1.5 owner contracts
+
+This runbook is written for V1.4. Before it is used for V1.5, account for these V1.5 differences:
+
+| Contract | Function | V1.5 status | Notes |
+| --- | --- | --- | --- |
+| `LaunchpadTokenDeployer` (new in V1.5) | `setFactory(address)` | Owner-only, one-shot (`factoryLocked`) | Set during deployment; cannot be changed afterwards |
+| `HolderDividendFactory` (V1.5) | `setTaxRouter(address)` | Owner-only, one-shot (`Ownable2Step`) | Must be called before any dividend pool is deployed; pools deployed afterwards exclude `TaxRouter` |
+| `DirectLaunchFactory` | `setDividendFactory(address)` | Owner-only, one-shot | Set during the V1.5 deployment |
+| `HolderDividendPool` (V1.5 clones) | none | No owner | `setExcludedContract` and `excludeV3Pool` always revert `ExclusionManagementDisabled()` |
+| `FeeRouter` | `claimTreasuryFees()` / `claimTreasuryFeesQuote(address)` | Permissionless | Anyone, including the owner, can trigger a sweep; funds always go to the immutable `platformTreasury` |
+
+The V1.5 `FeeRouter` also has owner-adjustable buyback settings; see the access-control matrix in [`CONTRACTS.md`](./CONTRACTS.md).
 
 ## 3. Recommended Governance Architecture on X Layer `196`
 
@@ -158,7 +172,7 @@ Queue and execute a benign no-op proposal (e.g., `setLaunchFeeOKB(10000000000000
 
 ## 5. Emergency & Operational Procedures
 
-- **Cannot pause or freeze user funds:** By design, OKPad has no pause switch, no admin token blacklist, and no LP unlock. Traders, creators, and stakers can always trade, claim fees, and unstake regardless of governance availability.
+- **Cannot pause or freeze user funds:** By design, OKPad has no pause switch, no admin token blacklist, and no LP unlock. Traders, creators, and holders can always trade and claim fees, and stakers on legacy V1.4 pools can also unstake, regardless of governance availability.
 - **Bad quote asset listed:** If an allowlisted ERC-20 quote develops an upstream issue (depeg, bridge halt, or token migration), queue `DirectLaunchFactory.setQuote(quote, false, decimals, preset0, preset1, preset2)` to halt **new** launches against that quote while leaving existing pools unaffected.
 - **Main token lock discipline:** Before queueing `FeeRouter.setAndLockMainToken(mainToken)`, verify on-chain that:
   1. `factory.isLaunchToken(mainToken) == true`
