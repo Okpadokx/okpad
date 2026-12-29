@@ -15,6 +15,7 @@ import {
   type Address,
 } from "./addresses.js";
 import { directLaunchFactoryAbi, feeRouterAbi, lpLockerAbi, taxRouterAbi } from "./abis.js";
+import { encodeSyncDividendRewards } from "./dividends.js";
 import { LAUNCH_FEE_WEI, validateLaunchParams } from "./math.js";
 
 export const xlayerMainnet = defineChain({
@@ -101,6 +102,11 @@ export function encodeLaunchQuotedCall(args: LaunchQuotedCallArgs): CallPayload 
   };
 }
 
+/**
+ * Encode LpLocker.collectFeesForToken(token) for standard (non-dividend) tokens.
+ * For dividend tokens, only the HolderDividendPool may collect LP fees — use
+ * `encodeCollectTokenFeesCall(token, dividendPool)` or `pool.syncRewards()` instead.
+ */
 export function encodeCollectFeesCall(token: Address): CallPayload {
   return {
     to: XLAYER_MAINNET_ADDRESSES.LpLocker,
@@ -113,6 +119,23 @@ export function encodeCollectFeesCall(token: Address): CallPayload {
   };
 }
 
+/**
+ * Encode LP fee collection for any launch token.
+ * When `dividendPool` is provided (non-zero), routes to `dividendPool.syncRewards()`
+ * because only the pool may collect LP fees on dividend tokens. Otherwise calls
+ * `LpLocker.collectFeesForToken(token)`.
+ */
+export function encodeCollectTokenFeesCall(token: Address, dividendPool?: Address | null): CallPayload {
+  if (dividendPool && dividendPool.toLowerCase() !== ZERO_ADDRESS.toLowerCase()) {
+    return {
+      to: dividendPool,
+      data: encodeSyncDividendRewards(),
+      value: 0n,
+    };
+  }
+  return encodeCollectFeesCall(token);
+}
+
 function requirePositive(value: bigint, label: string): void {
   if (typeof value !== "bigint" || value <= 0n) {
     throw new Error(`${label} must be a positive bigint`);
@@ -120,19 +143,15 @@ function requirePositive(value: bigint, label: string): void {
 }
 
 /**
- * V1.3 executor-only buyback: spends `amountIn` of the pending OKB buyback balance
- * (amountIn must be > 0 and <= pendingBuybackOKB) and burns the main token.
- * Only FeeRouter.buybackExecutor() may call this.
+ * Permissionless TWAP-guarded buyback and burn of the locked main token.
  */
-export function encodeBuybackAndBurnCall(amountIn: bigint, minTokensOut: bigint): CallPayload {
-  requirePositive(amountIn, "amountIn");
-  requirePositive(minTokensOut, "minTokensOut");
+export function encodePokeBuybackCall(): CallPayload {
   return {
     to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
     data: encodeFunctionData({
       abi: feeRouterAbi,
-      functionName: "executeBuybackAndBurn",
-      args: [amountIn, minTokensOut],
+      functionName: "pokeBuyback",
+      args: [],
     }),
     value: 0n,
   };
@@ -185,30 +204,18 @@ export function encodeV3Path(tokens: readonly Address[], fees: readonly number[]
 }
 
 /**
- * V1.3 executor-only quote buyback: converts `amountIn` of pendingBuybackQuote[quote]
- * to WOKB along an explicit V3 path (quote ... WOKB), then buys and burns the main token.
- * Both minimums must be nonzero. Only FeeRouter.buybackExecutor() may call this.
+ * Permissionless TWAP-guarded conversion of pendingBuybackQuote[quote] into native OKB buyback reserve.
  */
-export function encodeBuybackAndBurnQuoteCall(
-  quote: Address,
-  amountIn: bigint,
-  path: Hex,
-  minWokbOut: bigint,
-  minTokensOut: bigint,
-): CallPayload {
+export function encodeConvertQuoteToBuybackCall(quote: Address): CallPayload {
   if (quote.toLowerCase() === ZERO_ADDRESS || quote.toLowerCase() === XLAYER_MAINNET_ADDRESSES.WOKB.toLowerCase()) {
     throw new Error("QuoteMismatch: quote must be a non-OKB ERC-20 quote");
   }
-  requirePositive(amountIn, "amountIn");
-  requirePositive(minWokbOut, "minWokbOut");
-  requirePositive(minTokensOut, "minTokensOut");
-  validateQuoteToWokbPath(quote, path);
   return {
     to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
     data: encodeFunctionData({
       abi: feeRouterAbi,
-      functionName: "executeBuybackAndBurnQuote",
-      args: [quote, amountIn, path, minWokbOut, minTokensOut],
+      functionName: "convertQuoteToBuyback",
+      args: [quote],
     }),
     value: 0n,
   };
@@ -402,3 +409,4 @@ export async function getProtocolSnapshot(client: PublicClient = createOkpadPubl
     mainTokenLocked,
   };
 }
+

@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -281,90 +282,62 @@ contract ProtocolInvariantHandler is Test {
     // 2. HolderDividendPool stakes, unstakes, syncs, and claims
     // -------------------------------------------------------------------------
 
-    function stakeDividend(uint256 poolSeed, uint256 stakerSeed, uint256 rawAmount) external {
+    function transferDividendToken(uint256 poolSeed, uint256 fromSeed, uint256 toSeed, uint256 rawAmount) external {
         HolderDividendPool pool = (poolSeed % 2 == 0) ? nativeDivPool : quoteDivPool;
         address token = pool.launchToken();
-        address staker = stakers[stakerSeed % stakers.length];
-        uint256 bal = IERC20(token).balanceOf(staker);
+        address from = stakers[fromSeed % stakers.length];
+        address to = stakers[toSeed % stakers.length];
+        if (from == to) return;
+        uint256 bal = IERC20(token).balanceOf(from);
         if (bal == 0) return;
 
         uint256 amount = bound(rawAmount, 1, bal);
-        (uint256 nBefore, uint256 qBefore) = _snapshotPoolRouterPending(address(pool));
-
-        vm.startPrank(staker);
-        IERC20(token).approve(address(pool), amount);
-        pool.stake(amount);
-        vm.stopPrank();
-
-        _recordPoolRouterPulls(address(pool), nBefore, qBefore);
+        vm.prank(from);
+        IERC20(token).transfer(to, amount);
     }
 
-    function unstakeDividend(uint256 poolSeed, uint256 stakerSeed, uint256 rawAmount) external {
-        HolderDividendPool pool = (poolSeed % 2 == 0) ? nativeDivPool : quoteDivPool;
-        address staker = stakers[stakerSeed % stakers.length];
-        uint256 staked = pool.stakedBalance(staker);
-        if (staked == 0) return;
-
-        uint256 amount = bound(rawAmount, 1, staked);
-
-        // Verify same-block unstake guard always reverts before rolling forward
-        if (vm.getBlockNumber() <= pool.lastStakeBlock(staker)) {
-            vm.prank(staker);
-            try pool.unstake(amount) {
-                ghostSameBlockUnstakeSucceeded = true;
-            } catch {}
-            vm.roll(vm.getBlockNumber() + 1);
-        }
-
-        (uint256 nBefore, uint256 qBefore) = _snapshotPoolRouterPending(address(pool));
-
-        vm.prank(staker);
-        pool.unstake(amount);
-
-        _recordPoolRouterPulls(address(pool), nBefore, qBefore);
-    }
-
-    function syncDividends(uint256 poolSeed) external {
+    function syncDividends(uint256 poolSeed, uint16 dtSeed) external {
+        vm.warp(block.timestamp + bound(uint256(dtSeed), 0, 600));
         if (poolSeed % 2 == 0) {
             (uint256 nBefore, uint256 qBefore) = _snapshotPoolRouterPending(address(nativeDivPool));
             nativeDivPool.syncRewards();
             _recordPoolRouterPulls(address(nativeDivPool), nBefore, qBefore);
         } else {
             (uint256 nBefore, uint256 qBefore) = _snapshotPoolRouterPending(address(quoteDivPool));
-            quoteDivPool.syncRewardsToken(address(quoteToken));
+            quoteDivPool.syncRewards();
             _recordPoolRouterPulls(address(quoteDivPool), nBefore, qBefore);
         }
     }
 
-    function claimDividends(uint256 poolSeed, uint256 stakerSeed, bool useClaimAll) external {
+    function claimDividends(uint256 poolSeed, uint256 stakerSeed, bool useClaimFor) external {
         address staker = stakers[stakerSeed % stakers.length];
 
         if (poolSeed % 2 == 0) {
             (uint256 nBefore, uint256 qBefore) = _snapshotPoolRouterPending(address(nativeDivPool));
-            (,,, uint256 claimedBefore,) = nativeDivPool.assetState(address(0));
+            (,,,,,,,, uint256 claimedBefore,) = nativeDivPool.streamInfo();
 
-            vm.prank(staker);
-            if (useClaimAll) {
-                try nativeDivPool.claimAll() {} catch {}
+            if (useClaimFor) {
+                try nativeDivPool.claimFor(staker) {} catch {}
             } else {
+                vm.prank(staker);
                 try nativeDivPool.claim() {} catch {}
             }
 
-            (,,, uint256 claimedAfter,) = nativeDivPool.assetState(address(0));
+            (,,,,,,,, uint256 claimedAfter,) = nativeDivPool.streamInfo();
             ghostNativeDivClaimed += claimedAfter - claimedBefore;
             _recordPoolRouterPulls(address(nativeDivPool), nBefore, qBefore);
         } else {
             (uint256 nBefore, uint256 qBefore) = _snapshotPoolRouterPending(address(quoteDivPool));
-            (,,, uint256 claimedBefore,) = quoteDivPool.assetState(address(quoteToken));
+            (,,,,,,,, uint256 claimedBefore,) = quoteDivPool.streamInfo();
 
-            vm.prank(staker);
-            if (useClaimAll) {
-                try quoteDivPool.claimAll() {} catch {}
+            if (useClaimFor) {
+                try quoteDivPool.claimFor(staker) {} catch {}
             } else {
-                try quoteDivPool.claimToken(address(quoteToken)) {} catch {}
+                vm.prank(staker);
+                try quoteDivPool.claim() {} catch {}
             }
 
-            (,,, uint256 claimedAfter,) = quoteDivPool.assetState(address(quoteToken));
+            (,,,,,,,, uint256 claimedAfter,) = quoteDivPool.streamInfo();
             ghostQuoteDivClaimed += claimedAfter - claimedBefore;
             _recordPoolRouterPulls(address(quoteDivPool), nBefore, qBefore);
         }
@@ -635,6 +608,7 @@ contract InvariantProtocolTest is StdInvariant, Test {
 
         feeRouter = new FeeRouter(address(this), treasury, address(wokb), address(swapRouter), address(v3Factory));
         lpLocker = new LpLocker(address(this), address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(address(this));
         factory = new DirectLaunchFactory(
             address(this),
             address(feeRouter),
@@ -643,7 +617,8 @@ contract InvariantProtocolTest is StdInvariant, Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
 
         feeRouter.setWiring(address(factory), address(lpLocker));
@@ -651,7 +626,18 @@ contract InvariantProtocolTest is StdInvariant, Test {
         lpLocker.setFactory(address(factory));
         factory.setQuote(address(quoteToken), true, 6, 32_000e6, 100_000e6, 200_000e6);
 
-        dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        dividendFactory = new HolderDividendFactory(
+            address(this),
+            address(feeRouter),
+            address(factory),
+            address(lpLocker),
+            address(swapRouter),
+            address(npm),
+            address(v3Factory),
+            address(wokb)
+        );
+        dividendFactory.setTaxRouter(address(taxRouter));
+        factory.setDividendFactory(address(dividendFactory));
 
         // Seed swap router with WOKB and quoteToken liquidity for sells
         vm.deal(address(this), 500 ether);
@@ -685,7 +671,7 @@ contract InvariantProtocolTest is StdInvariant, Test {
         (initialTokens[2], initialPositions[2],) = factory.launchQuoted{value: fee}(
             "DivOKB", "DOKB", "ipfs://c", predictedNativePool, 0, saltNativeDiv, 0, address(wokb), 500, 0
         );
-        nativeDivPool = HolderDividendPool(payable(dividendFactory.deployPool(initialTokens[2])));
+        nativeDivPool = HolderDividendPool(payable(dividendFactory.poolOf(initialTokens[2])));
 
         // 3: ERC-20 quoted, HolderDividendPool recipient, 4% tax
         bytes32 saltQuoteDiv = bytes32(uint256(4));
@@ -695,7 +681,7 @@ contract InvariantProtocolTest is StdInvariant, Test {
         (initialTokens[3], initialPositions[3],) = factory.launchQuoted{value: fee}(
             "DivUSD", "DUSD", "ipfs://d", predictedQuotePool, 0, saltQuoteDiv, 0, address(quoteToken), 400, 0
         );
-        quoteDivPool = HolderDividendPool(payable(dividendFactory.deployPool(initialTokens[3])));
+        quoteDivPool = HolderDividendPool(payable(dividendFactory.poolOf(initialTokens[3])));
 
         // 4: ERC-20 quoted, reverting recipient, 1% tax
         vm.prank(creatorA);
@@ -809,27 +795,19 @@ contract InvariantProtocolTest is StdInvariant, Test {
     /// forge-config: default.invariant.runs = 256
     /// forge-config: default.invariant.depth = 64
     function invariant_HolderDividendPoolSolvency() public view {
-        assertFalse(handler.ghostSameBlockUnstakeSucceeded(), "Same-block unstake guard bypassed");
-
         // Native dividend pool
         {
-            uint256 sumStaked;
+            uint256 sumEligible;
             uint256 sumPending;
             for (uint256 i = 0; i < stakers.length; i++) {
-                sumStaked += nativeDivPool.stakedBalance(stakers[i]);
+                sumEligible += nativeDivPool.eligibleBalance(stakers[i]);
                 sumPending += nativeDivPool.pendingRewards(stakers[i]);
             }
-            assertEq(nativeDivPool.totalStaked(), sumStaked, "Native pool totalStaked mismatch");
-            assertGe(
-                IERC20(nativeDivPool.launchToken()).balanceOf(address(nativeDivPool)),
-                nativeDivPool.totalStaked(),
-                "Native pool stake token insolvent"
-            );
+            assertEq(nativeDivPool.totalEligibleSupply(), sumEligible, "Native pool totalEligibleSupply mismatch");
 
-            (, uint256 undist, uint256 totalRec, uint256 totalClaimed, uint256 accBal) =
-                nativeDivPool.assetState(address(0));
+            (,,,,,, uint256 undist, uint256 totalRec, uint256 totalClaimed,) = nativeDivPool.streamInfo();
+            uint256 accBal = totalRec - totalClaimed;
             assertEq(totalClaimed, handler.ghostNativeDivClaimed(), "Native pool totalClaimed mismatch");
-            assertEq(accBal, totalRec - totalClaimed, "Native pool accountedBalance mismatch");
             assertLe(totalClaimed + sumPending + undist, totalRec, "Native pool over-credited");
             assertGe(address(nativeDivPool).balance, sumPending + undist, "Native pool dividend insolvent");
             assertGe(address(nativeDivPool).balance, accBal, "Native pool balance < accountedBalance");
@@ -837,23 +815,17 @@ contract InvariantProtocolTest is StdInvariant, Test {
 
         // Quote dividend pool
         {
-            uint256 sumStaked;
+            uint256 sumEligible;
             uint256 sumPending;
             for (uint256 i = 0; i < stakers.length; i++) {
-                sumStaked += quoteDivPool.stakedBalance(stakers[i]);
-                sumPending += quoteDivPool.pendingRewardsToken(stakers[i], address(quoteToken));
+                sumEligible += quoteDivPool.eligibleBalance(stakers[i]);
+                sumPending += quoteDivPool.pendingRewards(stakers[i]);
             }
-            assertEq(quoteDivPool.totalStaked(), sumStaked, "Quote pool totalStaked mismatch");
-            assertGe(
-                IERC20(quoteDivPool.launchToken()).balanceOf(address(quoteDivPool)),
-                quoteDivPool.totalStaked(),
-                "Quote pool stake token insolvent"
-            );
+            assertEq(quoteDivPool.totalEligibleSupply(), sumEligible, "Quote pool totalEligibleSupply mismatch");
 
-            (, uint256 undist, uint256 totalRec, uint256 totalClaimed, uint256 accBal) =
-                quoteDivPool.assetState(address(quoteToken));
+            (,,,,,, uint256 undist, uint256 totalRec, uint256 totalClaimed,) = quoteDivPool.streamInfo();
+            uint256 accBal = totalRec - totalClaimed;
             assertEq(totalClaimed, handler.ghostQuoteDivClaimed(), "Quote pool totalClaimed mismatch");
-            assertEq(accBal, totalRec - totalClaimed, "Quote pool accountedBalance mismatch");
             assertLe(totalClaimed + sumPending + undist, totalRec, "Quote pool over-credited");
             assertGe(
                 quoteToken.balanceOf(address(quoteDivPool)),

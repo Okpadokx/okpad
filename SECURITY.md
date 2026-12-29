@@ -10,20 +10,21 @@ This document describes the security properties, verified Mainnet `196` scope, a
 | `develop` (pre-release integration branch) | Yes, fixes land here first |
 | Older releases (superseded V1 and V1.1 deployments) | No, please upgrade to the latest release |
 
-Security fixes for the deployed V1.4 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
+Security fixes for the deployed V1.5 contracts on X Layer Mainnet `196` are handled according to what the deployed bytecode allows; deployed contracts are immutable and cannot be upgraded in place.
 
-## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.3)
+## In-Scope Live Contracts — X Layer Mainnet (`196`, V1.5)
 
-All 6 deployed V1.3 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode):
+All 7 deployed V1.5 core contracts are **Sourcify exact-match** verified (creation and runtime bytecode; the `HolderDividendPool` implementation matches on runtime bytecode):
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
-| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | [Exact Match](https://repo.sourcify.dev/196/0xB168b75fb978f0133A414F75a351142eF78Af874) |
-| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | [Exact Match](https://repo.sourcify.dev/196/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
-| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | [Exact Match](https://repo.sourcify.dev/196/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
-| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | [Exact Match](https://repo.sourcify.dev/196/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
-| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | [Exact Match](https://repo.sourcify.dev/196/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
-| `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | [Exact Match](https://repo.sourcify.dev/196/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
+| `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | [Exact Match](https://repo.sourcify.dev/196/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529) |
+| `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | [Exact Match](https://repo.sourcify.dev/196/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a) |
+| `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | [Exact Match](https://repo.sourcify.dev/196/0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060) |
+| `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | [Exact Match](https://repo.sourcify.dev/196/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
+| `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | [Exact Match](https://repo.sourcify.dev/196/0x874383527c3d2a4284F0CeC661631B8ef2452661) |
+| `HolderDividendPool` (impl) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | [Exact Match](https://repo.sourcify.dev/196/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) |
+| `LaunchpadTokenDeployer` | `0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189` | [Exact Match](https://repo.sourcify.dev/196/0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189) |
 
 Also in scope (source-only, not yet deployed to Mainnet):
 - `contracts/src/v2/OKPadV2Hook.sol` and `contracts/src/v2/OKPadV2Factory.sol`
@@ -41,10 +42,10 @@ Also in scope (source-only, not yet deployed to Mainnet):
 
 ## Automated Verification
 
-Reproduced on the V1.3 release branch `fix/v13-contracts` with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
-- `forge test --no-match-path "*Fork*" --summary`: **229 passed, 0 failed, 0 skipped** across **26** test suites (including 7 stateful invariant suites and 22 stateless fuzz tests at 1,000 runs each). `forge test --summary` including fork suites: **261 passed, 0 failed, 0 skipped** across **35** suites.
+Reproduced on `main` at v1.7.0 with Foundry / Solc `0.8.33` (full breakdown in [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md)):
+- `forge test --no-match-path "*Fork*" --summary`: **237 passed, 0 failed, 0 skipped** across **28** test suites (including 7 stateful invariant suites and 22 stateless fuzz tests at 1,000 runs each).
 - Live X Layer Mainnet `196` fork suites (`*Fork*.t.sol`): **32** fork tests across **9** suites.
-- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **235 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
+- JS/TS workspaces (`@okpad/sdk`, `@okpad/cli`, `@okpad/mcp`, `@okpad/indexer`, `web` unit tests): **239 passed, 1 skipped (optional live CLI RPC), 0 failed**, plus manifest/ABI parity (`node scripts/check-manifests.mjs`).
 
 ## Responsible Disclosure
 

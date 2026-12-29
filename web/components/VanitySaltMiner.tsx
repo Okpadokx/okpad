@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { isAddress, type Address, type Hex } from "viem";
 import type { ChainKey } from "@/lib/chains";
-import { LAUNCHPAD_ADDRESS, ZERO_ADDRESS } from "@/lib/config";
-import { sanitizeText } from "@/lib/metadata";
+import { LAUNCHPAD_ADDRESS, ZERO_ADDRESS , LAUNCHPAD_TOKEN_DEPLOYER_ADDRESS} from "@/lib/config";
+import { sanitizeLaunchText } from "@/lib/metadata";
 import { getPublicClient } from "@/lib/rpc";
 import {
   MAX_VANITY_HEX_LENGTH,
@@ -13,6 +13,16 @@ import {
   mineVanitySalt,
   normalizeVanityHex,
 } from "@/lib/vanity";
+
+const TOKEN_DEPLOYER_ABI = [
+  {
+    type: "function",
+    name: "tokenDeployer",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "address" }],
+  },
+] as const;
 
 const CREATOR_NONCE_ABI = [
   {
@@ -71,8 +81,8 @@ export function VanitySaltMiner({
     let cleanName = "";
     let cleanSymbol = "";
     try {
-      cleanName = sanitizeText(tokenName, 32);
-      cleanSymbol = sanitizeText(tokenSymbol, 12);
+      cleanName = sanitizeLaunchText(tokenName, 32);
+      cleanSymbol = sanitizeLaunchText(tokenSymbol, 12);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid token name or symbol.");
       return;
@@ -110,12 +120,22 @@ export function VanitySaltMiner({
     try {
       const factory = LAUNCHPAD_ADDRESS as Address;
       const client = getPublicClient(chainKey);
-      const launchNonce = (await client.readContract({
-        address: factory,
-        abi: CREATOR_NONCE_ABI,
-        functionName: "creatorNonce",
-        args: [creator],
-      })) as bigint;
+      const [launchNonce, onChainDeployer] = await Promise.all([
+        client.readContract({
+          address: factory,
+          abi: CREATOR_NONCE_ABI,
+          functionName: "creatorNonce",
+          args: [creator],
+        }) as Promise<bigint>,
+        (
+          client.readContract({
+            address: factory,
+            abi: TOKEN_DEPLOYER_ABI,
+            functionName: "tokenDeployer",
+          }) as Promise<Address>
+        ).catch(() => null),
+      ]);
+      const tokenDeployer = (onChainDeployer || LAUNCHPAD_TOKEN_DEPLOYER_ADDRESS) as Address;
 
       if (cancelledRef.current) return;
 
@@ -137,7 +157,7 @@ export function VanitySaltMiner({
         const batch = Math.min(CHUNK_SIZE, remaining);
 
         const res = mineVanitySalt({
-          deployer: factory,
+          deployer: tokenDeployer,
           initCodeHash,
           suffix: cleanSuffix,
           caseSensitive,
@@ -286,3 +306,4 @@ export function VanitySaltMiner({
     </div>
   );
 }
+

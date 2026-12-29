@@ -8,12 +8,12 @@ All six addresses below returned Sourcify `exact_match` for both creation and ru
 
 | # | Contract | Address | Created in block | Creation tx |
 | --- | --- | --- | --- | --- |
-| 1 | `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | 79791453 | `0xfc8df040d92fbf76c879e35920c3b2f8a9e8f749e1d109da49f1bf5661df2969` |
-| 2 | `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | 79784519 | `0x81b7bb50cbbaa67c4481049ad7ca150f5721df549472ca7d33501f293f879a77` |
-| 3 | `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | 79784522 | `0x6fe5f41123fe736f89382bab8b1184a8225947afa5ec76bd9f5bdc85dc20a842` |
-| 4 | `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | 79784524 | `0x85d69d82811343f8c9ec066c225922d895669ee3f40af150a6ed183e9690a64e` |
-| 5 | `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | 79791529 | `0x223c5648894e940508b8092a4ce4263fb0587964b772ae1d8bee893067f248f6` |
-| 6 | `HolderDividendPool` implementation | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | 79791529 (created inside the factory constructor) | same as #5 |
+| 1 | `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | 79809137 | `0x6bfd2b8882cf58f3830e9ded7ffc682d58ec2a93ec3b6d6e51887b5765e6bb23` |
+| 2 | `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | 79791455 | `0x247e9e74fb3b2dad218c20a62390f2b96529167bb880f3591ce02377ccdff2fb` |
+| 3 | `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | 79791458 | `0x4bbc7b206be79c2b4a875901cda370361f96a9e5928f5045537ebe95a9696de3` |
+| 4 | `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | 79791461 | `0x7edbcfe8257ee77aa74c2239e75c96414ef265f03d4395c3de5d9cd2f34dce4b` |
+| 5 | `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | 79809153 | `0xa9da98549bc2ef258b6f4e5cbf558216055889bc1aa2d7e7c815782a540f7cf4` |
+| 6 | `HolderDividendPool` implementation | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | 79809153 (created inside the factory constructor) | same as #5 |
 
 Sourcify lookup pages: `https://repo.sourcify.dev/196/<address>`.
 
@@ -30,7 +30,7 @@ Supporting addresses:
 | QuoterV2 | `0xD1b797D92d87B688193A2B976eFc8D577D204343` |
 | Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` |
 
-Manifests: [`deployments/xlayer-196.json`](../deployments/xlayer-196.json), [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json), [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json) (historical V1). V1.3 live test receipts are in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
+Manifests: [`deployments/xlayer-196.json`](../deployments/xlayer-196.json), [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json), [`deployments/xlayer-196-live-tests.json`](../deployments/xlayer-196-live-tests.json) (historical V1). V1.4 live test receipts are in [`docs/V1_4_MAINNET_VERIFICATION.md`](./V1_4_MAINNET_VERIFICATION.md).
 
 ## 2. Prerequisites
 
@@ -50,7 +50,9 @@ node scripts/check-manifests.mjs
 node scripts/check-rpc-health.mjs
 ```
 
-## 4. Mainnet (196) deployment sequence
+## 4. Mainnet (196) deployment sequence (historical V1.4 record)
+
+> This section records how V1.4 was deployed. The V1.5 scripts differ; see [section 4a](#4a-v15-mainnet-196-deployment-sequence).
 
 ```bash
 cd contracts
@@ -82,6 +84,108 @@ forge script script/DeployHolderDividends.s.sol --rpc-url https://rpc.xlayer.tec
 
 The live deployment followed this order; the transaction list is in `deployments/xlayer-196.json`.
 
+## 4a. V1.5 Mainnet (196) deployment sequence
+
+`DeployMainnet.s.sol` deploys the whole V1.5 set in one broadcast, including `LaunchpadTokenDeployer` and the automatic `HolderDividendFactory`. `PLATFORM_TREASURY` is required and must be `0x3679a78B588e75877017875Da74ea62ea966239A`.
+
+```bash
+cd contracts
+PRIVATE_KEY=<deployer_key> PLATFORM_TREASURY=0x3679a78B588e75877017875Da74ea62ea966239A \
+  forge script script/DeployMainnet.s.sol \
+  --rpc-url https://rpc.xlayer.tech \
+  --broadcast
+```
+
+Order inside the script:
+
+1. Deploy `FeeRouter(owner, platformTreasury, WOKB, SwapRouter02, V3Factory)`.
+2. Deploy `LpLocker(owner, NPM, WOKB, SwapRouter02, FeeRouter)`.
+3. Deploy `LaunchpadTokenDeployer(owner)`.
+4. Deploy `DirectLaunchFactory(owner, FeeRouter, LpLocker, NPM, V3Factory, SwapRouter02, WOKB, LaunchpadTokenDeployer)`.
+5. `LaunchpadTokenDeployer.setFactory(DirectLaunchFactory)` (one-shot).
+6. Deploy `TaxRouter(DirectLaunchFactory, FeeRouter, SwapRouter02, WOKB)`.
+7. Deploy `HolderDividendFactory(owner, FeeRouter, DirectLaunchFactory, LpLocker, SwapRouter02, NPM, V3Factory, WOKB)`.
+8. `HolderDividendFactory.setTaxRouter(TaxRouter)` (one-shot).
+9. `LpLocker.setFactory(DirectLaunchFactory)` (one-shot).
+10. `FeeRouter.setWiring(DirectLaunchFactory, LpLocker)` (one-shot).
+11. `FeeRouter.setTaxRouter(TaxRouter)` (one-shot).
+12. `DirectLaunchFactory.setDividendFactory(HolderDividendFactory)` (one-shot).
+13. `DirectLaunchFactory.setQuote(...)` for the 28 configured non-WOKB quote assets (29 quotes including WOKB).
+14. `FeeRouter.setQuoteConversionRoute(...)` for the quote conversion routes, through `_configureQuoteConversionRoutes(feeRouter)`. This configures 25 routes: 3 direct 1-hop routes and 22 two-hop routes. Three quotes without a liquid route are left unconfigured.
+15. `FeeRouter.lockQuoteConversionRoutes()` (one-shot). The script then checks `quoteRoutesLocked() == true`.
+
+#### Quote conversion routes configured at deployment
+
+Each call is `setQuoteConversionRoute(quote, poolFee, intermediate, secondPoolFee, maxDeviationBps, minQuoteAmount, maxQuoteAmount)`. All pools use the 500 fee tier. `minQuoteAmount` and `maxQuoteAmount` are in the quote's own units.
+
+| Quote | Route | `maxDeviationBps` | `minQuoteAmount` | `maxQuoteAmount` |
+| --- | --- | ---: | ---: | ---: |
+| USDC | 1-hop → WOKB | 50 | 5 | 2,500 |
+| USDG | 1-hop → WOKB | 50 | 5 | 2,500 |
+| USDT0 | 1-hop → WOKB | 75 | 5 | 1,500 |
+| xBTC | 2-hop → USDG → WOKB | 100 | 0.0001 | 0.03 |
+| xETH | 2-hop → USDG → WOKB | 100 | 0.003 | 1 |
+| xSOL | 2-hop → USDG → WOKB | 100 | 0.08 | 25 |
+| wNVDAx | 2-hop → USDG → WOKB | 150 | 0.035 | 10 |
+| wSPCXx | 2-hop → USDG → WOKB | 150 | 0.03 | 10 |
+| wSPYx | 2-hop → USDG → WOKB | 150 | 0.007 | 2 |
+| wMETAx | 2-hop → USDG → WOKB | 150 | 0.007 | 2 |
+| wMSFTx | 2-hop → USDG → WOKB | 150 | 0.01 | 3 |
+| wTCENTx | 2-hop → USDG → WOKB | 150 | 0.1 | 20 |
+| wBRK.Bx | 2-hop → USDG → WOKB | 150 | 0.008 | 2 |
+| wKOx | 2-hop → USDG → WOKB | 150 | 0.05 | 10 |
+| wANTx | 2-hop → USDG → WOKB | 150 | 0.03 | 5 |
+| wMCDx | 2-hop → USDG → WOKB | 150 | 0.017 | 3 |
+| wMEITx | 2-hop → USDG → WOKB | 150 | 0.5 | 30 |
+| wTTWOx | 2-hop → USDG → WOKB | 150 | 0.025 | 2 |
+| wBABAx | 2-hop → USDG → WOKB | 150 | 0.06 | 2 |
+| wTSLAx | 2-hop → USDC → WOKB | 150 | 0.012 | 4 |
+| wAAPLx | 2-hop → USDC → WOKB | 150 | 0.015 | 4 |
+| wQQQx | 2-hop → USDC → WOKB | 150 | 0.007 | 2 |
+| wPOPMTx | 2-hop → USDC → WOKB | 150 | 0.25 | 80 |
+| wXIAOx | 2-hop → USDC → WOKB | 150 | 1.5 | 450 |
+| wGMEx | 2-hop → USDC → WOKB | 150 | 0.2 | 60 |
+
+Not configured (no liquid V3 route as of Dec 29, 2026): wGOOGLx, wMSTRx, wCRCLx. Their `pendingBuybackQuote` balances stay on `FeeRouter` until a route is added for them through the 48-hour proposal process described below.
+
+**Route lock.** After configuring the routes, `DeployMainnet.s.sol` calls the one-shot `FeeRouter.lockQuoteConversionRoutes()` and checks `quoteRoutesLocked() == true`. After that lock:
+
+- The pools of a configured route (`poolFee`, `intermediate`, `secondPoolFee`) cannot be changed. Calling `setQuoteConversionRoute` with different pools reverts with `QuoteRouteLocked()`.
+- Calling `setQuoteConversionRoute` with `poolFee = 0` on a configured route pauses it (`quoteRoutePaused[quote] = true`) without clearing its pools. Calling it with the same pools updates `maxDeviationBps`, `minQuoteAmount`, and `maxQuoteAmount` within their bounds and resumes the route. The owner can also pause or resume a configured route with `setQuoteRoutePaused(address quote, bool paused)`.
+- `convertQuoteToBuyback(quote)` reverts with `QuoteRoutePaused()` if the quote's route is paused, or, on a 2-hop route, if the intermediate token's route is paused.
+- A 2-hop route's `intermediate` must be a quote that already has a configured 1-hop route, and `secondPoolFee` must equal that route's `poolFee`; otherwise the call reverts with `InvalidIntermediate()`.
+- Adding a route for a quote that has none (including wGOOGLx, wMSTRx, wCRCLx, or a future quote) requires `proposeQuoteConversionRoute(...)`, a public delay of `QUOTE_ROUTE_DELAY` (48 hours), and then `executeQuoteConversionRoute(address quote)`. The owner can cancel a proposal with `cancelQuoteConversionRoute(address quote)`. Executing before the delay ends reverts with `QuoteRouteDelayNotElapsed()`. Once added, the new route's pools are locked the same way.
+- Every route requires `maxQuoteAmount >= minQuoteAmount > 0`; `maxQuoteAmount = 0` is rejected with `InvalidParameter()`. `maxDeviationBps` must be from 25 to 1000, and every hop pool must exist (`NoRoute()` otherwise).
+
+Holder dividends are not deployed separately. `DeployHolderDividends.s.sol` exists only for a standalone `HolderDividendFactory` deployment. It requires `PRIVATE_KEY`, `FEE_ROUTER`, `LAUNCH_FACTORY`, `LP_LOCKER`, `SWAP_ROUTER`, `POSITION_MANAGER`, `V3_FACTORY`, and `WOKB`, plus optional `TAX_ROUTER`, and deploys `HolderDividendFactory(owner, feeRouter, launchFactory, lpLocker, swapRouter, positionManager, v3Factory, wokb)`.
+
+V1.5 constructor arguments for Sourcify verification:
+
+| Contract | Constructor arguments |
+| --- | --- |
+| `FeeRouter` | `owner, platformTreasury, wokb, swapRouter, v3Factory` |
+| `LpLocker` | `owner, positionManager, wokb, swapRouter, feeRouter` |
+| `LaunchpadTokenDeployer` | `owner` |
+| `DirectLaunchFactory` | `owner, feeRouter, lpLocker, positionManager, v3Factory, swapRouter, wokb, tokenDeployer` |
+| `TaxRouter` | `factory, feeRouter, swapRouter, wokb` |
+| `HolderDividendFactory` | `owner, feeRouter, launchFactory, lpLocker, swapRouter, positionManager, v3Factory, wokb` |
+| `HolderDividendPool` implementation | none |
+
+V1.5 post-deployment checks, in addition to section 6:
+- `FeeRouter.quoteConversionRoutes(quote)` matches the 25 configured routes above (`poolFee` 500, the listed intermediate, deviation, minimum, and maximum), and returns `poolFee = 0` for wGOOGLx, wMSTRx, and wCRCLx.
+- `FeeRouter.quoteRoutesLocked() == true`.
+
+- `LaunchpadTokenDeployer.factory() == DirectLaunchFactory`, `LaunchpadTokenDeployer.factoryLocked() == true`, and `DirectLaunchFactory.tokenDeployer() == LaunchpadTokenDeployer`. Verify `LaunchpadTokenDeployer` on Sourcify.
+- `DirectLaunchFactory.dividendFactory() == HolderDividendFactory` and `dividendFactoryLocked() == true`.
+- `HolderDividendFactory.taxRouter() == TaxRouter`.
+- `FeeRouter.platformTreasury() == 0x3679a78B588e75877017875Da74ea62ea966239A`.
+
+Keeper configuration after the V1.5 deployment:
+
+- The keeper's built-in fallback addresses and start block are the V1.4 deployment (`keeper/src/config.ts`). It reads `deployments/xlayer-196.json` (`KEEPER_DEPLOYMENT_PATH`, default `../deployments/xlayer-196.json`), and the GitHub Actions workflow can override addresses with the repository variables `KEEPER_FACTORY`, `KEEPER_LP_LOCKER`, `KEEPER_FEE_ROUTER`, `KEEPER_DIVIDEND_FACTORY`, `KEEPER_TAX_ROUTER`, `KEEPER_SWAP_ROUTER`, and `KEEPER_START_BLOCK`.
+- After V1.5 is deployed, update `deployments/xlayer-196.json` with the V1.5 `DirectLaunchFactory`, `LpLocker`, `FeeRouter`, `HolderDividendFactory`, and deployment block, or set the `KEEPER_*` repository variables to those V1.5 values, including `KEEPER_START_BLOCK` = the V1.5 deployment block.
+- Reset or archive the keeper state on the `keeper-state` branch so scans start from the V1.5 deployment block, then run one dry run (`workflow_dispatch` with `dry_run`) and confirm the reported addresses are the V1.5 ones before live runs.
+
 ## 5. Sourcify verification
 
 Verify each deployed address against the same compiler settings. Example with Foundry:
@@ -93,7 +197,7 @@ forge verify-contract <address> src/FeeRouter.sol:FeeRouter \
   --constructor-args $(cast abi-encode "c(address,address,address,address,address)" <owner> <treasury> <WOKB> <SwapRouter02> <V3Factory>)
 ```
 
-Constructor arguments per contract:
+Constructor arguments per contract (historical V1.4 record; V1.5 arguments are in section 4a):
 
 | Contract | Constructor arguments |
 | --- | --- |
@@ -172,4 +276,4 @@ The web app lists Testnet 1952 in its network switcher, but counters stay at zer
 
 ## 9. Fee collection
 
-`LpLocker.collectFeesForToken(token)` is permissionless. `contracts/script/CollectFees.s.sol` simulates the call unless the operator sets `PRIVATE_KEY`.
+`LpLocker.collectFeesForToken(token)` is permissionless for standard tokens. For V1.5 Holder Dividends tokens, `LpLocker` reverts with `OnlyAuthorizedCollector()` unless the caller is the token's dividend pool; anyone can instead call the pool's `syncRewards()`, which collects the fees. `contracts/script/CollectFees.s.sol` simulates the call unless the operator sets `PRIVATE_KEY`.

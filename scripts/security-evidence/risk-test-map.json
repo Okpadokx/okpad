@@ -1,8 +1,8 @@
 {
   "schema": "okpad.risk-test-map/1",
-  "title": "OKPad V1.3 risk-to-test map (internal verification)",
+  "title": "OKPad V1.5 risk-to-test map (internal verification)",
   "source": "docs/THREAT_MODEL.md",
-  "scope": "Deployed OKPad V1.3 contracts on X Layer Mainnet (196). V2 is out of scope.",
+  "scope": "OKPad V1.5 contracts in this repository (X Layer Mainnet, chain id 196). V2 is out of scope.",
   "coverageLevels": {
     "covered": "Existing tests exercise the mitigation or guarantee described for this item.",
     "partial": "Existing tests exercise part of the item; the note says what is not tested.",
@@ -172,7 +172,7 @@
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_ImplementationCannotBeInitialized"
+          "name": "test_ImplementationLocked_CannotInitialize"
         },
         {
           "suite": "non-fork",
@@ -181,9 +181,13 @@
         {
           "suite": "non-fork",
           "name": "test_DividendPool_ImplementationLockedAndCreate2FrontRunHarmless"
+        },
+        {
+          "suite": "non-fork",
+          "name": "test_Factory_SetTaxRouter_OnlyOwner_Once"
         }
       ],
-      "note": "Tests show the pool implementation cannot be initialized. No test asserts that HolderDividendFactory or HolderDividendPool expose no owner or admin function."
+      "note": "Tests show the pool implementation cannot be initialized. In V1.5 the HolderDividendPool clones have no owner, while HolderDividendFactory is Ownable2Step with one owner-only, one-shot call, setTaxRouter; test_Factory_SetTaxRouter_OnlyOwner_Once checks that only the owner can call it and only once."
     },
     {
       "id": "L-01",
@@ -271,7 +275,7 @@
       "item": "Sniping at launch",
       "coverage": "untested",
       "tests": [],
-      "note": "The threat model states V1.3 has no anti-sniper opening fee and early buyers can buy in the launch block. No test measures this residual."
+      "note": "The threat model states V1.4 has no anti-sniper opening fee and early buyers can buy in the launch block. No test measures this residual."
     },
     {
       "id": "T-02",
@@ -394,18 +398,18 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_BuybackExecutorAccessAndRotation"
+          "name": "test_V13_AutoBuybackRouteAndParameterAccessControl"
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+          "name": "test_V13_QuoteConversionRouteValidation"
         },
         {
           "suite": "fork",
           "name": "test_Fork_V1_3_BuybacksOkbAndErc20QuotesAndBug1Bug2AttacksFail"
         }
       ],
-      "note": "V1.3 restricts executeBuybackAndBurn and executeBuybackAndBurnQuote to the owner-set buybackExecutor and requires nonzero minimums (minTokensOut, and minWokbOut on the quote-to-WOKB leg). The mapped tests check executor access, ZeroMinOut, and path validation. The executor still has to choose realistic minimums off-chain."
+      "note": "V1.5 removes the manual buybackExecutor and executeBuybackAndBurn* entrypoints in favor of permissionless TWAP-guarded pokeBuyback() and convertQuoteToBuyback(address). Both enforce dual-window TWAP checks (long TWAP + 3-minute short anchor), sqrtPriceLimitX96 partial-fill bounds, minimum-fill guards, linear pacing, and locked/48h-timelocked quote conversion routes. The mapped tests verify TWAP rejection, route/parameter access control, and quote route validation."
     },
     {
       "id": "F-05",
@@ -427,10 +431,10 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+          "name": "test_V13_QuoteConversionRouteValidation"
         }
       ],
-      "note": "FeeRouter has receive() that accepts only WOKB, and executeBuybackAndBurnQuote swaps along an explicit validated V3 path with a caller-supplied minWokbOut. The mapped tests exercise the ERC-20 quote buyback and the V1.3 path validation. Live bytecode parity is covered by the source-parity check."
+      "note": "FeeRouter has receive() that accepts only WOKB, and V1.5 convertQuoteToBuyback(address) swaps along owner-configured 1-hop or 2-hop V3 routes guarded by per-route TWAP deviation bounds, locked post-deploy pools (lockQuoteConversionRoutes), and a 48h timelock for adding new routes. The mapped tests exercise ERC-20 quote conversion/buyback and route validation. Live bytecode parity is covered by the source-parity check."
     },
     {
       "id": "F-06",
@@ -461,7 +465,7 @@
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_FlashLoanSameBlockUnstakeBlocked"
+          "name": "test_AntiSniping_MinRoundLength_And_LateBuyer"
         },
         {
           "suite": "non-fork",
@@ -469,7 +473,7 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_SandwichStakeCannotCapturePreExistingFees"
+          "name": "test_FullExit_ForfeitsRoundWeight_ToOtherHolders"
         },
         {
           "suite": "non-fork",
@@ -480,24 +484,24 @@
           "name": "test_Dividends_ZeroAmountSameBlockUnstakeAndUnsupportedAssetGuards"
         }
       ],
-      "note": "The residual that a staker can unstake in the next block is not separately tested."
+      "note": "V1.5 has no staking. Tests cover zero-second weight for same-block buys and full-exit forfeiture before round close. The residual that a holder who keeps 1 wei avoids full-exit forfeiture is not separately tested."
     },
     {
       "id": "D-02",
       "section": "5.4 Holder dividends",
-      "item": "Capturing rewards accrued with no stakers",
+      "item": "Capturing rewards accrued with zero eligible weight",
       "coverage": "covered",
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_TotalStakedZeroQueuesAndDistributesLater"
+          "name": "test_ZeroHolder_CarriesFees_And_ResetsClockOnFirstBuyer"
         },
         {
           "suite": "non-fork",
           "name": "test_Fairness_RewardsWhileNoStakersAreHeldThenDistributed"
         }
       ],
-      "note": "Tests confirm the described behaviour: rewards held while nobody is staked go to whoever is staked at the next sync."
+      "note": "Tests confirm the V1.5 behaviour: rewards that arrive while no eligible holder has weight carry over, and a later joiner with no holding time in the round cannot capture them."
     },
     {
       "id": "D-03",
@@ -514,7 +518,7 @@
           "name": "test_DividendPool_PatchBlocksMaxRewardAssetsSlotExhaustionGriefing"
         }
       ],
-      "note": "Tests cover rejection of unsupported assets passed to syncRewardsToken and the 8-asset cap. Direct donations of untracked assets being ignored is not directly tested."
+      "note": "Tests cover the single reward asset bound at launch (an ERC-20 pool rejects native OKB), disabled exclusion management, and that only the launch factory can deploy a pool. Direct donations of untracked ERC-20s being ignored is not directly tested."
     },
     {
       "id": "D-04",
@@ -528,7 +532,7 @@
         },
         {
           "suite": "non-fork",
-          "name": "test_PredictPoolMatchesDeployedAndEnsureIdempotent"
+          "name": "test_Factory_PredictAndDeploy_OnlyLaunchFactory"
         }
       ],
       "note": ""
@@ -620,32 +624,36 @@
           "name": "test_AccessControlAndLockImmutability"
         },
         {
+          "suite": "non-fork",
+          "name": "test_TreasurySweep_PermissionlessNativeAndQuote_OnlyTreasuryReceivesFunds"
+        },
+        {
           "suite": "fork",
           "name": "test_Fork_UnauthorizedAndLpExtractionVectors"
         }
       ],
-      "note": "LP extraction by the owner is tested. That the owner cannot claim creator or treasury balances is only partly tested (test_AccessControlAndLockImmutability checks the owner cannot claim treasury fees)."
+      "note": "LP extraction by the owner is tested. Treasury sweeps (claimTreasuryFees / claimTreasuryFeesQuote) are permissionless and always pay the immutable platformTreasury; test_TreasurySweep_PermissionlessNativeAndQuote_OnlyTreasuryReceivesFunds proves neither owner nor any caller can divert treasury balances."
     },
     {
       "id": "V13-01",
       "section": "V1.3 Security Hardening",
-      "item": "Executor-only buybacks with explicit validated V3 path and nonzero minimums on both legs",
+      "item": "TWAP-guarded automatic buybacks with validated/locked V3 conversion routes (superseding V1.3 executor-only buybacks)",
       "coverage": "covered",
       "tests": [
         {
           "suite": "non-fork",
-          "name": "test_V13_BuybackExecutorAccessAndRotation"
+          "name": "test_V13_AutoBuybackRouteAndParameterAccessControl"
         },
         {
           "suite": "non-fork",
-          "name": "test_V13_QuoteBuybackPathValidationAndMultiHop"
+          "name": "test_V13_QuoteConversionRouteValidation"
         },
         {
           "suite": "fork",
           "name": "test_Fork_V1_3_BuybacksOkbAndErc20QuotesAndBug1Bug2AttacksFail"
         }
       ],
-      "note": "Closes rigged-pool ERC-20 buyback hijack and permissionless OKB buyback sandwiching."
+      "note": "V1.5 replaces V1.3's manual buybackExecutor with permissionless TWAP-guarded pokeBuyback() and convertQuoteToBuyback(address) over locked 1-hop/2-hop V3 routes (48h timelock for new routes), closing rigged-pool ERC-20 buyback hijacks, unguarded executor bypass, and OKB buyback sandwiching."
     },
     {
       "id": "V13-02",

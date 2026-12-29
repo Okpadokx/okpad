@@ -11,7 +11,7 @@ Integration guide for DEX aggregators, price trackers, wallets, indexers, and AI
 | Public RPC | `https://rpc.xlayer.tech` (fallback `https://xlayerrpc.okx.com`) |
 | Explorer | [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer) |
 | Native gas token | OKB (18 decimals) |
-| Factory deploy block | `79791453` |
+| Deployment start block | `79809137` (V1.4 `FeeRouter`; `DirectLaunchFactory` was created in block `79791458`) |
 
 ## OKPad contracts
 
@@ -19,12 +19,12 @@ All addresses below are taken from [`deployments/xlayer-196.json`](../deployment
 
 | Contract | Address | Sourcify |
 | --- | --- | --- |
-| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | [exact match](https://repo.sourcify.dev/196/0xB168b75fb978f0133A414F75a351142eF78Af874) |
-| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | [exact match](https://repo.sourcify.dev/196/0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8) |
-| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | [exact match](https://repo.sourcify.dev/196/0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb) |
-| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | [exact match](https://repo.sourcify.dev/196/0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E) |
-| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | [exact match](https://repo.sourcify.dev/196/0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca) |
-| `HolderDividendPool` implementation | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | [exact match](https://repo.sourcify.dev/196/0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E) |
+| `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | [exact match](https://repo.sourcify.dev/196/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529) |
+| `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | [exact match](https://repo.sourcify.dev/196/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a) |
+| `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | [exact match](https://repo.sourcify.dev/196/0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060) |
+| `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | [exact match](https://repo.sourcify.dev/196/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621) |
+| `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | [exact match](https://repo.sourcify.dev/196/0x874383527c3d2a4284F0CeC661631B8ef2452661) |
+| `HolderDividendPool` implementation | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | [exact match](https://repo.sourcify.dev/196/0xFA7d22B5df7Da9250552715D381dcBd3F4710a33) |
 | Platform treasury | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / receiver |
 
 ## Uniswap V3 on X Layer
@@ -41,14 +41,13 @@ From [`web/lib/chains.ts`](../web/lib/chains.ts):
 
 Every OKPad pool is a standard Uniswap V3 pool with fee tier `10000` (1%). The launched token and its quote asset are the pool's `token0`/`token1` in address order. The LP NFT is held by `LpLocker`, which has no withdrawal path.
 
-## Launched pools (live snapshot, Dec 28, 2026)
+## Launched pools (live snapshot, Dec 29, 2026)
 
 Read from `GET https://okpad.family/api/snapshot?chain=mainnet`. New launches appear in the same endpoint and in the factory events below.
 
 | Token | Token address | Pool | Quote |
 | --- | --- | --- | --- |
-| V12TEST | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x1ad8C9A76d01b87208b506Bd73701648AD788A1e` | WOKB |
-| V12DIV | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0x3df9EeC8FfE935a09dD73964B86CF197a075bE38` | WOKB |
+| V14STD | `0x43D04e777669482C51401BF3305a585F4839e4a0` | `0xd09DD4B15445e0feCae3b0E912352Db09a499a94` | WOKB |
 
 ### Historical V1 pools
 
@@ -79,7 +78,7 @@ Note: the OKB quote entry uses the WOKB ERC-20 address, because pools hold wrapp
 
 ## Discovering launches on-chain
 
-Index `DirectLaunchFactory` (`0xB168b75fb978f0133A414F75a351142eF78Af874`) from block `79791453`:
+Index `DirectLaunchFactory` (`0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`) from block `79809137`:
 
 ```solidity
 event TokenLaunched(

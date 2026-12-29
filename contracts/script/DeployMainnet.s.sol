@@ -4,13 +4,16 @@ pragma solidity ^0.8.24;
 import {Script, console2} from "forge-std/Script.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 
-/// @notice Deploys OKPad V1.3 direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
-/// @dev Configures 29 liquid quote pairs (WOKB + 28 deep ERC-20 quotes).
-///      Excludes 3 ultra-thin xStocks (<$600 pool depth): wHOODx, wCOINx, wAMZNx.
+/// @notice Deploys OKPad V1.5 (Cancun EVM) direct Uniswap V3 launch contracts to X Layer Mainnet (chain ID 196).
+/// @dev Configures 29 liquid quote pairs (WOKB + 28 ERC-20 quotes) and 25 TWAP-guarded quote conversion routes
+///      (3 direct WOKB(500) + 16 two-hop via USDG(500) + 6 two-hop via USDC(500)).
+///      Quotes without a viable liquid V3 route as of Dec 29, 2026 (wGOOGLx, wMSTRx, wCRCLx) are left
+///      unconfigured until liquid pools exist.
 contract DeployMainnet is Script {
     uint256 public constant MAINNET_CHAIN_ID = 196;
     address public constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
@@ -20,36 +23,73 @@ contract DeployMainnet is Script {
     address public constant QUOTER_V2 = 0xD1b797D92d87B688193A2B976eFc8D577D204343;
     address public constant MULTICALL3 = 0xcA11bde05977b3631167028862bE2a173976CA11;
     address public constant USDC = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
+    address public constant EXPECTED_PLATFORM_TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
+    address public constant USDG = 0x4ae46a509F6b1D9056937BA4500cb143933D2dc8;
+    address public constant USDT0 = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
 
     function run() external {
         require(block.chainid == MAINNET_CHAIN_ID, "DeployMainnet: expected X Layer Mainnet 196");
 
         uint256 pk = vm.envUint("PRIVATE_KEY");
         address owner = vm.addr(pk);
-        address platformTreasury = vm.envOr("PLATFORM_TREASURY", owner);
+        address platformTreasury = vm.envAddress("PLATFORM_TREASURY");
+        require(
+            platformTreasury == EXPECTED_PLATFORM_TREASURY,
+            "DeployMainnet: PLATFORM_TREASURY mismatch for X Layer Mainnet 196"
+        );
 
         vm.startBroadcast(pk);
 
         FeeRouter feeRouter = new FeeRouter(owner, platformTreasury, WOKB, SWAP_ROUTER, V3_FACTORY);
         LpLocker locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
+        LaunchpadTokenDeployer tokenDeployer = new LaunchpadTokenDeployer(owner);
         DirectLaunchFactory factory = new DirectLaunchFactory(
-            owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
+            owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB, address(tokenDeployer)
         );
+        tokenDeployer.setFactory(address(factory));
         TaxRouter taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
-        HolderDividendFactory dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        HolderDividendFactory dividendFactory = new HolderDividendFactory(
+            owner, address(feeRouter), address(factory), address(locker), SWAP_ROUTER, NPM, V3_FACTORY, WOKB
+        );
+        dividendFactory.setTaxRouter(address(taxRouter));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
         factory.setDividendFactory(address(dividendFactory));
         _configureQuotes(factory);
+        _configureQuoteConversionRoutes(feeRouter);
+        feeRouter.lockQuoteConversionRoutes();
 
         vm.stopBroadcast();
+
+        // Post-deploy invariants (one-shot wiring & quote count)
+        require(tokenDeployer.factory() == address(factory), "DeployMainnet: tokenDeployer.factory mismatch");
+        require(address(factory.tokenDeployer()) == address(tokenDeployer), "DeployMainnet: factory.tokenDeployer mismatch");
+        require(address(locker.factory()) == address(factory), "DeployMainnet: locker.factory mismatch");
+        require(address(feeRouter.factory()) == address(factory), "DeployMainnet: feeRouter.factory mismatch");
+        require(feeRouter.locker() == address(locker), "DeployMainnet: feeRouter.locker mismatch");
+        require(feeRouter.taxRouter() == address(taxRouter), "DeployMainnet: feeRouter.taxRouter mismatch");
+        require(factory.dividendFactory() == address(dividendFactory), "DeployMainnet: dividendFactory mismatch");
+        require(dividendFactory.owner() == owner, "DeployMainnet: dividendFactory.owner mismatch");
+        require(dividendFactory.feeRouter() == address(feeRouter), "DeployMainnet: dividendFactory.feeRouter mismatch");
+        require(dividendFactory.launchFactory() == address(factory), "DeployMainnet: dividendFactory.launchFactory mismatch");
+        require(dividendFactory.lpLocker() == address(locker), "DeployMainnet: dividendFactory.lpLocker mismatch");
+        require(dividendFactory.swapRouter() == SWAP_ROUTER, "DeployMainnet: dividendFactory.swapRouter mismatch");
+        require(dividendFactory.positionManager() == NPM, "DeployMainnet: dividendFactory.positionManager mismatch");
+        require(dividendFactory.v3Factory() == V3_FACTORY, "DeployMainnet: dividendFactory.v3Factory mismatch");
+        require(dividendFactory.wokb() == WOKB, "DeployMainnet: dividendFactory.wokb mismatch");
+        require(dividendFactory.taxRouter() == address(taxRouter), "DeployMainnet: dividendFactory.taxRouter mismatch");
+        require(feeRouter.platformTreasury() == EXPECTED_PLATFORM_TREASURY, "DeployMainnet: platformTreasury mismatch");
+        require(factory.allowedQuoteCount() == 29, "DeployMainnet: expected 29 allowlisted quotes");
+        require(feeRouter.quoteRoutesLocked(), "DeployMainnet: quoteRoutesLocked must be true");
 
         console2.log("chainId", block.chainid);
         console2.log("owner", owner);
         console2.log("platformTreasury", platformTreasury);
         console2.log("WOKB", WOKB);
         console2.log("USDC", USDC);
+        console2.log("USDG", USDG);
+        console2.log("USDT0", USDT0);
         console2.log("UniswapV3Factory", V3_FACTORY);
         console2.log("NonfungiblePositionManager", NPM);
         console2.log("SwapRouter02", SWAP_ROUTER);
@@ -57,11 +97,11 @@ contract DeployMainnet is Script {
         console2.log("Multicall3", MULTICALL3);
         console2.log("FeeRouter", address(feeRouter));
         console2.log("LpLocker", address(locker));
+        console2.log("LaunchpadTokenDeployer", address(tokenDeployer));
         console2.log("DirectLaunchFactory", address(factory));
         console2.log("TaxRouter", address(taxRouter));
         console2.log("HolderDividendFactory", address(dividendFactory));
         console2.log("HolderDividendPoolImplementation", dividendFactory.poolImplementation());
-        console2.log("buybackExecutor", feeRouter.buybackExecutor());
         console2.log("allowedQuoteCount", factory.allowedQuoteCount());
         console2.log("CREATOR_BPS", feeRouter.CREATOR_BPS());
         console2.log("TREASURY_BPS", feeRouter.TREASURY_BPS());
@@ -132,5 +172,72 @@ contract DeployMainnet is Script {
         factory.setQuote(0xC30A91A854cFff001656cEA8F76005009bf62546, true, 18, 14293385629664254903, 44666830092700796571, 89333660185401593143);
         // wBABAx (BABA xStock)
         factory.setQuote(0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b, true, 18, 35944650205658342555, 112327031892682320484, 224654063785364640968);
+    }
+
+    /// @notice Configures all 25 viable live X Layer V3 quote-to-WOKB conversion routes (Dec 29, 2026 scan).
+    ///         - 3 direct 1-hop routes (50-75 bps deviation): USDC, USDG, USDT0 -> WOKB(500).
+    ///         - 16 two-hop routes via USDG(500) -> WOKB(500): wNVDAx, wSPCXx, wSPYx, wMETAx, wMSFTx, xBTC,
+    ///           xETH, xSOL, wTCENTx, wBRK.Bx, wKOx, wANTx, wMCDx, wMEITx, wTTWOx, wBABAx.
+    ///         - 6 two-hop routes via USDC(500) -> WOKB(500): wTSLAx, wAAPLx, wQQQx, wPOPMTx, wXIAOx, wGMEx.
+    ///         - 3 quotes without a viable liquid V3 route left unconfigured:
+    ///           wGOOGLx (~$17.78 USDC), wMSTRx (~$1.34 USDG), wCRCLx (~$0.61 USDG).
+    function _configureQuoteConversionRoutes(FeeRouter feeRouter) internal {
+        // --- 1-hop direct stablecoin -> WOKB(500) routes (0.50%-0.75% deviation) ---
+        // USDC -> WOKB(500)
+        feeRouter.setQuoteConversionRoute(USDC, 500, address(0), 0, 50, 5e6, 2_500e6);
+        // USDG -> WOKB(500)
+        feeRouter.setQuoteConversionRoute(USDG, 500, address(0), 0, 50, 5e6, 2_500e6);
+        // USDT0 -> WOKB(500)
+        feeRouter.setQuoteConversionRoute(USDT0, 500, address(0), 0, 75, 5e6, 1_500e6);
+
+        // --- 2-hop xAssets -> USDG(500) -> WOKB(500) (1.00% hop1, 0.50% hop2 via USDG route) ---
+        // xBTC (8 dec)
+        feeRouter.setQuoteConversionRoute(0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f, 500, USDG, 500, 100, 10_000, 3_000_000);
+        // xETH (18 dec)
+        feeRouter.setQuoteConversionRoute(0xE7B000003A45145decf8a28FC755aD5eC5EA025A, 500, USDG, 500, 100, 0.003 ether, 1 ether);
+        // xSOL (9 dec)
+        feeRouter.setQuoteConversionRoute(0x505000008DE8748DBd4422ff4687a4FC9bEba15b, 500, USDG, 500, 100, 80_000_000, 25_000_000_000);
+
+        // --- 2-hop xStocks -> USDG(500) -> WOKB(500) (1.50% hop1, 0.50% hop2 via USDG route) ---
+        // wNVDAx ($412k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5, 500, USDG, 500, 150, 0.035 ether, 10 ether);
+        // wSPCXx ($666k USDG depth)
+        feeRouter.setQuoteConversionRoute(0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072, 500, USDG, 500, 150, 0.03 ether, 10 ether);
+        // wSPYx ($1.225M USDG depth)
+        feeRouter.setQuoteConversionRoute(0xE7E553Cd128F0011777323A0b44a7b96EA1CB540, 500, USDG, 500, 150, 0.007 ether, 2 ether);
+        // wMETAx ($137k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56, 500, USDG, 500, 150, 0.007 ether, 2 ether);
+        // wMSFTx ($163k USDG depth)
+        feeRouter.setQuoteConversionRoute(0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0, 500, USDG, 500, 150, 0.01 ether, 3 ether);
+        // wTCENTx ($42.7k USDG depth)
+        feeRouter.setQuoteConversionRoute(0x41333Df9E7639188BBfca5522dC4844398Af9f9E, 500, USDG, 500, 150, 0.1 ether, 20 ether);
+        // wBRK.Bx ($71.8k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df, 500, USDG, 500, 150, 0.008 ether, 2 ether);
+        // wKOx ($31.3k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xE4784B45415AAc58b289f9373314261c788C91e8, 500, USDG, 500, 150, 0.05 ether, 10 ether);
+        // wANTx ($15.1k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xabec6AeAb037b77c09a2a99264F9C81a35B02649, 500, USDG, 500, 150, 0.03 ether, 5 ether);
+        // wMCDx ($20.3k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37, 500, USDG, 500, 150, 0.017 ether, 3 ether);
+        // wMEITx ($6.17k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xad1b65C8556957cf23d1B5e9accdc449b415fA97, 500, USDG, 500, 150, 0.5 ether, 30 ether);
+        // wTTWOx ($7.95k USDG depth)
+        feeRouter.setQuoteConversionRoute(0xC30A91A854cFff001656cEA8F76005009bf62546, 500, USDG, 500, 150, 0.025 ether, 2 ether);
+        // wBABAx ($2.67k USDG depth)
+        feeRouter.setQuoteConversionRoute(0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b, 500, USDG, 500, 150, 0.06 ether, 2 ether);
+
+        // --- 2-hop xStocks -> USDC(500) -> WOKB(500) (1.50% hop1, 0.50% hop2 via USDC route) ---
+        // wTSLAx ($722k USDC depth)
+        feeRouter.setQuoteConversionRoute(0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171, 500, USDC, 500, 150, 0.012 ether, 4 ether);
+        // wAAPLx ($97k USDC depth)
+        feeRouter.setQuoteConversionRoute(0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f, 500, USDC, 500, 150, 0.015 ether, 4 ether);
+        // wQQQx ($875k USDC depth)
+        feeRouter.setQuoteConversionRoute(0x4C1AE29c159838fC1b224636E28E086EB69101f7, 500, USDC, 500, 150, 0.007 ether, 2 ether);
+        // wPOPMTx ($117k USDC depth)
+        feeRouter.setQuoteConversionRoute(0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0, 500, USDC, 500, 150, 0.25 ether, 80 ether);
+        // wXIAOx ($113k USDC depth)
+        feeRouter.setQuoteConversionRoute(0x076CF393E701839FC7a5832D2c68AaFA235682AE, 500, USDC, 500, 150, 1.5 ether, 450 ether);
+        // wGMEx ($93k USDC depth)
+        feeRouter.setQuoteConversionRoute(0x459D3ae62B86cC6125e06260DddFd3AFED24A877, 500, USDC, 500, 150, 0.2 ether, 60 ether);
     }
 }

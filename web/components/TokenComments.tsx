@@ -1,5 +1,7 @@
 "use client";
 
+import { plainActionError } from "@/lib/formErrors";
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { toHex, type Address } from "viem";
@@ -62,6 +64,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
 
     if (!wallet.account) {
       wallet.openLogin();
+      setError("Connect a wallet to post a comment.");
       return;
     }
 
@@ -124,8 +127,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       setComments((prev) => [data.comment!, ...prev]);
       setBody("");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Signature cancelled or failed.";
-      setError(msg);
+      setError(plainActionError(err, "The comment couldn't be signed or posted. Try again."));
     } finally {
       setSubmitting(false);
     }
@@ -161,7 +163,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
           {wallet.account ? (
             <button
               type="submit"
-              disabled={submitting || !body.trim()}
+              disabled={submitting}
               className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? "Signing..." : "Sign & Post"}

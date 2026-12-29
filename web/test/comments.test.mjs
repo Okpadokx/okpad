@@ -31,7 +31,7 @@ const {
   verifyAndStoreComment,
 } = commentsMod;
 
-const TOKEN = "0xB168b75fb978f0133A414F75a351142eF78Af874";
+const TOKEN = "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529";
 const alice = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
 const bob = privateKeyToAccount("0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a");
 
@@ -68,7 +68,7 @@ test("valid EIP-191 signed comment passes verification and is returned newest-fi
   const sub1 = await signSubmission(alice, { timestamp: t0, nonce: "nonce_first_001", body: "First thesis" });
   const c1 = await verifyAndStoreComment(sub1, { store, nowMs: t0 });
   assert.equal(c1.author, alice.address);
-  assert.equal(c1.tokenAddress, TOKEN);
+  assert.equal(c1.tokenAddress.toLowerCase(), TOKEN.toLowerCase());
   assert.equal(c1.body, "First thesis");
   assert.ok(buildCommentSignMessage(sub1).includes(`Domain: ${COMMENTS_DOMAIN}`));
 

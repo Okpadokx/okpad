@@ -4,11 +4,12 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
-import {ISwapRouter02} from "../src/interfaces/uniswap/IUniswapV3.sol";
+import {ISwapRouter02, IWOKB} from "../src/interfaces/uniswap/IUniswapV3.sol";
 
 /// @notice Live X Layer Mainnet (196) fork proof of OKPad V1.1 fixes:
 ///         - FeeRouter.receive() unblocking real USDC -> WOKB -> OKB -> mainToken buyback & burn
@@ -44,9 +45,11 @@ contract OKPadV1_1MainnetForkTest is Test {
         vm.startPrank(owner);
         feeRouter = new FeeRouter(owner, treasury, WOKB, SWAP_ROUTER, V3_FACTORY);
         locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
@@ -105,7 +108,12 @@ contract OKPadV1_1MainnetForkTest is Test {
         );
         vm.stopPrank();
 
-        // 4. Verify LpLocker explicit slippage reverts when minQuoteOut is unattainable
+        // 4. V1.4 TWAP enforcement: before the 300s TWAP window elapses, non-owner collectFees with minQuoteOut > 0 reverts TwapUnavailable
+        vm.expectRevert(LpLocker.TwapUnavailable.selector);
+        locker.collectFees(usdcPosId, type(uint256).max);
+
+        // Advance past the 300s TWAP window, then verify explicit slippage reverts when minQuoteOut is unattainable
+        vm.warp(block.timestamp + 301);
         vm.expectRevert(LpLocker.Slippage.selector);
         locker.collectFees(usdcPosId, type(uint256).max);
 
@@ -114,10 +122,9 @@ contract OKPadV1_1MainnetForkTest is Test {
         uint256 pendingUsdcBuyback = feeRouter.pendingBuybackQuote(USDC);
         assertGt(pendingUsdcBuyback, 0);
 
-        // 6. Verify minTokensOut == 0 reverts ZeroMinOut
-        vm.prank(owner);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdcBuyback, abi.encodePacked(USDC, uint24(500), WOKB), 1, 0);
+        // 6. Verify unconfigured quote route reverts QuoteRouteNotConfigured
+        vm.expectRevert(FeeRouter.QuoteRouteNotConfigured.selector);
+        feeRouter.convertQuoteToBuyback(USDC);
 
         // 7. Verify arbitrary direct OKB send reverts OnlyWokb
         vm.prank(trader);
@@ -125,16 +132,53 @@ contract OKPadV1_1MainnetForkTest is Test {
         assertFalse(directOk);
         assertEq(bytes4(directData), FeeRouter.OnlyWokb.selector);
 
-        // 8. Execute real ERC-20 quote buyback on live Mainnet 196 Uniswap V3:
-        //    USDC -> WOKB -> IWOKB.withdraw() -> FeeRouter.receive() -> WOKB -> mainToken -> burn()
-        uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        // 8. Execute real permissionless TWAP-guarded ERC-20 quote conversion + buyback on live Mainnet 196 V3:
+        //    USDC -> WOKB -> IWOKB.withdraw() -> FeeRouter.receive() -> pendingBuybackOKB -> pokeBuyback -> dEaD
         vm.prank(owner);
-        uint256 burned = feeRouter.executeBuybackAndBurnQuote(USDC, pendingUsdcBuyback, abi.encodePacked(USDC, uint24(500), WOKB), 1, 1);
+        feeRouter.setQuoteConversionRoute(USDC, 500, address(0), 0, 50, 1e6, 2_500e6);
+        // Ensure >= 5 USDC pending so conversion meets minQuoteAmount and yields >= 0.05 OKB
+        deal(USDC, address(locker), 50e6);
+        vm.startPrank(address(locker));
+        IERC20(USDC).approve(address(feeRouter), 50e6);
+        feeRouter.routeFeeToken(usdcToken, creator, USDC, 50e6);
+        vm.stopPrank();
+
+        (uint256 usdcSpent, uint256 okbAdded,) = feeRouter.convertQuoteToBuyback(USDC);
+        assertGt(usdcSpent, 0);
+        assertGt(okbAdded, 0);
+
+        // Ensure pendingBuybackOKB >= minBuybackOkb and mainToken has >= 5m TWAP
+        if (feeRouter.pendingBuybackOKB() < feeRouter.minBuybackOkb()) {
+            vm.deal(address(locker), 1 ether);
+            vm.prank(address(locker));
+            feeRouter.routeFee{value: 1 ether}(mainToken, creator);
+        }
+        vm.warp(block.timestamp + 305);
+        vm.roll(block.number + 305);
+        vm.startPrank(trader);
+        IWOKB(WOKB).deposit{value: 0.02 ether}();
+        IERC20(WOKB).approve(SWAP_ROUTER, 0.02 ether);
+        ISwapRouter02(SWAP_ROUTER).exactInputSingle(
+            ISwapRouter02.ExactInputSingleParams({
+                tokenIn: WOKB,
+                tokenOut: mainToken,
+                fee: 10_000,
+                recipient: trader,
+                amountIn: 0.02 ether,
+                amountOutMinimum: 1,
+                sqrtPriceLimitX96: 0
+            })
+        );
+        vm.stopPrank();
+
+        uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
+        (, uint256 burned,) = feeRouter.pokeBuyback();
         assertGt(burned, 0);
-        assertEq(feeRouter.pendingBuybackQuote(USDC), 0);
         assertGt(feeRouter.totalOkbSpentOnBuybacks(), 0);
         assertEq(feeRouter.totalMainTokenBurned(), burned);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
 
         // 9. Verify the 3 excluded ultra-thin xStocks are not enabled
         (bool hoodAllowed,,,,) = factory.quoteConfig(WHOODX);

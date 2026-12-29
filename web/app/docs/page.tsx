@@ -57,7 +57,7 @@ const VERIFIED_CONTRACTS: VerifiedContract[] = [
   },
   {
     name: "FeeRouter",
-    role: "Splits collected pool and tax fees 70/10/20 with pull-based claims.",
+    role: "Splits collected pool and tax fees 70/10/20 with pull-based creator claims and automatic treasury sweeps.",
     address: FEE_ROUTER_ADDRESS,
   },
   {
@@ -143,7 +143,8 @@ const ABI_SIGNATURES = [
   "claimCreatorFees()",
   "claimTreasuryFees()",
   "setAndLockMainToken(address mainToken)",
-  "executeBuybackAndBurn(uint256 amountIn, uint256 minTokensOut)",
+  "pokeBuyback()",
+  "convertQuoteToBuyback(address quote)",
 ].join("\n");
 
 export default function DocsPage() {
@@ -294,7 +295,7 @@ export default function DocsPage() {
             >
               <div className="space-y-6">
                 <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Direct Uniswap V3 Pools</h3>
+                  <h3 className="font-display text-base font-semibold text-ink">Uniswap V3 Liquidity Pools</h3>
                   <p className="mt-1.5 text-sm leading-6 text-mute">
                     Every launch opens directly on a Uniswap V3 1% fee-tier pool. Because there is no bonding curve
                     or graduation step, liquidity is live and tradable on Uniswap V3 from the very first block.
@@ -420,23 +421,30 @@ export default function DocsPage() {
                   <div className="tabular text-sm font-semibold leading-6 text-ink">10%</div>
                   <div className="text-sm font-semibold leading-6 text-ink">Platform Treasury</div>
                   <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Supports protocol infrastructure, RPC reliability, and ongoing X Layer development. Claimed via
-                    pull-based <code className="text-ink">claimTreasuryFees</code>.
+                    Supports protocol infrastructure, RPC reliability, and ongoing X Layer development. Sent to
+                    the platform treasury automatically by the payout bot. Anyone can trigger{" "}
+                    <code className="text-ink">claimTreasuryFees()</code> or{" "}
+                    <code className="text-ink">claimTreasuryFeesQuote()</code>, and the funds always go to the
+                    platform treasury.
                   </p>
                 </div>
                 <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">
                   <div className="tabular text-sm font-semibold leading-6 text-ink">20%</div>
                   <div className="text-sm font-semibold leading-6 text-ink">Buyback Reserve</div>
                   <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Accumulates in <code className="text-ink">pendingBuybackOKB</code> for the designated buyback executor to buy back
-                    and burn the Main Platform Token once deployed and locked on-chain.
+                    Accumulates in <code className="text-ink">pendingBuybackOKB</code>. Once the Main Platform Token is locked,
+                    anyone can trigger a paced buyback with <code className="text-ink">pokeBuyback()</code>. The bought tokens
+                    are sent to the dead address{" "}
+                    <code className="text-ink">0x000000000000000000000000000000000000dEaD</code>. Other quote assets are converted to OKB
+                    with <code className="text-ink">convertQuoteToBuyback()</code>, and reserves are also held in{" "}
+                    <code className="text-ink">pendingBuybackQuote</code>.
                   </p>
                 </div>
               </div>
 
               <Callout title="Main Platform Token Status: Unset">
                 {mainTokenUnset(MAIN_TOKEN_ADDRESS)
-                  ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and executeBuybackAndBurn remains closed."
+                  ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and automatic buyback and burn remains closed until locked."
                   : "Main Platform Token locked at " + MAIN_TOKEN_ADDRESS + "."}
               </Callout>
             </SectionCard>
@@ -461,7 +469,9 @@ export default function DocsPage() {
                     The token&apos;s fee recipient is set permanently to its deterministic{" "}
                     <code className="text-ink">HolderDividendPool</code> address from{" "}
                     <code className="text-ink">HolderDividendFactory</code>. Every collected fee routes 100% of the
-                    70% creator share to participating holders on-chain.
+                    70% creator share to everyone holding the token. Holders earn automatically just by
+                    holding, with no staking. Rewards are paid in rounds based on how much and how long you
+                    hold; selling everything before a round closes forfeits that round.
                   </p>
                 </div>
               </div>
@@ -469,8 +479,31 @@ export default function DocsPage() {
               <Callout title="Immutable Once Launched">
                 Because the fee recipient is written at token deployment, traders can verify directly on-chain whether
                 a token routes its 70% fee share to a <code className="text-ink">HolderDividendPool</code>. Rewards
-                are non-custodial and pull-based: holders claim their share directly from the pool contract.
+                are non-custodial and all round math runs on-chain: holders earn automatically just by holding the
+                token, payouts are sent automatically to eligible wallets when rounds close, and any holder can always
+                call <code className="text-ink">claim()</code> directly on-chain as a fallback.
               </Callout>
+
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-semibold text-ink">How dividends are paid out</h3>
+                <p className="mt-1.5 text-sm leading-6 text-mute">
+                  On V1.5 pools, there is no staking required. Rewards are paid in rounds based on how much you hold
+                  and how long you hold it since the previous round, with all math computed on-chain. Selling
+                  everything before a round closes forfeits that round&apos;s share to the remaining holders; partial
+                  sells keep the weight you already earned. There is no minimum balance or minimum holding time, and
+                  the creator counts like any other holder.
+                </p>
+                <p className="mt-2.5 text-sm leading-6 text-mute">
+                  Rounds close once roughly $1.50 in fees has accrued, and payouts are sent automatically to holder
+                  wallets (individual shares under roughly $0.15 carry over until they reach the payout threshold).
+                  You can also call <code className="text-ink">claim()</code> yourself at any time. If a wallet
+                  cannot receive an automatic payout, that payout stays claimable on-chain for 90 days before
+                  returning to the pot. The token&apos;s own Uniswap V3 pool,
+                  protocol contracts, and burn addresses are excluded; other contracts such as multisigs, lockers,
+                  and smart wallets count as holders. Legacy V1.4 pools used staking with immediate distribution at
+                  sync time.
+                </p>
+              </div>
             </SectionCard>
 
             <SectionCard

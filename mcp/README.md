@@ -40,10 +40,10 @@ Optional environment variable: `OKPAD_RPC_URL` sets a preferred X Layer RPC. Rea
 | `okpad_calculate_fee_split` | Exact 70/10/20 wei split, with binary `holderDividendsEnabled` routing | No |
 | `okpad_predict_dividend_pool` | `HolderDividendFactory.predictPool(token)` plus deployment status | Yes |
 | `okpad_build_launch_tx` | Validated unsigned `DirectLaunchFactory.launch` / `launchQuoted` payload (`to`, `data`, `value`, `chainId: 196`) | Only to report the predicted token and dividend pool |
-| `okpad_build_dividend_tx` | Unsigned `stake`, `unstake`, `claimAll`, or `syncRewards` calldata for a `HolderDividendPool` | Only when resolving a pool from a token |
+| `okpad_build_dividend_tx` | Unsigned `claim` (holder fallback pull), `claimFor`, `batchClaimFor` (permissionless pushes to holders), or `syncRewards` (close the payout round) calldata for an automatic `HolderDividendPool`. Staking actions were removed | Only when resolving a pool from a token |
 | `okpad_v2_calculate_antisnipe_fee` | OKPad V2 anti-snipe decay fee at any timestamp offset for `Off` / `Fast3s` / `Medium20s` / `Slow60s`, exactly as `OKPadV2Hook.quoteEffectiveFeePips` (pips, bps, percent, optional per-second curve) | No |
 | `okpad_v2_validate_launch_config` | Validates a full OKPad V2 launch config: buy/sell tax caps (<= 500 bps), 32-wallet exempt list, anti-snipe mode, fee pips, partner fee, modular `antiMev` / `autoBurn` / `deepenLp` flags, and binary Holder Dividends | No |
-| `okpad_get_dividend_pool` | Live dividend pool state for a launch `token` or `pool`, with stake and pending dividends for an optional holder `account` and reward `asset` | Yes |
+| `okpad_get_dividend_pool` | Live dividend pool state for a launch `token` or `pool`, with fee sharing status, rounds paid, last round amount, amount waiting for the next round, eligible balance, and pending dividends for an optional holder `account` | Yes |
 | `okpad_get_pool_market_stats` | 24h volume, price change, transaction counts, and latest price for a Uniswap V3 `pool` from GeckoTerminal; optional recent trades | GeckoTerminal API |
 
 ## OKPad V2 anti-snipe decay
@@ -58,7 +58,7 @@ effectiveFeePips = baseFeePips + (launchFeePips - baseFeePips) * (duration - ela
 
 ## Holder Dividends rule
 
-Holder Dividends are binary (all-or-nothing). When enabled, the launch `feeRecipient` is the `HolderDividendFactory` (V1.3): `DirectLaunchFactory` deploys and attaches the token's deterministic `HolderDividendPool` in the same transaction, so **100% of the 70% creator share** goes to stakers. `predictedDividendPool` is still reported in the plan but is no longer used as the `feeRecipient`, and offline dividend launches no longer require it. The 10% treasury and 20% buyback & burn shares are unchanged. There is no partial split.
+Holder Dividends are binary (all-or-nothing). When enabled, the launch `feeRecipient` is the `HolderDividendFactory`: `DirectLaunchFactory` deploys and attaches the token's deterministic `HolderDividendPool` in the same transaction, so **100% of the 70% creator share** goes to holders automatically, paid in rounds based on how much and how long they hold (no staking). `predictedDividendPool` is still reported in the plan but is no longer used as the `feeRecipient`, and offline dividend launches no longer require it. The 10% treasury and 20% buyback & burn shares are unchanged. There is no partial split.
 
 ## Example
 

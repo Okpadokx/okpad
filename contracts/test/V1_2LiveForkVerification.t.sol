@@ -4,7 +4,9 @@ pragma solidity ^0.8.24;
 import {Test, console2} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {DeployMainnet} from "../script/DeployMainnet.s.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -24,46 +26,80 @@ contract ReentrantAttacker {
     }
 }
 
-contract V1_2LiveForkVerificationTest is Test {
-    address constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
+/// @title V1_2LiveForkVerificationTest
+/// @notice Fork verification for xBTC dual ordering, adversarial security guards, and PR #77 invariants
+///         retargeted to a freshly deployed Cancun-compiled contract set on X Layer Mainnet (196).
+contract V1_2LiveForkVerificationTest is Test, DeployMainnet {
     address constant XBTC = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
-    address constant USDC = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
-    address constant NPM = 0x315e413A11AB0df498eF83873012430ca36638Ae;
-    address constant SWAP_ROUTER = 0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA;
     address constant DEPLOYER = 0xf9CA8656f11e9F867363fD42A737C6837244bA1A;
     address constant TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
 
-    DirectLaunchFactory constant FACTORY = DirectLaunchFactory(payable(0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B));
-    FeeRouter constant FEE_ROUTER = FeeRouter(payable(0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1));
-    LpLocker constant LOCKER = LpLocker(payable(0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c));
-    TaxRouter constant TAX_ROUTER = TaxRouter(payable(0x67F693f774667ee555c088ED2aa28C46Cb969bA5));
-    HolderDividendFactory constant DIV_FACTORY = HolderDividendFactory(0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74);
+    DirectLaunchFactory internal FACTORY;
+    FeeRouter internal FEE_ROUTER;
+    LpLocker internal LOCKER;
+    TaxRouter internal TAX_ROUTER;
+    HolderDividendFactory internal DIV_FACTORY;
+
+    function setUp() public {
+        if (block.chainid != MAINNET_CHAIN_ID) return;
+
+        vm.startPrank(DEPLOYER);
+        FEE_ROUTER = new FeeRouter(DEPLOYER, TREASURY, WOKB, SWAP_ROUTER, V3_FACTORY);
+        LOCKER = new LpLocker(DEPLOYER, NPM, WOKB, SWAP_ROUTER, address(FEE_ROUTER));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(DEPLOYER);
+        FACTORY = new DirectLaunchFactory(
+            DEPLOYER, address(FEE_ROUTER), address(LOCKER), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(FACTORY));
+        TAX_ROUTER = new TaxRouter(address(FACTORY), address(FEE_ROUTER), SWAP_ROUTER, WOKB);
+        DIV_FACTORY = new HolderDividendFactory(DEPLOYER, address(FEE_ROUTER), address(FACTORY), address(LOCKER), SWAP_ROUTER, NPM, V3_FACTORY, WOKB);
+        DIV_FACTORY.setTaxRouter(address(TAX_ROUTER));
+
+        LOCKER.setFactory(address(FACTORY));
+        FEE_ROUTER.setWiring(address(FACTORY), address(LOCKER));
+        FEE_ROUTER.setTaxRouter(address(TAX_ROUTER));
+        FACTORY.setDividendFactory(address(DIV_FACTORY));
+        _configureQuotes(FACTORY);
+        vm.stopPrank();
+    }
 
     function test_LiveV1_2_XbtcBothTokenOrderings() public {
         address launcher = makeAddr("xbtcLauncher");
         vm.deal(launcher, 1 ether);
 
-        // Find one salt with token < XBTC and one salt with token > XBTC
+        // Find salt with token < XBTC at current launch nonce, then launch tokBelow
         bytes32 saltBelow;
-        bytes32 saltAbove;
+        address predBelow;
         bool foundBelow;
-        bool foundAbove;
-        for (uint256 i = 1; i < 200 && (!foundBelow || !foundAbove); i++) {
+        for (uint256 i = 1; i < 200 && !foundBelow; i++) {
             bytes32 s = bytes32(i);
             address pred = FACTORY.predictToken(launcher, "xBTC Dual Test", "XBTCD", s);
-            if (!foundBelow && pred < XBTC) { saltBelow = s; foundBelow = true; }
-            if (!foundAbove && pred > XBTC) { saltAbove = s; foundAbove = true; }
+            if (pred < XBTC) { saltBelow = s; predBelow = pred; foundBelow = true; }
         }
-        assertTrue(foundBelow && foundAbove, "salts not found");
+        assertTrue(foundBelow, "saltBelow not found");
 
-        vm.startPrank(launcher);
+        vm.prank(launcher);
         (address tokBelow, uint256 posBelow,) = FACTORY.launchQuoted{value: 0.01 ether}(
             "xBTC Dual Test", "XBTCD", "xbtc-below", launcher, 0, saltBelow, 0, XBTC, 0, 0
         );
+        assertEq(tokBelow, predBelow, "tokBelow != predBelow");
+
+        // Re-predict after tokBelow incremented the factory nonce so saltAbove matches the post-launch nonce
+        bytes32 saltAbove;
+        address predAbove;
+        bool foundAbove;
+        for (uint256 i = 1; i < 200 && !foundAbove; i++) {
+            bytes32 s = bytes32(i);
+            address pred = FACTORY.predictToken(launcher, "xBTC Dual Test", "XBTCD", s);
+            if (pred > XBTC) { saltAbove = s; predAbove = pred; foundAbove = true; }
+        }
+        assertTrue(foundAbove, "saltAbove not found");
+
+        vm.prank(launcher);
         (address tokAbove, uint256 posAbove,) = FACTORY.launchQuoted{value: 0.01 ether}(
             "xBTC Dual Test", "XBTCD", "xbtc-above", launcher, 0, saltAbove, 0, XBTC, 0, 0
         );
-        vm.stopPrank();
+        assertEq(tokAbove, predAbove, "tokAbove != predAbove");
 
         assertTrue(tokBelow < XBTC, "expected tokBelow < XBTC");
         assertTrue(tokAbove > XBTC, "expected tokAbove > XBTC");
@@ -84,9 +120,9 @@ contract V1_2LiveForkVerificationTest is Test {
         address attacker = makeAddr("attacker");
         vm.deal(attacker, 1 ether);
 
-        // 1. Unauthorized treasury claim reverts
+        // 1. Empty permissionless treasury sweep reverts NothingToClaim
         vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         FEE_ROUTER.claimTreasuryFees();
 
         // 2. Unauthorized zero creator claim reverts
@@ -100,7 +136,11 @@ contract V1_2LiveForkVerificationTest is Test {
         assertFalse(ok, "direct OKB send should revert");
 
         // 4. LP NFT permanently locked: neither attacker nor LpLocker owner can transfer it
-        uint256 posA = LOCKER.positionOf(0xE18e7D6b3f0B981Dc5640f6171a7f51915199320);
+        vm.prank(attacker);
+        (address lockedTok, uint256 posA,) = FACTORY.launch{value: 0.01 ether}(
+            "Locked LP", "LLP", "llp", attacker, 0, bytes32(uint256(444)), 0
+        );
+        assertEq(LOCKER.positionOf(lockedTok), posA);
         assertEq(IERC721(NPM).ownerOf(posA), address(LOCKER));
         vm.prank(attacker);
         vm.expectRevert();
@@ -140,8 +180,10 @@ contract V1_2LiveForkVerificationTest is Test {
             tokenIn: WOKB, tokenOut: reentTok, fee: 10_000, recipient: attacker,
             amountIn: 0.01 ether, amountOutMinimum: 1, sqrtPriceLimitX96: 0
         }));
-        LOCKER.collectFees(reentPos);
         vm.stopPrank();
+        skip(301);
+        vm.roll(block.number + 30);
+        LOCKER.collectFees(reentPos);
         uint256 expected = FEE_ROUTER.creatorFees(address(reent));
         assertGt(expected, 0);
         vm.prank(address(reent));
@@ -149,10 +191,15 @@ contract V1_2LiveForkVerificationTest is Test {
         assertEq(address(reent).balance, expected, "reentrancy drained extra");
         assertEq(FEE_ROUTER.creatorFees(address(reent)), 0);
 
-        // 8. HolderDividendPool griefing: same-block unstake & unsupported reward asset revert
-        HolderDividendPool divPool = HolderDividendPool(payable(0xEac7E04Cc0d0B74D3Ba7Fc1090f8827Ed94Db4f2));
+        // 8. HolderDividendPool griefing: unauthorized deployPoolForLaunch and exclusion tampering revert
         vm.prank(attacker);
-        vm.expectRevert(HolderDividendPool.UnsupportedRewardAsset.selector);
-        divPool.syncRewardsToken(USDC);
+        (address divTok,,) = FACTORY.launch{value: 0.01 ether}(
+            "DivGuard", "DIVG", "divg", address(DIV_FACTORY), 0, bytes32(uint256(999)), 0
+        );
+        HolderDividendPool divPool = HolderDividendPool(payable(DIV_FACTORY.poolOf(divTok)));
+        assertEq(divPool.rewardAsset(), address(0), "native OKB pool");
+        vm.prank(attacker);
+        vm.expectRevert(HolderDividendPool.ExclusionManagementDisabled.selector);
+        divPool.setExcludedContract(attacker, true);
     }
 }

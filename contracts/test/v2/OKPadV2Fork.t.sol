@@ -12,7 +12,7 @@ import {IOKPadV2Hook} from "../../src/v2/interfaces/IOKPadV2Hook.sol";
 import {IOKPadV2Factory} from "../../src/v2/interfaces/IOKPadV2Factory.sol";
 import {OKPadV2Hook} from "../../src/v2/OKPadV2Hook.sol";
 import {OKPadV2Factory} from "../../src/v2/OKPadV2Factory.sol";
-import {IHolderDividendFactory} from "../../src/interfaces/IHolderDividendFactory.sol";
+import {IHolderDividendFactory} from "../../src/v2/interfaces/IHolderDividendFactory.sol";
 import {MockERC20V2} from "./OKPadV2Hook.t.sol";
 
 /// @notice Live fork test against X Layer Mainnet (196) Uniswap V4 PoolManager & OKPad V1 contracts.

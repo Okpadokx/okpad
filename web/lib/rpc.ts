@@ -10,7 +10,7 @@ import {
 import { CHAINS, rpcUrlsFor, type ChainKey, type XLayerChain } from "./chains";
 import { MULTICALL3, contractsReady, FEE_ROUTER_ADDRESS, LAUNCHPAD_ADDRESS, POOL_FEE } from "./config";
 import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi } from "./abi";
-import { quoteByAddress } from "./quotes";
+import { quoteByAddress , QUOTE_ASSETS} from "./quotes";
 
 export type Telemetry = {
   chainId: number | null;
@@ -85,7 +85,6 @@ export type FeeRouterState = {
   mainToken: Address;
   mainTokenLocked: boolean;
   platformTreasury: Address;
-  buybackExecutor: Address;
   pendingBuybackOKB: bigint;
   totalFeesCollected: bigint;
   totalCreatorFeesAccrued: bigint;
@@ -315,19 +314,25 @@ export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
   return task;
 }
 
-async function multicall(client: PublicClient, calls: { target: Address; callData: `0x${string}` }[]) {
+async function multicall(
+  client: PublicClient,
+  calls: { target: Address; callData: `0x${string}` }[],
+  blockNumber?: bigint,
+) {
   if (calls.length === 0) return [];
+  const blockOpt = blockNumber !== undefined ? { blockNumber } : {};
   try {
     return await client.readContract({
       address: MULTICALL3,
       abi: multicall3Abi,
       functionName: "aggregate3",
       args: [calls.map((c) => ({ target: c.target, allowFailure: true, callData: c.callData }))],
+      ...blockOpt,
     });
   } catch {
     return mapWithConcurrency(calls, 8, async (call) => {
       try {
-        const data = await client.call({ to: call.target, data: call.callData });
+        const data = await client.call({ to: call.target, data: call.callData, ...blockOpt });
         return { success: true, returnData: (data.data || "0x") as `0x${string}` };
       } catch {
         return { success: false, returnData: "0x" as `0x${string}` };
@@ -394,7 +399,6 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalOkbSpentOnBuybacks" }) },
       { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "totalMainTokenBurned" }) },
       { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "treasuryFees" }) },
-      { target: feeRouter, callData: encodeFunctionData({ abi: feeRouterAbi, functionName: "buybackExecutor" }) },
     ]);
 
     const read = <T,>(index: number, abi: typeof launchpadAbi | typeof feeRouterAbi, name: string): T | null => {
@@ -490,7 +494,6 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       mainToken,
       mainTokenLocked: Boolean(read<boolean>(3, feeRouterAbi, "mainTokenLocked")),
       platformTreasury: (read<Address>(4, feeRouterAbi, "platformTreasury") ?? "0x0000000000000000000000000000000000000000") as Address,
-      buybackExecutor: (read<Address>(12, feeRouterAbi, "buybackExecutor") ?? "0x0000000000000000000000000000000000000000") as Address,
       pendingBuybackOKB: read<bigint>(5, feeRouterAbi, "pendingBuybackOKB") ?? 0n,
       totalFeesCollected: read<bigint>(6, feeRouterAbi, "totalFeesCollected") ?? 0n,
       totalCreatorFeesAccrued: read<bigint>(7, feeRouterAbi, "totalCreatorFeesAccrued") ?? 0n,
@@ -830,4 +833,96 @@ export async function quoteSwap(
 
 export function getPublicClient(chainKey: ChainKey) {
   return clientFor(CHAINS[chainKey]);
+}
+
+export type CreatorQuoteFeeRow = {
+  address: Address;
+  symbol: string;
+  decimals: number;
+  amount: bigint;
+};
+
+export type CreatorQuoteFeesResult = {
+  rows: CreatorQuoteFeeRow[];
+  failed: boolean;
+};
+
+const creatorQuoteFeesInflight = new Map<string, Promise<CreatorQuoteFeesResult>>();
+
+function nonOkbQuoteAssets(): { address: Address; symbol: string; decimals: number }[] {
+  const seen = new Set<string>();
+  const list: { address: Address; symbol: string; decimals: number }[] = [];
+  for (const q of QUOTE_ASSETS) {
+    if (q.kind === "okb") continue;
+    const key = q.address.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push({ address: q.address, symbol: q.symbol, decimals: q.decimals });
+  }
+  return list;
+}
+
+/**
+ * Reads all non-OKB ERC-20 creator fee balances for `account` in a single Multicall3.aggregate3 call.
+ * Deduplicates concurrent in-flight requests and bounds failures to a single attempt (no per-quote retry storm).
+ */
+export async function readCreatorQuoteFees(
+  chainKey: ChainKey,
+  account: Address,
+  blockNumber?: bigint,
+): Promise<CreatorQuoteFeesResult> {
+  if (!FEE_ROUTER_ADDRESS) return { rows: [], failed: false };
+  const cacheKey = `${chainKey}:${account.toLowerCase()}:${blockNumber !== undefined ? blockNumber.toString() : "latest"}`;
+  const existing = creatorQuoteFeesInflight.get(cacheKey);
+  if (existing) return existing;
+
+  const job = (async (): Promise<CreatorQuoteFeesResult> => {
+    const quotes = nonOkbQuoteAssets();
+    if (quotes.length === 0) return { rows: [], failed: false };
+    const client = getPublicClient(chainKey);
+    const feeRouter = FEE_ROUTER_ADDRESS as Address;
+    try {
+      const results = await multicall(
+        client,
+        quotes.map((q) => ({
+          target: feeRouter,
+          callData: encodeFunctionData({
+            abi: feeRouterAbi,
+            functionName: "creatorFeesQuote",
+            args: [account, q.address],
+          }),
+        })),
+        blockNumber,
+      );
+      const rows: CreatorQuoteFeeRow[] = [];
+      let failed = results.length < quotes.length;
+      for (let i = 0; i < quotes.length; i++) {
+        const res = results[i];
+        if (!res?.success || !res.returnData || res.returnData === "0x") {
+          failed = true;
+          continue;
+        }
+        try {
+          const amount = decodeFunctionResult({
+            abi: feeRouterAbi,
+            functionName: "creatorFeesQuote",
+            data: res.returnData,
+          }) as bigint;
+          if (amount > 0n) {
+            rows.push({ ...quotes[i], amount });
+          }
+        } catch {
+          failed = true;
+        }
+      }
+      return { rows, failed };
+    } catch {
+      return { rows: [], failed: true };
+    }
+  })().finally(() => {
+    creatorQuoteFeesInflight.delete(cacheKey);
+  });
+
+  creatorQuoteFeesInflight.set(cacheKey, job);
+  return job;
 }

@@ -1,14 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { bufferedContractGas } from "@/lib/gasBuffer";
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
+
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import { isAddress, recoverMessageAddress, type Address } from "viem";
 import { HolderDividendsPanel } from "@/components/HolderDividendsPanel";
+import { resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
-import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady } from "@/lib/config";
+import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
+import { plainActionError } from "@/lib/formErrors";
+import { FEE_ROUTER_ADDRESS, LP_LOCKER_ADDRESS, contractsReady, mergeCollectTokens, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
 import { formatOkb, formatTokens, formatUsdCompact, pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import {
@@ -20,11 +26,14 @@ import {
   type LocalProfile,
 } from "@/lib/profile";
 import { feeRouterAbi, lpLockerAbi } from "@/lib/abi";
+import { QUOTE_ASSETS, quoteKind } from "@/lib/quotes";
+import { formatQuote } from "@/lib/format";
 import { preflightContract } from "@/lib/preflight";
 import {
   getPublicClient,
   readCreatorFeeShares,
   readCreatorFees,
+  readCreatorQuoteFees,
   readLaunchpadState,
   readOkbBalance,
   readTokenBalance,
@@ -38,6 +47,9 @@ import { CHAINS, explorerAddressUrl, viemChainFor } from "@/lib/chains";
 
 type Tab = "created" | "holdings" | "fees" | "activity";
 
+
+/** ERC-20 quote assets that can hold creator fees (everything except native OKB / WOKB). */
+
 export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const wallet = useWalletSession();
   const target = rawAddress ?? wallet.account ?? "";
@@ -49,6 +61,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const [holdings, setHoldings] = useState<{ token: TokenRow; balance: bigint }[]>([]);
   const [feeShares, setFeeShares] = useState<{ token: Address; creatorShare: bigint }[]>([]);
   const [claimable, setClaimable] = useState(0n);
+  const [claimableQuotes, setClaimableQuotes] = useState<{ symbol: string; decimals: number; amount: bigint }[]>([]);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [balance, setBalance] = useState(0n);
   const [deployed, setDeployed] = useState(false);
@@ -58,6 +71,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
+  const [claimNote, setClaimNote] = useState<ActionNote>(null);
+  const [claimBusy, setClaimBusy] = useState(false);
+  const claimLock = useRef(false);
 
   useEffect(() => {
     if (!address) return;
@@ -84,10 +100,13 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         if (cancelled) return;
         setDeployed(state.deployed);
         setReady(true);
-        setTokens(state.tokens);
+        // Internal pre-launch verification tokens stay off profile pages, including when the
+        // snapshot API is unavailable and the browser reads the launchpad directly.
+        const publicTokens = visibleExploreTokens(state.tokens);
+        setTokens(publicTokens);
         setBalance(okb);
         const held: { token: TokenRow; balance: bigint }[] = [];
-        for (const token of state.tokens) {
+        for (const token of publicTokens) {
           try {
             const bal = await readTokenBalance(wallet.chainKey, token.address, address);
             if (bal > 0n) held.push({ token, balance: bal });
@@ -99,12 +118,12 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         const [shares, fees, trades] = await Promise.all([
           readCreatorFeeShares(wallet.chainKey, address).catch(() => []),
           readCreatorFees(wallet.chainKey, address).catch(() => 0n),
-          readTradeTape(wallet.chainKey, state.tokens).catch(() => []),
+          readTradeTape(wallet.chainKey, publicTokens).catch(() => []),
         ]);
         if (cancelled) return;
         setFeeShares(shares);
         setClaimable(fees);
-        setTape(trades.filter((item) => item.trader.toLowerCase() === address.toLowerCase()));
+        setTape(visibleExploreTape(trades.filter((item) => item.trader.toLowerCase() === address.toLowerCase())));
       } catch {
         if (!cancelled) {
           setReady(true);
@@ -160,17 +179,66 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     }
   }
 
+  const refreshClaimableQuotes = useCallback(async (blockNumber?: bigint) => {
+    if (!address || !contractsReady(wallet.chainKey) || !FEE_ROUTER_ADDRESS) {
+      setClaimableQuotes([]);
+      return;
+    }
+    const { rows } = await readCreatorQuoteFees(wallet.chainKey, address, blockNumber);
+    setClaimableQuotes(rows.map((r) => ({ symbol: r.symbol, decimals: r.decimals, amount: r.amount })));
+  }, [address, wallet.chainKey]);
+
+  useEffect(() => {
+    void refreshClaimableQuotes();
+  }, [refreshClaimableQuotes]);
+
+  function note(message: string, tone: "info" | "success" | "error" = "success") {
+    setClaimNote({ tone, message });
+  }
+
   async function collectAndClaim() {
     if (!own || !wallet.account || !wallet.walletClient || !wallet.provider) {
-      return setStatus("Connect this wallet to collect and claim fees.");
+      wallet.openLogin(); note("Connect this wallet to collect and claim fees.", "error"); return;
     }
     if (!contractsReady(wallet.chainKey) || !LP_LOCKER_ADDRESS || !FEE_ROUTER_ADDRESS) {
-      return setStatus("Fee claiming is not active on this network yet.");
+      note("Fee claiming is not active on this network yet.", "error"); return;
     }
+    if (claimLock.current) return;
+    claimLock.current = true;
+    setClaimBusy(true);
+    note("Checking your fees…", "info");
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const client = getPublicClient(wallet.chainKey);
-      for (const token of feeTokens) {
+      // Collect from the launchpad's full token list so fees on tokens that are not
+      // listed publicly (internal verification tokens) can still be collected here.
+      // Merge rather than replace: an incomplete chain read (empty or partial list without an
+      // error) must not drop fee tokens this profile already loaded.
+      let collectTokens = feeTokens;
+      try {
+        const fullState = await readLaunchpadState(wallet.chainKey);
+        const chainFeeTokens = fullState.tokens.filter(
+          (token) => token.feeRecipient.toLowerCase() === wallet.account!.toLowerCase(),
+        );
+        collectTokens = mergeCollectTokens(feeTokens, chainFeeTokens);
+      } catch {
+        /* fall back to the tokens already loaded for this profile */
+      }
+      for (const token of collectTokens) {
+        const div = await resolveDividendPool(wallet.chainKey, token).catch(() => ({ enabled: false, pool: null, deployed: false }));
+        if (div.enabled && div.deployed && div.pool) {
+          try {
+            await syncDividendPoolRewards({
+              chainKey: wallet.chainKey,
+              walletClient: wallet.walletClient,
+              account: wallet.account,
+              pool: div.pool,
+            });
+          } catch {
+            continue;
+          }
+          continue;
+        }
         try {
           await preflightContract(client, {
             account: wallet.account,
@@ -182,6 +250,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         } catch {
           continue;
         }
+        const gas = await bufferedContractGas(client, { account: wallet.account, address: LP_LOCKER_ADDRESS as Address, abi: lpLockerAbi, functionName: "collectFeesForToken", args: [token.address] });
         const hash = await wallet.walletClient.writeContract({
           account: wallet.account,
           chain: viemChainFor(wallet.chainKey),
@@ -189,26 +258,95 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           abi: lpLockerAbi,
           functionName: "collectFeesForToken",
           args: [token.address],
+          gas,
         });
-        await client.waitForTransactionReceipt({ hash });
+        await waitForSuccessfulReceipt(client, hash, "Transaction");
       }
-      await preflightContract(client, {
-        account: wallet.account,
+      let claimed = 0;
+      let lastClaimBlock: bigint | undefined;
+      const okbClaimable = (await client.readContract({
         address: FEE_ROUTER_ADDRESS as Address,
         abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      const claimHash = await wallet.walletClient.writeContract({
-        account: wallet.account,
-        chain: viemChainFor(wallet.chainKey),
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      await client.waitForTransactionReceipt({ hash: claimHash });
-      setStatus("Creator fees collected and claimed.");
+        functionName: "creatorFees",
+        args: [wallet.account],
+      })) as bigint;
+      if (okbClaimable > 0n) {
+        await preflightContract(client, {
+          account: wallet.account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+        });
+        const gas = await bufferedContractGas(client, { account: wallet.account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFees" });
+        const claimHash = await wallet.walletClient.writeContract({
+          account: wallet.account,
+          chain: viemChainFor(wallet.chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+          gas,
+        });
+        const claimReceipt = await waitForSuccessfulReceipt(client, claimHash, "Claim");
+        lastClaimBlock = claimReceipt.blockNumber;
+        setClaimable(0n);
+        claimed += 1;
+      }
+      // Tokens paired with an ERC-20 quote accrue creator fees in that quote token (batched in one multicall).
+      const { rows: quoteRows, failed: quoteReadFailed } = await readCreatorQuoteFees(wallet.chainKey, wallet.account);
+      for (const quote of quoteRows) {
+        await preflightContract(client, {
+          account: wallet.account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote.address],
+        });
+        const gas = await bufferedContractGas(client, { account: wallet.account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFeesQuote", args: [quote.address] });
+        const quoteClaimHash = await wallet.walletClient.writeContract({
+          account: wallet.account,
+          chain: viemChainFor(wallet.chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote.address],
+          gas,
+        });
+        const quoteReceipt = await waitForSuccessfulReceipt(client, quoteClaimHash, "Claim");
+        lastClaimBlock = quoteReceipt.blockNumber;
+        setClaimableQuotes((prev) => prev.filter((item) => item.symbol !== quote.symbol));
+        claimed += 1;
+      }
+      note(
+        quoteReadFailed
+          ? claimed > 0
+            ? "Creator fees claimed, but some quote-token fee balances could not be read. Try claiming again in a moment."
+            : "Pool fees collected, but some quote-token fee balances could not be read. Try claiming again in a moment."
+          : claimed > 0
+            ? "Creator fees collected and claimed."
+            : "Pool fees collected. No creator fees are claimable yet.",
+      );
+      try {
+        await refreshClaimableQuotes(lastClaimBlock);
+      } catch {
+        /* best-effort post-claim UI refresh */
+      }
+      try {
+        const okbAfter = (await client.readContract({
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "creatorFees",
+          args: [wallet.account],
+          ...(lastClaimBlock !== undefined ? { blockNumber: lastClaimBlock } : {}),
+        })) as bigint;
+        setClaimable(okbAfter);
+      } catch {
+        /* best-effort post-claim UI refresh */
+      }
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Could not claim creator fees."));
+      note(plainActionError(err, "Collecting and claiming fees failed. Try again."), "error");
+    } finally {
+      claimLock.current = false;
+      setClaimBusy(false);
     }
   }
 
@@ -582,17 +720,31 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                       <p className="mt-1 text-xs text-mute">
                         Creators earn 70% of collected trading fees in OKB.
                       </p>
+                      {claimableQuotes.length > 0 ? (
+                        <div className="mt-2 text-sm tabular text-white" data-testid="claimable-quote-fees">
+                          {claimableQuotes.map((row) => (
+                            <div key={row.symbol}>
+                              {formatQuote(row.amount, row.decimals)} {row.symbol}
+                            </div>
+                          ))}
+                          <p className="mt-1 text-xs text-mute">Fees from tokens paired with an ERC-20 quote, paid in that quote.</p>
+                        </div>
+                      ) : null}
                     </div>
                     {own ? (
                       <button
                         type="button"
                         className="shrink-0 rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover"
-                        onClick={collectAndClaim}
+                        onClick={() => void collectAndClaim()}
+                        disabled={claimBusy}
+                        aria-busy={claimBusy}
+                        data-testid="profile-claim"
                       >
-                        Collect & Claim
+                        {claimBusy ? "Collecting & claiming…" : "Collect & Claim"}
                       </button>
                     ) : null}
                   </div>
+                  <ActionFeedback note={claimNote} testId="profile-claim-feedback" />
 
                   {feeTokens.length === 0 ? (
                     <Empty
@@ -625,8 +777,19 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                               </div>
                             </Link>
                             <div className="text-right">
-                              <div className="tabular text-sm font-semibold text-[#00E38A]">{formatOkb(share)} OKB</div>
-                              <div className="text-[11px] text-mute">Accrued share</div>
+                              {quoteKind(token.quote) !== "okb" && share === 0n ? (
+                                <>
+                                  <div className="tabular text-sm font-semibold text-[#00E38A]">
+                                    {token.quoteSymbol || "Quote"} fees
+                                  </div>
+                                  <div className="text-[11px] text-mute">Accrued in {token.quoteSymbol || "quote asset"}</div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="tabular text-sm font-semibold text-[#00E38A]">{formatOkb(share)} OKB</div>
+                                  <div className="text-[11px] text-mute">Accrued share</div>
+                                </>
+                              )}
                             </div>
                           </li>
                         );
@@ -807,3 +970,4 @@ function Empty({
     </div>
   );
 }
+

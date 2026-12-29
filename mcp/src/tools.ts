@@ -17,10 +17,10 @@ import {
   buildPartnerLaunchPlan,
   createOkpadPublicClient,
   directLaunchFactoryAbi,
-  encodeClaimAllDividends,
-  encodeStakeDividendTokens,
+  encodeBatchClaimForDividends,
+  encodeClaimDividends,
+  encodeClaimForDividends,
   encodeSyncDividendRewards,
-  encodeUnstakeDividendTokens,
   getProtocolSnapshot,
   holderDividendFactoryAbi,
   getDividendPoolForToken,
@@ -171,14 +171,15 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     name: "okpad_build_dividend_tx",
     description:
-      "Build unsigned calldata for a HolderDividendPool action: stake, unstake, claimAll, or syncRewards. Provide the pool address, or a token address to resolve its pool. Never signs or sends.",
+      "Build unsigned calldata for an automatic HolderDividendPool action: claim (fallback pull by the holder), claimFor (permissionless push to one holder), batchClaimFor (permissionless push to many holders), or syncRewards (collect LP fees, pull from FeeRouter, and close the payout round when the 5-minute minimum window has elapsed). For dividend tokens, only the pool may collect LP fees, so always use syncRewards instead of LpLocker.collectFeesForToken. Holders earn automatically by holding; there is no staking. Never signs or sends.",
     inputSchema: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["stake", "unstake", "claimAll", "syncRewards"] },
+        action: { type: "string", enum: ["claim", "claimFor", "batchClaimFor", "syncRewards"] },
         pool: { ...addressSchema, description: "HolderDividendPool address" },
         token: { ...addressSchema, description: "Launch token address (pool resolved via HolderDividendFactory)" },
-        amount: uintString("Token amount in wei (required for stake and unstake)"),
+        holder: { ...addressSchema, description: "Holder address (required for claimFor)" },
+        holders: { type: "array", items: addressSchema, description: "Holder addresses (required for batchClaimFor)" },
       },
       required: ["action"],
       additionalProperties: false,
@@ -260,13 +261,13 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     name: "okpad_get_dividend_pool",
     description:
-      "Read live HolderDividendPool state on X Layer Mainnet (196) for any launch token (or pool address) plus optional holder account: deployed status, totalStaked, userStake, pendingDividends, totalDistributed, and per-asset breakdown.",
+      "Read live automatic HolderDividendPool state on X Layer Mainnet (196) for any launch token (or pool address) plus optional holder account: deployed status, fee sharing reward asset, rounds paid, last round amount, amount waiting for the next round, eligible balance, pending dividends, and totals.",
     inputSchema: {
       type: "object",
       properties: {
         token: { ...addressSchema, description: "Launch token address (resolves pool via HolderDividendFactory)" },
         pool: { ...addressSchema, description: "HolderDividendPool address (optional when token is provided)" },
-        account: { ...addressSchema, description: "Optional holder wallet address to query stake and pending dividends" },
+        account: { ...addressSchema, description: "Optional holder wallet address to query eligible balance and pending dividends" },
         asset: { ...addressSchema, description: "Optional reward asset address (defaults to native OKB 0x000...000)" },
       },
       additionalProperties: false,
@@ -654,8 +655,8 @@ async function buildLaunchTx(args: Args) {
 
 async function buildDividendTx(args: Args) {
   const action = requireString(args, "action");
-  if (!["stake", "unstake", "claimAll", "syncRewards"].includes(action)) {
-    throw new ToolInputError("action must be one of stake, unstake, claimAll, syncRewards");
+  if (!["claim", "claimFor", "batchClaimFor", "syncRewards"].includes(action)) {
+    throw new ToolInputError("action must be one of claim, claimFor, batchClaimFor, syncRewards");
   }
   let pool = optionalAddress(args, "pool");
   const token = optionalAddress(args, "token");
@@ -683,14 +684,27 @@ async function buildDividendTx(args: Args) {
   }
 
   let data: Hex;
-  let amount: bigint | undefined;
-  if (action === "stake" || action === "unstake") {
-    if (args.amount === undefined) throw new ToolInputError(`amount is required for ${action}`);
-    amount = parseUint(args.amount, "amount");
-    if (amount === 0n) throw new ToolInputError("amount must be greater than 0");
-    data = action === "stake" ? encodeStakeDividendTokens(amount) : encodeUnstakeDividendTokens(amount);
+  let holder: Address | null = null;
+  let holders: Address[] | null = null;
+  if (action === "claim") {
+    data = encodeClaimDividends();
+  } else if (action === "claimFor") {
+    const h = optionalAddress(args, "holder");
+    if (!h) throw new ToolInputError("holder is required for claimFor");
+    holder = h;
+    data = encodeClaimForDividends(h);
+  } else if (action === "batchClaimFor") {
+    const list = args.holders;
+    if (!Array.isArray(list) || list.length === 0) throw new ToolInputError("holders must be a non-empty array for batchClaimFor");
+    holders = list.map((item, i) => {
+      if (typeof item !== "string" || !isAddress(item, { strict: false })) {
+        throw new ToolInputError("holders[" + i + "] must be a 0x-prefixed 20-byte address");
+      }
+      return getAddress(item);
+    });
+    data = encodeBatchClaimForDividends(holders);
   } else {
-    data = action === "claimAll" ? encodeClaimAllDividends() : encodeSyncDividendRewards();
+    data = encodeSyncDividendRewards();
   }
 
   return {
@@ -699,12 +713,13 @@ async function buildDividendTx(args: Args) {
     pool,
     poolSource,
     token: token ?? null,
-    amount: amount ?? null,
-    tx: { to: pool, data, value: 0n, valueHex: "0x0", chainId: XLAYER_MAINNET_CHAIN_ID },
-    approvalNote:
-      action === "stake"
-        ? "Approve the HolderDividendPool to spend the launch token before staking (ERC-20 approve)."
-        : null,
+    holder,
+    holders,
+    tx: { to: pool, data, value: 0n, valueHex: "0x0", chainId: XLAYER_MAINNET_CHAIN_ID, ...(action === "syncRewards" ? { recommendedMinGas: 2_000_000n } : {}) },
+    note:
+      action === "syncRewards"
+        ? "Permissionless: collects LP fees, pulls from FeeRouter, and closes the current payout round once the 5-minute minimum window has elapsed (calling earlier still syncs fees without closing the round). For dividend tokens, only the pool may collect LP fees."
+        : "Holders earn automatically. claim is the fallback pull; claimFor and batchClaimFor push payouts to the holders themselves.",
   };
 }
 
@@ -832,7 +847,7 @@ async function getDividendPool(args: Args) {
   const { result, rpcUrl } = await withRpcFailover(async (client) => {
     const lookup = token ? await getDividendPoolForToken(token, { client }) : null;
     const targetPool = poolArg ?? lookup!.pool;
-    const state = await getDividendPoolState(targetPool, account, { client, asset });
+    const state = await getDividendPoolState(targetPool, account, { client });
     return { lookup, state };
   });
 
@@ -848,16 +863,26 @@ async function getDividendPool(args: Args) {
     predictedPool: lookup?.predictedPool ?? null,
     feeRouter: state.feeRouter,
     account: state.account,
-    totalStaked: state.totalStaked,
-    userStake: state.userStake,
-    userLastStakeBlock: state.userLastStakeBlock,
+    feeSharing: "automatic: holders earn by holding; paid in rounds based on how much and how long they hold; no staking",
+    rewardAsset: state.rewardAsset,
+    roundsPaid: state.roundsPaid,
+    lastRoundAmount: state.currentRound?.lastRoundAmount ?? state.stream?.lastRoundAmount ?? 0n,
+    waitingForNextRound: state.undistributed + state.uncollectedFeeRouter,
+    minRoundReward: state.minRoundReward,
+    uncollectedFeeRouter: state.uncollectedFeeRouter,
+    roundStart: state.currentRound?.roundStart ?? state.stream?.roundStart ?? 0n,
+    earliestClose: state.currentRound?.earliestClose ?? state.stream?.earliestClose ?? 0n,
+    currentRound: state.currentRound,
+    roundWeight: state.roundWeight,
+    failedPayout: state.failedPayout,
+    totalEligibleSupply: state.totalEligibleSupply,
+    eligibleBalance: state.eligibleBalance,
+    accountExcluded: state.accountExcluded,
     pendingDividends: state.pendingDividends,
     totalDistributed: state.totalDistributed,
     totalReceived: state.totalReceived,
     totalClaimed: state.totalClaimed,
     undistributed: state.undistributed,
-    rewardAssets: state.rewardAssets,
-    assets: state.assets,
   };
 }
 
@@ -919,3 +944,5 @@ export async function callTool(name: string, rawArgs: unknown): Promise<unknown>
 export function jsonReplacer(_key: string, value: unknown): unknown {
   return typeof value === "bigint" ? value.toString() : value;
 }
+
+

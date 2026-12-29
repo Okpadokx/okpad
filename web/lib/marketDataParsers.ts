@@ -49,7 +49,7 @@ export type TokenHolder = {
 
 export const ZERO_ADDR = "0x0000000000000000000000000000000000000000" as const;
 export const DEAD_ADDRESS = "0x000000000000000000000000000000000000dEaD" as const;
-export const DEFAULT_LP_LOCKER = "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb" as const;
+export const DEFAULT_LP_LOCKER = "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060" as const;
 
 export function parseTimeframe(raw?: string | null): Timeframe {
   const normalized = typeof raw === "string" ? raw.trim().toLowerCase() : "";

@@ -1,0 +1,73 @@
+/** Minimal ABIs used by the keeper (V1.5 contracts, synced with auto-buyback bbc6559). */
+import { parseAbi } from "viem";
+
+export const factoryAbi = parseAbi([
+  "function tokenCount() view returns (uint256)",
+  "function tokenAt(uint256 index) view returns (address)",
+  "function feeRecipientOf(address token) view returns (address)",
+  "function quoteOf(address token) view returns (address)",
+  "function allowedQuoteCount() view returns (uint256)",
+  "function allowedQuotes(uint256 index) view returns (address)",
+  "function dividendFactory() view returns (address)",
+  "function wokb() view returns (address)",
+  "function getTokenInfo(address token) view returns ((address token, address creator, address feeRecipient, string name, string symbol, string metadataURI, uint256 createdAt, address pool, uint256 positionId, uint256 startingMcOkb, bool tokenIsToken0, address quote, uint256 startingMc, uint16 extraTaxBps, uint8 quoteDecimals))",
+]);
+
+export const dividendFactoryAbi = parseAbi([
+  "function poolOf(address launchToken) view returns (address)",
+  "function predictPool(address launchToken) view returns (address)",
+  "function poolCount() view returns (uint256)",
+  "function poolAt(uint256 index) view returns (address)",
+  "event PoolDeployed(address indexed launchToken, address indexed pool, address indexed v3Pool, address rewardAsset)",
+]);
+
+export const lpLockerAbi = parseAbi([
+  "function collectFeesForToken(address token) returns (uint256 routedOkb)",
+  "function positionOf(address token) view returns (uint256)",
+  "function pendingTokenFees(address token) view returns (uint256)",
+  "error NothingToCollect()",
+  "error UnknownToken()",
+]);
+
+export const feeRouterAbi = parseAbi([
+  "function creatorFees(address recipient) view returns (uint256)",
+  "function creatorFeesQuote(address recipient, address quote) view returns (uint256)",
+  "function treasuryFees() view returns (uint256)",
+  "function treasuryFeesQuote(address quote) view returns (uint256)",
+  "function claimTreasuryFees()",
+  "function claimTreasuryFeesQuote(address quote)",
+  "function mainToken() view returns (address)",
+  "function TARGET_ORACLE_CARDINALITY() view returns (uint16)",
+  "function DEFAULT_ORACLE_CARDINALITY() view returns (uint16)",
+  "function pendingBuybackOKB() view returns (uint256)",
+  "function pendingBuybackQuote(address quote) view returns (uint256)",
+  "function canPokeBuyback() view returns (bool ready, uint256 clipAmount, uint256 nextEligibleTime)",
+  "function nextBuybackAmount() view returns (uint256)",
+  "function buybackCallerReward() view returns (uint256)",
+  "function quoteConversionRoutes(address quote) view returns (address intermediate, uint24 poolFee, uint24 secondPoolFee, uint16 maxDeviationBps, uint64 lastConvertTime, uint256 minQuoteAmount, uint256 maxQuoteAmount)",
+  "function growMainPoolOracle(uint16 targetCardinality)",
+  "function pokeBuyback() returns (uint256 okbSpent, uint256 tokensBurned, uint256 callerReward)",
+  "function convertQuoteToBuyback(address quote) returns (uint256 quoteSpent, uint256 okbAdded, uint256 callerReward)",
+  "error NothingToClaim()",
+  "error MainTokenNotLocked()",
+  "error CooldownNotElapsed()",
+  "error BelowBuybackThreshold()",
+  "error PartialFillTooSmall()",
+  "error TwapUnavailable()",
+  "error PriceOutOfRange()",
+  "error QuoteRouteNotConfigured()",
+  "error Slippage()",
+  "error NoRoute()",
+]);
+
+export const v3PoolOracleAbi = parseAbi([
+  "function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint8 feeProtocol, bool unlocked)",
+]);
+
+export const erc20Abi = parseAbi([
+  "function balanceOf(address account) view returns (uint256)",
+  "function decimals() view returns (uint8)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+]);
+
+export const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";

@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
@@ -51,18 +52,21 @@ contract V1_4InternalReviewRegressionsTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(swapRouter), address(v3Factory));
         locker = new LpLocker(owner, address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner, address(feeRouter), address(locker), address(npm), address(v3Factory), address(swapRouter), address(wokb)
-        );
+        , address(_tokenDeployer));
+        vm.prank(owner);
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        divFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(factory), address(locker), address(swapRouter), address(npm), address(v3Factory), address(wokb));
 
         vm.startPrank(owner);
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         feeRouter.setTaxRouter(address(taxRouter));
+        divFactory.setTaxRouter(address(taxRouter));
         factory.setDividendFactory(address(divFactory));
-        feeRouter.setBuybackExecutor(executor);
         factory.setQuote(address(quote), true, 6, 3_000e6, 9_375e6, 18_750e6);
         vm.stopPrank();
 
@@ -102,9 +106,14 @@ contract V1_4InternalReviewRegressionsTest is Test {
         assertTrue(divPool != address(0), "dividend pool attached");
         assertEq(factory.feeRecipientOf(token), divPool, "feeRecipient is dividend pool");
 
-        // Park 100_000 tokens of fees
+        // Outsider/attacker cannot collect LP fees early on a dividend token
         _accrueTokenFees(token, posId, address(wokb), 100_000 ether);
         vm.prank(attacker);
+        vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.collectFees(posId);
+
+        // Dividend pool collects and parks 100_000 tokens of fees (TWAP unavailable on fresh mock pool)
+        vm.prank(divPool);
         locker.collectFees(posId);
         assertEq(locker.pendingTokenFees(token), 100_000 ether);
 
@@ -113,22 +122,26 @@ contract V1_4InternalReviewRegressionsTest is Test {
         int24 preDumpTick = token < address(wokb) ? int24(-85_172) : int24(85_172);
         pool.setTwapWithAge(preDumpTick, 180);
 
-        // Creator tries to force-sell at depressed price with minQuoteOut=1 -> MUST revert Slippage
+        // Creator has 0% fee share on a dividend token and cannot call swapPendingTokenFees at all
         vm.prank(creator);
+        vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.swapPendingTokenFees(token, 100_000 ether, 1);
+
+        // Even the dividend pool itself cannot bypass TWAP at depressed price (full or chunked) -> MUST revert Slippage
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.Slippage.selector);
         locker.swapPendingTokenFees(token, 100_000 ether, 1);
 
-        // Even splitting into tiny chunks at depressed price MUST revert Slippage
-        vm.prank(creator);
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.Slippage.selector);
         locker.swapPendingTokenFees(token, 1_000 ether, 1);
 
-        // Once price recovers to fair TWAP (1e-4 OKB/token), chunked recovery succeeds and routes 70% to dividend pool
+        // Once price recovers to fair TWAP (1e-4 OKB/token), chunked recovery by divPool succeeds and routes 70% to dividend pool
         int24 fairTick = token < address(wokb) ? int24(-92_103) : int24(92_103);
         pool.setTwapWithAge(fairTick, 180);
 
         uint256 divFeesBefore = feeRouter.creatorFees(divPool);
-        vm.prank(creator);
+        vm.prank(divPool);
         uint256 out1 = locker.swapPendingTokenFees(token, 50_000 ether, 1);
         assertEq(out1, 5 ether);
         assertEq(locker.pendingTokenFees(token), 50_000 ether);
@@ -142,7 +155,9 @@ contract V1_4InternalReviewRegressionsTest is Test {
         (address token, uint256 posId,) = factory.launchQuoted{value: 0.01 ether}(
             "Fresh", "FRSH", "ipfs://fresh", address(divFactory), 0, bytes32("fresh-m1"), 0, address(wokb), 0, 0
         );
+        address divPool = divFactory.poolOf(token);
         _accrueTokenFees(token, posId, address(wokb), 50_000 ether);
+        vm.prank(divPool);
         locker.collectFees(posId);
 
         // 45s oracle age (< MIN_TWAP_WINDOW = 60s) -> twapAvailable == false
@@ -151,10 +166,14 @@ contract V1_4InternalReviewRegressionsTest is Test {
         pool.setTwapWithAge(fairTick, 45);
 
         vm.prank(creator);
+        vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
+        locker.swapPendingTokenFees(token, 10_000 ether, 1);
+
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.TwapUnavailable.selector);
         locker.swapPendingTokenFees(token, 10_000 ether, 1);
 
-        vm.prank(creator);
+        vm.prank(divPool);
         vm.expectRevert(LpLocker.TwapUnavailable.selector);
         locker.collectFees(posId, 1);
 
@@ -230,17 +249,12 @@ contract V1_4InternalReviewRegressionsTest is Test {
         vm.prank(address(locker));
         feeRouter.routeFee{value: 2 ether}(mainToken, creator);
 
-        // Attacker cannot trigger buyback
+        // No unguarded executor bypass: pokeBuyback enforces TWAP guard
         vm.prank(attacker);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurn(0.1 ether, 1);
+        vm.expectRevert(FeeRouter.TwapUnavailable.selector);
+        feeRouter.pokeBuyback();
 
-        // Zero minTokensOut rejected even for executor
-        vm.prank(executor);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurn(0.1 ether, 0);
-
-        // Rigged quote route (wrong terminal token) rejected
+        // Rigged quote route cannot be configured by attacker or without canonical pools
         vm.prank(creator);
         (address usdcTok,,) = factory.launchQuoted{value: 0.01 ether}(
             "UsdcRev", "UREV", "ipfs://urev", creator, 0, bytes32("urev-1"), 0, address(quote), 0, 0
@@ -251,9 +265,12 @@ contract V1_4InternalReviewRegressionsTest is Test {
         feeRouter.routeFeeToken(usdcTok, creator, address(quote), 1_000e6);
         vm.stopPrank();
 
-        bytes memory riggedPath = abi.encodePacked(address(quote), uint24(500), address(attacker));
-        vm.prank(executor);
-        vm.expectRevert(FeeRouter.InvalidRoute.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 100e6, riggedPath, 1, 1);
+        vm.prank(attacker);
+        vm.expectRevert();
+        feeRouter.setQuoteConversionRoute(address(quote), 500, address(attacker), 500, 100, 1e6, 100e6);
+
+        vm.prank(owner);
+        vm.expectRevert(FeeRouter.InvalidIntermediate.selector);
+        feeRouter.setQuoteConversionRoute(address(quote), 500, address(attacker), 500, 100, 1e6, 100e6);
     }
 }

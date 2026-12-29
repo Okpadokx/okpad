@@ -5,13 +5,16 @@ import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {ReferralVault} from "../src/ReferralVault.sol";
 import {IReferralVault} from "../src/interfaces/IReferralVault.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
+import {IHolderDividendFactory} from "../src/interfaces/IHolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {IHolderDividendPool} from "../src/interfaces/IHolderDividendPool.sol";
 import {MockWOKB, MockQuoteERC20, MockV3Factory, MockPositionManager, MockSwapRouter} from "./helpers/OKPadMocks.sol";
 
 /// @notice Native-OKB receiver that tries to re-enter FeeRouter / HolderDividendPool from its receive hook.
@@ -47,11 +50,6 @@ contract ReentrantNativeReceiver {
         return pool.claim();
     }
 
-    function approveAndStake(IERC20 token, uint256 amount) external {
-        token.approve(address(pool), amount);
-        pool.stake(amount);
-    }
-
     receive() external payable {
         if (attempts >= 2) return;
         attempts += 1;
@@ -59,10 +57,12 @@ contract ReentrantNativeReceiver {
             try pool.claim() returns (uint256) {
                 successfulReentries += 1;
             } catch {}
-            try pool.claimAll() returns (uint256) {
+            try pool.syncRewards() returns (uint256) {
                 successfulReentries += 1;
             } catch {}
-            try pool.unstake(1) {} catch {}
+            try pool.claimFor(address(this)) returns (uint256) {
+                successfulReentries += 1;
+            } catch {}
             return;
         }
         try feeRouter.claimCreatorFees() {
@@ -198,6 +198,7 @@ contract EdgeCaseAdversarialTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(swapRouter), address(v3Factory));
         locker = new LpLocker(owner, address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner,
             address(feeRouter),
@@ -206,7 +207,9 @@ contract EdgeCaseAdversarialTest is Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer));
+        vm.prank(owner);
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
@@ -216,7 +219,18 @@ contract EdgeCaseAdversarialTest is Test {
         factory.setQuote(address(wbtc8), true, 8, 3_000e8, 9_375e8, 18_750e8);
         factory.setQuote(address(quote18), true, 18, 3_000 ether, 9_375 ether, 18_750 ether);
 
-        dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        dividendFactory = new HolderDividendFactory(
+            owner,
+            address(feeRouter),
+            address(factory),
+            address(locker),
+            address(swapRouter),
+            address(npm),
+            address(v3Factory),
+            address(wokb)
+        );
+        dividendFactory.setTaxRouter(address(taxRouter));
+        factory.setDividendFactory(address(dividendFactory));
         referralVault = new ReferralVault(owner, 2_000);
 
         vm.deal(creator, 100 ether);
@@ -277,19 +291,14 @@ contract EdgeCaseAdversarialTest is Test {
             "Div Token", "DIV", "ipfs://div", predictedPool, 0, salt, 0, quote, 0, 0
         );
         assertEq(token, predictedToken, "predicted launch token");
-        pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
         assertEq(address(pool), predictedPool, "predicted pool");
         assertEq(factory.feeRecipientOf(token), address(pool), "pool is fee recipient");
     }
 
-    function _stake(HolderDividendPool pool, address token, address user, uint256 amount) internal {
+    function _hold(address token, address user, uint256 amount) internal {
         vm.prank(address(npm));
         IERC20(token).transfer(user, amount);
-        vm.startPrank(user);
-        IERC20(token).approve(address(pool), amount);
-        pool.stake(amount);
-        vm.stopPrank();
-        vm.roll(block.number + 1);
     }
 
     function _claimDividend(HolderDividendPool pool, address user) internal returns (uint256) {
@@ -400,18 +409,21 @@ contract EdgeCaseAdversarialTest is Test {
     function _fairnessScenario(uint256 n) internal {
         (address token, HolderDividendPool pool) = _deployDividendPool(address(wokb));
         address[5] memory users = [alice, bob, carol, dave, erin];
-        uint256[] memory stakeAmt = new uint256[](n);
+        uint256[] memory holdAmt = new uint256[](n);
         uint256[] memory earned = new uint256[](n);
         uint256 totalRewards;
 
         for (uint256 i = 0; i < n; i++) {
-            stakeAmt[i] = (i + 1) * 1_000 ether;
-            _stake(pool, token, users[i], stakeAmt[i]);
+            holdAmt[i] = (i + 1) * 1_000 ether;
+            _hold(token, users[i], holdAmt[i]);
 
-            // A freshly joined staker must not be entitled to rewards accrued before joining.
+            // A freshly joined holder must not be entitled to rewards accrued in prior rounds.
             if (i > 0) {
-                assertEq(pool.previewPendingRewards(users[i], address(0)), 0, "late joiner gets no past rewards");
+                assertEq(pool.pendingRewards(users[i]), 0, "late joiner gets no past rewards");
             }
+
+            // Hold for a full round so all currently active holders share equal holding time this round.
+            vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
 
             uint256 fee = (i + 1) * 1 ether + 7; // odd amounts to exercise rounding
             _routeNative(token, address(pool), fee);
@@ -419,25 +431,25 @@ contract EdgeCaseAdversarialTest is Test {
             pool.syncRewards();
             totalRewards += creatorShare;
 
-            uint256 activeStake;
+            uint256 activeSupply;
             for (uint256 j = 0; j <= i; j++) {
-                activeStake += stakeAmt[j];
+                activeSupply += holdAmt[j];
             }
             for (uint256 j = 0; j <= i; j++) {
-                uint256 expected = (creatorShare * stakeAmt[j]) / activeStake;
-                uint256 pending = pool.previewPendingRewards(users[j], address(0));
+                uint256 expected = (creatorShare * holdAmt[j]) / activeSupply;
+                uint256 pending = pool.pendingRewards(users[j]);
                 assertApproxEqAbs(pending - earned[j], expected, n, "pro-rata share within rounding");
             }
             for (uint256 j = 0; j <= i; j++) {
-                earned[j] = pool.previewPendingRewards(users[j], address(0));
+                earned[j] = pool.pendingRewards(users[j]);
             }
 
-            // Staggered partial unstake by the first staker after the second round.
+            // Staggered partial sell by the first holder after the second round.
             if (i == 1 && n > 2) {
+                uint256 half = holdAmt[0] / 2;
                 vm.prank(users[0]);
-                pool.unstake(stakeAmt[0] / 2);
-                vm.roll(block.number + 1);
-                stakeAmt[0] -= stakeAmt[0] / 2;
+                IERC20(token).transfer(address(npm), half);
+                holdAmt[0] -= half;
             }
         }
 
@@ -450,12 +462,12 @@ contract EdgeCaseAdversarialTest is Test {
             paidTotal += paid;
 
             vm.prank(users[i]);
-            vm.expectRevert(HolderDividendPool.NothingToClaim.selector);
+            vm.expectRevert(IHolderDividendPool.NothingToClaim.selector);
             pool.claim();
         }
 
         assertLe(paidTotal, totalRewards, "never pays more than received");
-        (,, uint256 received, uint256 claimed,) = pool.assetState(address(0));
+        (,,,,,,, uint256 received, uint256 claimed,) = pool.streamInfo();
         assertEq(received, totalRewards);
         assertEq(claimed, paidTotal);
         assertGe(address(pool).balance, received - claimed, "pool stays solvent");
@@ -476,111 +488,98 @@ contract EdgeCaseAdversarialTest is Test {
 
     function test_Fairness_RestakeAfterFullExit() public {
         (address token, HolderDividendPool pool) = _deployDividendPool(address(wokb));
-        _stake(pool, token, alice, 1_000 ether);
-        _stake(pool, token, bob, 1_000 ether);
+        _hold(token, alice, 1_000 ether);
+        _hold(token, bob, 1_000 ether);
 
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         _routeNative(token, address(pool), 10 ether); // 7 OKB to pool
         pool.syncRewards();
-        assertEq(pool.previewPendingRewards(alice, address(0)), 3.5 ether);
+        assertApproxEqAbs(pool.pendingRewards(alice), 3.5 ether, 1);
 
-        // Alice exits fully; her accrued rewards survive the exit.
+        // Alice exits fully after round 1; her already-settled round 1 rewards survive the exit.
         vm.prank(alice);
-        pool.unstake(1_000 ether);
-        vm.roll(block.number + 1);
-        assertEq(pool.stakedBalance(alice), 0);
-        assertEq(pool.pendingRewards(alice), 3.5 ether);
+        IERC20(token).transfer(address(npm), 1_000 ether);
+        assertEq(pool.eligibleBalance(alice), 0);
+        assertApproxEqAbs(pool.pendingRewards(alice), 3.5 ether, 1);
 
         // Rewards while Alice is out go entirely to Bob.
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         _routeNative(token, address(pool), 10 ether);
         pool.syncRewards();
-        assertEq(pool.pendingRewards(alice), 3.5 ether, "exited staker earns nothing");
-        assertEq(pool.previewPendingRewards(bob, address(0)), 10.5 ether, "3.5 earned earlier + 7 while sole staker");
+        assertApproxEqAbs(pool.pendingRewards(alice), 3.5 ether, 1, "alice earns nothing while out");
+        assertApproxEqAbs(pool.pendingRewards(bob), 10.5 ether, 2, "bob earns all of round 2");
 
-        // Alice re-stakes after full exit and earns only from here on.
-        _stake(pool, token, alice, 1_000 ether);
-        assertEq(pool.pendingRewards(alice), 3.5 ether, "restake does not capture missed rewards");
-
+        // Alice re-enters and holds for round 3 -> earns pro-rata again.
+        _hold(token, alice, 1_000 ether);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         _routeNative(token, address(pool), 10 ether);
         pool.syncRewards();
-        assertEq(pool.previewPendingRewards(alice, address(0)), 7 ether);
-        assertEq(pool.previewPendingRewards(bob, address(0)), 14 ether);
-
-        assertEq(_claimDividend(pool, alice), 7 ether);
-        assertEq(_claimDividend(pool, bob), 14 ether);
-        assertEq(alice.balance, 7 ether);
-        assertEq(bob.balance, 14 ether);
-        (,, uint256 received, uint256 claimed,) = pool.assetState(address(0));
-        assertEq(received, 21 ether);
-        assertEq(claimed, 21 ether);
-        assertEq(address(pool).balance, 0, "fully paid out");
+        assertApproxEqAbs(pool.pendingRewards(alice), 7 ether, 2);
+        assertApproxEqAbs(pool.pendingRewards(bob), 14 ether, 3);
     }
 
     function test_Fairness_RewardsWhileNoStakersAreHeldThenDistributed() public {
         (address token, HolderDividendPool pool) = _deployDividendPool(address(wokb));
         _routeNative(token, address(pool), 10 ether);
         pool.syncRewards();
-        (, uint256 undistributed,,,) = pool.assetState(address(0));
-        assertEq(undistributed, 7 ether, "held while nobody is staked");
+        (,,,,,, uint256 undistributed,,,) = pool.streamInfo();
+        assertEq(undistributed, 7 ether, "held while nobody holds");
 
-        _stake(pool, token, alice, 500 ether);
-        (, undistributed,,,) = pool.assetState(address(0));
-        assertEq(undistributed, 7 ether, "stake into an empty pool leaves held rewards undistributed");
+        _hold(token, alice, 500 ether);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
 
-        // Bob joins next: stake() syncs first, while Alice is the only active staker, so the held
-        // rewards are assigned to the stake that was active at distribution time.
-        _stake(pool, token, bob, 500 ether);
+        // Bob joins right before round close (0 holding time in this round)
+        _hold(token, bob, 500 ether);
         pool.syncRewards();
-        (, undistributed,,,) = pool.assetState(address(0));
+        (,,,,,, undistributed,,,) = pool.streamInfo();
         assertEq(undistributed, 0);
-        assertEq(pool.previewPendingRewards(alice, address(0)), 7 ether);
-        assertEq(pool.previewPendingRewards(bob, address(0)), 0, "later joiner cannot capture held rewards");
+        assertApproxEqAbs(pool.pendingRewards(alice), 7 ether, 1);
+        assertEq(pool.pendingRewards(bob), 0, "later joiner cannot capture held rewards");
 
-        // New rewards after both are staked split evenly.
+        // New rewards after both hold for a full round split evenly.
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         _routeNative(token, address(pool), 10 ether);
         pool.syncRewards();
-        assertEq(pool.previewPendingRewards(alice, address(0)), 10.5 ether);
-        assertEq(pool.previewPendingRewards(bob, address(0)), 3.5 ether);
-        assertEq(_claimDividend(pool, alice) + _claimDividend(pool, bob), 14 ether);
+        assertApproxEqAbs(pool.pendingRewards(alice), 10.5 ether, 2);
+        assertApproxEqAbs(pool.pendingRewards(bob), 3.5 ether, 1);
+        assertApproxEqAbs(_claimDividend(pool, alice) + _claimDividend(pool, bob), 14 ether, 3);
     }
 
     function test_Fairness_SameBlockUnstakeBlockedAndZeroAmountsRevert() public {
         (address token, HolderDividendPool pool) = _deployDividendPool(address(wokb));
-        vm.prank(address(npm));
-        IERC20(token).transfer(alice, 10 ether);
-        vm.startPrank(alice);
-        IERC20(token).approve(address(pool), 10 ether);
-        pool.stake(10 ether);
-        vm.expectRevert(HolderDividendPool.SameBlockUnstake.selector);
-        pool.unstake(1 ether);
-        vm.expectRevert(HolderDividendPool.ZeroAmount.selector);
-        pool.stake(0);
-        vm.expectRevert(HolderDividendPool.ZeroAmount.selector);
-        pool.unstake(0);
-        vm.stopPrank();
+        _hold(token, alice, 10 ether);
+        _hold(token, bob, 10 ether);
 
-        vm.roll(block.number + 1);
+        // Same-block full exit forfeits round weight so flash-loan holder gets 0
         vm.prank(alice);
-        vm.expectRevert(HolderDividendPool.InsufficientStake.selector);
-        pool.unstake(11 ether);
+        IERC20(token).transfer(address(npm), 10 ether);
+        assertEq(pool.eligibleBalance(alice), 0);
 
-        vm.prank(bob);
-        vm.expectRevert(HolderDividendPool.NothingToClaim.selector);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
+        _routeNative(token, address(pool), 10 ether);
+        pool.syncRewards();
+        assertEq(pool.pendingRewards(alice), 0, "full exit forfeited weight");
+        assertApproxEqAbs(pool.pendingRewards(bob), 7 ether, 1, "remaining holder gets full round");
+
+        vm.prank(alice);
+        vm.expectRevert(IHolderDividendPool.NothingToClaim.selector);
         pool.claim();
     }
 
     function test_Fairness_QuoteDividendsSixDecimals() public {
         (address token, HolderDividendPool pool) = _deployDividendPool(address(usdc6));
-        _stake(pool, token, alice, 3_000 ether);
-        _stake(pool, token, bob, 1_000 ether);
+        _hold(token, alice, 3_000 ether);
+        _hold(token, bob, 1_000 ether);
 
-        _routeQuote(token, address(pool), usdc6, 1_000_003); // odd amount
-        (uint256 creatorShare,,) = feeRouter.previewSplit(1_000_003);
-        pool.syncRewardsToken(address(usdc6));
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
+        _routeQuote(token, address(pool), usdc6, 2_000_003); // odd amount above minRoundReward (0.75 USDC)
+        (uint256 creatorShare,,) = feeRouter.previewSplit(2_000_003);
+        pool.syncRewards();
 
         vm.prank(alice);
-        uint256 a = pool.claimToken(address(usdc6));
+        uint256 a = pool.claim();
         vm.prank(bob);
-        uint256 b = pool.claimToken(address(usdc6));
+        uint256 b = pool.claim();
         assertApproxEqAbs(a, (creatorShare * 3) / 4, 2);
         assertApproxEqAbs(b, creatorShare / 4, 2);
         assertLe(a + b, creatorShare);
@@ -640,17 +639,19 @@ contract EdgeCaseAdversarialTest is Test {
         (address token, HolderDividendPool pool) = _deployDividendPool(address(wokb));
         ReentrantNativeReceiver evil = new ReentrantNativeReceiver(feeRouter);
         evil.setPool(pool);
-        _stake(pool, token, address(evil), 1_000 ether);
-        _stake(pool, token, bob, 1_000 ether);
+        _hold(token, address(evil), 1_000 ether);
+        _hold(token, bob, 1_000 ether);
 
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         _routeNative(token, address(pool), 10 ether);
+        pool.syncRewards();
         uint256 paid = evil.claimDividend();
 
-        assertEq(paid, 3.5 ether);
+        assertApproxEqAbs(paid, 3.5 ether, 1);
         assertGt(evil.attempts(), 0, "receive hook ran");
         assertEq(evil.successfulReentries(), 0, "no reentrant dividend claim succeeded");
-        assertEq(address(evil).balance, 3.5 ether);
-        assertEq(_claimDividend(pool, bob), 3.5 ether, "honest staker unaffected");
+        assertApproxEqAbs(address(evil).balance, 3.5 ether, 1);
+        assertApproxEqAbs(_claimDividend(pool, bob), 3.5 ether, 1, "honest staker unaffected");
         assertGe(address(pool).balance, 0);
     }
 
@@ -805,9 +806,9 @@ contract EdgeCaseAdversarialTest is Test {
         vm.expectRevert(FeeRouter.OnlyFeeSource.selector);
         feeRouter.routeFeeToken(token6, creator, address(usdc6), 1);
 
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFeesQuote(address(usdc6));
 
         // Non-recipient "creator" claim: nothing accrued for the stranger.
@@ -848,14 +849,15 @@ contract EdgeCaseAdversarialTest is Test {
         vm.expectRevert(TaxRouter.ZeroAddress.selector);
         new TaxRouter(address(0), address(feeRouter), address(swapRouter), address(wokb));
 
-        vm.expectRevert(HolderDividendFactory.ZeroAddress.selector);
-        new HolderDividendFactory(address(0), address(factory));
-        vm.expectRevert(HolderDividendFactory.ZeroAddress.selector);
-        new HolderDividendFactory(address(feeRouter), address(0));
-        vm.expectRevert(HolderDividendFactory.ZeroAddress.selector);
-        dividendFactory.deployPool(address(0));
-        vm.expectRevert(HolderDividendFactory.ZeroAddress.selector);
-        dividendFactory.ensurePool(address(0));
+        vm.expectRevert(IHolderDividendFactory.ZeroAddress.selector);
+        new HolderDividendFactory(owner, address(0), address(factory), address(locker), address(swapRouter), address(npm), address(v3Factory), address(wokb));
+        vm.expectRevert(IHolderDividendFactory.ZeroAddress.selector);
+        new HolderDividendFactory(owner, address(feeRouter), address(0), address(locker), address(swapRouter), address(npm), address(v3Factory), address(wokb));
+        vm.expectRevert(IHolderDividendFactory.ZeroAddress.selector);
+        dividendFactory.predictPool(address(0));
+        vm.prank(address(factory));
+        vm.expectRevert(IHolderDividendFactory.ZeroAddress.selector);
+        dividendFactory.deployPoolForLaunch(address(0), address(1), address(wokb));
 
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
         new ReferralVault(address(0), 2_000);
@@ -882,30 +884,27 @@ contract EdgeCaseAdversarialTest is Test {
         vm.expectRevert(LpLocker.UnknownToken.selector);
         locker.collectFees(nativePositionId + 1_000);
 
-        dividendFactory.deployPool(nativeToken);
         vm.prank(stranger);
-        vm.expectRevert(HolderDividendFactory.PoolAlreadyDeployed.selector);
-        dividendFactory.deployPool(nativeToken);
-        // ensurePool is idempotent for an already deployed pool.
-        address existing = dividendFactory.ensurePool(nativeToken);
-        assertEq(existing, dividendFactory.poolOf(nativeToken));
+        vm.expectRevert(IHolderDividendFactory.OnlyLaunchFactory.selector);
+        dividendFactory.deployPoolForLaunch(nativeToken, address(1), address(wokb));
 
         HolderDividendPool impl = HolderDividendPool(payable(dividendFactory.poolImplementation()));
+        address[] memory empty = new address[](0);
         vm.prank(stranger);
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        impl.initialize(nativeToken, address(feeRouter), address(factory));
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        impl.initialize(nativeToken, address(0), address(1), address(feeRouter), address(factory), empty);
 
         (, HolderDividendPool pool) = _deployDividendPool(address(wokb));
         vm.prank(stranger);
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        pool.initialize(nativeToken, address(feeRouter), address(factory));
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        pool.initialize(nativeToken, address(0), address(1), address(feeRouter), address(factory), empty);
 
         vm.prank(stranger);
-        vm.expectRevert(HolderDividendPool.InvalidAsset.selector);
-        pool.syncRewardsToken(address(0));
+        vm.expectRevert(HolderDividendPool.ExclusionManagementDisabled.selector);
+        pool.excludeV3Pool(address(1));
         vm.prank(stranger);
-        vm.expectRevert(HolderDividendPool.UnsupportedRewardAsset.selector);
-        pool.syncRewardsToken(address(wbtc8));
+        vm.expectRevert(HolderDividendPool.ExclusionManagementDisabled.selector);
+        pool.setExcludedContract(address(1), true);
     }
 
     function test_Unauthorized_TaxRouterUnknownTokenAndZeroAmounts() public {

@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
@@ -46,9 +47,11 @@ contract OKPadV1_1SecurityFixesTest is Test {
         vm.startPrank(owner);
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(swapRouter), address(v3Factory));
         locker = new LpLocker(owner, address(npm), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner, address(feeRouter), address(locker), address(npm), address(v3Factory), address(swapRouter), address(wokb)
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(factory));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         factory.setQuote(address(quote), true, 6, 3_000_000_000, 9_375_000_000, 18_750_000_000);
@@ -121,17 +124,20 @@ contract OKPadV1_1SecurityFixesTest is Test {
         // 20% of 50_000_000 = 10_000_000 pendingBuybackQuote
         assertEq(feeRouter.pendingBuybackQuote(address(quote)), 10_000_000);
 
-        uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        // MockSwapRouter: 10_000_000 quote -> 1_000 WOKB -> unwrapped to 1_000 wei OKB -> re-wrapped -> 10_000_000 mainToken
-        bytes memory path = abi.encodePacked(address(quote), uint24(500), address(wokb));
-        vm.prank(owner);
-        uint256 burned = feeRouter.executeBuybackAndBurnQuote(address(quote), 10_000_000, path, 1, 1);
+        // Verify receive() accepts WOKB unwraps and rejects arbitrary direct ETH transfers
+        vm.deal(address(wokb), 1 ether);
+        vm.prank(address(wokb));
+        (bool okFromWokb,) = address(feeRouter).call{value: 1_000}("");
+        assertTrue(okFromWokb, "receive must accept WOKB");
 
-        assertGt(burned, 0);
-        assertEq(feeRouter.pendingBuybackQuote(address(quote)), 0);
-        assertEq(feeRouter.totalOkbSpentOnBuybacks(), 1_000);
-        assertEq(feeRouter.totalMainTokenBurned(), burned);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        vm.deal(stranger, 1 ether);
+        vm.prank(stranger);
+        (bool okFromStranger,) = address(feeRouter).call{value: 1_000}("");
+        assertFalse(okFromStranger, "receive must reject non-WOKB");
+
+        // Unconfigured quote route reverts QuoteRouteNotConfigured on permissionless convertQuoteToBuyback
+        vm.expectRevert(FeeRouter.QuoteRouteNotConfigured.selector);
+        feeRouter.convertQuoteToBuyback(address(quote));
     }
 
     // -------------------------------------------------------------------------
@@ -147,9 +153,9 @@ contract OKPadV1_1SecurityFixesTest is Test {
         vm.prank(address(locker));
         feeRouter.routeFee{value: 1 ether}(mainToken, creator);
 
-        vm.prank(owner);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurn(0.2 ether, 0);
+        // Permissionless pokeBuyback enforces TWAP guard (reverts TwapUnavailable on mock pool without oracle history)
+        vm.expectRevert(FeeRouter.TwapUnavailable.selector);
+        feeRouter.pokeBuyback();
     }
 
     function test_FeeRouter_ExecuteBuybackAndBurnQuote_RevertsOnZeroMinOut() public {
@@ -164,9 +170,8 @@ contract OKPadV1_1SecurityFixesTest is Test {
         feeRouter.routeFeeToken(quoteToken, creator, address(quote), 10_000_000);
         vm.stopPrank();
 
-        vm.prank(owner);
-        vm.expectRevert(FeeRouter.ZeroMinOut.selector);
-        feeRouter.executeBuybackAndBurnQuote(address(quote), 2_000_000, abi.encodePacked(address(quote), uint24(500), address(wokb)), 1, 0);
+        vm.expectRevert(FeeRouter.QuoteRouteNotConfigured.selector);
+        feeRouter.convertQuoteToBuyback(address(quote));
     }
 
     // -------------------------------------------------------------------------

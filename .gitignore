@@ -33,3 +33,11 @@ examples/node_modules/
 
 # Generated internal verification evidence
 /security-evidence/
+
+# Keeper
+keeper/node_modules
+keeper/dist/
+keeper/.test-dist/
+keeper/keeper-data/
+keeper/node_modules
+local-e2e/

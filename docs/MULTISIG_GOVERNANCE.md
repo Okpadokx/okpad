@@ -4,28 +4,28 @@ This document defines the recommended Safe `{Wallet}` multisig + OpenZeppelin `T
 
 ---
 
-## 1. Current Ownership Posture (V1.3 Live Baseline)
+## 1. Current Ownership Posture (V1.5 Live Baseline)
 
 - **Network:** X Layer Mainnet (Chain ID `196`, RPC `https://rpc.xlayer.tech`)
 - **Current Deployer / Owner EOA:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A`
 - **Immutable Platform Treasury:** `0x3679a78B588e75877017875Da74ea62ea966239A` (hardcoded `immutable` in `FeeRouter`; cannot be changed by `owner`)
 
-Of the **6** deployed V1.3 core contracts, **3** inherit OpenZeppelin `Ownable` and **3** are completely ownerless and immutable:
+Of the **6** deployed V1.4 core contracts, **3** inherit OpenZeppelin `Ownable` and **3** are completely ownerless and immutable:
 
 | Contract | Address (Chain `196`) | Ownable? | Active Privileged Surface |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0xB168b75fb978f0133A414F75a351142eF78Af874` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
-| `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor`, `transferOwnership`, `renounceOwnership` |
-| `LpLocker` | `0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
-| `TaxRouter` | `0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E` | **No** | None — 100% immutable |
-| `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` | **No** | None — 100% immutable |
-| `HolderDividendPool` (impl) | `0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E` | **No** | None — 100% immutable (implementation locked in constructor) |
+| `DirectLaunchFactory` | `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
+| `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `setBuybackExecutor` (V1.4 only), `transferOwnership`, `renounceOwnership` |
+| `LpLocker` | `0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
+| `TaxRouter` | `0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621` | **No** | None — 100% immutable |
+| `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` | **No** | None — 100% immutable |
+| `HolderDividendPool` (impl) | `0xFA7d22B5df7Da9250552715D381dcBd3F4710a33` | **No** | None — 100% immutable (implementation locked in constructor) |
 
-> **Note on undeployed contracts:** `ReferralVault` (`contracts/src/ReferralVault.sol`, not deployed in V1.3) already uses `Ownable2Step` with `setReferralBps` and `setAuthorizedRouter`. If deployed in a future release, deploy it directly with the Safe/Timelock as `initialOwner`.
+> **Note on undeployed contracts:** `ReferralVault` (`contracts/src/ReferralVault.sol`, not deployed in V1.4) already uses `Ownable2Step` with `setReferralBps` and `setAuthorizedRouter`. If deployed in a future release, deploy it directly with the Safe/Timelock as `initialOwner`.
 
 ---
 
-## 2. Complete Privileged Function Matrix (All 6 V1.3 Contracts)
+## 2. Complete Privileged Function Matrix (All 6 V1.4 Contracts)
 
 ### 2.1 Permanently Locked or Immutable (Cannot Be Changed by Any Key)
 
@@ -35,10 +35,10 @@ Of the **6** deployed V1.3 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `LpLocker` | `setFactory(address)` | **Locked** (`factoryLocked == true`) | **Zero** — reverts with `FactoryAlreadyLocked()` |
 | `FeeRouter` | `setWiring(address, address)` | **Locked** (`wiringLocked == true`) | **Zero** — reverts with `WiringAlreadyLocked()` |
 | `FeeRouter` | `setTaxRouter(address)` | **Locked** (`taxRouterLocked == true`) | **Zero** — reverts with `TaxRouterAlreadyLocked()` |
-| `FeeRouter` | 70/10/20 fee split & `platformTreasury` | **Hardcoded `immutable` / constants** | **Zero** — owner cannot alter split or claim treasury/creator fees |
+| `FeeRouter` | 70/10/20 fee split & `platformTreasury` | **Hardcoded `immutable` / constants** | **Zero** — owner cannot alter the split or redirect treasury or creator fees |
 | `LaunchpadToken` | Supply (`1,000,000,000`), transfers, no mint/pause/blacklist | **Permanently immutable** | **Zero** — tokens are freely transferable ERC-20s |
 | `TaxRouter` | Extra launch tax cap (`<= 500` bps) & per-token tax | **Permanently immutable** | **Zero** — no owner functions exist |
-| `DirectLaunchFactory` | `setDividendFactory(address)` | **Locked** (`dividendFactoryLocked == true`, set to `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca`) | **Zero** — reverts with `DividendFactoryAlreadySet()` |
+| `DirectLaunchFactory` | `setDividendFactory(address)` | **Locked** (`dividendFactoryLocked == true`, set to `0x874383527c3d2a4284F0CeC661631B8ef2452661`) | **Zero** — reverts with `DividendFactoryAlreadySet()` |
 | `HolderDividendFactory` / `HolderDividendPool` | 100% binary creator-share routing, same-block unstake guard | **Permanently immutable** | **Zero** — no owner functions exist |
 
 ### 2.2 Active Governable Functions (Require Multisig + Timelock Protection)
@@ -48,10 +48,24 @@ Of the **6** deployed V1.3 core contracts, **3** inherit OpenZeppelin `Ownable` 
 | `DirectLaunchFactory` | `setLaunchFeeOKB(uint256)` | Changes flat OKB launch fee for **future** launches (currently `0.01 OKB`, uncapped on-chain). | A compromised EOA could set an extreme fee to DoS new launches. Does not affect existing tokens or pools. |
 | `DirectLaunchFactory` | `setQuote(address, bool, uint8, uint256, uint256, uint256)` | Adds, updates presets for, or disables quote assets for **future** launches. | A compromised EOA could disable legitimate quotes or allowlist a malicious fee-on-transfer/rebasing ERC-20 quote. |
 | `FeeRouter` | `setAndLockMainToken(address)` | **One-shot** lock setting the buyback-and-burn target token (`mainToken`). Permanently irreversible once called. | A compromised EOA could permanently lock the 20% buyback-and-burn stream to an unintended WOKB launch token. |
-| `FeeRouter` | `setBuybackExecutor(address)` | Rotates the only address allowed to run `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` (currently the deployer). | A compromised EOA could point buybacks at an address it controls; buybacks still only buy and burn the locked main token. |
+| `FeeRouter` | `setBuybackExecutor(address)` (V1.4 only; removed in V1.5) | Rotates the only address allowed to run `executeBuybackAndBurn` / `executeBuybackAndBurnQuote` (currently the deployer). | A compromised EOA could point buybacks at an address it controls; buybacks still only buy and burn the locked main token. |
 | `DirectLaunchFactory`, `FeeRouter`, `LpLocker` | `transferOwnership(address)` / `renounceOwnership()` | Single-step `Ownable` ownership transfer. | A typo in the target address permanently bricks governance (never use `transferOwnership` without verifying target code and Safe signers first). |
 
 ---
+
+## 2a. V1.5 owner contracts
+
+This runbook is written for V1.4. Before it is used for V1.5, account for these V1.5 differences:
+
+| Contract | Function | V1.5 status | Notes |
+| --- | --- | --- | --- |
+| `LaunchpadTokenDeployer` (new in V1.5) | `setFactory(address)` | Owner-only, one-shot (`factoryLocked`) | Set during deployment; cannot be changed afterwards |
+| `HolderDividendFactory` (V1.5) | `setTaxRouter(address)` | Owner-only, one-shot (`Ownable2Step`) | Must be called before any dividend pool is deployed; pools deployed afterwards exclude `TaxRouter` |
+| `DirectLaunchFactory` | `setDividendFactory(address)` | Owner-only, one-shot | Set during the V1.5 deployment |
+| `HolderDividendPool` (V1.5 clones) | none | No owner | `setExcludedContract` and `excludeV3Pool` always revert `ExclusionManagementDisabled()` |
+| `FeeRouter` | `claimTreasuryFees()` / `claimTreasuryFeesQuote(address)` | Permissionless | Anyone, including the owner, can trigger a sweep; funds always go to the immutable `platformTreasury` |
+
+The V1.5 `FeeRouter` has no `setBuybackExecutor`. Its owner can change the buyback schedule, caller reward, price guard, and quote conversion routes within fixed on-chain bounds. `DeployMainnet.s.sol` calls the one-shot `lockQuoteConversionRoutes()`, after which configured route pools cannot be changed; the owner can pause or resume routes and adjust their bounded deviation and clip amounts, and adding a route for an unconfigured quote needs a proposal, a 48-hour public delay, and execution; see the access-control matrix in [`CONTRACTS.md`](./CONTRACTS.md).
 
 ## 3. Recommended Governance Architecture on X Layer `196`
 
@@ -87,9 +101,9 @@ Set environment variables (never commit private keys or shell history):
 
 ```bash
 export RPC_URL="https://rpc.xlayer.tech"
-export FACTORY="0xB168b75fb978f0133A414F75a351142eF78Af874"
-export FEE_ROUTER="0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8"
-export LP_LOCKER="0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb"
+export FACTORY="0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529"
+export FEE_ROUTER="0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a"
+export LP_LOCKER="0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060"
 export TARGET_OWNER="<SAFE_OR_TIMELOCK_ADDRESS>"
 ```
 
@@ -122,7 +136,7 @@ Expected outputs before transfer:
 
 ### Step 2 — Dry-Run Simulation Before Broadcasting
 
-Because V1.3 uses single-step `Ownable.transferOwnership`, **always simulate first** and double-check the checksummed `TARGET_OWNER` address on every hardware signer screen:
+Because V1.4 uses single-step `Ownable.transferOwnership`, **always simulate first** and double-check the checksummed `TARGET_OWNER` address on every hardware signer screen:
 
 ```bash
 cast call "$FACTORY"    "transferOwnership(address)" "$TARGET_OWNER" --from 0xf9CA8656f11e9F867363fD42A737C6837244bA1A --rpc-url "$RPC_URL"
@@ -158,9 +172,9 @@ Queue and execute a benign no-op proposal (e.g., `setLaunchFeeOKB(10000000000000
 
 ## 5. Emergency & Operational Procedures
 
-- **Cannot pause or freeze user funds:** By design, OKPad has no pause switch, no admin token blacklist, and no LP unlock. Traders, creators, and stakers can always trade, claim fees, and unstake regardless of governance availability.
+- **Cannot pause or freeze user funds:** By design, OKPad has no pause switch, no admin token blacklist, and no LP unlock. Traders, creators, and holders can always trade and claim fees, and stakers on legacy V1.4 pools can also unstake, regardless of governance availability.
 - **Bad quote asset listed:** If an allowlisted ERC-20 quote develops an upstream issue (depeg, bridge halt, or token migration), queue `DirectLaunchFactory.setQuote(quote, false, decimals, preset0, preset1, preset2)` to halt **new** launches against that quote while leaving existing pools unaffected.
 - **Main token lock discipline:** Before queueing `FeeRouter.setAndLockMainToken(mainToken)`, verify on-chain that:
   1. `factory.isLaunchToken(mainToken) == true`
-  2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain in hardened source, and must be verified manually before calling on V1.3.
-  3. The WOKB/mainToken Uniswap V3 pool has active liquidity so executor-only `executeBuybackAndBurn` calls succeed.
+  2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain by the live V1.4 `FeeRouter.setAndLockMainToken`, which reverts `QuoteMismatch()` if the token is not WOKB-quoted (`contracts/src/FeeRouter.sol`). Checking it before queueing the call is still recommended as a pre-flight confirmation.
+  3. The WOKB/mainToken Uniswap V3 pool has active liquidity so buyback calls succeed (V1.4: executor-only `executeBuybackAndBurn`; V1.5: permissionless `pokeBuyback()`).

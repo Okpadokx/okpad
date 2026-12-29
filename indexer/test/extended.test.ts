@@ -85,7 +85,7 @@ function launched(token: string, symbol: string, block: number, logIndex = 1): I
 test("indexer config targets X Layer 196 and defaults to the 100-block public RPC chunk", () => {
   assert.equal(CHAIN_ID, 196);
   assert.equal(DEFAULT_CHUNK_SIZE, 100n);
-  assert.equal(START_BLOCK, 79_791_453n);
+  assert.equal(START_BLOCK, 79_809_137n);
   assert.equal(Object.keys(CONTRACTS).length, 5);
   for (const [name, address] of Object.entries(CONTRACTS)) {
     assert.equal(CONTRACT_BY_ADDRESS.get(address), name);
@@ -127,7 +127,7 @@ test("decodes a synthetic log for every indexed event signature", () => {
     ["LpLocker", lpLockerEvents, "QuoteFeesCollected", { token: addr(2), quote: addr(3), quoteFees: 1n, tokenFees: 2n, routedQuote: 3n }],
     ["TaxRouter", taxRouterEvents, "TaxedBuy", { token: addr(2), buyer: addr(4), quoteIn: 100n, taxQuote: 3n, tokensOut: 50n }],
     ["TaxRouter", taxRouterEvents, "TaxedSell", { token: addr(2), seller: addr(4), tokensIn: 60n, taxQuote: 4n, quoteOut: 70n }],
-    ["HolderDividendFactory", holderDividendFactoryEvents, "PoolDeployed", { launchToken: addr(2), pool: addr(6) }],
+    ["HolderDividendFactory", holderDividendFactoryEvents, "PoolDeployed", { launchToken: addr(2), pool: addr(6), v3Pool: addr(7), rewardAsset: addr(8) }],
   ];
   for (const [contract, abi, eventName, args] of cases) {
     const event = (abi as readonly { type: string; name?: string; inputs: readonly { name: string; type: string; indexed?: boolean }[] }[]).find(

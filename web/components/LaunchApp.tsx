@@ -1,5 +1,8 @@
 "use client";
 
+import { bufferedContractGas } from "@/lib/gasBuffer";
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
@@ -18,9 +21,22 @@ import {
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
+import { ActionFeedback, revealField, type ActionNote } from "@/components/ActionFeedback";
 import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
-import { canExecuteBuyback, computeBuybackMinOut, isBuybackExecutor } from "@/lib/buyback";
+import {
+  READ_TIMEOUT_MS,
+  countLaunchErrors,
+  firstLaunchErrorField,
+  plainActionError,
+  validateLaunchForm,
+  isRevertError,
+  waitForWallet,
+  withTimeout,
+  type LaunchField,
+  type LaunchFieldErrors,
+} from "@/lib/formErrors";
+import type { LaunchFormInput } from "@/lib/formErrors";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import {
   APP_NAME,
@@ -32,18 +48,20 @@ import {
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   holderDividendFactoryReady,
   defaultPublicTradeToken,
+  mergeCollectTokens,
+  ownsFeeToken,
   publicPendingBuybackOkb,
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
-import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
+import { predictLaunchDividendPool, resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb,
+import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
 import { executeTrade, quoteTrade } from "@/lib/trade";
-import { encodeMetadata, parseMetadata, sanitizeText, sanitizeUrl } from "@/lib/metadata";
+import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
@@ -52,6 +70,7 @@ import {
   quoteSwap,
   readBurnTape,
   readCreatorFees,
+  readCreatorQuoteFees,
   readHolders,
   protocolStatsFrom,
   readLaunchpadState,
@@ -387,6 +406,9 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
             >
               Burn
             </button>
+            <Link href="/analytics" className="rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink md:text-sm">
+              Analytics
+            </Link>
             <Link href="/leaderboard" className="rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink md:text-sm">
               Leaderboard
             </Link>
@@ -990,6 +1012,32 @@ function LaunchView({
   const [taxBps, setTaxBps] = useState(0);
   const [usdPrices, setUsdPrices] = useState<Record<string, number>>(() => mergeUsdPrices(fallbackUsdPrices(), snapshotUsdPrices));
   const quoteAsset = QUOTE_ASSETS.find((item) => item.id === quoteId) ?? QUOTE_ASSETS[0];
+  const session = useWalletSession();
+  const [fieldErrors, setFieldErrors] = useState<LaunchFieldErrors>({});
+  const [note, setNote] = useState<ActionNote>(null);
+  const [launching, setLaunching] = useState(false);
+  const launchLock = useRef(false);
+  /** A launch that was broadcast but not confirmed yet. While set, Launch only re-checks it and never sends another. */
+  const pendingLaunch = useRef<string | null>(null);
+  const fieldRefs = useRef<Partial<Record<LaunchField, HTMLElement | null>>>({});
+
+  function currentForm(): LaunchFormInput {
+    return { name, symbol, image, description, twitter, telegram, website, feeRecipient, holderDividends, devBuy, quote: quoteAsset };
+  }
+
+  /** Clears a field's red error as soon as the user fixes it. */
+  function clearFixedError(field: LaunchField, patch: Partial<LaunchFormInput>) {
+    if (!fieldErrors[field]) return;
+    const next = validateLaunchForm({ ...currentForm(), ...patch });
+    if (!next[field]) {
+      setFieldErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[field];
+        if (countLaunchErrors(copy) === 0) setNote((n) => (n?.tone === "error" && /above/.test(n.message) ? null : n));
+        return copy;
+      });
+    }
+  }
 
   useEffect(() => {
     setUsdPrices((prev) => mergeUsdPrices(prev, snapshotUsdPrices));
@@ -1031,8 +1079,8 @@ function LaunchView({
       );
       return;
     }
-    const cleanName = sanitizeText(name, 32);
-    const cleanSymbol = sanitizeText(symbol, 12);
+    const cleanName = sanitizeLaunchText(name, 32);
+    const cleanSymbol = sanitizeLaunchText(symbol, 12);
     if (!account || !cleanName || !cleanSymbol || !holderDividendFactoryReady()) {
       setPredictedPool("");
       return;
@@ -1051,67 +1099,166 @@ function LaunchView({
   }, [holderDividends, launchSalt, account, name, symbol, chainKey]);
 
   async function submit() {
-    if (!deployed) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to launch.");
+    if (launchLock.current) return;
+    if (pendingLaunch.current) {
+      const pending = pendingLaunch.current;
+      launchLock.current = true;
+      setLaunching(true);
+      setNote({ tone: "info", message: "Checking whether your earlier launch was confirmed…" });
+      try {
+        const receipt = await withTimeout(
+          getPublicClient(chainKey).getTransactionReceipt({ hash: pending as never }).catch((err: unknown) => {
+            if (err instanceof Error && /not.*found|could not be found/i.test(err.message + " " + String((err as { name?: string }).name ?? ""))) return null;
+            throw err;
+          }),
+          READ_TIMEOUT_MS,
+        );
+        if (!receipt) {
+          setNote({ tone: "error", message: "Your earlier launch (" + pending.slice(0, 10) + "…) is still waiting to be confirmed. No new launch was sent. Check it in your wallet or on the X Layer explorer." });
+        } else if (receipt.status === "success") {
+          pendingLaunch.current = null;
+          setNote({ tone: "success", message: "Your earlier launch was confirmed. Your token is live on X Layer." });
+          onLaunched();
+        } else {
+          pendingLaunch.current = null;
+          setNote({ tone: "error", message: "Your earlier launch failed on X Layer, so no token was created. You can launch again." });
+        }
+      } catch {
+        setNote({ tone: "error", message: "Couldn't check your earlier launch (" + pending.slice(0, 10) + "…) right now. No new launch was sent. Try checking again in a moment." });
+      } finally {
+        launchLock.current = false;
+        setLaunching(false);
+      }
+      return;
+    }
+
+    // 1. Check the form itself first, before any wallet step.
+    const errors = validateLaunchForm(currentForm());
+    const firstBad = firstLaunchErrorField(errors);
+    if (firstBad) {
+      setFieldErrors(errors);
+      const count = countLaunchErrors(errors);
+      setNote({
+        tone: "error",
+        message: count === 1 ? "Fix the field marked in red above, then launch again." : "Fix the " + count + " fields marked in red above, then launch again.",
+      });
+      revealField(fieldRefs.current[firstBad]);
+      return;
+    }
+    setFieldErrors({});
+
+    // 2. Wallet and network checks, reported right under the button.
+    if (!deployed) {
+      setNote({ tone: "error", message: "Launching is paused until the network is ready. Try again in a moment." });
+      return;
+    }
+    if (!walletClient || !account || !provider) {
+      setNote({ tone: "error", message: "Connect a wallet to launch your token." });
+      session.openLogin();
+      return;
+    }
+
+    launchLock.current = true;
+    setLaunching(true);
+    setNote({ tone: "info", message: "Checking your wallet and balance…" });
+    let launchSentHash: string | null = null;
+    let approvalSent = false;
     try {
-      await assertSelectedChain(provider, chainKey);
-      const cleanName = sanitizeText(name, 32);
-      const cleanSymbol = sanitizeText(symbol, 12);
-      if (!cleanName || !cleanSymbol) throw new Error("Name and ticker are required.");
+      try {
+        await withTimeout(assertSelectedChain(provider, chainKey), READ_TIMEOUT_MS);
+      } catch (err) {
+        if (err instanceof Error && /Switch the wallet/i.test(err.message)) {
+          throw new Error("Switch your wallet to X Layer (chain 196) and try again.");
+        }
+        throw err;
+      }
+      const cleanName = sanitizeLaunchText(name, 32);
+      const cleanSymbol = sanitizeLaunchText(symbol, 12);
       let salt = (launchSalt ||
-        (`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
+        ("0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)))
           .map((b) => b.toString(16).padStart(2, "0"))
-          .join("")}` as `0x${string}`)) as `0x${string}`;
-      let recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
+          .join("")) as `0x${string}`) as `0x${string}`;
+      let recipient = feeRecipient.trim() ? assertAddress(feeRecipient.trim(), "Fee recipient") : "0x0000000000000000000000000000000000000000";
       if (holderDividends) {
         if (!holderDividendFactoryReady()) {
-          throw new Error("Holder dividends are not available on this network yet.");
+          throw new Error("Holder dividends are not available on this network yet. Turn off holder dividends to launch.");
         }
         recipient = HOLDER_DIVIDEND_FACTORY_ADDRESS as `0x${string}`;
       }
       const metadataURI = encodeMetadata({ description, image, twitter, telegram, website });
       const buyAmount = devBuy.trim()
         ? quoteAsset.kind === "okb"
-          ? parseOkb(devBuy)
+          ? parseQuoteUnits(devBuy, 18)
           : parseQuoteUnits(devBuy, quoteAsset.decimals)
         : 0n;
-      if (buyAmount < 0n) throw new Error("Initial buy must be a valid amount.");
       const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);
       const client = getPublicClient(chainKey);
-      const balance = await client.getBalance({ address: account });
-      if (balance < value) throw new Error("Insufficient OKB balance.");
+      const balance = await withTimeout(client.getBalance({ address: account }), READ_TIMEOUT_MS);
+      if (balance < value) {
+        throw new Error(
+          quoteAsset.kind === "okb" && buyAmount > 0n
+            ? "You need " + LAUNCH_FEE_OKB + " OKB for the launch fee, plus your initial buy and gas. Add OKB to your wallet."
+            : "You need " + LAUNCH_FEE_OKB + " OKB plus gas to launch. Add OKB to your wallet.",
+        );
+      }
       if (quoteAsset.kind !== "okb" && buyAmount > 0n) {
-        const quoteBal = await client.readContract({ address: quoteAsset.address, abi: erc20Abi, functionName: "balanceOf", args: [account] });
-        if ((quoteBal as bigint) < buyAmount) throw new Error(`Insufficient ${quoteAsset.symbol} balance.`);
-        const currentAllowance = (await client.readContract({
-          address: quoteAsset.address,
-          abi: erc20Abi,
-          functionName: "allowance",
-          args: [account, LAUNCHPAD_ADDRESS as Address],
-        })) as bigint;
+        const quoteBal = (await withTimeout(
+          client.readContract({ address: quoteAsset.address, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
+          READ_TIMEOUT_MS,
+        )) as bigint;
+        if (quoteBal < buyAmount) throw new Error("You don't have enough " + quoteAsset.symbol + " for that initial buy. Lower it or add " + quoteAsset.symbol + ".");
+        const currentAllowance = (await withTimeout(
+          client.readContract({
+            address: quoteAsset.address,
+            abi: erc20Abi,
+            functionName: "allowance",
+            args: [account, LAUNCHPAD_ADDRESS as Address],
+          }),
+          READ_TIMEOUT_MS,
+        )) as bigint;
         if (currentAllowance < buyAmount) {
           if (currentAllowance > 0n) {
-            setStatus(`Reset ${quoteAsset.symbol} approval in your wallet.`);
-            const resetHash = await walletClient.writeContract({
+            setNote({ tone: "info", message: "Reset the old " + quoteAsset.symbol + " approval in your wallet." });
+            const resetGas = await withTimeout(bufferedContractGas(client, {
+              account,
+              address: quoteAsset.address,
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [LAUNCHPAD_ADDRESS as Address, 0n],
+            }), READ_TIMEOUT_MS);
+            const resetHash = await waitForWallet(walletClient.writeContract({
               account,
               chain: viemChainFor(chainKey),
               address: quoteAsset.address,
               abi: erc20Abi,
               functionName: "approve",
               args: [LAUNCHPAD_ADDRESS as Address, 0n],
-            });
-            await client.waitForTransactionReceipt({ hash: resetHash });
+              gas: resetGas,
+            }), () => setNote({ tone: "info", message: "Still waiting for your wallet to confirm the approval. Don't start the launch again." }));
+            approvalSent = true;
+            await waitForWallet(waitForSuccessfulReceipt(client, resetHash, "Approval reset"), () => setNote({ tone: "info", message: "The approval was sent. Still waiting for X Layer to confirm it…" }));
+            approvalSent = false;
           }
-          setStatus(`Approve ${quoteAsset.symbol} in your wallet.`);
-          const approveHash = await walletClient.writeContract({
+          setNote({ tone: "info", message: "Approve " + quoteAsset.symbol + " in your wallet so the launch can use your initial buy." });
+          const approveGas = await withTimeout(bufferedContractGas(client, {
+            account,
+            address: quoteAsset.address,
+            abi: erc20Abi,
+            functionName: "approve",
+            args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
+          }), READ_TIMEOUT_MS);
+          const approveHash = await waitForWallet(walletClient.writeContract({
             account,
             chain: viemChainFor(chainKey),
             address: quoteAsset.address,
             abi: erc20Abi,
             functionName: "approve",
             args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
-          });
-          await client.waitForTransactionReceipt({ hash: approveHash });
+            gas: approveGas,
+          }), () => setNote({ tone: "info", message: "Still waiting for your wallet to confirm the approval. Don't start the launch again." }));
+          approvalSent = true;
+          await waitForWallet(waitForSuccessfulReceipt(client, approveHash, "Approval"), () => setNote({ tone: "info", message: "The approval was sent. Still waiting for X Layer to confirm it…" }));
+          approvalSent = false;
         }
       }
       const launchArgs = [
@@ -1126,17 +1273,44 @@ function LaunchView({
         taxBps,
         quoteAsset.kind === "okb" ? 0n : buyAmount,
       ] as const;
-      setStatus("Checking the launch transaction.");
-      await preflightContract(client, {
+      setNote({ tone: "info", message: "Checking the launch with the network…" });
+      try {
+        await withTimeout(preflightContract(client, {
+          account,
+          address: LAUNCHPAD_ADDRESS as Address,
+          abi: launchpadAbi,
+          functionName: "launchQuoted",
+          args: launchArgs,
+          value,
+        }), READ_TIMEOUT_MS);
+      } catch (err) {
+        // The preflight wraps the revert reason in a plain Error, so re-simulate to read the raw chain error.
+        let raw: unknown = err;
+        try {
+          await withTimeout(client.simulateContract({
+            account,
+            address: LAUNCHPAD_ADDRESS as Address,
+            abi: launchpadAbi,
+            functionName: "launchQuoted",
+            args: launchArgs,
+            value,
+          }), READ_TIMEOUT_MS);
+        } catch (simErr) {
+          raw = simErr;
+        }
+        const plain = plainActionError(raw, "", quoteAsset.symbol);
+        throw new Error(plain || plainActionError(err, "The launch would fail on X Layer right now. Nothing was sent. Try again in a moment.", quoteAsset.symbol));
+      }
+      setNote({ tone: "info", message: "Confirm the launch in your wallet." });
+      const gas = await withTimeout(bufferedContractGas(client, {
         account,
         address: LAUNCHPAD_ADDRESS as Address,
         abi: launchpadAbi,
         functionName: "launchQuoted",
         args: launchArgs,
         value,
-      });
-      setStatus("Confirm the launch transaction in your wallet.");
-      const hash = await walletClient.writeContract({
+      }), READ_TIMEOUT_MS);
+      const hash = await waitForWallet(walletClient.writeContract({
         account,
         chain: viemChainFor(chainKey),
         address: LAUNCHPAD_ADDRESS as Address,
@@ -1144,12 +1318,33 @@ function LaunchView({
         functionName: "launchQuoted",
         args: launchArgs,
         value,
-      });
-      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
-      setStatus("Launch submitted.");
+        gas,
+      }), () => setNote({ tone: "info", message: "Still waiting for your wallet. Confirm or reject the launch there. Don't start it again." }));
+      launchSentHash = hash;
+      pendingLaunch.current = hash;
+      setNote({ tone: "info", message: "Launch sent. Waiting for X Layer to confirm it…" });
+      await waitForWallet(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), () => setNote({ tone: "info", message: "Launch sent. X Layer is taking longer than usual to confirm it. Don't launch again." }));
+      pendingLaunch.current = null;
+      setNote({ tone: "success", message: "Your token is live on X Layer." });
+      setStatus("");
       onLaunched();
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Launch failed"));
+      if (launchSentHash) {
+        // The launch was broadcast. It may still confirm, so never say it failed or invite a retry.
+        setNote({
+          tone: "error",
+          message: isRevertError(err)
+            ? ((pendingLaunch.current = null), "The launch transaction failed on X Layer, so no token was created. You can try again.")
+            : "Your launch was sent but X Layer hasn't confirmed it yet. It may still go through. Check transaction " + launchSentHash.slice(0, 10) + "… in your wallet or on the X Layer explorer before launching again, so you don't launch twice.",
+        });
+      } else if (approvalSent) {
+        setNote({ tone: "error", message: "Your " + quoteAsset.symbol + " approval was sent but hasn't been confirmed yet. Wait a moment, then launch again." });
+      } else {
+        setNote({ tone: "error", message: plainActionError(err, "The launch failed. Nothing was created. Try again.", quoteAsset.symbol) });
+      }
+    } finally {
+      launchLock.current = false;
+      setLaunching(false);
     }
   }
 
@@ -1172,16 +1367,26 @@ function LaunchView({
           1B fixed supply · 100% LP permanently locked · {LAUNCH_FEE_OKB} OKB fee
         </p>
         <div className="grid gap-3">
-          <Field label="Name" value={name} onChange={setName} />
-          <Field label="Ticker" value={symbol} onChange={setSymbol} />
-          <Field label="Artwork URL" value={image} onChange={setImage} />
+          <Field label="Name" value={name} onChange={(v) => { setName(v); clearFixedError("name", { name: v }); }} error={fieldErrors.name} inputRef={(el) => { fieldRefs.current.name = el; }} fieldId="launch-name" />
+          <Field label="Ticker" value={symbol} onChange={(v) => { setSymbol(v); clearFixedError("symbol", { symbol: v }); }} error={fieldErrors.symbol} inputRef={(el) => { fieldRefs.current.symbol = el; }} fieldId="launch-symbol" />
+          <Field label="Artwork URL" value={image} onChange={(v) => { setImage(v); clearFixedError("image", { image: v }); }} error={fieldErrors.image} inputRef={(el) => { fieldRefs.current.image = el; }} fieldId="launch-image" />
           <label className="text-sm text-mute">
             Description
-            <textarea className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-ink outline-none transition-colors focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea
+              ref={(el) => { fieldRefs.current.description = el; }}
+              id="launch-description"
+              aria-invalid={fieldErrors.description ? true : undefined}
+              aria-describedby={fieldErrors.description ? "launch-description-error" : undefined}
+              className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors " + (fieldErrors.description ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
+              rows={3}
+              value={description}
+              onChange={(e) => { setDescription(e.target.value); clearFixedError("description", { description: e.target.value }); }}
+            />
+            {fieldErrors.description ? <span id="launch-description-error" className="mt-1 block text-xs text-sell">{fieldErrors.description}</span> : null}
           </label>
-          <Field label="X profile URL" value={twitter} onChange={setTwitter} />
-          <Field label="Telegram" value={telegram} onChange={setTelegram} />
-          <Field label="Website" value={website} onChange={setWebsite} />
+          <Field label="X profile URL" value={twitter} onChange={(v) => { setTwitter(v); clearFixedError("twitter", { twitter: v }); }} error={fieldErrors.twitter} inputRef={(el) => { fieldRefs.current.twitter = el; }} fieldId="launch-twitter" />
+          <Field label="Telegram" value={telegram} onChange={(v) => { setTelegram(v); clearFixedError("telegram", { telegram: v }); }} error={fieldErrors.telegram} inputRef={(el) => { fieldRefs.current.telegram = el; }} fieldId="launch-telegram" />
+          <Field label="Website" value={website} onChange={(v) => { setWebsite(v); clearFixedError("website", { website: v }); }} error={fieldErrors.website} inputRef={(el) => { fieldRefs.current.website = el; }} fieldId="launch-website" />
           <div className="scroll-mb-32 space-y-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-5">
             <button
               type="button"
@@ -1197,7 +1402,7 @@ function LaunchView({
               </span>
             </button>
             {holderDividends ? (
-              <p className="text-sm leading-relaxed text-mute">100% of creator fees go to staked holders automatically.</p>
+              <p className="text-sm leading-relaxed text-mute">Fee sharing: 100% of creator fees go to holders automatically, just for holding. Paid in rounds based on how much and how long each holder holds. No staking needed.</p>
             ) : null}
           </div>
           {holderDividends ? null : (
@@ -1205,13 +1410,17 @@ function LaunchView({
               <label className="text-sm text-mute">
                 Creator fee recipient (optional)
                 <input
-                  className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-ink outline-none transition-colors focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25"
+                  ref={(el) => { fieldRefs.current.feeRecipient = el; }}
+                  id="launch-fee-recipient"
+                  aria-invalid={fieldErrors.feeRecipient ? true : undefined}
+                  className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors " + (fieldErrors.feeRecipient ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
                   placeholder="0x... X Layer wallet address"
                   value={feeRecipient}
-                  onChange={(e) => setFeeRecipient(e.target.value)}
-                  aria-describedby="fee-recipient-help"
+                  onChange={(e) => { setFeeRecipient(e.target.value); clearFixedError("feeRecipient", { feeRecipient: e.target.value }); }}
+                  aria-describedby={fieldErrors.feeRecipient ? "launch-fee-recipient-error" : "fee-recipient-help"}
                 />
               </label>
+              {fieldErrors.feeRecipient ? <p id="launch-fee-recipient-error" className="mt-1 text-xs text-sell">{fieldErrors.feeRecipient}</p> : null}
               <p id="fee-recipient-help" className="mt-1 text-xs text-mute">
                 Wallet address (0x...) that receives the creator fees. Leave blank to use your connected wallet.
               </p>
@@ -1291,13 +1500,13 @@ function LaunchView({
               })}
             </div>
           </div>
-          <Field label={quoteAsset.kind === "okb" ? "Initial buy in OKB (optional)" : `Initial buy in ${quoteAsset.symbol} (optional)`} value={devBuy} onChange={setDevBuy} />
+          <Field label={quoteAsset.kind === "okb" ? "Initial buy in OKB (optional)" : `Initial buy in ${quoteAsset.symbol} (optional)`} value={devBuy} onChange={(v) => { setDevBuy(v); clearFixedError("devBuy", { devBuy: v }); }} error={fieldErrors.devBuy} inputRef={(el) => { fieldRefs.current.devBuy = el; }} fieldId="launch-dev-buy" />
           <div className="flex flex-wrap gap-1.5">
             {(quoteAsset.kind === "okb" ? ["0", "0.1", "0.5", "1"] : ["0"]).map((value) => (
               <button
                 key={value}
                 type="button"
-                onClick={() => setDevBuy(value === "0" ? "" : value)}
+                onClick={() => { const v = value === "0" ? "" : value; setDevBuy(v); clearFixedError("devBuy", { devBuy: v }); }}
                 className={`rounded-lg border px-2.5 py-1 text-xs tabular ${((value === "0" && !devBuy) || devBuy === value) ? "border-emerald text-emerald" : "border-line text-mute"}`}
               >
                 {value} {quoteAsset.symbol}
@@ -1316,9 +1525,19 @@ function LaunchView({
             }}
           />
         </div>
-        <button className="mt-4 mb-2 w-full scroll-mb-32 rounded-xl bg-cta px-3 py-2.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" onClick={submit}>
-          Launch token
+        <button
+          type="button"
+          data-testid="launch-submit"
+          disabled={launching}
+          aria-busy={launching}
+          className="mt-4 w-full scroll-mb-32 rounded-xl bg-cta px-3 py-2.5 text-sm font-semibold text-cta-ink transition-all duration-150 hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)] disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={() => void submit()}
+        >
+          {launching ? "Launching…" : "Launch token"}
         </button>
+        <div className="mb-2">
+          <ActionFeedback note={note} testId="launch-feedback" />
+        </div>
         {!deployed ? <p className="mt-2 mb-4 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
       </section>
       <aside className="panel relative self-start overflow-hidden rounded-2xl p-4 sm:p-5">
@@ -1344,7 +1563,7 @@ function LaunchView({
           </div>
           <div className="mt-2 text-sm text-ink">{`Transfer tax: ${taxBps / 100}% (locked forever)`}</div>
           <div className="mt-2 text-xs text-mute">
-            Fee recipient: {holderDividends ? "Staked holders" : feeRecipient || account || "connected wallet"}
+            Fee recipient: {holderDividends ? "Holders (paid automatically)" : feeRecipient || account || "connected wallet"}
           </div>
           <div className="mt-1 inline-flex items-center gap-1 text-xs text-emerald">
             <ShieldIcon />
@@ -1356,11 +1575,35 @@ function LaunchView({
   );
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function Field({
+  label,
+  value,
+  onChange,
+  error,
+  inputRef,
+  fieldId,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  inputRef?: (el: HTMLInputElement | null) => void;
+  fieldId?: string;
+}) {
+  const errorId = fieldId ? fieldId + "-error" : undefined;
   return (
     <label className="text-sm text-mute">
       {label}
-      <input className="mt-1 w-full rounded-xl border border-white/[0.08] px-3 py-2 text-ink outline-none transition-colors focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25" value={value} onChange={(e) => onChange(e.target.value)} />
+      <input
+        ref={inputRef}
+        id={fieldId}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error && errorId ? errorId : undefined}
+        className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors " + (error ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error ? <span id={errorId} className="mt-1 block text-xs text-sell">{error}</span> : null}
     </label>
   );
 }
@@ -1393,6 +1636,7 @@ function TradeView({
   const wallet = useWalletSession();
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("0.1");
+  const [amountInvalid, setAmountInvalid] = useState(false);
   const [slippage, setSlippage] = useState("1");
   const [quote, setQuote] = useState(0n);
   const [tokenBalance, setTokenBalance] = useState(0n);
@@ -1432,7 +1676,7 @@ function TradeView({
     let amountWei = 0n;
     try {
       const cleaned = amount.trim();
-      amountWei = cleaned ? (inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals)) : 0n;
+      amountWei = cleaned ? parseTradeAmount(cleaned, side, inputDecimals) : 0n;
     } catch {
       setQuote(0n);
       return;
@@ -1476,10 +1720,11 @@ function TradeView({
     try {
       const cleaned = amount.trim();
       if (!cleaned) throw new Error("Enter an amount greater than 0.");
-      amountWei = inputDecimals === 18 ? parseOkb(cleaned) : parseUnits(cleaned, inputDecimals);
+      amountWei = parseTradeAmount(cleaned, side, inputDecimals);
       if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
     } catch {
-      const msg = "Enter a valid amount greater than 0.";
+      const msg = "Enter an amount greater than 0.";
+      setAmountInvalid(true);
       setFeedback({ tone: "error", message: msg });
       setStatus(msg);
       return;
@@ -1535,7 +1780,7 @@ function TradeView({
       void wallet.refreshBalance();
       onDone();
     } catch (err) {
-      const msg = walletErrorMessage(err, side === "buy" ? "Buy failed." : "Sell failed.");
+      const msg = plainActionError(err, side === "buy" ? "The buy failed. Nothing was bought. Try again." : "The sell failed. Nothing was sold. Try again.");
       setFeedback({ tone: "error", message: msg });
       setStatus(msg);
     } finally {
@@ -1545,7 +1790,7 @@ function TradeView({
 
   let priceImpact = "n/a";
   try {
-    const amountWei = parseOkb(amount);
+    const amountWei = parseTradeAmount(amount, side, inputDecimals);
     if (token && token.price > 0n && quote > 0n && amountWei > 0n) {
       const spotOut = side === "buy" ? (amountWei * 10n ** 18n) / token.price : (amountWei * token.price) / 10n ** 18n;
       if (spotOut > 0n) {
@@ -1646,10 +1891,12 @@ function TradeView({
           <input
             inputMode="decimal"
             autoComplete="off"
-            className="mt-1 w-full rounded border border-line px-3 py-2 text-ink"
+            aria-invalid={amountInvalid || undefined}
+            className={"mt-1 w-full rounded border px-3 py-2 text-ink " + (amountInvalid ? "border-sell" : "border-line")}
             value={amount}
             onChange={(e) => {
               setAmount(e.target.value);
+              setAmountInvalid(false);
               if (feedback?.tone === "error") setFeedback(null);
             }}
           />
@@ -1782,19 +2029,56 @@ function EarnView({
   const mine = tokens.filter((t) => account && (t.creator === account || t.feeRecipient === account));
   // Internal pre-launch verification tokens are not listed publicly; claiming and collecting still cover them.
   const listedMine = visibleExploreTokens(mine);
+  const session = useWalletSession();
+  const [earnNote, setEarnNote] = useState<ActionNote>(null);
+  const [earnBusy, setEarnBusy] = useState<"" | "claim" | "collect">("");
+  const earnLock = useRef(false);
+
+  function report(message: string, tone: "info" | "success" | "error" = "info") {
+    setEarnNote({ tone, message });
+  }
 
   async function collect() {
-    if (!deployed) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to collect fees.");
-    if (!LP_LOCKER_ADDRESS) return setStatus("Awaiting deployment.");
+    if (!deployed) return report("Fee actions are paused until the network is ready. Try again in a moment.", "error");
+    if (!walletClient || !account || !provider) { session.openLogin(); return report("Connect a wallet to collect fees.", "error"); }
+    if (!LP_LOCKER_ADDRESS) return report("Fee actions are paused until the network is ready. Try again in a moment.", "error");
+    if (earnLock.current) return;
+    earnLock.current = true;
+    setEarnBusy("collect");
+    report("Checking your pools for fees to collect…");
     try {
       await assertSelectedChain(provider, chainKey);
-      const targets = mine.length > 0 ? mine : tokens;
-      if (targets.length === 0) throw new Error("Launch a token before collecting fees.");
+      // The public snapshot leaves out internal verification tokens, but collecting still
+      // covers them, so the collect targets come from the launchpad's full token list.
+      // Merge rather than replace: an incomplete chain read (empty or partial list without an
+      // error) must not drop tokens the page already loaded for this wallet.
+      let pool: TokenRow[] = tokens;
+      try {
+        const fullState = await readLaunchpadState(chainKey);
+        pool = mergeCollectTokens(tokens, fullState.tokens);
+      } catch {
+        /* fall back to the tokens already loaded */
+      }
+      // Only this wallet's own tokens (creator or fee recipient). Never fall back to every token on
+      // the launchpad: a wallet with no tokens must not be asked to sign collects for other creators.
+      const targets = pool.filter((t) => account && ownsFeeToken(t, account));
+      if (targets.length === 0) throw new Error("This wallet has no tokens to collect fees for. Launch a token or be set as a fee recipient first.");
       const client = getPublicClient(chainKey);
       let collected = 0;
+      let syncedEarlyMessage: string | null = null;
       let lastRevert = "No pool fees to collect yet.";
       for (const token of targets) {
+        const div = await resolveDividendPool(chainKey, token).catch(() => ({ enabled: false, pool: null, deployed: false }));
+        if (div.enabled && div.deployed && div.pool) {
+          try {
+            const res = await syncDividendPoolRewards({ chainKey, walletClient, account, pool: div.pool });
+            if (res.txHash) collected += 1;
+            if (res.tooEarly) syncedEarlyMessage = res.message;
+          } catch (err) {
+            lastRevert = err instanceof Error ? err.message : lastRevert;
+          }
+          continue;
+        }
         try {
           await preflightContract(client, {
             account,
@@ -1807,6 +2091,7 @@ function EarnView({
           lastRevert = err instanceof Error ? err.message : lastRevert;
           continue;
         }
+        const gas = await bufferedContractGas(client, { account, address: LP_LOCKER_ADDRESS as Address, abi: lpLockerAbi, functionName: "collectFeesForToken", args: [token.address] });
         const hash = await walletClient.writeContract({
           account,
           chain: viemChainFor(chainKey),
@@ -1814,11 +2099,19 @@ function EarnView({
           abi: lpLockerAbi,
           functionName: "collectFeesForToken",
           args: [token.address],
+          gas,
         });
-        await client.waitForTransactionReceipt({ hash });
+        await waitForSuccessfulReceipt(client, hash, "Transaction");
         collected += 1;
       }
-      if (collected === 0) throw new Error(lastRevert);
+      if (collected === 0) {
+        if (syncedEarlyMessage) {
+          report(syncedEarlyMessage, "success");
+          onDone();
+          return;
+        }
+        throw new Error(lastRevert);
+      }
       let parkedCount = 0;
       for (const token of targets) {
         try {
@@ -1831,42 +2124,90 @@ function EarnView({
           if (parked > 0n) parkedCount += 1;
         } catch {}
       }
-      setStatus(
+      report(
         parkedCount > 0
           ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) are parked until the 60s pool TWAP window is available (or chunked under TWAP protection)."
-          : "Pool fees collected.",
-      );
+          : syncedEarlyMessage ?? "Pool fees collected.", "success");
       onDone();
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Collect failed"));
+      report(plainActionError(err, "Collecting fees failed. Try again."), "error");
+    } finally {
+      earnLock.current = false;
+      setEarnBusy("");
     }
   }
 
   async function claim() {
-    if (!deployed) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect a wallet to claim.");
+    if (!deployed) return report("Fee actions are paused until the network is ready. Try again in a moment.", "error");
+    if (!walletClient || !account || !provider) { session.openLogin(); return report("Connect a wallet to claim your fees.", "error"); }
+    if (earnLock.current) return;
+    earnLock.current = true;
+    setEarnBusy("claim");
+    report("Checking your claimable fees…");
     try {
       await assertSelectedChain(provider, chainKey);
-      const claimable = await readCreatorFees(chainKey, account);
-      if (claimable === 0n) throw new Error("No creator fees to claim.");
-      await preflightContract(getPublicClient(chainKey), {
-        account,
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(chainKey),
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "claimCreatorFees",
-      });
-      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
-      setStatus("Creator fee claim submitted.");
+      const client = getPublicClient(chainKey);
+      const [claimable, quoteFeeResult] = await Promise.all([
+        readCreatorFees(chainKey, account),
+        readCreatorQuoteFees(chainKey, account),
+      ]);
+      const quoteClaims = quoteFeeResult.rows.map((r) => r.address);
+      const quoteReadFailed = quoteFeeResult.failed;
+      if (claimable === 0n && quoteClaims.length === 0) {
+        if (quoteReadFailed) {
+          report("Some quote-token fee balances could not be read. Try claiming again in a moment.", "error");
+          return;
+        }
+        throw new Error("No creator fees to claim.");
+      }
+      if (claimable > 0n) {
+        await preflightContract(client, {
+          account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+        });
+        const gas = await bufferedContractGas(client, { account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFees" });
+        const hash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFees",
+          gas,
+        });
+        await waitForSuccessfulReceipt(client, hash, "Claim");
+      }
+      for (const quote of quoteClaims) {
+        await preflightContract(client, {
+          account,
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote],
+        });
+        const gas = await bufferedContractGas(client, { account, address: FEE_ROUTER_ADDRESS as Address, abi: feeRouterAbi, functionName: "claimCreatorFeesQuote", args: [quote] });
+        const quoteHash = await walletClient.writeContract({
+          account,
+          chain: viemChainFor(chainKey),
+          address: FEE_ROUTER_ADDRESS as Address,
+          abi: feeRouterAbi,
+          functionName: "claimCreatorFeesQuote",
+          args: [quote],
+          gas,
+        });
+        await waitForSuccessfulReceipt(client, quoteHash, "Claim");
+      }
+      report(
+        quoteReadFailed
+          ? "Creator fee claim submitted, but some quote-token fee balances could not be read. Try claiming again in a moment."
+          : "Creator fee claim submitted.", "success");
       onDone();
     } catch (err) {
-      setStatus(walletErrorMessage(err, "Claim failed"));
+      report(plainActionError(err, "Claiming fees failed. Try again."), "error");
+    } finally {
+      earnLock.current = false;
+      setEarnBusy("");
     }
   }
 
@@ -1893,19 +2234,26 @@ function EarnView({
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
-            className="rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover"
-            onClick={claim}
+            data-testid="earn-claim"
+            disabled={earnBusy !== ""}
+            aria-busy={earnBusy === "claim"}
+            className="rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => void claim()}
           >
-            Claim creator fees
+            {earnBusy === "claim" ? "Claiming…" : "Claim creator fees"}
           </button>
           <button
             type="button"
-            className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-white/25"
-            onClick={collect}
+            data-testid="earn-collect"
+            disabled={earnBusy !== ""}
+            aria-busy={earnBusy === "collect"}
+            className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-white/25 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => void collect()}
           >
-            Collect pool fees
+            {earnBusy === "collect" ? "Collecting…" : "Collect pool fees"}
           </button>
         </div>
+        <ActionFeedback note={earnNote} testId="earn-feedback" />
 
         <div className="mt-4 grid gap-2.5 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
           <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 p-3">
@@ -1917,7 +2265,7 @@ function EarnView({
           <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 p-3">
             <div className="text-xs font-semibold text-white">2. Holder dividends</div>
             <p className="mt-1 text-xs leading-relaxed text-mute">
-              Tokens launched with Holder Dividends stream creator fees directly to stakers — open any dividend token to stake and claim.
+              Tokens launched with Holder Dividends pay creator fees to holders automatically, just for holding. Rewards are paid in rounds based on how much and how long you hold; selling everything before a round closes forfeits that round. No staking needed.
             </p>
           </div>
         </div>
@@ -1992,79 +2340,21 @@ function BurnView({
   feeRouter,
   burns,
   publicPendingBuyback,
-  walletClient,
-  provider,
-  chainKey,
-  account,
   explorer,
   deployed,
-  setStatus,
-  onDone,
 }: {
   feeRouter: FeeRouterState | null;
   burns: BurnTapeItem[];
   publicPendingBuyback: bigint;
-  walletClient: WalletClient | null;
-  provider: EthereumProvider | null;
-  chainKey: ChainKey;
-  account: `0x${string}` | null;
+  walletClient?: WalletClient | null;
+  provider?: EthereumProvider | null;
+  chainKey?: ChainKey;
+  account?: `0x${string}` | null;
   explorer: string;
   deployed: boolean;
-  setStatus: (v: string) => void;
-  onDone: () => void;
+  setStatus?: (v: string) => void;
+  onDone?: () => void;
 }) {
-  const pendingOkb = feeRouter?.pendingBuybackOKB ?? 0n;
-  const executorAddress = feeRouter?.buybackExecutor ?? "0x0000000000000000000000000000000000000000";
-  const isExecutor = isBuybackExecutor(account, executorAddress);
-  const canExecute = canExecuteBuyback({
-    deployed,
-    account,
-    buybackExecutor: executorAddress,
-    mainTokenLocked: Boolean(feeRouter?.mainTokenLocked),
-    mainToken: feeRouter?.mainToken,
-    pendingBuybackOKB: pendingOkb,
-  });
-
-  async function execute() {
-    if (!deployed) return setStatus("Awaiting deployment.");
-    if (!walletClient || !account || !provider) return setStatus("Connect the buyback executor wallet to run a buyback.");
-    try {
-      await assertSelectedChain(provider, chainKey);
-      if (!feeRouter?.mainTokenLocked || !feeRouter.mainToken || feeRouter.mainToken === "0x0000000000000000000000000000000000000000") {
-        throw new Error("Buyback & burn unlocks once the official platform token launches.");
-      }
-      if (!isExecutor) {
-        throw new Error("Only the designated buyback executor can run buybacks.");
-      }
-      if (pendingOkb === 0n) throw new Error("No pending buyback OKB.");
-      const wokb = CHAINS[chainKey].wokb;
-      if (!wokb) throw new Error("WOKB is not configured for this network.");
-      setStatus("Quoting buyback slippage floor…");
-      const quotedOut = await quoteSwap(chainKey, wokb, feeRouter.mainToken, pendingOkb);
-      const minTokensOut = computeBuybackMinOut(quotedOut);
-      await preflightContract(getPublicClient(chainKey), {
-        account,
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "executeBuybackAndBurn",
-        args: [pendingOkb, minTokensOut],
-      });
-      const hash = await walletClient.writeContract({
-        account,
-        chain: viemChainFor(chainKey),
-        address: FEE_ROUTER_ADDRESS as Address,
-        abi: feeRouterAbi,
-        functionName: "executeBuybackAndBurn",
-        args: [pendingOkb, minTokensOut],
-      });
-      await getPublicClient(chainKey).waitForTransactionReceipt({ hash });
-      setStatus("Buyback and burn submitted.");
-      onDone();
-    } catch (err) {
-      setStatus(walletErrorMessage(err, "Buyback failed"));
-    }
-  }
-
   const mainTokenLabel =
     feeRouter?.mainToken && feeRouter.mainToken !== "0x0000000000000000000000000000000000000000" ? shortAddr(feeRouter.mainToken) : "Unset";
 
@@ -2077,7 +2367,7 @@ function BurnView({
         />
         <h2 className="font-display text-xl font-semibold tracking-tight text-white">Buyback and burn</h2>
         <p className="mt-1 max-w-2xl text-sm text-mute">
-          20% of protocol fees build up here to buy back and burn the platform token once it launches.
+          20% of protocol fees build up here to automatically buy back and burn the platform token once it launches.
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
@@ -2085,34 +2375,18 @@ function BurnView({
           <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
           <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
           <Stat label="Platform token" value={mainTokenLabel} />
-          <Stat label="Buyback status" value={feeRouter?.mainTokenLocked ? "Active" : "Waiting for launch"} />
+          <Stat label="Buyback status" value={feeRouter?.mainTokenLocked ? "Automatic" : "Waiting for launch"} />
         </div>
 
         {mainTokenLabel === "Unset" ? (
           <p className="mt-3 rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2 text-xs text-mute">
-            Main Platform Token: Unset (no official token deployed).
+            Main Platform Token: Unset (no official token deployed). Buybacks run automatically once the official platform token is locked on-chain.
           </p>
-        ) : null}
-
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={!canExecute}
-            className="w-full rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
-            onClick={execute}
-          >
-            Execute Buyback & Burn
-          </button>
-          <span className="text-xs text-mute">
-            {!feeRouter?.mainTokenLocked
-              ? "Executor-only once the platform token is locked."
-              : isExecutor
-                ? "Connected as buyback executor (1% slippage floor via QuoterV2)."
-                : executorAddress !== "0x0000000000000000000000000000000000000000"
-                  ? `Executor-only (${shortAddr(executorAddress)}).`
-                  : "Executor-only."}
-          </span>
-        </div>
+        ) : (
+          <p className="mt-3 text-xs text-mute">
+            Automatic buyback and burn is active for the locked platform token.
+          </p>
+        )}
 
         {!deployed ? (
           <p className="mt-2.5 text-xs text-mute">Buyback counters will populate once the network is active.</p>
@@ -2131,7 +2405,7 @@ function BurnView({
           <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
             <div className="font-display text-sm font-semibold text-white">No burns yet</div>
             <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-mute">
-              Once the platform token launches, the designated buyback executor can run slippage-protected buybacks and every burn transaction will appear here.
+              Once the platform token launches, buybacks run automatically and every burn transaction will appear here.
             </p>
           </div>
         ) : (

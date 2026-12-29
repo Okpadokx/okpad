@@ -5,7 +5,8 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {LaunchpadToken} from "./LaunchpadToken.sol";
+import {ILaunchpadToken} from "./interfaces/ILaunchpadToken.sol";
+import {ILaunchpadTokenDeployer} from "./interfaces/ILaunchpadTokenDeployer.sol";
 import {LpLocker} from "./LpLocker.sol";
 import {LaunchMath} from "./libraries/LaunchMath.sol";
 import {IFeeRouter} from "./interfaces/IFeeRouter.sol";
@@ -40,6 +41,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     IUniswapV3Factory public immutable v3Factory;
     ISwapRouter02 public immutable swapRouter;
     address public immutable wokb;
+    ILaunchpadTokenDeployer public immutable tokenDeployer;
 
     uint256 public launchFeeOKB = 0.01 ether;
     address public override dividendFactory;
@@ -62,6 +64,19 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         uint256 startingMc;
         uint16 extraTaxBps;
         uint8 quoteDecimals;
+    }
+
+    struct LaunchParams {
+        string name;
+        string symbol;
+        string metadataURI;
+        address feeRecipient;
+        uint8 preset;
+        bytes32 salt;
+        uint256 minTokensOut;
+        address quote;
+        uint16 extraTaxBps;
+        uint256 quoteBuyAmount;
     }
 
     struct QuoteConfig {
@@ -127,11 +142,12 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         address positionManager_,
         address v3Factory_,
         address swapRouter_,
-        address wokb_
+        address wokb_,
+        address tokenDeployer_
     ) Ownable(owner_) {
         if (
             feeRouter_ == address(0) || lpLocker_ == address(0) || positionManager_ == address(0) || v3Factory_ == address(0)
-                || swapRouter_ == address(0) || wokb_ == address(0)
+                || swapRouter_ == address(0) || wokb_ == address(0) || tokenDeployer_ == address(0)
         ) revert ZeroAddress();
         feeRouter = IFeeRouter(feeRouter_);
         lpLocker = LpLocker(payable(lpLocker_));
@@ -139,6 +155,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         v3Factory = IUniswapV3Factory(v3Factory_);
         swapRouter = ISwapRouter02(swapRouter_);
         wokb = wokb_;
+        tokenDeployer = ILaunchpadTokenDeployer(tokenDeployer_);
         _setQuote(wokb_, true, 18, 32 ether, 100 ether, 200 ether);
     }
 
@@ -212,7 +229,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         returns (address)
     {
         bytes32 deploySalt = keccak256(abi.encode(creator, salt, creatorNonce[creator]));
-        return _predict(name, symbol, deploySalt);
+        return tokenDeployer.predict(name, symbol, deploySalt);
     }
 
     /// @notice Launch a token into a locked 1% WOKB pool. `msg.value` pays the launch fee and any extra is an initial buy.
@@ -225,7 +242,20 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         bytes32 salt,
         uint256 minTokensOut
     ) external payable nonReentrant returns (address token, uint256 positionId, uint256 tokensOut) {
-        return _launch(name, symbol, metadataURI, feeRecipient, preset, salt, minTokensOut, wokb, 0, 0);
+        return _launch(
+            LaunchParams({
+                name: name,
+                symbol: symbol,
+                metadataURI: metadataURI,
+                feeRecipient: feeRecipient,
+                preset: preset,
+                salt: salt,
+                minTokensOut: minTokensOut,
+                quote: wokb,
+                extraTaxBps: 0,
+                quoteBuyAmount: 0
+            })
+        );
     }
 
     /// @notice Launch against an allowlisted quote. Extra tax is immutable and capped at 5%.
@@ -242,54 +272,55 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         uint256 quoteBuyAmount
     ) external payable nonReentrant returns (address token, uint256 positionId, uint256 tokensOut) {
         return _launch(
-            name, symbol, metadataURI, feeRecipient, preset, salt, minTokensOut, quote, extraTaxBps, quoteBuyAmount
+            LaunchParams({
+                name: name,
+                symbol: symbol,
+                metadataURI: metadataURI,
+                feeRecipient: feeRecipient,
+                preset: preset,
+                salt: salt,
+                minTokensOut: minTokensOut,
+                quote: quote,
+                extraTaxBps: extraTaxBps,
+                quoteBuyAmount: quoteBuyAmount
+            })
         );
     }
 
-    function _launch(
-        string calldata name,
-        string calldata symbol,
-        string calldata metadataURI,
-        address feeRecipient,
-        uint8 preset,
-        bytes32 salt,
-        uint256 minTokensOut,
-        address quote,
-        uint16 extraTaxBps,
-        uint256 quoteBuyAmount
-    ) internal returns (address token, uint256 positionId, uint256 tokensOut) {
-        if (bytes(name).length == 0 || bytes(symbol).length == 0) revert EmptyName();
-        if (bytes(name).length > 32) revert NameTooLong();
-        if (bytes(symbol).length > 12) revert SymbolTooLong();
-        if (bytes(metadataURI).length > 2048) revert MetadataTooLong();
-        if (extraTaxBps > MAX_EXTRA_TAX_BPS) revert TaxTooHigh();
-        QuoteConfig memory cfg = quoteConfig[quote];
+    function _launch(LaunchParams memory p) internal returns (address token, uint256 positionId, uint256 tokensOut) {
+        if (bytes(p.name).length == 0 || bytes(p.symbol).length == 0) revert EmptyName();
+        if (bytes(p.name).length > 32) revert NameTooLong();
+        if (bytes(p.symbol).length > 12) revert SymbolTooLong();
+        if (bytes(p.metadataURI).length > 2048) revert MetadataTooLong();
+        if (p.extraTaxBps > MAX_EXTRA_TAX_BPS) revert TaxTooHigh();
+        QuoteConfig memory cfg = quoteConfig[p.quote];
         if (!cfg.allowed) revert QuoteNotAllowed();
         if (msg.value < launchFeeOKB) revert LaunchFeeTooLow();
-        if (quote != wokb && msg.value != launchFeeOKB) revert UnexpectedValue();
+        if (p.quote != wokb && msg.value != launchFeeOKB) revert UnexpectedValue();
 
-        uint256 startingMc = startingMcForQuotePreset(quote, preset);
-        uint256 startingMcOkb = quote == wokb ? startingMc : 0;
+        uint256 startingMc = startingMcForQuotePreset(p.quote, p.preset);
+        uint256 startingMcOkb = p.quote == wokb ? startingMc : 0;
 
-        bool useDividendPool = dividendFactoryLocked && feeRecipient == dividendFactory;
         uint256 nonce = creatorNonce[msg.sender];
-        bytes32 deploySalt = keccak256(abi.encode(msg.sender, salt, nonce));
+        bytes32 deploySalt = keccak256(abi.encode(msg.sender, p.salt, nonce));
         creatorNonce[msg.sender] = nonce + 1;
-        address predicted = _predict(name, symbol, deploySalt);
+        address predicted = tokenDeployer.predict(p.name, p.symbol, deploySalt);
         if (predicted.code.length != 0 || isLaunchToken[predicted]) revert SaltUsed();
-        token = address(new LaunchpadToken{salt: deploySalt}(name, symbol, address(this)));
+        bool useDividendPool = dividendFactoryLocked
+            && (p.feeRecipient == dividendFactory || p.feeRecipient == IHolderDividendFactory(dividendFactory).predictPool(predicted));
+        token = tokenDeployer.deploy(p.name, p.symbol, deploySalt);
         isLaunchToken[token] = true;
-        quoteOf[token] = quote;
-        extraTaxBpsOf[token] = extraTaxBps;
+        quoteOf[token] = p.quote;
+        extraTaxBpsOf[token] = p.extraTaxBps;
         address recipient = useDividendPool
-            ? IHolderDividendFactory(dividendFactory).ensurePool(token)
-            : (feeRecipient == address(0) ? msg.sender : feeRecipient);
+            ? IHolderDividendFactory(dividendFactory).predictPool(token)
+            : (p.feeRecipient == address(0) ? msg.sender : p.feeRecipient);
         feeRecipientOf[token] = recipient;
 
-        bool tokenIsToken0 = token < quote;
-        (address token0, address token1) = tokenIsToken0 ? (token, quote) : (quote, token);
-        (int24 tickLower, int24 tickUpper, uint160 sqrtPriceX96) = quote == wokb
-            ? _range(preset, tokenIsToken0)
+        bool tokenIsToken0 = token < p.quote;
+        (address token0, address token1) = tokenIsToken0 ? (token, p.quote) : (p.quote, token);
+        (int24 tickLower, int24 tickUpper, uint160 sqrtPriceX96) = p.quote == wokb
+            ? _range(p.preset, tokenIsToken0)
             : LaunchMath.singleSidedRange(startingMc, TOTAL_SUPPLY, tokenIsToken0);
         if (tickLower % TICK_SPACING != 0 || tickUpper % TICK_SPACING != 0) revert PoolMismatch();
 
@@ -320,75 +351,64 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
 
         uint256 leftover = IERC20(token).balanceOf(address(this));
         if (leftover > 0) {
-            LaunchpadToken(token).burn(leftover);
+            ILaunchpadToken(token).burn(leftover);
         }
 
         _tokens[token] = TokenInfo({
             token: token,
             creator: msg.sender,
             feeRecipient: recipient,
-            name: name,
-            symbol: symbol,
-            metadataURI: metadataURI,
+            name: p.name,
+            symbol: p.symbol,
+            metadataURI: p.metadataURI,
             createdAt: block.timestamp,
             pool: pool,
             positionId: positionId,
             startingMcOkb: startingMcOkb,
             tokenIsToken0: tokenIsToken0,
-            quote: quote,
+            quote: p.quote,
             startingMc: startingMc,
-            extraTaxBps: extraTaxBps,
+            extraTaxBps: p.extraTaxBps,
             quoteDecimals: cfg.decimals
         });
         allTokens.push(token);
         _creatorTokens[msg.sender].push(token);
         _recipientTokens[recipient].push(token);
 
+        if (useDividendPool) {
+            address deployedPool = IHolderDividendFactory(dividendFactory).deployPoolForLaunch(token, pool, p.quote);
+            if (deployedPool != recipient) revert PoolMismatch();
+            ILaunchpadToken(token).setDividendPool(deployedPool);
+        }
+
         address treasury = feeRouter.platformTreasury();
         (bool feeSent,) = treasury.call{value: launchFeeOKB}("");
         if (!feeSent) revert TransferFailed();
 
-        if (quote == wokb) {
+        if (p.quote == wokb) {
             uint256 buyOkb = msg.value - launchFeeOKB;
             if (buyOkb > 0) {
-                tokensOut = _buyWithWokb(token, msg.sender, buyOkb, minTokensOut);
+                IWOKB(wokb).deposit{value: buyOkb}();
+                tokensOut = _swapQuoteForToken(token, wokb, msg.sender, buyOkb, p.minTokensOut);
                 emit InitialBuy(token, msg.sender, buyOkb, tokensOut);
-            } else if (minTokensOut > 0) {
+            } else if (p.minTokensOut > 0) {
                 revert Slippage();
             }
-        } else if (quoteBuyAmount > 0) {
-            IERC20(quote).safeTransferFrom(msg.sender, address(this), quoteBuyAmount);
-            tokensOut = _buyWithQuote(token, quote, msg.sender, quoteBuyAmount, minTokensOut);
-            emit InitialQuoteBuy(token, msg.sender, quoteBuyAmount, tokensOut);
-        } else if (minTokensOut > 0) {
+        } else if (p.quoteBuyAmount > 0) {
+            IERC20(p.quote).safeTransferFrom(msg.sender, address(this), p.quoteBuyAmount);
+            tokensOut = _swapQuoteForToken(token, p.quote, msg.sender, p.quoteBuyAmount, p.minTokensOut);
+            emit InitialQuoteBuy(token, msg.sender, p.quoteBuyAmount, tokensOut);
+        } else if (p.minTokensOut > 0) {
             revert Slippage();
         }
 
-        emit TokenLaunched(token, msg.sender, recipient, pool, positionId, startingMcOkb, name, symbol, metadataURI);
-        emit QuotedLaunch(token, quote, startingMc, extraTaxBps);
-    }
-
-    function _buyWithWokb(address token, address buyer, uint256 okbIn, uint256 minTokensOut)
-        internal
-        returns (uint256 tokensOut)
-    {
-        IWOKB(wokb).deposit{value: okbIn}();
-        IERC20(wokb).forceApprove(address(swapRouter), okbIn);
-        tokensOut = swapRouter.exactInputSingle(
-            ISwapRouter02.ExactInputSingleParams({
-                tokenIn: wokb,
-                tokenOut: token,
-                fee: POOL_FEE,
-                recipient: buyer,
-                amountIn: okbIn,
-                amountOutMinimum: minTokensOut,
-                sqrtPriceLimitX96: 0
-            })
+        emit TokenLaunched(
+            token, msg.sender, recipient, pool, positionId, startingMcOkb, p.name, p.symbol, p.metadataURI
         );
-        if (tokensOut < minTokensOut) revert Slippage();
+        emit QuotedLaunch(token, p.quote, startingMc, p.extraTaxBps);
     }
 
-    function _buyWithQuote(address token, address quote, address buyer, uint256 quoteIn, uint256 minTokensOut)
+    function _swapQuoteForToken(address token, address quote, address buyer, uint256 quoteIn, uint256 minTokensOut)
         internal
         returns (uint256 tokensOut)
     {
@@ -458,13 +478,6 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
             allowedQuotes.push(quote);
         }
         emit QuoteConfigured(quote, allowed, decimals, preset0, preset1, preset2);
-    }
-
-    function _predict(string memory name, string memory symbol, bytes32 salt) internal view returns (address) {
-        bytes memory initCode =
-            abi.encodePacked(type(LaunchpadToken).creationCode, abi.encode(name, symbol, address(this)));
-        bytes32 bytecodeHash = keccak256(initCode);
-        return address(uint160(uint256(keccak256(abi.encodePacked(hex"ff", address(this), salt, bytecodeHash)))));
     }
 
     function _requireToken(address token) internal view returns (TokenInfo memory info) {

@@ -12,7 +12,7 @@ import {
 } from "./interfaces/IV4PoolManagerMinimal.sol";
 import {IOKPadV2Hook} from "./interfaces/IOKPadV2Hook.sol";
 import {IOKPadV2Factory} from "./interfaces/IOKPadV2Factory.sol";
-import {IHolderDividendFactory} from "../interfaces/IHolderDividendFactory.sol";
+import {ILegacyHolderDividendFactory} from "./interfaces/ILegacyHolderDividendFactory.sol";
 
 /// @title OKPadV2Factory
 /// @notice Registers and initializes OKPad V2 pools on Uniswap V4 PoolManager, enforces
@@ -25,7 +25,7 @@ contract OKPadV2Factory is IOKPadV2Factory {
     IPoolManager public immutable poolManager;
     IOKPadV2Hook public immutable hook;
     address public immutable feeRouter;
-    IHolderDividendFactory public immutable holderDividendFactory;
+    ILegacyHolderDividendFactory public immutable holderDividendFactory;
 
     mapping(PoolId => LaunchRecord) private _records;
     PoolId[] private _launchPoolIds;
@@ -47,7 +47,7 @@ contract OKPadV2Factory is IOKPadV2Factory {
         poolManager = IPoolManager(poolManager_);
         hook = IOKPadV2Hook(hook_);
         feeRouter = feeRouter_;
-        holderDividendFactory = IHolderDividendFactory(holderDividendFactory_);
+        holderDividendFactory = ILegacyHolderDividendFactory(holderDividendFactory_);
     }
 
     /// @inheritdoc IOKPadV2Factory

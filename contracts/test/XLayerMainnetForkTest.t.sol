@@ -6,6 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
 import {INonfungiblePositionManager, ISwapRouter02, IUniswapV3Factory, IUniswapV3Pool, IWOKB} from
     "../src/interfaces/uniswap/IUniswapV3.sol";
@@ -64,9 +65,12 @@ contract XLayerMainnetForkTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, WOKB, SWAP_ROUTER, V3_FACTORY);
         locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
-        );
+        , address(_tokenDeployer));
+        vm.prank(owner);
+        _tokenDeployer.setFactory(address(factory));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
     }
@@ -154,9 +158,9 @@ contract XLayerMainnetForkTest is Test {
         vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
 
-        uint256 pending0 = feeRouter.pendingBuybackOKB();
+        assertGt(feeRouter.pendingBuybackOKB(), 0);
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        feeRouter.executeBuybackAndBurn(pending0, 1);
+        feeRouter.pokeBuyback();
         assertEq(feeRouter.mainToken(), address(0));
     }
 
@@ -232,11 +236,11 @@ contract XLayerMainnetForkTest is Test {
         vm.expectRevert();
         feeRouter.claimTreasuryFees();
         vm.prank(stranger);
-        vm.expectRevert(FeeRouter.OnlyBuybackExecutor.selector);
-        feeRouter.executeBuybackAndBurn(1, 1);
+        vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
+        feeRouter.pokeBuyback();
         vm.prank(owner);
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        feeRouter.executeBuybackAndBurn(1, 1);
+        feeRouter.pokeBuyback();
 
         vm.prank(owner);
         vm.expectRevert();
@@ -262,15 +266,27 @@ contract XLayerMainnetForkTest is Test {
         vm.expectRevert(FeeRouter.MainTokenAlreadyLocked.selector);
         feeRouter.setAndLockMainToken(mainToken);
 
+        // Populate live 5m+ TWAP on mainToken/WOKB pool
+        vm.warp(block.timestamp + 305);
+        vm.roll(block.number + 305);
+        _buy(trader2, mainToken, 0.02 ether);
+
         (address testToken, uint256 tokenId) = _launch(trader, false, "Test", "TEST", feeRecipient, 0.01 ether);
         _buy(trader2, testToken, 0.4 ether);
         _sell(trader2, testToken, LaunchpadToken(testToken).balanceOf(trader2) / 2);
         locker.collectFees(tokenId);
 
+        // Top up buyback reserve above 0.05 OKB minimum clip via locker
+        vm.deal(address(locker), 1 ether);
+        vm.prank(address(locker));
+        feeRouter.routeFee{value: 1 ether}(testToken, feeRecipient);
+
         uint256 supplyBefore = LaunchpadToken(mainToken).totalSupply();
-        uint256 burned = feeRouter.executeBuybackAndBurn(feeRouter.pendingBuybackOKB(), 1);
+        uint256 deadBefore = LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS());
+        (, uint256 burned,) = feeRouter.pokeBuyback();
         assertGt(burned, 0);
-        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore - burned);
+        assertEq(LaunchpadToken(mainToken).totalSupply(), supplyBefore);
+        assertEq(LaunchpadToken(mainToken).balanceOf(feeRouter.BURN_ADDRESS()), deadBefore + burned);
         console2.log("mainToken", mainToken);
         console2.log("tokensBurned", burned);
     }
@@ -309,8 +325,9 @@ contract XLayerMainnetForkTest is Test {
         assertEq(treasuryShare, (total * 1000) / 10_000);
         assertEq(buybackShare, (total * 2000) / 10_000);
 
+        assertGt(buybackShare, 0);
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        feeRouter.executeBuybackAndBurn(buybackShare, 1);
+        feeRouter.pokeBuyback();
 
         vm.prank(feeRecipient);
         feeRouter.claimCreatorFees();

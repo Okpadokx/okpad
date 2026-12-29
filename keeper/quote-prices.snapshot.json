@@ -1,0 +1,268 @@
+{
+  "at": "2026-12-29T18:34:28.681Z",
+  "block": "79800232",
+  "source": "QuoterV2 0xD1b797D92d87B688193A2B976eFc8D577D204343, X Layer 196, 0.001 unit quotes, best route",
+  "out": [
+    {
+      "id": "OKB",
+      "symbol": "OKB",
+      "address": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "decimals": 18,
+      "kind": "okb",
+      "usd": 85.435,
+      "route": "OKB/USDC fee 500"
+    },
+    {
+      "id": "USDC",
+      "symbol": "USDC",
+      "address": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "decimals": 6,
+      "kind": "usdc",
+      "usd": 1,
+      "route": "stablecoin, assumed $1"
+    },
+    {
+      "id": "wNVDAx",
+      "symbol": "wNVDAx",
+      "address": "0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 139.94,
+      "route": "wNVDAx/USDG fee 500"
+    },
+    {
+      "id": "wTSLAx",
+      "symbol": "wTSLAx",
+      "address": "0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 383.985,
+      "route": "wTSLAx/USDG fee 500"
+    },
+    {
+      "id": "wSPCXx",
+      "symbol": "wSPCXx",
+      "address": "0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 156.007,
+      "route": "wSPCXx/USDG fee 500"
+    },
+    {
+      "id": "wAAPLx",
+      "symbol": "wAAPLx",
+      "address": "0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 344.12399999999997,
+      "route": "wAAPLx/USDC fee 500"
+    },
+    {
+      "id": "wSPYx",
+      "symbol": "wSPYx",
+      "address": "0xE7E553Cd128F0011777323A0b44a7b96EA1CB540",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 742.3870000000001,
+      "route": "wSPYx/USDG fee 500"
+    },
+    {
+      "id": "wMSTRx",
+      "symbol": "wMSTRx",
+      "address": "0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 60.235,
+      "route": "wMSTRx/USDG fee 3000"
+    },
+    {
+      "id": "wMETAx",
+      "symbol": "wMETAx",
+      "address": "0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 724.876,
+      "route": "wMETAx/USDG fee 500"
+    },
+    {
+      "id": "wGOOGLx",
+      "symbol": "wGOOGLx",
+      "address": "0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 286.527,
+      "route": "wGOOGLx/USDC fee 500"
+    },
+    {
+      "id": "wMSFTx",
+      "symbol": "wMSFTx",
+      "address": "0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 463.10400000000004,
+      "route": "wMSFTx/USDG fee 500"
+    },
+    {
+      "id": "wCRCLx",
+      "symbol": "wCRCLx",
+      "address": "0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 44.327999999999996,
+      "route": "wCRCLx/USDG fee 3000"
+    },
+    {
+      "id": "USDG",
+      "symbol": "USDG",
+      "address": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+      "decimals": 6,
+      "kind": "usdc",
+      "usd": 1,
+      "route": "stablecoin, assumed $1"
+    },
+    {
+      "id": "USDT0",
+      "symbol": "USDT0",
+      "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "decimals": 6,
+      "kind": "usdc",
+      "usd": 1,
+      "route": "stablecoin, assumed $1"
+    },
+    {
+      "id": "xBTC",
+      "symbol": "xBTC",
+      "address": "0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f",
+      "decimals": 8,
+      "kind": "stock",
+      "usd": 47807.354,
+      "route": "xBTC/USDG fee 500"
+    },
+    {
+      "id": "xETH",
+      "symbol": "xETH",
+      "address": "0xE7B000003A45145decf8a28FC755aD5eC5EA025A",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 1529,
+      "route": "xETH/USDG fee 500"
+    },
+    {
+      "id": "xSOL",
+      "symbol": "xSOL",
+      "address": "0x505000008DE8748DBd4422ff4687a4FC9bEba15b",
+      "decimals": 9,
+      "kind": "stock",
+      "usd": 58.747,
+      "route": "xSOL/USDG fee 500"
+    },
+    {
+      "id": "wQQQx",
+      "symbol": "wQQQx",
+      "address": "0x4C1AE29c159838fC1b224636E28E086EB69101f7",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 677.778,
+      "route": "wQQQx/USDC fee 500"
+    },
+    {
+      "id": "wPOPMTx",
+      "symbol": "wPOPMTx",
+      "address": "0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 17.813,
+      "route": "wPOPMTx/USDC fee 500"
+    },
+    {
+      "id": "wXIAOx",
+      "symbol": "wXIAOx",
+      "address": "0x076CF393E701839FC7a5832D2c68AaFA235682AE",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 3.072,
+      "route": "wXIAOx/USDC fee 500"
+    },
+    {
+      "id": "wGMEx",
+      "symbol": "wGMEx",
+      "address": "0x459D3ae62B86cC6125e06260DddFd3AFED24A877",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 21.273,
+      "route": "wGMEx/USDC fee 500"
+    },
+    {
+      "id": "wTCENTx",
+      "symbol": "wTCENTx",
+      "address": "0x41333Df9E7639188BBfca5522dC4844398Af9f9E",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 44.453,
+      "route": "wTCENTx/USDG fee 500"
+    },
+    {
+      "id": "wBRK.Bx",
+      "symbol": "wBRK.Bx",
+      "address": "0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 588.171,
+      "route": "wBRK.Bx/USDG fee 500"
+    },
+    {
+      "id": "wKOx",
+      "symbol": "wKOx",
+      "address": "0xE4784B45415AAc58b289f9373314261c788C91e8",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 96.97500000000001,
+      "route": "wKOx/USDG fee 500"
+    },
+    {
+      "id": "wANTx",
+      "symbol": "wANTx",
+      "address": "0xabec6AeAb037b77c09a2a99264F9C81a35B02649",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 152.777,
+      "route": "wANTx/USDG fee 500"
+    },
+    {
+      "id": "wMCDx",
+      "symbol": "wMCDx",
+      "address": "0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 296.163,
+      "route": "wMCDx/USDG fee 500"
+    },
+    {
+      "id": "wMEITx",
+      "symbol": "wMEITx",
+      "address": "0xad1b65C8556957cf23d1B5e9accdc449b415fA97",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 8.775,
+      "route": "wMEITx/USDG fee 500"
+    },
+    {
+      "id": "wTTWOx",
+      "symbol": "wTTWOx",
+      "address": "0xC30A91A854cFff001656cEA8F76005009bf62546",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 206.52599999999998,
+      "route": "wTTWOx/USDG fee 500"
+    },
+    {
+      "id": "wBABAx",
+      "symbol": "wBABAx",
+      "address": "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b",
+      "decimals": 18,
+      "kind": "stock",
+      "usd": 81.818,
+      "route": "wBABAx/USDG fee 500"
+    }
+  ]
+}

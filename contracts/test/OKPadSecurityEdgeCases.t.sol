@@ -4,11 +4,13 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {IHolderDividendPool} from "../src/interfaces/IHolderDividendPool.sol";
 import {
     MockWOKB,
     MockQuoteERC20,
@@ -104,6 +106,7 @@ contract OKPadSecurityEdgeCasesTest is Test {
 
         feeRouter = new FeeRouter(address(this), treasury, address(wokb), address(swapRouter), address(v3Factory));
         lpLocker = new LpLocker(address(this), address(posManager), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(address(this));
         v1Factory = new DirectLaunchFactory(
             address(this),
             address(feeRouter),
@@ -112,7 +115,8 @@ contract OKPadSecurityEdgeCasesTest is Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(v1Factory));
         taxRouter = new TaxRouter(address(v1Factory), address(feeRouter), address(swapRouter), address(wokb));
 
         feeRouter.setWiring(address(v1Factory), address(lpLocker));
@@ -120,7 +124,9 @@ contract OKPadSecurityEdgeCasesTest is Test {
         lpLocker.setFactory(address(v1Factory));
         v1Factory.setQuote(address(usdc), true, 6, 3_200e6, 10_000e6, 20_000e6);
 
-        dividendFactory = new HolderDividendFactory(address(feeRouter), address(v1Factory));
+        dividendFactory = new HolderDividendFactory(address(this), address(feeRouter), address(v1Factory), address(lpLocker), address(swapRouter), address(posManager), address(v3Factory), address(wokb));
+        dividendFactory.setTaxRouter(address(taxRouter));
+        v1Factory.setDividendFactory(address(dividendFactory));
 
         // --- Deploy V2 stack ---
         v4Pm = new MockV4PoolManager();
@@ -173,10 +179,10 @@ contract OKPadSecurityEdgeCasesTest is Test {
         vm.expectRevert(FeeRouter.OnlyFeeSource.selector);
         feeRouter.routeFeeToken(address(junkToken), creator, address(usdc), 100e6);
 
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFees();
 
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
         feeRouter.claimTreasuryFeesQuote(address(usdc));
 
         vm.stopPrank();
@@ -268,8 +274,9 @@ contract OKPadSecurityEdgeCasesTest is Test {
 
     function test_Dividends_ImplementationLockedAgainstInitialization() public {
         HolderDividendPool impl = HolderDividendPool(payable(dividendFactory.poolImplementation()));
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        impl.initialize(address(junkToken), address(feeRouter), address(v1Factory));
+        address[] memory empty = new address[](0);
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        impl.initialize(address(junkToken), address(0), address(2), address(feeRouter), address(v1Factory), empty);
     }
 
     function test_Dividends_ZeroAmountSameBlockUnstakeAndUnsupportedAssetGuards() public {
@@ -282,47 +289,33 @@ contract OKPadSecurityEdgeCasesTest is Test {
         (address token,,) = v1Factory.launch{value: fee}(
             "DivSec", "DSEC", "ipfs://dsec", predicted, 0, bytes32("dsec"), 0
         );
-        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
         assertEq(address(pool), predicted);
 
-        // Zero amount stake / unstake / empty claims revert
+        // Empty claims, unauthorized hooks, and disabled exclusion management revert
         vm.startPrank(alice);
-        vm.expectRevert(HolderDividendPool.ZeroAmount.selector);
-        pool.stake(0);
-
-        vm.expectRevert(HolderDividendPool.ZeroAmount.selector);
-        pool.unstake(0);
-
-        vm.expectRevert(HolderDividendPool.NothingToClaim.selector);
+        vm.expectRevert(IHolderDividendPool.NothingToClaim.selector);
         pool.claim();
 
-        vm.expectRevert(HolderDividendPool.NothingToClaim.selector);
-        pool.claimAll();
+        vm.expectRevert(IHolderDividendPool.OnlyLaunchToken.selector);
+        pool.onTokenTransfer(alice, bob, 1);
 
-        // Invalid & unsupported reward assets revert
-        vm.expectRevert(HolderDividendPool.InvalidAsset.selector);
-        pool.syncRewardsToken(address(0));
+        vm.expectRevert(HolderDividendPool.ExclusionManagementDisabled.selector);
+        pool.setExcludedContract(alice, true);
 
-        vm.expectRevert(HolderDividendPool.InvalidAsset.selector);
-        pool.syncRewardsToken(token);
-
-        vm.expectRevert(HolderDividendPool.UnsupportedRewardAsset.selector);
-        pool.syncRewardsToken(address(junkToken));
+        vm.expectRevert(HolderDividendPool.ExclusionManagementDisabled.selector);
+        pool.excludeV3Pool(alice);
         vm.stopPrank();
 
-        // Same-block unstake flash-loan guard
-        deal(token, alice, 1_000 ether);
-        vm.startPrank(alice);
-        ERC20(token).approve(address(pool), 1_000 ether);
-        pool.stake(1_000 ether);
+        // Same-block flash-loan / full-exit anti-sniping guard: buying and exiting before round close yields 0
+        vm.prank(address(posManager));
+        ERC20(token).transfer(alice, 1_000 ether);
+        assertEq(pool.eligibleBalance(alice), 1_000 ether);
 
-        vm.expectRevert(HolderDividendPool.SameBlockUnstake.selector);
-        pool.unstake(1 ether);
-
-        vm.roll(block.number + 1);
-        pool.unstake(1_000 ether);
-        assertEq(pool.stakedBalance(alice), 0);
-        vm.stopPrank();
+        vm.prank(alice);
+        ERC20(token).transfer(bob, 1_000 ether);
+        assertEq(pool.eligibleBalance(alice), 0);
+        assertEq(pool.pendingRewards(alice), 0);
     }
 
     function testFuzz_Dividends_DustWeiRoundingConservation(uint96 stakeA, uint96 stakeB, uint96 rewardWei) public {
@@ -338,22 +331,15 @@ contract OKPadSecurityEdgeCasesTest is Test {
         (address token,,) = v1Factory.launch{value: fee}(
             "DustDiv", "DDIV", "ipfs://ddiv", predicted, 0, bytes32("ddiv"), 0
         );
-        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
 
-        deal(token, alice, sA);
-        deal(token, bob, sB);
-
-        vm.startPrank(alice);
-        ERC20(token).approve(address(pool), sA);
-        pool.stake(sA);
+        vm.startPrank(address(posManager));
+        ERC20(token).transfer(alice, sA);
+        ERC20(token).transfer(bob, sB);
         vm.stopPrank();
 
-        vm.startPrank(bob);
-        ERC20(token).approve(address(pool), sB);
-        pool.stake(sB);
-        vm.stopPrank();
-
-        // Route native OKB fee through FeeRouter -> HolderDividendPool
+        // Hold for MIN_ROUND_DURATION then route native OKB fee through FeeRouter -> HolderDividendPool
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
         vm.deal(address(lpLocker), rw);
         vm.prank(address(lpLocker));
         feeRouter.routeFee{value: rw}(token, address(pool));
@@ -362,7 +348,8 @@ contract OKPadSecurityEdgeCasesTest is Test {
 
         uint256 pendA = pool.pendingRewards(alice);
         uint256 pendB = pool.pendingRewards(bob);
-        (, uint256 undistributed, uint256 totalReceived,, uint256 accountedBalance) = pool.assetState(address(0));
+        (,,,,,, uint256 undistributed, uint256 totalReceived, uint256 totalClaimedBefore,) = pool.streamInfo();
+        uint256 accountedBalance = totalReceived - totalClaimedBefore;
 
         assertLe(pendA + pendB, totalReceived, "Over-allocation detected");
         assertLe(pendA + pendB + undistributed, totalReceived + 1, "Accounting drift");
@@ -377,7 +364,8 @@ contract OKPadSecurityEdgeCasesTest is Test {
             pool.claim();
         }
 
-        (, uint256 undistAfter, uint256 recAfter, uint256 claimedAfter, uint256 acctAfter) = pool.assetState(address(0));
+        (,,,,,, uint256 undistAfter, uint256 recAfter, uint256 claimedAfter,) = pool.streamInfo();
+        uint256 acctAfter = recAfter - claimedAfter;
         assertLe(claimedAfter, recAfter);
         assertEq(address(pool).balance, acctAfter);
         assertGe(address(pool).balance, undistAfter);

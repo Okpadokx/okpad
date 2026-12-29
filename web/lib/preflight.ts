@@ -44,6 +44,13 @@ const ERROR_ABI = [
   { type: "error", name: "OnlyAuthorizedCollector", inputs: [] },
   { type: "error", name: "DividendFactoryAlreadyLocked", inputs: [] },
   { type: "error", name: "UnexpectedNft", inputs: [] },
+  { type: "error", name: "ExclusionManagementDisabled", inputs: [] },
+  { type: "error", name: "PayoutNotExpired", inputs: [] },
+  { type: "error", name: "NativeNotAccepted", inputs: [] },
+  { type: "error", name: "InsufficientGasForCollection", inputs: [] },
+  { type: "error", name: "CollectionFailed", inputs: [] },
+  { type: "error", name: "OnlyDividendPool", inputs: [] },
+  { type: "error", name: "RoundTooEarly", inputs: [] },
 ] as const;
 
 const PLAIN: Record<string, string> = {
@@ -82,6 +89,13 @@ const PLAIN: Record<string, string> = {
   OnlyAuthorizedCollector: "Only the contract owner, token creator, or fee recipient can run this collector action.",
   DividendFactoryAlreadyLocked: "The holder dividend factory is already locked.",
   UnexpectedNft: "Only OKPad launch positions can be locked here.",
+  ExclusionManagementDisabled: "Dividend exclusions are fixed at launch and cannot be changed.",
+  PayoutNotExpired: "That failed payout is still within the 90-day claim window.",
+  NativeNotAccepted: "This dividend pool only accepts its configured ERC-20 reward asset.",
+  InsufficientGasForCollection: "Gas limit was too low to collect LP fees inside syncRewards. Retry with a higher gas limit.",
+  CollectionFailed: "LP fee collection inside syncRewards ran out of gas or failed. Try again shortly.",
+  OnlyDividendPool: "For dividend tokens, only the HolderDividendPool may collect LP fees. Use Sync fees instead.",
+  RoundTooEarly: "The current dividend round has not reached its 5-minute minimum window yet. Try again shortly.",
 };
 
 export function explainRevert(err: unknown, fallback = "The transaction would revert."): string {
@@ -156,3 +170,4 @@ export async function preflightContract(
     throw new Error(explainRevert(err));
   }
 }
+

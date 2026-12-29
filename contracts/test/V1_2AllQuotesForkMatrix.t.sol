@@ -4,26 +4,55 @@ pragma solidity ^0.8.24;
 import {Test, console2} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {DeployMainnet} from "../script/DeployMainnet.s.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
+import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
+import {TaxRouter} from "../src/TaxRouter.sol";
+import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
 import {IUniswapV3Pool} from "../src/interfaces/uniswap/IUniswapV3.sol";
 
 /// @title V1_2AllQuotesForkMatrixTest
-/// @notice Exhaustive X Layer Mainnet (196) fork matrix testing every one of the 29 live
+/// @notice Exhaustive X Layer Mainnet (196) fork matrix testing every one of the 29
 ///         allowlisted quote assets in both token orderings (token < quote and token > quote)
-///         plus all 3 market-cap presets on extreme-decimal quotes against live V1.2 contracts.
-contract V1_2AllQuotesForkMatrixTest is Test {
-    address internal constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
-    address internal constant USDC = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
+///         plus all 3 market-cap presets on extreme-decimal quotes against a freshly deployed
+///         Cancun-compiled contract set.
+contract V1_2AllQuotesForkMatrixTest is Test, DeployMainnet {
     address internal constant XBTC = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
     address internal constant XSOL = 0x505000008DE8748DBd4422ff4687a4FC9bEba15b;
     address internal constant WNVDAX = 0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5;
-    address internal constant NPM = 0x315e413A11AB0df498eF83873012430ca36638Ae;
+    address internal constant TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
 
-    DirectLaunchFactory internal constant FACTORY =
-        DirectLaunchFactory(payable(0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B));
-    LpLocker internal constant LOCKER =
-        LpLocker(payable(0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c));
+    address internal owner = makeAddr("v12MatrixOwner");
+    FeeRouter internal feeRouter;
+    LpLocker internal LOCKER;
+    DirectLaunchFactory internal FACTORY;
+    TaxRouter internal taxRouter;
+    HolderDividendFactory internal divFactory;
+
+    function setUp() public {
+        if (block.chainid != MAINNET_CHAIN_ID) return;
+
+        vm.startPrank(owner);
+        feeRouter = new FeeRouter(owner, TREASURY, WOKB, SWAP_ROUTER, V3_FACTORY);
+        LOCKER = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
+        FACTORY = new DirectLaunchFactory(
+            owner, address(feeRouter), address(LOCKER), NPM, V3_FACTORY, SWAP_ROUTER, WOKB
+        , address(_tokenDeployer));
+        _tokenDeployer.setFactory(address(FACTORY));
+        taxRouter = new TaxRouter(address(FACTORY), address(feeRouter), SWAP_ROUTER, WOKB);
+        divFactory = new HolderDividendFactory(owner, address(feeRouter), address(FACTORY), address(LOCKER), SWAP_ROUTER, NPM, V3_FACTORY, WOKB);
+        divFactory.setTaxRouter(address(taxRouter));
+
+        LOCKER.setFactory(address(FACTORY));
+        feeRouter.setWiring(address(FACTORY), address(LOCKER));
+        feeRouter.setTaxRouter(address(taxRouter));
+        FACTORY.setDividendFactory(address(divFactory));
+        _configureQuotes(FACTORY);
+        vm.stopPrank();
+    }
 
     function _findOrderingSalts(address launcher, string memory name, string memory sym, address quote)
         internal
@@ -76,7 +105,7 @@ contract V1_2AllQuotesForkMatrixTest is Test {
         assertGe(cardNext, 16, "observationCardinalityNext < 16");
     }
 
-    /// @notice Tests all 29 live allowlisted quotes in BOTH token orderings (58 launches total).
+    /// @notice Tests all 29 allowlisted quotes in BOTH token orderings (58 launches total).
     function test_Fork_V1_2_All29Quotes_BothTokenOrderings() public {
         uint256 count = FACTORY.allowedQuoteCount();
         assertEq(count, 29, "expected 29 allowlisted quotes");
@@ -96,7 +125,7 @@ contract V1_2AllQuotesForkMatrixTest is Test {
             (, bytes32 saltAbove) = _findOrderingSalts(launcher, "MatrixAbove", "MABV", quote);
             _launchAndAssert(launcher, "MatrixAbove", "MABV", quote, 0, saltAbove, false);
         }
-        console2.log("All 29 quotes x 2 orderings (58 live V1.2 launches) passed.");
+        console2.log("All 29 quotes x 2 orderings (58 Cancun-compiled launches) passed.");
     }
 
     /// @notice Tests all 3 market-cap presets (0, 1, 2) in both orderings for extreme-decimal quotes.
@@ -115,6 +144,6 @@ contract V1_2AllQuotesForkMatrixTest is Test {
                 _launchAndAssert(launcher, "PresetAbove", "PABV", quote, preset, saltAbove, false);
             }
         }
-        console2.log("All 5 extreme-decimal quotes x 3 presets x 2 orderings (30 live V1.2 launches) passed.");
+        console2.log("All 5 extreme-decimal quotes x 3 presets x 2 orderings (30 Cancun-compiled launches) passed.");
     }
 }

@@ -11,8 +11,8 @@ OKPad V2 extends the protocol to native **Uniswap V4 Hooks** on X Layer Mainnet 
 | Uniswap V4 `V4Quoter` | `0x8928074CA1b241D8Ec02815881c1Af11E8bC5219` |
 | Uniswap V4 `StateView` | `0x76Fd297e2D437cd7f76d50F01AfE6160f86e9990` |
 | Uniswap V4 `UniversalRouter` | `0xDa00aE15d3A71466517129255255db7c0c0956d3` |
-| OKPad V1.4 `FeeRouter` | `0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8` |
-| OKPad V1.4 `HolderDividendFactory` | `0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca` |
+| OKPad V1.4 `FeeRouter` | `0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a` |
+| OKPad V1.4 `HolderDividendFactory` | `0x874383527c3d2a4284F0CeC661631B8ef2452661` |
 
 ## Contract Layout (`contracts/src/v2/`)
 
@@ -50,7 +50,7 @@ Independent `buyTaxBps` and `sellTaxBps` configured immutably per pool, each str
 
 ### 6. 70 / 10 / 20 Fee Accounting, Partner Split & Binary Holder Dividends
 Distributable fees after modular allocations split strictly **70% creator / 10% treasury / 20% buyback**:
-- **Binary Holder Dividends:** Creators choose either `holderDividendsEnabled = false` (keep 100% of the 70% creator share) or `holderDividendsEnabled = true` (route 100% of the 70% creator share to the token's deterministic `HolderDividendPool` via `HolderDividendFactory.ensurePool`). No partial splits.
+- **Binary Holder Dividends:** Creators choose either `holderDividendsEnabled = false` (keep 100% of the 70% creator share) or `holderDividendsEnabled = true` (route 100% of the 70% creator share to the token's deterministic `HolderDividendPool` via `HolderDividendFactory.ensurePool`). No partial splits. V2 calls `ensurePool` through `ILegacyHolderDividendFactory`; the V1.5 `HolderDividendFactory` does not implement `ensurePool`, so V2 needs a legacy dividend factory or an update before it can use V1.5 pools.
 - **Launchpad-of-Launchpads Partner Fee:** Optional `partnerFeeRecipient` + `partnerFeeBps` (`<= 500 bps`, carved cleanly out of the 10% treasury share while preserving 70% creator and 20% buyback intact).
 
 ### 7. Editable Profile Toggle

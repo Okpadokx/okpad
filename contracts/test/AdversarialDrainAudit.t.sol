@@ -5,11 +5,14 @@ import {Test} from "forge-std/Test.sol";
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
+import {IHolderDividendFactory} from "../src/interfaces/IHolderDividendFactory.sol";
 import {HolderDividendPool} from "../src/HolderDividendPool.sol";
+import {IHolderDividendPool} from "../src/interfaces/IHolderDividendPool.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
 import {INonfungiblePositionManager} from "../src/interfaces/uniswap/IUniswapV3.sol";
 import {
@@ -88,11 +91,6 @@ contract ReentrantDividendActor {
         token = token_;
     }
 
-    function stakeTokens(uint256 amount) external {
-        IERC20(token).approve(address(pool), amount);
-        pool.stake(amount);
-    }
-
     function triggerClaim() external returns (uint256) {
         return pool.claim();
     }
@@ -103,13 +101,10 @@ contract ReentrantDividendActor {
             try pool.claim() {
                 reenterSucceeded = true;
             } catch {}
-            try pool.claimAll() {
+            try pool.syncRewards() {
                 reenterSucceeded = true;
             } catch {}
-            try pool.stake(1 ether) {
-                reenterSucceeded = true;
-            } catch {}
-            try pool.unstake(1 ether) {
+            try pool.claimFor(address(this)) {
                 reenterSucceeded = true;
             } catch {}
         }
@@ -146,6 +141,7 @@ contract AdversarialDrainAuditTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, address(wokb), address(swapRouter), address(v3Factory));
         lpLocker = new LpLocker(owner, address(positionManager), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
         factory = new DirectLaunchFactory(
             owner,
             address(feeRouter),
@@ -154,13 +150,26 @@ contract AdversarialDrainAuditTest is Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer));
+        vm.prank(owner);
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        dividendFactory = new HolderDividendFactory(
+            owner,
+            address(feeRouter),
+            address(factory),
+            address(lpLocker),
+            address(swapRouter),
+            address(positionManager),
+            address(v3Factory),
+            address(wokb)
+        );
 
         feeRouter.setWiring(address(factory), address(lpLocker));
         feeRouter.setTaxRouter(address(taxRouter));
         lpLocker.setFactory(address(factory));
+        dividendFactory.setTaxRouter(address(taxRouter));
+        factory.setDividendFactory(address(dividendFactory));
 
         factory.setQuote(address(usdc), true, 6, 32_000e6, 100_000e6, 200_000e6);
 
@@ -335,89 +344,45 @@ contract AdversarialDrainAuditTest is Test {
     // =========================================================================
 
     function test_DividendPool_PatchBlocksMaxRewardAssetsSlotExhaustionGriefing() public {
-        // Victim predicts their launch token and pre-deploys the HolderDividendPool before launching
+        // Under V1.5 single-asset automatic HolderDividendPool, pool deployment is gated to launchFactory
+        // and each clone is bound exclusively to its launch token's primary quote asset — eliminating
+        // multi-asset slot exhaustion and pre-launch front-run griefing entirely.
         bytes32 victimSalt = bytes32("victim-usdc-launch");
-        // Advance nonce check: predict after attacker's 7 launches would shift nonce, so test with
-        // victim predicting token address from an explicit mock or pre-deployed pool for a known address.
-        // Here we deploy 7 secondary quotes on factory and try to crowd out victim's primary USDC quote.
-        MockQuoteERC20[7] memory attackerQuotes;
-        for (uint256 i = 0; i < 7; i++) {
-            attackerQuotes[i] = new MockQuoteERC20("SpamQuote", "SPAM", 6);
-            factory.setQuote(address(attackerQuotes[i]), true, 6, 10_000e6, 50_000e6, 100_000e6);
-            attackerQuotes[i].mint(attacker, 100_000e6);
-            attackerQuotes[i].mint(address(swapRouter), 100_000e6);
-        }
+        address predictedVictimToken = factory.predictToken(creator, "Victim USDC", "VUSD", victimSalt);
+        address predictedPool = dividendFactory.predictPool(predictedVictimToken);
 
-        // Compute victim's exact token address AFTER 7 attacker launches (nonce = 7)
-        // First deploy 7 attacker tokens pointing feeRecipient to victimPool?
-        // Predict victim pool using a deterministic future launchToken address:
-        // Launch 7 attacker tokens FIRST? No, attacker needs victimPool address BEFORE launching.
-        // Compute what nonce 7 will produce for creator + victimSalt:
-        bytes32 futureDeploySalt = keccak256(abi.encode(creator, victimSalt, uint256(0)));
-        bytes memory initCode = abi.encodePacked(
-            type(LaunchpadToken).creationCode, abi.encode("Victim USDC", "VUSD", address(factory))
-        );
-        address predictedVictimToken = address(
-            uint160(uint256(keccak256(abi.encodePacked(hex"ff", address(factory), futureDeploySalt, keccak256(initCode)))))
-        );
+        // Attacker cannot front-run deployPoolForLaunch before victim launches
+        vm.prank(attacker);
+        vm.expectRevert(IHolderDividendFactory.OnlyLaunchFactory.selector);
+        dividendFactory.deployPoolForLaunch(predictedVictimToken, address(0x1234), address(usdc));
 
-        // Victim pre-deploys the dividend pool before launching
-        HolderDividendPool victimPool =
-            HolderDividendPool(payable(dividendFactory.deployPool(predictedVictimToken)));
-
-        // Attacker launches 7 tokens against 7 OTHER allowlisted quotes with feeRecipient = victimPool
-        // and routes 1e6 tax fee on each to try to saturate MAX_REWARD_ASSETS (8 slots)
-        for (uint256 i = 0; i < 7; i++) {
-            vm.prank(attacker);
-            (address spamTok,,) = factory.launchQuoted{value: 0.01 ether}(
-                "Spam", "SPM", "ipfs://spam", address(victimPool), 0, bytes32(i + 1), 0, address(attackerQuotes[i]), 500, 0
-            );
-            positionManager.seedRouter(spamTok, address(swapRouter), 100_000_000 ether);
-
-            vm.startPrank(attacker);
-            attackerQuotes[i].approve(address(taxRouter), 10_000e6);
-            taxRouter.buyWithQuote(spamTok, 10_000e6, 1);
-            vm.stopPrank();
-
-            if (i < 6) {
-                // First 6 secondary quotes fit into slots 1..6 (leaving slot 7 reserved for primary quote)
-                victimPool.syncRewardsToken(address(attackerQuotes[i]));
-            } else {
-                // 7th secondary quote MUST revert TooManyRewardAssets so primary quote slot is preserved!
-                vm.expectRevert(HolderDividendPool.TooManyRewardAssets.selector);
-                victimPool.syncRewardsToken(address(attackerQuotes[i]));
-            }
-        }
-
-        // Now victim launches their actual token at nonce == 7 paired with USDC
+        // Victim launches atomically paired with USDC
         vm.prank(creator);
         (address victimToken,,) = factory.launchQuoted{value: 0.01 ether}(
-            "Victim USDC", "VUSD", "ipfs://victim", address(victimPool), 0, victimSalt, 0, address(usdc), 500, 0
+            "Victim USDC", "VUSD", "ipfs://victim", address(dividendFactory), 0, victimSalt, 0, address(usdc), 500, 0
         );
         assertEq(victimToken, predictedVictimToken);
+        HolderDividendPool victimPool = HolderDividendPool(payable(dividendFactory.poolOf(victimToken)));
+        assertEq(address(victimPool), predictedPool);
+        assertEq(victimPool.rewardAsset(), address(usdc), "bound exclusively to primary USDC quote");
+
+        // Native OKB sent directly to an ERC-20 pool is rejected
+        vm.prank(attacker);
+        (bool ok,) = address(victimPool).call{value: 0.1 ether}("");
+        assertFalse(ok, "ERC-20 dividend pool must reject native OKB");
+
         positionManager.seedRouter(victimToken, address(swapRouter), 200_000_000 ether);
 
-        // Alice buys and stakes victimToken
+        // Alice buys victimToken and automatically accrues weight without staking
         vm.startPrank(alice);
         usdc.approve(address(taxRouter), 20_000e6);
         uint256 aliceTokens = taxRouter.buyWithQuote(victimToken, 20_000e6, 1);
-        IERC20(victimToken).approve(address(victimPool), aliceTokens);
-        victimPool.stake(aliceTokens);
         vm.stopPrank();
+        assertEq(victimPool.eligibleBalance(alice), aliceTokens);
 
-        // More USDC trading fees arrive for victimToken
-        vm.startPrank(creator);
-        usdc.approve(address(taxRouter), 50_000e6);
-        taxRouter.buyWithQuote(victimToken, 50_000e6, 1);
-        vm.stopPrank();
-
-        // Alice MUST be able to sync and claim 100% of primary USDC dividends (NOT locked out!)
-        uint256 aliceUsdcBefore = usdc.balanceOf(alice);
-        vm.prank(alice);
-        uint256 claimed = victimPool.claimToken(address(usdc));
-        assertGt(claimed, 0);
-        assertEq(usdc.balanceOf(alice), aliceUsdcBefore + claimed);
-        assertTrue(victimPool.isTrackedAsset(address(usdc)));
+        vm.warp(block.timestamp + victimPool.MIN_ROUND_DURATION());
+        victimPool.syncRewards();
+        assertGt(victimPool.pendingRewards(alice), 0, "Alice earns USDC dividends");
     }
 
     function test_DividendPool_FlashLoanSameBlockUnstakeAndLateStakerBlocked() public {
@@ -431,37 +396,30 @@ contract AdversarialDrainAuditTest is Test {
         assertEq(token, predictedToken);
         positionManager.seedRouter(token, address(swapRouter), 200_000_000 ether);
 
-        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
 
-        // Alice buys and stakes 100,000 tokens
+        // Alice buys and holds for MIN_ROUND_DURATION
         vm.prank(alice);
         uint256 aliceTokens = taxRouter.buyWithOkb{value: 10 ether}(token, 1);
-        vm.startPrank(alice);
-        IERC20(token).approve(address(pool), aliceTokens);
-        pool.stake(aliceTokens);
-        vm.stopPrank();
+        assertEq(pool.eligibleBalance(alice), aliceTokens);
 
-        // Fees accrue in FeeRouter BEFORE attacker stakes
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
+
+        // Fees accrue in FeeRouter while Alice was holding
         vm.prank(bob);
         taxRouter.buyWithOkb{value: 40 ether}(token, 1);
 
-        // Attacker buys a massive stack and tries to JIT-stake + unstake in the same block
+        // Attacker buys a massive stack right before round close (zero holding time) and exits in same block
         vm.prank(attacker);
         uint256 atkTokens = taxRouter.buyWithOkb{value: 50 ether}(token, 1);
+        vm.prank(attacker);
+        IERC20(token).transfer(bob, atkTokens);
 
-        vm.startPrank(attacker);
-        IERC20(token).approve(address(pool), atkTokens);
-        pool.stake(atkTokens);
+        pool.syncRewards();
 
-        // Same-block unstake MUST revert
-        vm.expectRevert(HolderDividendPool.SameBlockUnstake.selector);
-        pool.unstake(atkTokens);
-
-        // Attacker earned 0 of the fees that were already in FeeRouter before they staked
+        // Attacker earned 0 of the round fees (full exit forfeits weight + 0 holding time)
         assertEq(pool.pendingRewards(attacker), 0);
-        vm.stopPrank();
-
-        // Alice received 100% of the pre-existing fees
+        // Alice received the fees for holding throughout the round
         assertGt(pool.pendingRewards(alice), 0);
     }
 
@@ -474,40 +432,27 @@ contract AdversarialDrainAuditTest is Test {
             "InfTok", "INF", "ipfs://inf", poolAddr, 0, bytes32("inf1"), 0, address(wokb), 500, 0
         );
         positionManager.seedRouter(token, address(swapRouter), 200_000_000 ether);
-        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
 
-        // Attacker stakes 1 wei
-        vm.prank(attacker);
-        uint256 atkTokens = taxRouter.buyWithOkb{value: 1 ether}(token, 1);
-        assertGt(atkTokens, 1);
-        vm.startPrank(attacker);
-        IERC20(token).approve(address(pool), 1);
-        pool.stake(1);
-        vm.stopPrank();
+        // Attacker holds 1 wei; Alice holds 10,000 ether tokens from the same timestamp
+        positionManager.seedRouter(token, attacker, 1);
+        positionManager.seedRouter(token, alice, 10_000 ether);
 
-        // Alice stakes 10,000 ether tokens
-        vm.prank(alice);
-        uint256 aliceTokens = taxRouter.buyWithOkb{value: 10 ether}(token, 1);
-        vm.startPrank(alice);
-        IERC20(token).approve(address(pool), aliceTokens);
-        pool.stake(aliceTokens);
-        vm.stopPrank();
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
 
-        uint256 atkPendingBefore = pool.pendingRewards(attacker);
-
-        // New fees arrive after both are staked
+        // New fees arrive after both held for the round
         vm.prank(bob);
         taxRouter.buyWithOkb{value: 20 ether}(token, 1);
         pool.syncRewards();
 
         // Alice earns virtually 100% of the new fees; 1-wei attacker cannot steal Alice's share
         uint256 alicePending = pool.pendingRewards(alice);
-        uint256 atkNewEarned = pool.pendingRewards(attacker) - atkPendingBefore;
+        uint256 atkPending = pool.pendingRewards(attacker);
         assertGt(alicePending, 0.69 ether);
-        assertEq(atkNewEarned, 0);
+        assertEq(atkPending, 0);
 
         // Solvency check
-        (,, uint256 totalReceived, uint256 totalClaimed,) = pool.assetState(address(0));
+        (,,,,,,, uint256 totalReceived, uint256 totalClaimed,) = pool.streamInfo();
         assertLe(totalClaimed, totalReceived);
     }
 
@@ -520,7 +465,7 @@ contract AdversarialDrainAuditTest is Test {
             "ReentTok", "RNT", "ipfs://rnt", poolAddr, 0, bytes32("rnt1"), 0, address(wokb), 500, 0
         );
         positionManager.seedRouter(token, address(swapRouter), 200_000_000 ether);
-        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
 
         ReentrantDividendActor actor = new ReentrantDividendActor(pool, token);
         vm.prank(attacker);
@@ -528,12 +473,12 @@ contract AdversarialDrainAuditTest is Test {
         vm.prank(attacker);
         IERC20(token).transfer(address(actor), toks);
 
-        actor.stakeTokens(toks / 2);
-        vm.roll(block.number + 2);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
 
-        // Route native OKB fees
+        // Route native OKB fees and close round
         vm.prank(bob);
         taxRouter.buyWithOkb{value: 20 ether}(token, 1);
+        pool.syncRewards();
 
         uint256 claimed = actor.triggerClaim();
         assertGt(claimed, 0);
@@ -544,26 +489,29 @@ contract AdversarialDrainAuditTest is Test {
     function test_DividendPool_ImplementationLockedAndCreate2FrontRunHarmless() public {
         // Implementation contract is permanently locked
         HolderDividendPool impl = HolderDividendPool(payable(dividendFactory.poolImplementation()));
+        address[] memory empty = new address[](0);
         vm.prank(attacker);
-        vm.expectRevert(HolderDividendPool.AlreadyInitialized.selector);
-        impl.initialize(address(0x1), address(feeRouter), address(factory));
+        vm.expectRevert(IHolderDividendPool.AlreadyInitialized.selector);
+        impl.initialize(address(0x1), address(0), address(0x2), address(feeRouter), address(factory), empty);
 
-        // Attacker front-running deployPool deploys the exact same immutable deterministic pool
+        // Attacker cannot front-run deployPoolForLaunch (onlyLaunchFactory)
         address predictedToken = factory.predictToken(creator, "FrontTok", "FRT", bytes32("frt1"));
         address predictedPool = dividendFactory.predictPool(predictedToken);
 
         vm.prank(attacker);
-        address deployedByAttacker = dividendFactory.deployPool(predictedToken);
-        assertEq(deployedByAttacker, predictedPool);
+        vm.expectRevert(IHolderDividendFactory.OnlyLaunchFactory.selector);
+        dividendFactory.deployPoolForLaunch(predictedToken, address(0x2), address(wokb));
 
-        // Second deployPool reverts, while ensurePool is idempotent and returns the exact same pool
-        vm.expectRevert(HolderDividendFactory.PoolAlreadyDeployed.selector);
-        dividendFactory.deployPool(predictedToken);
-
-        address ensured = dividendFactory.ensurePool(predictedToken);
-        assertEq(ensured, predictedPool);
-        assertEq(HolderDividendPool(payable(ensured)).launchToken(), predictedToken);
-        assertEq(address(HolderDividendPool(payable(ensured)).feeRouter()), address(feeRouter));
+        // Legitimate atomic launch deploys the exact predicted deterministic pool
+        vm.prank(creator);
+        (address token,,) = factory.launch{value: 0.01 ether}(
+            "FrontTok", "FRT", "", address(dividendFactory), 0, bytes32("frt1"), 0
+        );
+        assertEq(token, predictedToken);
+        address deployed = dividendFactory.poolOf(token);
+        assertEq(deployed, predictedPool);
+        assertEq(HolderDividendPool(payable(deployed)).launchToken(), predictedToken);
+        assertEq(address(HolderDividendPool(payable(deployed)).feeRouter()), address(feeRouter));
     }
 
     function test_DividendPool_ZeroStakedFeesTrackedNotStranded() public {
@@ -575,26 +523,30 @@ contract AdversarialDrainAuditTest is Test {
             "ZeroStk", "ZST", "ipfs://zst", poolAddr, 0, bytes32("zst1"), 0, address(wokb), 500, 0
         );
         positionManager.seedRouter(token, address(swapRouter), 200_000_000 ether);
-        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
 
-        // Trading fees arrive while totalStaked == 0
-        vm.prank(bob);
-        uint256 bobTokens = taxRouter.buyWithOkb{value: 20 ether}(token, 1);
+        // Direct fees arrive while totalEligibleSupply == 0
+        vm.deal(address(lpLocker), 1 ether);
+        vm.prank(address(lpLocker));
+        feeRouter.routeFee{value: 1 ether}(token, poolAddr);
         pool.syncRewards();
 
-        (, uint256 undistributed, uint256 totalReceived,,) = pool.assetState(address(0));
+        (,,,,,, uint256 undistributed, uint256 totalReceived,,) = pool.streamInfo();
         assertGt(totalReceived, 0);
         assertEq(undistributed, totalReceived);
 
-        // Once bob stakes, undistributed rewards become claimable (not permanently stranded)
-        vm.startPrank(bob);
-        IERC20(token).approve(address(pool), bobTokens);
-        pool.stake(bobTokens);
-        uint256 claimed = pool.claim();
-        vm.stopPrank();
+        // Once bob buys and holds for MIN_ROUND_DURATION, carried fees become claimable (not permanently stranded)
+        vm.prank(bob);
+        taxRouter.buyWithOkb{value: 20 ether}(token, 1);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
+        pool.syncRewards();
 
-        assertApproxEqAbs(claimed, totalReceived, 1);
-        assertLe(claimed, totalReceived);
+        vm.prank(bob);
+        uint256 claimed = pool.claim();
+
+        (,,,,,,, uint256 totalReceivedAfter,,) = pool.streamInfo();
+        assertApproxEqAbs(claimed, totalReceivedAfter, 1);
+        assertLe(claimed, totalReceivedAfter);
     }
 
     // =========================================================================
@@ -755,43 +707,36 @@ contract AdversarialDrainAuditTest is Test {
         (address token,,) = factory.launchQuoted{value: 0.01 ether}(
             "FuzzDiv", "FDV", "", poolAddr, 0, bytes32("fdiv"), 0, address(wokb), 0, 0
         );
-        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.deployPool(token)));
+        HolderDividendPool pool = HolderDividendPool(payable(dividendFactory.poolOf(token)));
 
         positionManager.seedRouter(token, alice, sA);
-        positionManager.seedRouter(token, bob, sB);
-
-        vm.startPrank(alice);
-        IERC20(token).approve(address(pool), sA);
-        pool.stake(sA);
-        vm.stopPrank();
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
 
         vm.deal(address(lpLocker), f1 + f2);
         vm.prank(address(lpLocker));
         feeRouter.routeFee{value: f1}(token, address(pool));
+        pool.syncRewards();
 
-        vm.startPrank(bob);
-        IERC20(token).approve(address(pool), sB);
-        pool.stake(sB);
-        vm.stopPrank();
+        positionManager.seedRouter(token, bob, sB);
+        vm.warp(block.timestamp + pool.MIN_ROUND_DURATION());
 
         vm.prank(address(lpLocker));
         feeRouter.routeFee{value: f2}(token, address(pool));
-
-        vm.roll(block.number + 2);
+        pool.syncRewards();
 
         uint256 claimedA = 0;
         uint256 claimedB = 0;
-        if (pool.previewPendingRewards(alice, address(0)) > 0) {
+        if (pool.pendingRewards(alice) > 0) {
             vm.prank(alice);
             claimedA = pool.claim();
         }
-        if (pool.previewPendingRewards(bob, address(0)) > 0) {
+        if (pool.pendingRewards(bob) > 0) {
             vm.prank(bob);
             claimedB = pool.claim();
         }
 
-        (, uint256 undistributed, uint256 totalReceived, uint256 totalClaimed, uint256 accountedBalance) =
-            pool.assetState(address(0));
+        (,,,,,, uint256 undistributed, uint256 totalReceived, uint256 totalClaimed,) = pool.streamInfo();
+        uint256 accountedBalance = totalReceived - totalClaimed;
 
         assertEq(totalClaimed, claimedA + claimedB);
         assertLe(totalClaimed, totalReceived);
@@ -864,7 +809,7 @@ contract AdversarialProtocolHandler is Test {
             "InvDiv", "IDV", "", poolAddr, 0, bytes32("inv-div"), 0, address(wokb), 300, 0
         );
         primaryDivToken = tok;
-        primaryDivPool = HolderDividendPool(payable(dividendFactory.deployPool(tok)));
+        primaryDivPool = HolderDividendPool(payable(dividendFactory.poolOf(tok)));
         launchedTokens.push(tok);
         tokenPositionId[tok] = posId;
 
@@ -901,25 +846,20 @@ contract AdversarialProtocolHandler is Test {
         ghostTotalOkbFeesRouted += amt;
     }
 
-    function stakeDiv(uint8 actorSeed, uint96 rawAmount) external {
-        address user = actors[actorSeed % actors.length];
-        uint256 bal = IERC20(primaryDivToken).balanceOf(user);
+    function transferDiv(uint8 fromSeed, uint8 toSeed, uint96 rawAmount) external {
+        address from = actors[fromSeed % actors.length];
+        address to = actors[toSeed % actors.length];
+        if (from == to) return;
+        uint256 bal = IERC20(primaryDivToken).balanceOf(from);
         if (bal == 0) return;
         uint256 amt = bound(rawAmount, 1, bal);
-        vm.startPrank(user);
-        IERC20(primaryDivToken).approve(address(primaryDivPool), amt);
-        primaryDivPool.stake(amt);
-        vm.stopPrank();
+        vm.prank(from);
+        IERC20(primaryDivToken).transfer(to, amt);
     }
 
-    function unstakeDiv(uint8 actorSeed, uint96 rawAmount) external {
-        address user = actors[actorSeed % actors.length];
-        uint256 staked = primaryDivPool.stakedBalance(user);
-        if (staked == 0) return;
-        vm.roll(block.number + 1);
-        uint256 amt = bound(rawAmount, 1, staked);
-        vm.prank(user);
-        primaryDivPool.unstake(amt);
+    function syncDiv(uint16 dtSeed) external {
+        vm.warp(block.timestamp + bound(uint256(dtSeed), 0, 600));
+        primaryDivPool.syncRewards();
     }
 
     function claimDiv(uint8 actorSeed) external {
@@ -979,6 +919,7 @@ contract AdversarialProtocolInvariantTest is StdInvariant, Test {
         feeRouter = new FeeRouter(address(this), treasury, address(wokb), address(swapRouter), address(v3Factory));
         lpLocker =
             new LpLocker(address(this), address(positionManager), address(wokb), address(swapRouter), address(feeRouter));
+        LaunchpadTokenDeployer _tokenDeployer2 = new LaunchpadTokenDeployer(address(this));
         factory = new DirectLaunchFactory(
             address(this),
             address(feeRouter),
@@ -987,13 +928,25 @@ contract AdversarialProtocolInvariantTest is StdInvariant, Test {
             address(v3Factory),
             address(swapRouter),
             address(wokb)
-        );
+        , address(_tokenDeployer2));
+        _tokenDeployer2.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), address(swapRouter), address(wokb));
-        dividendFactory = new HolderDividendFactory(address(feeRouter), address(factory));
+        dividendFactory = new HolderDividendFactory(
+            address(this),
+            address(feeRouter),
+            address(factory),
+            address(lpLocker),
+            address(swapRouter),
+            address(positionManager),
+            address(v3Factory),
+            address(wokb)
+        );
 
         feeRouter.setWiring(address(factory), address(lpLocker));
         feeRouter.setTaxRouter(address(taxRouter));
         lpLocker.setFactory(address(factory));
+        dividendFactory.setTaxRouter(address(taxRouter));
+        factory.setDividendFactory(address(dividendFactory));
         factory.setQuote(address(usdc), true, 6, 32_000e6, 100_000e6, 200_000e6);
 
         vm.deal(address(swapRouter), 500 ether);
@@ -1038,23 +991,22 @@ contract AdversarialProtocolInvariantTest is StdInvariant, Test {
         assertGe(address(feeRouter).balance, totalLiabilities);
     }
 
-    /// @notice HolderDividendPool conservation of funds & stake accounting MUST hold under all sequences.
+    /// @notice HolderDividendPool conservation of funds & eligible balance accounting MUST hold under all sequences.
     function invariant_DividendPoolSolvencyAndStakeConservation() public view {
         HolderDividendPool pool = handler.primaryDivPool();
-        (, uint256 undistributed, uint256 totalReceived, uint256 totalClaimed, uint256 accountedBalance) =
-            pool.assetState(address(0));
+        (,,,,,, uint256 undistributed, uint256 totalReceived, uint256 totalClaimed, uint256 eligibleSupply) =
+            pool.streamInfo();
+        uint256 accountedBalance = totalReceived - totalClaimed;
 
         assertLe(totalClaimed, totalReceived);
         assertLe(totalClaimed + undistributed, totalReceived);
-        assertEq(accountedBalance, totalReceived - totalClaimed);
         assertGe(address(pool).balance, accountedBalance);
 
-        uint256 sumStaked = 0;
+        uint256 sumEligible = 0;
         uint256 actorLen = handler.actorCount();
         for (uint256 i = 0; i < actorLen; i++) {
-            sumStaked += pool.stakedBalance(handler.actors(i));
+            sumEligible += pool.eligibleBalance(handler.actors(i));
         }
-        assertEq(pool.totalStaked(), sumStaked);
-        assertGe(IERC20(handler.primaryDivToken()).balanceOf(address(pool)), sumStaked);
+        assertEq(eligibleSupply, sumEligible);
     }
 }

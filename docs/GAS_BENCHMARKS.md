@@ -16,9 +16,9 @@ Every gas number below comes from `contracts/test/GasBenchmarks.t.sol` and is st
 ## How gas is measured
 
 - **User transactions** (`FeeRouter`, `HolderDividendFactory`, `HolderDividendPool`, `OKPadV2Factory`): the benchmark makes the call as a top-level call and reads `vm.lastFrameGas()`. Under isolation this is the gas of that transaction, including the 21,000 intrinsic gas and calldata cost, **before refunds**. The refund counter is recorded separately. **Net gas = gas used − refund**, which is what the sender pays.
-- **HolderDividendPool is an EIP-1167 minimal proxy.** The recorded number is the full call to the proxy, which is what a user's transaction pays. `forge test --gas-report` attributes gas to the implementation inside the `delegatecall`, so its rows for `stake`, `unstake`, `claim`, and `syncRewards` are lower than the proxy-call numbers here.
+- **HolderDividendPool is an EIP-1167 minimal proxy.** The recorded number is the full call to the proxy, which is what a user's transaction pays. `forge test --gas-report` attributes gas to the implementation inside the `delegatecall`, so its rows for `claim` and `syncRewards` are lower than the proxy-call numbers here.
 - **V2 hook callbacks** (`beforeSwap`, `afterSwap`) are never sent as transactions. The Uniswap V4 PoolManager calls them inside a swap. They are measured as nested calls from a wrapper contract that pranks the mock PoolManager, so they **exclude** the 21,000 intrinsic gas. "Swap hook overhead" is `beforeSwap` + `afterSwap` for one swap. It does not include the PoolManager's own swap gas.
-- **First vs subsequent.** The first time a storage slot goes from zero to non-zero costs more than later updates. Where that matters, both cases are listed: the first fee accrual or first staker, and the first swap on a pool vs later swaps.
+- **First vs subsequent.** The first time a storage slot goes from zero to non-zero costs more than later updates. Where that matters, both cases are listed: the first fee accrual or the first holder reached through the dividend transfer hook, and the first swap on a pool vs later swaps.
 - **Naming.** The brief's `FeeRouter.accrueNative` is `FeeRouter.routeFee` in the code, and `accrueQuote` is `FeeRouter.routeFeeToken`. The contracts have no functions named `accrueNative` or `accrueQuote`.
 
 ## Live X Layer gas price and OKB price
@@ -44,48 +44,46 @@ Gas prices and OKB prices change, so re-sample both before quoting these costs l
 
 | Area | Operation | Gas used (before refund) | Refund | Net gas | OKB cost (net gas) | USD cost (net gas) |
 |---|---|---:|---:|---:|---:|---:|
-| FeeRouter | `routeFee` (native OKB accrual, "accrueNative") — first accrual for recipient | 174,755 | 0 | 174,755 | 0.000003495100 | 0.000302 |
-| FeeRouter | `routeFee` (native OKB accrual) — subsequent accrual | 72,155 | 0 | 72,155 | 0.000001443100 | 0.000125 |
-| FeeRouter | `routeFeeToken` (ERC-20 quote accrual, "accrueQuote") — first accrual | 146,305 | 0 | 146,305 | 0.000002926100 | 0.000253 |
-| FeeRouter | `routeFeeToken` (ERC-20 quote accrual) — subsequent accrual | 77,905 | 0 | 77,905 | 0.000001558100 | 0.000135 |
-| FeeRouter | `claimCreatorFees` (native OKB) | 39,979 | 7,600 | 32,379 | 0.000000647580 | 0.000056 |
-| FeeRouter | `claimCreatorFeesQuote` (ERC-20 quote) | 66,864 | 7,600 | 59,264 | 0.000001185280 | 0.000102 |
-| FeeRouter | `claimTreasuryFees` (native OKB) | 40,533 | 7,600 | 32,933 | 0.000000658660 | 0.000057 |
-| FeeRouter | `claimTreasuryFeesQuote` (ERC-20 quote) | 66,997 | 7,600 | 59,397 | 0.000001187940 | 0.000103 |
-| Holder dividends | `HolderDividendFactory.deployPool` (EIP-1167 clone + initialize) | 260,653 | 0 | 260,653 | 0.000005213060 | 0.000450 |
-| Holder dividends | `HolderDividendPool.stake` — first staker | 206,015 | 0 | 206,015 | 0.000004120300 | 0.000356 |
-| Holder dividends | `HolderDividendPool.stake` — second staker | 154,715 | 2,800 | 151,915 | 0.000003038300 | 0.000262 |
-| Holder dividends | `HolderDividendPool.syncRewards` (native OKB, pulls from FeeRouter) | 129,030 | 10,400 | 118,630 | 0.000002372600 | 0.000205 |
-| Holder dividends | `HolderDividendPool.claim` (native OKB, includes sync) | 208,049 | 41,609 | 166,440 | 0.000003328800 | 0.000287 |
-| Holder dividends | `HolderDividendPool.unstake` (partial, next block) | 113,692 | 2,800 | 110,892 | 0.000002217840 | 0.000191 |
-| OKPad V2 (not deployed) | `OKPadV2Factory.registerAndInitializePool` — anti-snipe Off | 483,379 | 0 | 483,379 | 0.000009667580 | 0.000835 |
-| OKPad V2 (not deployed) | `OKPadV2Factory.registerAndInitializePool` — anti-snipe Medium20s, 1 exempt wallet | 483,577 | 0 | 483,577 | 0.000009671540 | 0.000835 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — buy, after decay | 11,722 | 0 | 11,722 | 0.000000234440 | 0.000020 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — buy, after decay, first swap on pool | 119,079 | 0 | 119,079 | 0.000002381580 | 0.000206 |
-| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — buy, after decay, first swap | 130,801 | 0 | 130,801 | 0.000002616020 | 0.000226 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — buy, after decay, subsequent swap | 11,722 | 0 | 11,722 | 0.000000234440 | 0.000020 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — buy, after decay, subsequent swap | 50,679 | 0 | 50,679 | 0.000001013580 | 0.000088 |
-| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — buy, after decay, subsequent swap | 62,401 | 0 | 62,401 | 0.000001248020 | 0.000108 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — sell, after decay, first swap on pool | 11,722 | 0 | 11,722 | 0.000000234440 | 0.000020 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — sell, after decay, first swap on pool | 119,090 | 0 | 119,090 | 0.000002381800 | 0.000206 |
-| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — sell, after decay, first swap | 130,812 | 0 | 130,812 | 0.000002616240 | 0.000226 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — buy, during 20s anti-snipe window | 12,058 | 0 | 12,058 | 0.000000241160 | 0.000021 |
-| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — buy, during 20s anti-snipe window | 119,415 | 0 | 119,415 | 0.000002388300 | 0.000206 |
-| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — buy, during anti-snipe | 131,473 | 0 | 131,473 | 0.000002629460 | 0.000227 |
+| FeeRouter | `routeFee` (native OKB accrual, "accrueNative") — first accrual for recipient | 175,317 | 0 | 175,317 | 0.000003506340 | 0.000303 |
+| FeeRouter | `routeFee` (native OKB accrual) — subsequent accrual | 72,717 | 0 | 72,717 | 0.000001454340 | 0.000126 |
+| FeeRouter | `routeFeeToken` (ERC-20 quote accrual, "accrueQuote") — first accrual | 147,130 | 0 | 147,130 | 0.000002942600 | 0.000254 |
+| FeeRouter | `routeFeeToken` (ERC-20 quote accrual) — subsequent accrual | 78,730 | 0 | 78,730 | 0.000001574600 | 0.000136 |
+| FeeRouter | `claimCreatorFees` (native OKB) | 40,208 | 7,600 | 32,608 | 0.000000652160 | 0.000056 |
+| FeeRouter | `claimCreatorFeesQuote` (ERC-20 quote) | 67,160 | 7,600 | 59,560 | 0.000001191200 | 0.000103 |
+| FeeRouter | `claimTreasuryFees` (native OKB) | 41,182 | 7,600 | 33,582 | 0.000000671640 | 0.000058 |
+| FeeRouter | `claimTreasuryFeesQuote` (ERC-20 quote) | 67,618 | 7,600 | 60,018 | 0.000001200360 | 0.000104 |
+| Holder dividends | `HolderDividendFactory.deployPoolForLaunch` (EIP-1167 clone + initialize) | 591,814 | 0 | 591,814 | 0.000011836281 | 0.001022 |
+| Holder dividends | `LaunchpadToken` transfer hook — first holder of a dividend token | 165,854 | 0 | 165,854 | 0.000003317080 | 0.000286 |
+| Holder dividends | `LaunchpadToken` transfer hook — second holder of a dividend token | 145,970 | 0 | 145,970 | 0.000002919400 | 0.000252 |
+| Holder dividends | `HolderDividendPool.syncRewards` (native OKB) | 330,501 | 47,400 | 283,101 | 0.000005662020 | 0.000489 |
+| Holder dividends | `HolderDividendPool.claim` (native OKB) | 117,901 | 19,900 | 98,001 | 0.000001960020 | 0.000169 |
+| OKPad V2 (not deployed) | `OKPadV2Factory.registerAndInitializePool` — anti-snipe Off | 483,423 | 0 | 483,423 | 0.000009668460 | 0.000835 |
+| OKPad V2 (not deployed) | `OKPadV2Factory.registerAndInitializePool` — anti-snipe Medium20s, 1 exempt wallet | 483,621 | 0 | 483,621 | 0.000009672420 | 0.000835 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — buy, after decay | 14,007 | 0 | 14,007 | 0.000000280140 | 0.000024 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — buy, after decay, first swap on pool | 22,173 | 0 | 22,173 | 0.000000443460 | 0.000038 |
+| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — buy, after decay, first swap | 36,180 | 0 | 36,180 | 0.000000723600 | 0.000062 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — buy, after decay, subsequent swap | 14,007 | 0 | 14,007 | 0.000000280140 | 0.000024 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — buy, after decay, subsequent swap | 22,173 | 0 | 22,173 | 0.000000443460 | 0.000038 |
+| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — buy, after decay, subsequent swap | 36,180 | 0 | 36,180 | 0.000000723600 | 0.000062 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — sell, after decay, first swap on pool | 14,007 | 0 | 14,007 | 0.000000280140 | 0.000024 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — sell, after decay, first swap on pool | 22,184 | 0 | 22,184 | 0.000000443680 | 0.000038 |
+| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — sell, after decay, first swap | 36,191 | 0 | 36,191 | 0.000000723820 | 0.000062 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.beforeSwap` — buy, during 20s anti-snipe window | 14,343 | 0 | 14,343 | 0.000000286860 | 0.000025 |
+| OKPad V2 (not deployed) | `OKPadV2Hook.afterSwap` — buy, during 20s anti-snipe window | 22,509 | 0 | 22,509 | 0.000000450180 | 0.000039 |
+| OKPad V2 (not deployed) | Swap hook overhead (beforeSwap + afterSwap) — buy, during anti-snipe | 36,852 | 0 | 36,852 | 0.000000737040 | 0.000064 |
 
 ### Key numbers
 
-- Native fee accrual (`FeeRouter.routeFee`): 174,755 gas on the first accrual for a recipient, 72,155 gas on later accruals.
-- ERC-20 quote fee accrual (`FeeRouter.routeFeeToken`): 146,305 gas first, 77,905 gas later.
-- `claimCreatorFees`: 39,979 gas before refund, 7,600 refund, **32,379 net**.
-- `claimTreasuryFees`: 40,533 gas before refund, 7,600 refund, **32,933 net**.
-- `HolderDividendFactory.deployPool`: 260,653 gas.
-- `HolderDividendPool.stake`: 206,015 gas for the first staker. 154,715 before refund, **151,915 net** for a second staker.
-- `HolderDividendPool.syncRewards`: 129,030 before refund, **118,630 net**.
-- `HolderDividendPool.claim`: 208,049 before refund, 41,609 refund, **166,440 net**.
-- `HolderDividendPool.unstake`: 113,692 before refund, **110,892 net**.
-- `OKPadV2Factory.registerAndInitializePool`: 483,379 gas (anti-snipe Off), 483,577 gas (Medium20s, 1 exempt wallet). V2 is not deployed on mainnet.
-- V2 swap hook overhead: 130,801 gas on the first buy after anti-snipe decay, **62,401 gas on later buys**, 130,812 gas on the first sell, 131,473 gas on a buy during the 20s anti-snipe window.
+- Native fee accrual (`FeeRouter.routeFee`): 175,317 gas on the first accrual for a recipient, 72,717 gas on later accruals.
+- ERC-20 quote fee accrual (`FeeRouter.routeFeeToken`): 147,130 gas first, 78,730 gas later.
+- `claimCreatorFees`: 40,208 gas before refund, 7,600 refund, **32,608 net**.
+- `claimTreasuryFees`: 41,182 gas before refund, 7,600 refund, **33,582 net**.
+- `HolderDividendFactory.deployPoolForLaunch`: 591,814 gas.
+- `LaunchpadToken` dividend transfer hook: 165,854 gas for the first holder, 145,970 gas for a second holder.
+- `HolderDividendPool.syncRewards`: 330,501 before refund, **283,101 net**. In this benchmark the configured `LpLocker` address has no code, so LP fee collection is skipped and the figure does not include collecting real LP fees.
+- `HolderDividendPool.claim`: 117,901 before refund, 19,900 refund, **98,001 net**. `claim()` settles the caller's completed rounds but does not call `syncRewards()`.
+- `OKPadV2Factory.registerAndInitializePool`: 483,423 gas (anti-snipe Off), 483,621 gas (Medium20s, 1 exempt wallet). V2 is not deployed on mainnet.
+- V2 swap hook overhead: 36,180 gas on a buy after anti-snipe decay, 36,191 gas on a sell after anti-snipe decay, and 36,852 gas on a buy during the 20s anti-snipe window.
 
 At the sampled gas price, every action above costs less than 0.00001 OKB (less than $0.001).
 

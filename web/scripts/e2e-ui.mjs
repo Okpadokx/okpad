@@ -398,7 +398,7 @@ async function runViewport(browser, viewport, label) {
   await page.getByText("Wallet address (0x...) that receives the creator fees. Leave blank to use your connected wallet.").waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).waitFor();
   await page.getByRole("switch", { name: "Send 100% of Creator Fees to Token Holders" }).click();
-  await page.getByText("100% of creator fees go to staked holders automatically.").first().waitFor();
+  await page.getByText("Fee sharing: 100% of creator fees go to holders automatically, just for holding.").first().waitFor();
   if ((await page.getByPlaceholder("0x... X Layer wallet address").count()) > 0) {
     fail(`${label} holder dividends toggle did not replace the creator fee recipient field`);
   }
@@ -619,14 +619,14 @@ async function runViewport(browser, viewport, label) {
   if (!vision.includes("Unset (no official token deployed)")) fail(`${label} docs vision missing Unset`);
   const contracts = await page.locator("#contracts").innerText();
   for (const address of [
-    "0xB168b75fb978f0133A414F75a351142eF78Af874",
-    "0x69C0ddEB1C230f26bDCfb15e9611E7d2e1203fa8",
-    "0x9eBF608FeD22f5C149784Ff2a11a1B62D36fd2Cb",
-    "0xb88aE7D084ee1369A5b7ec60d62b9004eF2D5D9E",
+    "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
+    "0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a",
+    "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060",
+    "0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621",
     "0x3679a78B588e75877017875Da74ea62ea966239A",
     "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F",
-    "0x0C4635D1e3af24586Bd7BEe1Bc1fdE0f1d1705Ca",
-    "0xe36c8Bf16a20f5045173524D5b40Ab2f86549B5E",
+    "0x874383527c3d2a4284F0CeC661631B8ef2452661",
+    "0xFA7d22B5df7Da9250552715D381dcBd3F4710a33",
   ]) {
     if (!contracts.toLowerCase().includes(address.toLowerCase())) fail(`${label} docs missing ${address}`);
     const href = `https://www.okx.com/web3/explorer/xlayer/address/${address}`.toLowerCase();

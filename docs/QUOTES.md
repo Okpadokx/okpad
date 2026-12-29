@@ -1,6 +1,6 @@
 # Supported Quote Assets (X Layer Mainnet 196)
 
-`DirectLaunchFactory` (V1.3) is configured with **29 live-verified quote assets** on X Layer Mainnet (`196`): OKB (`WOKB`), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities.
+`DirectLaunchFactory` (V1.5) is configured with **29 live-verified quote assets** on X Layer Mainnet (`196`): OKB (`WOKB`), xBTC, xETH, xSOL, USDC, USDG, USDT0, and 22 wrapped tokenized equities.
 
 The machine-readable registry lives in [`deployments/xlayer-196-quotes.json`](../deployments/xlayer-196-quotes.json) and is exported by `@okpad/sdk` (`QUOTE_ASSETS`).
 

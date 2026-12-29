@@ -1,6 +1,8 @@
 # OKPad Foundry Test Coverage
 
-> **Point-in-Time Coverage Snapshot:** Line/branch percentages below were measured on `develop` at `173` tests (`20` suites). The current V1.3 baseline is **229 non-fork Foundry tests across 26 suites** (+ **32 X Layer fork tests** across **9** suites; **261** across **35** suites in total); see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
+> **Historical V1.4 snapshot:** The coverage figures, test counts, and staking, treasury-claim, and reentrancy descriptions below describe the V1.4 contracts. On V1.5, treasury sweeps are permissionless and `HolderDividendPool` uses automatic time-weighted rounds instead of staking.
+
+> **Point-in-Time Coverage Snapshot:** Line/branch percentages below were measured on `develop` at `173` tests (`20` suites). The current v1.7.0 baseline is **237 non-fork Foundry tests across 28 suites** (+ **32 X Layer fork tests** across **9** suites; **269** across **37** suites in total); see [`docs/AUDIT_READINESS_REPORT.md`](./AUDIT_READINESS_REPORT.md).
 
 Verified locally with Foundry 1.10.1 against the `develop` branch plus the adversarial edge-case suite in
 [`contracts/test/EdgeCaseAdversarial.t.sol`](../contracts/test/EdgeCaseAdversarial.t.sol). All runs are local:

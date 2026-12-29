@@ -88,7 +88,7 @@ contract OKPadFeeRouterTest is Test {
         assertEq(router.treasuryFees(), 0.1 ether);
 
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        router.executeBuybackAndBurn(0.2 ether, 1);
+        router.pokeBuyback();
         assertEq(router.pendingBuybackOKB(), 0.2 ether);
         assertEq(address(router).balance, 1 ether);
     }
@@ -107,14 +107,17 @@ contract OKPadFeeRouterTest is Test {
         assertEq(creator.balance, creatorShare);
         assertEq(router.creatorFees(creator), 0);
 
+        // Permissionless sweep: stranger can trigger, funds go strictly to immutable treasury
+        uint256 strangerBefore = stranger.balance;
         vm.prank(stranger);
-        vm.expectRevert(FeeRouter.OnlyTreasury.selector);
         router.claimTreasuryFees();
-
-        vm.prank(treasury);
-        router.claimTreasuryFees();
+        assertEq(stranger.balance, strangerBefore);
         assertEq(treasury.balance, treasuryShare);
         assertEq(router.treasuryFees(), 0);
+
+        vm.prank(treasury);
+        vm.expectRevert(FeeRouter.NothingToClaim.selector);
+        router.claimTreasuryFees();
 
         vm.prank(creator);
         vm.expectRevert(FeeRouter.NothingToClaim.selector);
@@ -145,7 +148,7 @@ contract OKPadFeeRouterTest is Test {
         assertEq(quote.balanceOf(treasury), 100_000);
 
         vm.expectRevert(FeeRouter.MainTokenNotLocked.selector);
-        router.executeBuybackAndBurnQuote(address(quote), 200_000, abi.encodePacked(address(quote), uint24(3000), address(wokb)), 1, 1);
+        router.convertQuoteToBuyback(address(quote));
         assertEq(router.pendingBuybackQuote(address(quote)), 200_000);
     }
 

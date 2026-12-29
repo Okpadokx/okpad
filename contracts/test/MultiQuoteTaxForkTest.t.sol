@@ -6,6 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
 import {ISwapRouter02, IWOKB} from "../src/interfaces/uniswap/IUniswapV3.sol";
@@ -41,7 +42,10 @@ contract MultiQuoteTaxForkTest is Test {
 
         feeRouter = new FeeRouter(owner, treasury, WOKB, SWAP_ROUTER, V3_FACTORY);
         locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
-        factory = new DirectLaunchFactory(owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB);
+        LaunchpadTokenDeployer _tokenDeployer = new LaunchpadTokenDeployer(owner);
+        factory = new DirectLaunchFactory(owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB, address(_tokenDeployer));
+        vm.prank(owner);
+        _tokenDeployer.setFactory(address(factory));
         taxRouter = new TaxRouter(address(factory), address(feeRouter), SWAP_ROUTER, WOKB);
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));

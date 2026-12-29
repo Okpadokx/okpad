@@ -5,6 +5,7 @@ import {Script, console2} from "forge-std/Script.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 import {DirectLaunchFactory} from "../src/DirectLaunchFactory.sol";
 import {LaunchpadToken} from "../src/LaunchpadToken.sol";
 import {INonfungiblePositionManager, ISwapRouter02, IUniswapV3Factory, IWOKB} from
@@ -30,8 +31,11 @@ contract VerifyMainnetE2E is Script {
         vm.startBroadcast(ownerPk);
         FeeRouter feeRouter = new FeeRouter(owner, owner, WOKB, SWAP_ROUTER, V3_FACTORY);
         LpLocker locker = new LpLocker(owner, NPM, WOKB, SWAP_ROUTER, address(feeRouter));
-        DirectLaunchFactory factory =
-            new DirectLaunchFactory(owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB);
+        LaunchpadTokenDeployer tokenDeployer = new LaunchpadTokenDeployer(owner);
+        DirectLaunchFactory factory = new DirectLaunchFactory(
+            owner, address(feeRouter), address(locker), NPM, V3_FACTORY, SWAP_ROUTER, WOKB, address(tokenDeployer)
+        );
+        tokenDeployer.setFactory(address(factory));
         locker.setFactory(address(factory));
         feeRouter.setWiring(address(factory), address(locker));
         vm.stopBroadcast();
@@ -63,8 +67,7 @@ contract VerifyMainnetE2E is Script {
         require(treasuryShare == (totalFees * 1000) / 10_000, "10pct");
         require(buybackShare == (totalFees * 2000) / 10_000, "20pct");
 
-        vm.prank(owner);
-        try feeRouter.executeBuybackAndBurn(1, 1) {
+        try feeRouter.pokeBuyback() {
             revert("buyback should revert while main unset");
         } catch {}
         require(feeRouter.pendingBuybackOKB() == buybackShare, "pending kept");
