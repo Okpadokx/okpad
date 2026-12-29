@@ -269,7 +269,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     maxTxGas: big(env.KEEPER_MAX_TX_GAS, 12_000_000n, "KEEPER_MAX_TX_GAS"),
     gasLimitBufferBps: big(env.KEEPER_GAS_LIMIT_BUFFER_BPS, 12_000n, "KEEPER_GAS_LIMIT_BUFFER_BPS"),
     maxGasPriceWei: big(env.KEEPER_MAX_GAS_PRICE_WEI, 5_000_000_000n, "KEEPER_MAX_GAS_PRICE_WEI"),
-    // Sized for a 0.01 OKB hot keeper wallet: max 0.02 OKB cap, 0.0005 OKB reserve.
+    // Optional balance ceiling (unlimited by default) and 0.0005 OKB minimum reserve.
     maxKeeperBalanceWei: (() => {
       const raw = env.KEEPER_MAX_BALANCE_WEI?.trim();
       if (!raw || raw === "0") return null;
