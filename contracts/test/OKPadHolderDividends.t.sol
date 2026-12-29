@@ -135,19 +135,25 @@ contract MockFeeRouter {
 
 contract MockLpLocker {
     error NothingToCollect();
+    error UnexpectedLockerError();
 
     MockFeeRouter public immutable feeRouter;
     uint256 public pendingNativeForNextCollect;
     address public pendingRecipient;
     uint256 public collectCalls;
-    bool public simulateOog;
+    bool public simulateUnexpectedError;
+    uint256 public burnExtraGas;
 
     constructor(MockFeeRouter feeRouter_) {
         feeRouter = feeRouter_;
     }
 
-    function setSimulateOog(bool v) external {
-        simulateOog = v;
+    function setSimulateUnexpectedError(bool v) external {
+        simulateUnexpectedError = v;
+    }
+
+    function setBurnExtraGas(uint256 gasToBurn) external {
+        burnExtraGas = gasToBurn;
     }
 
     function queueNativeFee(address recipient) external payable {
@@ -157,8 +163,13 @@ contract MockLpLocker {
 
     function collectFeesForToken(address) external returns (uint256 routedOkb) {
         ++collectCalls;
-        if (simulateOog) {
-            while (true) {}
+        if (simulateUnexpectedError) revert UnexpectedLockerError();
+        if (burnExtraGas > 0) {
+            uint256 startGas = gasleft();
+            uint256 x;
+            while (startGas - gasleft() < burnExtraGas) {
+                x = uint256(keccak256(abi.encode(x)));
+            }
         }
         routedOkb = pendingNativeForNextCollect;
         if (routedOkb == 0) revert NothingToCollect();
@@ -351,6 +362,11 @@ contract OKPadHolderDividendsTest is Test {
         vm.expectRevert();
         f2.setTaxRouter(taxRouter);
 
+        // LOW-2: deploying a pool before setTaxRouter reverts TaxRouterNotSet
+        vm.prank(launchFactory);
+        vm.expectRevert(HolderDividendFactory.TaxRouterNotSet.selector);
+        f2.deployPoolForLaunch(address(token), v3Pool, wokb);
+
         vm.prank(owner);
         f2.setTaxRouter(taxRouter);
         assertEq(f2.taxRouter(), taxRouter);
@@ -542,27 +558,48 @@ contract OKPadHolderDividendsTest is Test {
 
         lpLocker.queueNativeFee{value: 4 ether}(address(pool));
 
-        // 1. Caller under-supplying gas (< MIN_COLLECT_GAS) reverts instead of bypassing collection
+        // 1. Caller under-supplying gas (< MIN_COLLECT_GAS = 1_500_000) reverts instead of bypassing collection
         vm.prank(keeper);
         vm.expectRevert(HolderDividendPool.InsufficientGasForCollection.selector);
-        pool.syncRewards{gas: 250_000}();
+        pool.syncRewards{gas: 1_000_000}();
         assertEq(pool.roundCount(), 0);
 
-        // 2. If LpLocker hits OOG (empty revert data), syncRewards reverts CollectionFailed()
-        lpLocker.setSimulateOog(true);
+        // 2. HIGH-1: Non-NothingToCollect custom error reverts CollectionFailed (cannot close round uncollected)
+        lpLocker.setSimulateUnexpectedError(true);
+        feeRouter.creditNative{value: 1}(address(pool)); // 1 wei donation attempt
         vm.prank(keeper);
         vm.expectRevert(HolderDividendPool.CollectionFailed.selector);
         pool.syncRewards();
         assertEq(pool.roundCount(), 0);
 
-        // 3. Normal collection succeeds atomically and closes the round
-        lpLocker.setSimulateOog(false);
+        // 3. CRIT-1: >700k gas collection (matching real V3 swap on X Layer) succeeds with uncapped forwarding
+        lpLocker.setSimulateUnexpectedError(false);
+        lpLocker.setBurnExtraGas(750_000);
         vm.prank(keeper);
         uint256 arrived = pool.syncRewards();
-        assertEq(arrived, 4 ether);
+        assertEq(arrived, 4 ether + 1);
         assertEq(pool.roundCount(), 1);
-        assertApproxEqAbs(pool.pendingRewards(alice), 4 ether, 1);
-        assertLe(pool.pendingRewards(alice), 4 ether);
+        assertApproxEqAbs(pool.pendingRewards(alice), 4 ether + 1, 1);
+        assertLe(pool.pendingRewards(alice), 4 ether + 1);
+    }
+
+    function test_RewardRemainder_NoStrandingWhenWeightDropsSharply() public {
+        // Round 1: massive weight (1e27 * 300 = 3e29) with 1 wei reward -> leaves large remainder
+        _buy(alice, 1_000_000_000 ether);
+        skip(MIN_ROUND);
+        _sendNativeFeesAndSync(1);
+        uint256 remAfterR1 = pool.rewardRemainder();
+        assertGt(remAfterR1, 0);
+
+        // Almost entire supply exits, leaving 1 wei of supply for Round 2 (weight = 300 << remAfterR1)
+        _sell(alice, 1_000_000_000 ether - 1);
+        skip(MIN_ROUND);
+        _sendNativeFeesAndSync(1);
+
+        // MED-1: Full remainder released in Round 2 (rewardRemainder < 300), strict solvency holds
+        assertLt(pool.rewardRemainder(), 300);
+        assertLe(pool.pendingRewards(alice), 2);
+        assertGe(pool.pendingRewards(alice), 1);
     }
 
     function test_DirectTransferCaptured_And_ERC20PoolRejectsNative() public {

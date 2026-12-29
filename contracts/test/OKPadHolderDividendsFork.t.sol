@@ -11,7 +11,7 @@ import {MockHookedLaunchToken, MockFeeRouter, MockLpLocker} from "./OKPadHolderD
 contract OKPadHolderDividendsForkTest is Test {
     address internal constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
     address internal constant SWAP_ROUTER = 0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA;
-    address internal constant POSITION_MANAGER = 0x16b42796af4C9878e90A59b959E1B49A69492335;
+    address internal constant POSITION_MANAGER = 0x315e413A11AB0df498eF83873012430ca36638Ae;
     address internal constant V3_FACTORY = 0x4B2ab38DBF28D31D467aA8993f6c2585981D6804;
 
     address internal owner = address(0x0A11CE);
@@ -39,6 +39,8 @@ contract OKPadHolderDividendsForkTest is Test {
             WOKB
         );
         console2.log("HolderDividendFactory deploy gas:", g0 - gasleft());
+        vm.prank(owner);
+        dividendFactory.setTaxRouter(address(0x7A4007));
 
         MockHookedLaunchToken token = new MockHookedLaunchToken(v3Pool);
         address predicted = dividendFactory.predictPool(address(token));

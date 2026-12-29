@@ -45,14 +45,16 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     /// @notice Anti-gaming minimum round length (5 minutes = 300s). Exposed as both MIN_ROUND_DURATION and STREAM_DURATION.
     uint256 public constant MIN_ROUND_DURATION = 300;
     uint256 public constant STREAM_DURATION = 300;
-    /// @notice Gas cap for native OKB push transfers in batchClaimFor (supports smart wallets/multisigs).
-    uint256 public constant PUSH_GAS_LIMIT = 50_000;
+    /// @notice Gas cap for native OKB push transfers in batchClaimFor (supports smart wallets/multisigs with cold SSTORE).
+    uint256 public constant PUSH_GAS_LIMIT = 100_000;
     /// @notice Gas cap for ERC-20 push transfers in batchClaimFor (supports proxy ERC-20s like USDC).
     uint256 public constant PUSH_ERC20_GAS_LIMIT = 150_000;
     /// @notice Minimum gas required on entry to syncRewards so callers cannot OOG-grief LpLocker.collectFeesForToken.
-    uint256 public constant MIN_COLLECT_GAS = 600_000;
-    uint256 public constant COLLECT_STIPEND_GAS = 500_000;
+    /// @dev Forwarded gas is uncapped so real V3 multi-tick fee swaps (~660k-2M+ gas) always succeed; eth_estimateGas
+    ///      automatically estimates >= MIN_COLLECT_GAS.
+    uint256 public constant MIN_COLLECT_GAS = 1_500_000;
     uint256 public constant EXPIRY_DURATION = 90 days;
+    bytes4 private constant NOTHING_TO_COLLECT_SELECTOR = bytes4(keccak256("NothingToCollect()"));
 
     // ── Clone Guard ─────────────────────────────────────────────────────
     bool private _initialized;
@@ -219,16 +221,16 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
     /// @dev Enforces MIN_COLLECT_GAS and rejects empty-data (OOG) collection reverts so callers cannot
     ///      under-supply gas to bypass LP fee collection and close a round early.
     function syncRewards() external nonReentrant returns (uint256 newlyArrived) {
-        // 1. Atomic LP fee collection with anti-OOG-griefing protection.
+        // 1. Atomic LP fee collection with anti-OOG-griefing protection (uncapped gas forwarding).
         address locker = IHolderDividendFactory(dividendFactory).lpLocker();
         if (locker != address(0) && locker.code.length > 0) {
             if (gasleft() < MIN_COLLECT_GAS) revert InsufficientGasForCollection();
-            try ILpLockerCollect(locker).collectFeesForToken{gas: COLLECT_STIPEND_GAS}(launchToken) {} catch (
-                bytes memory reason
-            ) {
-                // An Out-Of-Gas revert inside collectFeesForToken returns empty data (reason.length == 0).
-                // Legitimate benign reverts (NothingToCollect, UnknownToken) always return a selector/message.
-                if (reason.length == 0) revert CollectionFailed();
+            try ILpLockerCollect(locker).collectFeesForToken(launchToken) {} catch (bytes memory reason) {
+                // Only swallow the exact benign NothingToCollect() selector (0x7b2c2fef).
+                // Any OOG (empty data) or unexpected revert aborts syncRewards so rounds never close uncollected.
+                if (reason.length < 4 || bytes4(reason) != NOTHING_TO_COLLECT_SELECTOR) {
+                    revert CollectionFailed();
+                }
             }
         }
 
@@ -274,8 +276,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
                 uint256 rem = mulmod(amount, ACC_PRECISION, weight);
                 uint256 rSum = rewardRemainder + rem;
                 if (rSum >= weight) {
-                    q += 1;
-                    rSum -= weight;
+                    q += rSum / weight;
+                    rSum = rSum % weight;
                 }
                 rewardRemainder = rSum;
 
