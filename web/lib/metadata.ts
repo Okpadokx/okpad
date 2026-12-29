@@ -9,6 +9,18 @@ export type TokenMeta = {
 const BLOCKED_SCHEME = /^(javascript|data|vbscript|file|blob):/i;
 const UNSAFE = /<|>|onerror\s*=|onload\s*=|script/i;
 
+/**
+ * Name and ticker sanitizing. The launch contracts accept any non-empty name up to 32 bytes
+ * and ticker up to 12 bytes, including the word "script", so only angle brackets are blocked
+ * here. Length is counted in UTF-8 bytes, the same way the contract counts it.
+ */
+export function sanitizeLaunchText(raw: string, maxBytes: number): string {
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (/<|>/.test(cleaned)) throw new Error("Text contains blocked markup.");
+  if (new TextEncoder().encode(cleaned).length > maxBytes) throw new Error("Text exceeds " + maxBytes + " characters.");
+  return cleaned;
+}
+
 export function sanitizeText(raw: string, max: number): string {
   const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   if (UNSAFE.test(cleaned)) throw new Error("Text contains blocked markup.");

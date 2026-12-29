@@ -5,6 +5,8 @@ import {
   firstLaunchErrorField,
   plainActionError,
   validateLaunchForm,
+  isRevertError,
+  waitForWallet,
   withTimeout,
   type LaunchFormInput,
 } from "../formErrors.ts";
@@ -69,7 +71,7 @@ test("NotActivated from the live V1.4 xBTC launch becomes a plain explanation", 
     details: "EVM error: NotActivated",
   });
   const msg = plainActionError(err, "fallback", "xBTC");
-  assert.match(msg, /paired with xBTC aren't working/);
+  assert.match(msg, /paired with xBTC aren't available/);
   assert.match(msg, /Choose OKB/);
   const nested = new Error("Transaction creation failed.", { cause: { details: "EVM error: NotActivated" } });
   assert.match(plainActionError(nested, "fallback", "xBTC"), /xBTC/);
@@ -89,4 +91,39 @@ test("wallet rejection, funds, chain and timeouts are plain", () => {
 test("withTimeout rejects stuck promises and passes through results", async () => {
   await assert.rejects(withTimeout(new Promise(() => {}), 20), /timed out/);
   assert.equal(await withTimeout(Promise.resolve(7), 1000), 7);
+});
+
+test("a receipt wait timeout says the transaction was sent and does not invite a retry", () => {
+  const err = new Error('Timed out while waiting for transaction with hash "0xabc" to be confirmed.');
+  err.name = "WaitForTransactionReceiptTimeoutError";
+  const msg = plainActionError(err, "fallback");
+  assert.match(msg, /was sent/);
+  assert.match(msg, /twice/);
+  assert.doesNotMatch(msg, /then try again/);
+});
+
+test("waitForWallet never rejects on slowness and reports the result", async () => {
+  let slow = 0;
+  const late = new Promise<string>((resolve) => setTimeout(() => resolve("0xhash"), 60));
+  assert.equal(await waitForWallet(late, () => { slow += 1; }, 10), "0xhash");
+  assert.equal(slow, 1);
+  await assert.rejects(waitForWallet(Promise.reject(new Error("User rejected the request.")), () => {}, 10), /rejected/);
+});
+
+test("names and tickers the contract accepts are not rejected (script, byte length)", () => {
+  assert.equal(validateLaunchForm(form({ name: "Manuscript", symbol: "SCRIPT" })).name, undefined);
+  assert.equal(validateLaunchForm(form({ name: "Manuscript", symbol: "SCRIPT" })).symbol, undefined);
+  assert.match(validateLaunchForm(form({ name: "<b>x" })).name ?? "", /aren't allowed/);
+  // 17 x e-acute = 34 UTF-8 bytes, over the contract's 32-byte name limit.
+  assert.match(validateLaunchForm(form({ name: "é".repeat(17) })).name ?? "", /32/);
+  assert.equal(validateLaunchForm(form({ name: "é".repeat(16) })).name, undefined);
+});
+
+test("leading-dot OKB initial buy is accepted like other quotes", () => {
+  assert.equal(validateLaunchForm(form({ devBuy: ".5", quote: okb })).devBuy, undefined);
+});
+
+test("isRevertError only matches a mined revert", () => {
+  assert.equal(isRevertError(new Error("Transaction failed on X Layer (transaction reverted).")), true);
+  assert.equal(isRevertError(new Error("Timed out")), false);
 });
