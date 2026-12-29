@@ -103,3 +103,15 @@ test("publicPendingBuybackOkb returns the on-chain balance once a public token e
   assert.equal(publicPendingBuybackOkb(57151963427948n, mixed), 57151963427948n);
   assert.equal(publicPendingBuybackOkb(undefined, mixed), 0n);
 });
+
+test("getTokenSnapshot never serves an internal verification token on its own token page or API", async () => {
+  const { readFileSync } = await import("node:fs");
+  const cache = readFileSync(new URL("../snapshotCache.ts", import.meta.url), "utf8");
+  const fn = cache.slice(cache.indexOf("export async function getTokenSnapshot"));
+  assert.match(fn, /isHiddenExploreToken\(address\)\s*\?\s*null/);
+  const view = readFileSync(new URL("../../components/TokenView.tsx", import.meta.url), "utf8");
+  assert.match(view, /found = isHiddenExploreToken\(rawAddress\)\s*\?\s*null/);
+  for (const address of [V12TEST, V12DIV, V13STD, V13DIV, V14STD]) {
+    assert.equal(isHiddenExploreToken(address), true);
+  }
+});
