@@ -1,0 +1,164 @@
+# OKPad Multisig & Timelock Governance Runbook (X Layer Mainnet `196`)
+
+This document defines the recommended Safe `{Wallet}` multisig + OpenZeppelin `TimelockController` architecture for OKPad V1.1 on X Layer Mainnet (Chain ID `196`), catalogs every privileged function across all 6 deployed V1.1 contracts, and provides exact `cast` verification and ownership-transfer commands.
+
+---
+
+## 1. Current Ownership Posture (V1.1 Live Baseline)
+
+- **Network:** X Layer Mainnet (Chain ID `196`, RPC `https://rpc.xlayer.tech`)
+- **Current Deployer / Owner EOA:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A`
+- **Immutable Platform Treasury:** `0x404237F19dC0159283B2877087C7E328b25cB1F8` (hardcoded `immutable` in `FeeRouter`; cannot be changed by `owner`)
+
+Of the **6** deployed V1.1 core contracts, **3** inherit OpenZeppelin `Ownable` and **3** are completely ownerless and immutable:
+
+| Contract | Address (Chain `196`) | Ownable? | Active Privileged Surface |
+| --- | --- | --- | --- |
+| `DirectLaunchFactory` | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | **Yes** (`Ownable`) | `setLaunchFeeOKB`, `setQuote`, `transferOwnership`, `renounceOwnership` |
+| `FeeRouter` | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | **Yes** (`Ownable`) | `setAndLockMainToken` (one-shot; `wiringLocked == true`, `taxRouterLocked == true`), `transferOwnership`, `renounceOwnership` |
+| `LpLocker` | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | **Yes** (`Ownable`) | **None active** (`factoryLocked == true`; only `transferOwnership` / `renounceOwnership` remain) |
+| `TaxRouter` | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | **No** | None — 100% immutable |
+| `HolderDividendFactory` | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` | **No** | None — 100% immutable |
+| `HolderDividendPool` (impl) | `0x0d640057570704Df3258E54C72049e12C2CACe59` | **No** | None — 100% immutable (implementation locked in constructor) |
+
+> **Note on undeployed contracts:** `ReferralVault` (`contracts/src/ReferralVault.sol`, not deployed in V1.1) already uses `Ownable2Step` with `setReferralBps` and `setAuthorizedRouter`. If deployed in a future release, deploy it directly with the Safe/Timelock as `initialOwner`.
+
+---
+
+## 2. Complete Privileged Function Matrix (All 6 V1.1 Contracts)
+
+### 2.1 Permanently Locked or Immutable (Cannot Be Changed by Any Key)
+
+| Contract | Property / Function | Status on Mainnet `196` | Blast Radius if Owner Key Compromised |
+| --- | --- | --- | --- |
+| `LpLocker` | LP NFT custody (no withdraw / rescue / decreaseLiquidity / transfer) | **Permanently immutable** | **Zero** — locked LP NFTs can never be extracted |
+| `LpLocker` | `setFactory(address)` | **Locked** (`factoryLocked == true`) | **Zero** — reverts with `FactoryAlreadyLocked()` |
+| `FeeRouter` | `setWiring(address, address)` | **Locked** (`wiringLocked == true`) | **Zero** — reverts with `WiringAlreadyLocked()` |
+| `FeeRouter` | `setTaxRouter(address)` | **Locked** (`taxRouterLocked == true`) | **Zero** — reverts with `TaxRouterAlreadyLocked()` |
+| `FeeRouter` | 70/10/20 fee split & `platformTreasury` | **Hardcoded `immutable` / constants** | **Zero** — owner cannot alter split or claim treasury/creator fees |
+| `LaunchpadToken` | Supply (`1,000,000,000`), transfers, no mint/pause/blacklist | **Permanently immutable** | **Zero** — tokens are freely transferable ERC-20s |
+| `TaxRouter` | Extra launch tax cap (`<= 500` bps) & per-token tax | **Permanently immutable** | **Zero** — no owner functions exist |
+| `HolderDividendFactory` / `HolderDividendPool` | 100% binary creator-share routing, same-block unstake guard | **Permanently immutable** | **Zero** — no owner functions exist |
+
+### 2.2 Active Governable Functions (Require Multisig + Timelock Protection)
+
+| Contract | Function | Scope & Impact | Risk Without Multisig + Timelock |
+| --- | --- | --- | --- |
+| `DirectLaunchFactory` | `setLaunchFeeOKB(uint256)` | Changes flat OKB launch fee for **future** launches (currently `0.01 OKB`, uncapped on-chain). | A compromised EOA could set an extreme fee to DoS new launches. Does not affect existing tokens or pools. |
+| `DirectLaunchFactory` | `setQuote(address, bool, uint8, uint256, uint256, uint256)` | Adds, updates presets for, or disables quote assets for **future** launches. | A compromised EOA could disable legitimate quotes or allowlist a malicious fee-on-transfer/rebasing ERC-20 quote. |
+| `FeeRouter` | `setAndLockMainToken(address)` | **One-shot** lock setting the buyback-and-burn target token (`mainToken`). Permanently irreversible once called. | A compromised EOA could permanently lock the 20% buyback-and-burn stream to an unintended WOKB launch token. |
+| `DirectLaunchFactory`, `FeeRouter`, `LpLocker` | `transferOwnership(address)` / `renounceOwnership()` | Single-step `Ownable` ownership transfer. | A typo in the target address permanently bricks governance (never use `transferOwnership` without verifying target code and Safe signers first). |
+
+---
+
+## 3. Recommended Governance Architecture on X Layer `196`
+
+### Tier 1 — Immediate Hardening (Safe `{Wallet}` Multisig)
+
+1. Deploy a **Safe `{Wallet}`** multisig on X Layer Mainnet (`196`):
+   - **Launch phase:** **2-of-3** threshold across geographically separated hardware wallets (Ledger / Trezor / GridPlus; zero hot-wallet signers).
+   - **Growth / High-TVL phase:** Upgrade to **3-of-5** hardware signers.
+2. Verify the Safe address has bytecode on X Layer `196` and execute a **test 0-OKB self-transaction** signed by the threshold before transferring any contract ownership.
+
+### Tier 2 — Production Standard (Safe + OpenZeppelin `TimelockController`)
+
+Deploy OpenZeppelin `TimelockController` (v5.x) on X Layer `196` with:
+- **`minDelay`:** `86400` seconds (**24 hours**) for standard parameter updates, or `172800` seconds (**48 hours**) once TVL scales.
+- **`PROPOSER_ROLE`:** Safe multisig address ONLY.
+- **`CANCELLER_ROLE`:** Safe multisig address ONLY (allows aborting a mistakenly queued tx during the delay window).
+- **`EXECUTOR_ROLE`:** `address(0)` (permissionless execution once the delay has elapsed) OR Safe multisig address.
+- **`DEFAULT_ADMIN_ROLE`:** Renounced (`admin = address(0)`) at deployment so the timelock is strictly self-administered via queued proposals.
+
+### Ownership Target Mapping
+
+| Contract | Recommended Owner | Rationale |
+| --- | --- | --- |
+| `DirectLaunchFactory` | `TimelockController` (proposed by Safe) | Gives creators and integrators a 24–48h public notice window before any `setLaunchFeeOKB` or `setQuote` change takes effect. |
+| `FeeRouter` | `TimelockController` (proposed by Safe) | Protects the irreversible one-shot `setAndLockMainToken` behind both multisig consensus and a 24–48h public verification window. Once `mainTokenLocked == true`, `FeeRouter` has zero remaining active admin functions. |
+| `LpLocker` | Safe multisig (or `renounceOwnership()`) | `factoryLocked` is already `true` on Mainnet `196`; no privileged functions remain active. Transferring to the Safe (or renouncing) eliminates any lingering EOA association. |
+
+---
+
+## 4. Exact Verification & Ownership Transfer Runbook (`cast`)
+
+Set environment variables (never commit private keys or shell history):
+
+```bash
+export RPC_URL="https://rpc.xlayer.tech"
+export FACTORY="0x6312F9f362d13fc18b1CD38ADECf451175b55b74"
+export FEE_ROUTER="0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87"
+export LP_LOCKER="0xA4863CAFbD7B000920481DE217A37bF024D1AD30"
+export TARGET_OWNER="<SAFE_OR_TIMELOCK_ADDRESS>"
+```
+
+### Step 1 — Pre-Transfer On-Chain Verification (Read-Only)
+
+Confirm current owners, permanent locks, and that `TARGET_OWNER` is a deployed contract (non-empty bytecode):
+
+```bash
+# 1. Verify TARGET_OWNER has deployed contract bytecode (MUST NOT be "0x")
+cast code "$TARGET_OWNER" --rpc-url "$RPC_URL" | head -c 66 && echo ""
+
+# 2. Check current owners on all 3 Ownable V1.1 contracts
+cast call "$FACTORY"    "owner()(address)" --rpc-url "$RPC_URL"
+cast call "$FEE_ROUTER" "owner()(address)" --rpc-url "$RPC_URL"
+cast call "$LP_LOCKER"  "owner()(address)" --rpc-url "$RPC_URL"
+
+# 3. Verify one-shot wiring locks are already permanently true
+cast call "$FEE_ROUTER" "wiringLocked()(bool)"    --rpc-url "$RPC_URL"
+cast call "$FEE_ROUTER" "taxRouterLocked()(bool)" --rpc-url "$RPC_URL"
+cast call "$FEE_ROUTER" "mainTokenLocked()(bool)" --rpc-url "$RPC_URL"
+cast call "$LP_LOCKER"  "factoryLocked()(bool)"   --rpc-url "$RPC_URL"
+```
+
+Expected outputs before transfer:
+- `owner()` on all 3 contracts: `0xf9CA8656f11e9F867363fD42A737C6837244bA1A`
+- `wiringLocked()`: `true`
+- `taxRouterLocked()`: `true`
+- `factoryLocked()`: `true`
+- `mainTokenLocked()`: `false` (until `setAndLockMainToken` is executed)
+
+### Step 2 — Dry-Run Simulation Before Broadcasting
+
+Because V1.1 uses single-step `Ownable.transferOwnership`, **always simulate first** and double-check the checksummed `TARGET_OWNER` address on every hardware signer screen:
+
+```bash
+cast call "$FACTORY"    "transferOwnership(address)" "$TARGET_OWNER" --from 0xf9CA8656f11e9F867363fD42A737C6837244bA1A --rpc-url "$RPC_URL"
+cast call "$FEE_ROUTER" "transferOwnership(address)" "$TARGET_OWNER" --from 0xf9CA8656f11e9F867363fD42A737C6837244bA1A --rpc-url "$RPC_URL"
+cast call "$LP_LOCKER"  "transferOwnership(address)" "$TARGET_OWNER" --from 0xf9CA8656f11e9F867363fD42A737C6837244bA1A --rpc-url "$RPC_URL"
+```
+
+### Step 3 — Execute Ownership Transfers
+
+Broadcast from the current owner EOA (using a hardware wallet flag such as `--ledger` or `--trezor` rather than a plaintext key):
+
+```bash
+cast send "$FACTORY"    "transferOwnership(address)" "$TARGET_OWNER" --rpc-url "$RPC_URL" --ledger
+cast send "$FEE_ROUTER" "transferOwnership(address)" "$TARGET_OWNER" --rpc-url "$RPC_URL" --ledger
+cast send "$LP_LOCKER"  "transferOwnership(address)" "$TARGET_OWNER" --rpc-url "$RPC_URL" --ledger
+```
+
+### Step 4 — Post-Transfer Verification
+
+```bash
+cast call "$FACTORY"    "owner()(address)" --rpc-url "$RPC_URL"
+cast call "$FEE_ROUTER" "owner()(address)" --rpc-url "$RPC_URL"
+cast call "$LP_LOCKER"  "owner()(address)" --rpc-url "$RPC_URL"
+```
+
+All three calls MUST return `$TARGET_OWNER`.
+
+### Step 5 — Verify End-to-End Governance Execution
+
+Queue and execute a benign no-op proposal (e.g., `setLaunchFeeOKB(10000000000000000)`, keeping the existing `0.01 OKB` fee) through the Safe -> `TimelockController` flow to prove end-to-end signing, delay, and execution work before relying on it for production changes.
+
+---
+
+## 5. Emergency & Operational Procedures
+
+- **Cannot pause or freeze user funds:** By design, OKPad has no pause switch, no admin token blacklist, and no LP unlock. Traders, creators, and stakers can always trade, claim fees, and unstake regardless of governance availability.
+- **Bad quote asset listed:** If an allowlisted ERC-20 quote develops an upstream issue (depeg, bridge halt, or token migration), queue `DirectLaunchFactory.setQuote(quote, false, decimals, preset0, preset1, preset2)` to halt **new** launches against that quote while leaving existing pools unaffected.
+- **Main token lock discipline:** Before queueing `FeeRouter.setAndLockMainToken(mainToken)`, verify on-chain that:
+  1. `factory.isLaunchToken(mainToken) == true`
+  2. `factory.quoteOf(mainToken) == 0xe538905cf8410324e03A5A23C1c177a474D59b2b` (WOKB) — enforced on-chain in hardened source, and must be verified manually before calling on V1.1.
+  3. The WOKB/mainToken Uniswap V3 pool has active liquidity so permissionless `executeBuybackAndBurn` calls succeed.

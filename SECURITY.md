@@ -1,6 +1,6 @@
 # Security Policy
 
-This document describes the security properties, verified Mainnet `196` scope, and vulnerability disclosure process for OKPad. **Audit Status:** OKPad has **not** yet undergone an independent third-party smart contract security audit. Internal Foundry tests, fuzzing, stateful invariants, and Slither static analysis do not substitute for an external audit. See the formal 10-section [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) and reproducible test ledger in [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
+This document describes the security properties, verified Mainnet `196` scope, and vulnerability disclosure process for OKPad. **Audit Status:** OKPad has **not** yet undergone an independent third-party smart contract security audit. Internal Foundry tests, fuzzing, stateful invariants, and Slither static analysis do not substitute for an external audit. See the formal 10-section [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md), reproducible test ledger in [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), and the X Layer `196` multisig + timelock operational runbook in [`docs/MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md).
 
 ## Supported Versions
 
