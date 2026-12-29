@@ -49,6 +49,10 @@ contract HolderDividendFactory is Ownable2Step, IHolderDividendFactory {
     mapping(address => address) public poolOf;
     address[] private _allPools;
 
+    /// @notice Sets the owner and protocol contracts and deploys the HolderDividendPool implementation used for clones.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Reverts with OwnableInvalidOwner if owner_ is zero, or ZeroAddress if any other address argument is zero.
+    ///      Also reverts if deploying the dividend pool implementation fails.
     constructor(
         address owner_,
         address feeRouter_,

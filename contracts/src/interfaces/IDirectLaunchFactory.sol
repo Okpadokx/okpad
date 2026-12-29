@@ -46,6 +46,7 @@ interface IDirectLaunchFactory {
     /// @param symbol Token symbol.
     /// @param salt Creator-chosen salt.
     /// @return Predicted token address.
+    /// @dev Reverts with ZeroAddress if the token deployer has no factory set.
     function predictToken(address creator, string calldata name, string calldata symbol, bytes32 salt)
         external
         view

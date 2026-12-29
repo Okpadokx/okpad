@@ -11,7 +11,9 @@ import {IFeeRouter} from "./interfaces/IFeeRouter.sol";
 
 interface ILpLockerCollect {
     /// @notice Collects liquidity pool trading fees for a launch token and returns the routed OKB.
-    /// @dev Called here by syncRewards(); the implementing locker allows anyone to collect.
+    /// @dev Called here by syncRewards(). LpLocker allows anyone to collect for tokens without dividends; for dividend
+    ///      tokens, only the token's dividend pool can collect.
+    /// @dev Also reverts with OnlyAuthorizedCollector if the caller is not allowed to collect.
     /// @dev Reverts with NothingToCollect() if there are no fees to collect, or if collection, conversion or routing
     ///      fails.
     function collectFeesForToken(address token) external returns (uint256 routedOkb);

@@ -24,6 +24,8 @@ interface IHolderDividendPoolNotify {
     /// @notice Tells a dividend pool that parked token fees were released, so its share streams out over time.
     /// @dev Only LpLocker calls this.
     /// @param amount Dividend share of the released parked-fee proceeds.
+    /// @dev Reverts with OnlyLpLocker for other callers, if the dividend factory lookup fails, or if adding to
+    ///      pendingParkedNotification overflows.
     function notifyParkedRelease(uint256 amount) external;
 }
 
@@ -119,6 +121,9 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     event TokenFeesPending(address indexed token, uint256 amount);
     event PendingTokenFeesSwapped(address indexed token, address indexed quote, uint256 amountIn, uint256 quoteOut);
 
+    /// @notice Sets the owner, position manager, WOKB, swap router and fee router used by the liquidity locker.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Reverts with OwnableInvalidOwner if owner_ is zero, or ZeroAddress if any other address argument is zero.
     constructor(address owner_, address positionManager_, address wokb_, address swapRouter_, address feeRouter_)
         Ownable(owner_)
     {
@@ -246,7 +251,8 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     }
 
     /// @notice Swap parked token-side fees in chunks and route the quote proceeds through FeeRouter.
-    /// @dev Callable by the contract owner, the token's creator, or the token's feeRecipient / HolderDividendPool.
+    /// @dev Callable by the contract owner or the token's creator. Also callable by the token's dividend pool for
+    ///      dividend tokens, or by its fee recipient otherwise.
     ///      When TWAP is available, passes a TWAP-derived sqrtPriceLimitX96 so Uniswap V3 swaps only what fits
     ///      within the 5% TWAP slippage band and leaves any unspent remainder parked in pendingTokenFees, while
     ///      enforcing max(minQuoteOut, twapMinForSpent). When TWAP is unavailable, only owner() may call this
@@ -256,6 +262,11 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
     /// @param amountIn Maximum token amount to swap (1..pendingTokenFees[token]).
     /// @param minQuoteOut Explicit minimum quote output required (must be > 0).
     /// @return quoteOut Quote asset routed to FeeRouter.
+    /// @dev Reverts with UnknownToken if the token has no locked position, OnlyAuthorizedCollector for an unauthorized
+    ///      caller, NothingToCollect if no token fees are parked, InvalidAmount if amountIn is zero or exceeds the
+    ///      parked amount, and ZeroMinOut if minQuoteOut is zero.
+    /// @dev Also reverts with Slippage if the swap fails or returns too little, if unwrapping or routing fees fails, or
+    ///      with ReentrancyGuardReentrantCall on reentry. A failed dividend pool notification is ignored.
     function swapPendingTokenFees(address token, uint256 amountIn, uint256 minQuoteOut)
         external
         nonReentrant
