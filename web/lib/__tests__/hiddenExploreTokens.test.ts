@@ -9,24 +9,24 @@ import {
   visibleExploreTokens,
 } from "../config.ts";
 
-const V11TEST = "0x744fa9a12b62393af0557af5cc71821b78cd066a";
-const V11DIV = "0x10393de19f9964a47c320ec6a208574e43611603";
+const V12TEST = "0xe18e7d6b3f0b981dc5640f6171a7f51915199320";
+const V12DIV = "0x3cb07ddfd7356b0bd32341f3d44b5a3a43ef54c8";
 const NORMAL = "0x1111111111111111111111111111111111111111";
 
 test("HIDDEN_EXPLORE_TOKENS lists exactly the two internal pre-launch verification tokens", () => {
   assert.equal(HIDDEN_EXPLORE_TOKENS.size, 2);
-  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V11TEST));
-  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V11DIV));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12TEST));
+  assert.ok(HIDDEN_EXPLORE_TOKENS.has(V12DIV));
 });
 
-test("isHiddenExploreToken matches V11TEST and V11DIV case-insensitively", () => {
-  for (const address of [V11TEST, V11DIV]) {
+test("isHiddenExploreToken matches V12TEST and V12DIV case-insensitively", () => {
+  for (const address of [V12TEST, V12DIV]) {
     assert.equal(isHiddenExploreToken(address), true);
     assert.equal(isHiddenExploreToken(address.toUpperCase().replace("0X", "0x")), true);
     assert.equal(isHiddenExploreToken("0x" + address.slice(2).toUpperCase()), true);
   }
-  assert.equal(isHiddenExploreToken("0x744FA9A12B62393AF0557AF5CC71821B78CD066A"), true);
-  assert.equal(isHiddenExploreToken("0x10393DE19F9964A47C320EC6A208574E43611603"), true);
+  assert.equal(isHiddenExploreToken("0xE18e7D6b3f0B981Dc5640f6171a7f51915199320"), true);
+  assert.equal(isHiddenExploreToken("0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8"), true);
 });
 
 test("isHiddenExploreToken lets normal tokens and empty values through", () => {
@@ -38,9 +38,9 @@ test("isHiddenExploreToken lets normal tokens and empty values through", () => {
 
 test("visibleExploreTokens removes the hidden tokens and keeps normal tokens in order", () => {
   const rows = [
-    { address: "0x744FA9A12B62393AF0557AF5CC71821B78CD066A", symbol: "V11TEST" },
+    { address: "0xE18e7D6b3f0B981Dc5640f6171a7f51915199320", symbol: "V12TEST" },
     { address: NORMAL, symbol: "REAL" },
-    { address: "0x10393DE19F9964A47C320EC6A208574E43611603", symbol: "V11DIV" },
+    { address: "0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8", symbol: "V12DIV" },
     { address: "0x2222222222222222222222222222222222222222", symbol: "REAL2" },
   ];
   assert.deepEqual(
@@ -52,9 +52,9 @@ test("visibleExploreTokens removes the hidden tokens and keeps normal tokens in 
 });
 
 const tapeRows = [
-  { token: "0x744FA9A12B62393AF0557AF5CC71821B78CD066A", kind: "buy" },
+  { token: "0xE18e7D6b3f0B981Dc5640f6171a7f51915199320", kind: "buy" },
   { token: NORMAL, kind: "sell" },
-  { token: "0x10393dE19F9964a47C320EC6A208574e43611603", kind: "buy" },
+  { token: "0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8", kind: "buy" },
 ];
 
 test("visibleExploreTape drops trades on the hidden verification tokens", () => {
@@ -65,8 +65,8 @@ test("visibleExploreTape drops trades on the hidden verification tokens", () => 
 
 test("defaultPublicTradeToken never defaults to a hidden verification token", () => {
   const rows = [
-    { address: "0x744fa9A12B62393Af0557af5CC71821B78Cd066a", symbol: "V11TEST" },
-    { address: "0x10393dE19F9964a47C320EC6A208574e43611603", symbol: "V11DIV" },
+    { address: "0xE18e7D6b3f0B981Dc5640f6171a7f51915199320", symbol: "V12TEST" },
+    { address: "0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8", symbol: "V12DIV" },
   ];
   assert.equal(defaultPublicTradeToken(rows, rows[0].address), null);
   assert.equal(defaultPublicTradeToken(rows, null), null);
@@ -80,8 +80,8 @@ test("defaultPublicTradeToken never defaults to a hidden verification token", ()
 
 test("publicPendingBuybackOkb is exactly 0 while only hidden verification tokens exist", () => {
   const hiddenOnly = [
-    { address: "0x744fa9A12B62393Af0557af5CC71821B78Cd066a" },
-    { address: "0x10393dE19F9964a47C320EC6A208574e43611603" },
+    { address: "0xE18e7D6b3f0B981Dc5640f6171a7f51915199320" },
+    { address: "0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8" },
   ];
   assert.equal(publicPendingBuybackOkb(57151963427948n, hiddenOnly), 0n);
   assert.equal(publicPendingBuybackOkb(57151963427948n, []), 0n);
@@ -89,7 +89,7 @@ test("publicPendingBuybackOkb is exactly 0 while only hidden verification tokens
 });
 
 test("publicPendingBuybackOkb returns the on-chain balance once a public token exists", () => {
-  const mixed = [{ address: V11TEST }, { address: NORMAL }];
+  const mixed = [{ address: V12TEST }, { address: NORMAL }];
   assert.equal(publicPendingBuybackOkb(57151963427948n, mixed), 57151963427948n);
   assert.equal(publicPendingBuybackOkb(undefined, mixed), 0n);
 });

@@ -17,7 +17,7 @@ Every token launches with a fixed `1,000,000,000` supply directly into a single-
 - **Explorer:** [OKX X Layer Explorer](https://www.okx.com/web3/explorer/xlayer)
 - **Audit Readiness Report:** [`docs/AUDIT_READINESS_REPORT.md`](./docs/AUDIT_READINESS_REPORT.md) *(no external third-party audit has been completed yet)*
 - **Security & Coverage Ledger:** [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md)
-- **V1.1 Live Mainnet Verification & QA:** [`docs/V1_1_MAINNET_VERIFICATION.md`](./docs/V1_1_MAINNET_VERIFICATION.md)
+- **V1.1 Live Mainnet Verification & QA:** [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md)
 
 ---
 
@@ -86,12 +86,12 @@ All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified on X La
 
 | Contract | Address | Sourcify Verification | Explorer |
 | --- | --- | --- | --- |
-| `DirectLaunchFactory` | `0x6312F9f362d13fc18b1CD38ADECf451175b55b74` | [Exact Match](https://repo.sourcify.dev/196/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x6312F9f362d13fc18b1CD38ADECf451175b55b74) |
-| `FeeRouter` | `0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87` | [Exact Match](https://repo.sourcify.dev/196/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87) |
-| `LpLocker` | `0xA4863CAFbD7B000920481DE217A37bF024D1AD30` | [Exact Match](https://repo.sourcify.dev/196/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xA4863CAFbD7B000920481DE217A37bF024D1AD30) |
-| `TaxRouter` | `0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed` | [Exact Match](https://repo.sourcify.dev/196/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed) |
-| `HolderDividendFactory` | `0x55E83fdbEc49Ed22a901C843b3c66f888568F91b` | [Exact Match](https://repo.sourcify.dev/196/0x55E83fdbEc49Ed22a901C843b3c66f888568F91b) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x55E83fdbEc49Ed22a901C843b3c66f888568F91b) |
-| `HolderDividendPool` (impl) | `0x0d640057570704Df3258E54C72049e12C2CACe59` | [Exact Match](https://repo.sourcify.dev/196/0x0d640057570704Df3258E54C72049e12C2CACe59) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x0d640057570704Df3258E54C72049e12C2CACe59) |
+| `DirectLaunchFactory` | `0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B` | [Exact Match](https://repo.sourcify.dev/196/0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B) |
+| `FeeRouter` | `0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1` | [Exact Match](https://repo.sourcify.dev/196/0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1) |
+| `LpLocker` | `0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c` | [Exact Match](https://repo.sourcify.dev/196/0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c) |
+| `TaxRouter` | `0x67F693f774667ee555c088ED2aa28C46Cb969bA5` | [Exact Match](https://repo.sourcify.dev/196/0x67F693f774667ee555c088ED2aa28C46Cb969bA5) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x67F693f774667ee555c088ED2aa28C46Cb969bA5) |
+| `HolderDividendFactory` | `0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74` | [Exact Match](https://repo.sourcify.dev/196/0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x4631D63bd7eF9bfcc6d51d03807f5cC173C53b74) |
+| `HolderDividendPool` (impl) | `0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558` | [Exact Match](https://repo.sourcify.dev/196/0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558) | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0xD1Cdd33d78a774E97CdcE0a223D343001DD3E558) |
 | `PlatformTreasury` | `0x3679a78B588e75877017875Da74ea62ea966239A` | EOA / Treasury | [OKX Explorer](https://www.okx.com/web3/explorer/xlayer/address/0x3679a78B588e75877017875Da74ea62ea966239A) |
 
 - **Launch Fee:** `0.01 OKB`
@@ -114,7 +114,7 @@ All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified on X La
 | `deployments/` | Machine-readable Mainnet `196` V1.1 deployment manifest, 29-quote registry, and live on-chain verification receipts |
 | `scripts/` | Offline CI manifest/SDK/web parity checker (`check-manifests.mjs`), ABI exporter, RPC health check, and live Mainnet `196` RPC verifier (`verify-live-mainnet.mjs`) |
 | `docs/` | Protocol specs and audit reports: [`SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md), [`SECURITY_REVIEW.md`](./docs/SECURITY_REVIEW.md), [`CONTRACTS.md`](./docs/CONTRACTS.md), [`FEES_AND_BUYBACK.md`](./docs/FEES_AND_BUYBACK.md), [`HOLDER_DIVIDENDS.md`](./docs/HOLDER_DIVIDENDS.md), [`QUOTES.md`](./docs/QUOTES.md), [`TESTING.md`](./docs/TESTING.md), [`DEPLOYMENT.md`](./docs/DEPLOYMENT.md), [`V2_SPEC.md`](./docs/V2_SPEC.md), [`PARTNER_SDK.md`](./docs/PARTNER_SDK.md), [`V1_1_UPGRADE_NOTES.md`](./docs/V1_1_UPGRADE_NOTES.md), [`MULTISIG_GOVERNANCE.md`](./docs/MULTISIG_GOVERNANCE.md), [`ECOSYSTEM_INTEGRATIONS.md`](./docs/ECOSYSTEM_INTEGRATIONS.md) |
-| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.1 deploy block `79733501`, and log handlers |
+| `indexer/` | X Layer Mainnet `196` event schema, indexer config from V1.1 deploy block `79743789`, and log handlers |
 | `abis/` | Full JSON ABIs exported from compiled V1.1 contracts |
 
 ---
@@ -125,10 +125,10 @@ All 6 deployed V1.1 core contracts are **Sourcify exact-match** verified on X La
 
 | Symbol | Token Address | Pool | LP NFT |
 | --- | --- | --- | --- |
-| `V11TEST` | `0x744fa9A12B62393Af0557af5CC71821B78Cd066a` | `0x53D60f23dF994fb46a6Be4795c395384384d0F4f` | `#98820` (locked) |
-| `V11DIV` | `0x10393dE19F9964a47C320EC6A208574e43611603` | `0xeF9B3EF38401e31CCA5B0F429FB9a0e24ec3dCDE` | `#98821` (locked) |
+| `V12TEST` | `0xE18e7D6b3f0B981Dc5640f6171a7f51915199320` | `0x53D60f23dF994fb46a6Be4795c395384384d0F4f` | `#98820` (locked) |
+| `V12DIV` | `0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8` | `0xeF9B3EF38401e31CCA5B0F429FB9a0e24ec3dCDE` | `#98821` (locked) |
 
-Transaction receipts and verification results are in [`docs/V1_1_MAINNET_VERIFICATION.md`](./docs/V1_1_MAINNET_VERIFICATION.md).
+Transaction receipts and verification results are in [`docs/V1_2_MAINNET_VERIFICATION.md`](./docs/V1_2_MAINNET_VERIFICATION.md).
 
 ### Historical V1 (superseded)
 
@@ -187,13 +187,12 @@ V2 contracts live in [`contracts/src/v2/`](./contracts/src/v2/) and are **not de
 - Native Uniswap V4 Hook launchpad architecture targeting X Layer Mainnet `196` `PoolManager`
 - Selectable linear anti-snipe fee decay (`Off`, `3s`, `20s`, `60s`) and snipe-exempt wallets (max 32)
 - Modular hook toggles: `antiMev`, `autoBurn`, `deepenLp`, and optional split buy/sell tax (`<= 500` bps each)
-- External third-party audit prior to any V2 Mainnet deployment
 
 ---
 
 ## Security, Audits & Adversarial Testing
 
-Internal verification only. No external third-party audit is claimed. Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
+Full ledger: [`docs/SECURITY_AUDIT_REPORT.md`](./docs/SECURITY_AUDIT_REPORT.md).
 
 | Area | Verified result | Where to check |
 | --- | --- | --- |

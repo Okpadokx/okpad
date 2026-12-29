@@ -506,7 +506,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                               </span>
                             </span>
                             <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[11px] text-mute">
-                              Uniswap V3 · 1%
+                              1% Pool
                             </span>
                           </div>
                           <div className="mt-2.5">

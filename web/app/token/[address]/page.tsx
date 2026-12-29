@@ -65,12 +65,12 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
     if (Number.isFinite(meta.marketCapUsd) && meta.marketCapUsd > 0) {
       parts.push(`Market cap ${cleanNumber(formatUsdCompact(meta.marketCapUsd))}`);
     }
-    parts.push(`Trade ${symbol} directly on Uniswap V3 on X Layer Mainnet.`);
+    parts.push(`Trade ${symbol} on ${APP_NAME}.`);
     description = parts.join(" · ");
   } else {
     const label = isValid ? pillAddr(raw) : "Token";
     title = `${label} · Trade on ${APP_NAME}`;
-    description = `Trade ${label} directly on Uniswap V3 on X Layer Mainnet with ${APP_NAME}.`;
+    description = `Trade ${label} on ${APP_NAME}.`;
   }
 
   return {

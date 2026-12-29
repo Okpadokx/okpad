@@ -198,7 +198,7 @@ function renderCard(data: CardData | null, rawAddress: string) {
 
       {/* Footer */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto", paddingTop: 26 }}>
-        <span style={{ fontSize: 22, fontWeight: 600, color: EMERALD }}>Direct Uniswap V3 · X Layer Mainnet</span>
+        <span style={{ fontSize: 22, fontWeight: 600, color: EMERALD }}>X Layer Mainnet</span>
         <span style={{ fontSize: 20, color: MUTED }}>{APP_X_HANDLE}</span>
       </div>
     </div>

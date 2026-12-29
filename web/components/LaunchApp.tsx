@@ -35,7 +35,6 @@ import {
   visibleExploreTokens,
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool } from "@/lib/dividends";
-import { findXbtcSafeLaunchSalt, isTokenBelowQuote, isXbtcQuote, predictLaunchTokenAddress } from "@/lib/vanity";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
@@ -1059,40 +1058,6 @@ function LaunchView({
         (`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)))
           .map((b) => b.toString(16).padStart(2, "0"))
           .join("")}` as `0x${string}`)) as `0x${string}`;
-      if (isXbtcQuote(quoteAsset.address)) {
-        // xBTC launches revert when the new token address sorts above xBTC.
-        // Bump the CREATE2 salt until the predicted token is below xBTC (<1ms, no redeploy).
-        const launchNonce = (await getPublicClient(chainKey).readContract({
-          address: LAUNCHPAD_ADDRESS as Address,
-          abi: [{ type: "function", name: "launchNonce", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }],
-          functionName: "launchNonce",
-        })) as bigint;
-        if (vanitySaltChosen && launchSalt) {
-          const predicted = predictLaunchTokenAddress(
-            LAUNCHPAD_ADDRESS as Address,
-            account,
-            cleanName,
-            cleanSymbol,
-            salt,
-            launchNonce,
-          );
-          if (!isTokenBelowQuote(predicted)) {
-            throw new Error("This custom address cannot be used for an xBTC launch. Mine a different custom address.");
-          }
-        } else {
-          const safe = findXbtcSafeLaunchSalt({
-            factory: LAUNCHPAD_ADDRESS as Address,
-            creator: account,
-            name: cleanName,
-            symbol: cleanSymbol,
-            launchNonce,
-            salt,
-            quote: quoteAsset.address,
-          });
-          salt = safe.salt;
-          if (safe.changed || !launchSalt) setLaunchSalt(salt);
-        }
-      }
       let recipient = feeRecipient ? assertAddress(feeRecipient, "Fee recipient") : "0x0000000000000000000000000000000000000000";
       if (holderDividends) {
         if (!holderDividendFactoryReady()) {
@@ -1352,7 +1317,7 @@ function LaunchView({
           <p className="mt-2 text-sm text-mute">{description || "Description appears here."}</p>
           <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
             <Stat label="Starting MC" value={presetLabel} />
-            <Stat label="Pool" value={`Uniswap V3 1% · ${quoteAsset.symbol}`} />
+            <Stat label="Pair" value={`${quoteAsset.symbol} · 1%`} />
           </div>
           <div className="mt-2 text-sm text-ink">{`Transfer tax: ${taxBps / 100}% (locked forever)`}</div>
           <div className="mt-2 text-xs text-mute">
@@ -1478,7 +1443,7 @@ function TradeView({
       return;
     }
     if (!chain.wokb || !chain.swapRouter02) {
-      const msg = "Uniswap V3 is available on X Layer Mainnet 196.";
+      const msg = "Trading is available on X Layer Mainnet 196.";
       setFeedback({ tone: "error", message: msg });
       setStatus(msg);
       return;

@@ -22,7 +22,7 @@ const display = Space_Grotesk({
   display: "swap",
 });
 
-const defaultDescription = `Launch tokens on X Layer into permanently locked Uniswap V3 liquidity.`;
+const defaultDescription = "Launch and trade tokens on X Layer.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_SITE_URL),

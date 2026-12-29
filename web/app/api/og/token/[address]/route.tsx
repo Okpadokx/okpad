@@ -398,7 +398,7 @@ function renderTokenCard(token: TokenRow) {
             <LockShield />
             <span>{lpLabel}</span>
           </div>
-          <span style={{ fontSize: 16, color: "#8B909A" }}>Uniswap V3 1% · No Mint · No Pause</span>
+          <span style={{ fontSize: 16, color: "#8B909A" }}>X Layer · No Mint · No Pause</span>
         </div>
 
         <span style={{ fontSize: 16, color: "#8B909A" }}>
@@ -460,12 +460,12 @@ function renderFallbackCard(rawAddress: string) {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <span style={{ fontSize: 48, fontWeight: 700, color: "#FFFFFF", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
-          Direct Uniswap V3 launches on X Layer
+          Launch and trade tokens on X Layer
         </span>
         <span style={{ fontSize: 22, color: "#8B909A" }}>
           {displayAddr
-            ? `Token ${displayAddr} · Permanent LP lock with on-chain Uniswap V3 liquidity.`
-            : "Permanent LP lock with on-chain Uniswap V3 liquidity."}
+            ? `Token ${displayAddr} · Permanent LP lock with on-chain liquidity.`
+            : "Permanent LP lock with on-chain liquidity."}
         </span>
       </div>
 

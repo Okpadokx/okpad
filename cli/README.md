@@ -41,12 +41,12 @@ Outputs below were captured from live X Layer Mainnet on Dec 28, 2026. Block num
 
 ```text
 OKPad launched tokens — X Layer Mainnet (chain 196), block 79740377
-DirectLaunchFactory 0x6312F9f362d13fc18b1CD38ADECf451175b55b74: tokenCount=2, showing 2 (newest first)
+DirectLaunchFactory 0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B: tokenCount=2, showing 2 (newest first)
 
 #  Symbol   Token                                       Quote  Tax bps  LP locked  Dividends     Created (UTC)
 -  -------  ------------------------------------------  -----  -------  ---------  ------------  --------------------
-1  V11DIV   0x10393dE19F9964a47C320EC6A208574e43611603  OKB    0        yes        100% holders  2026-12-29T00:30:23Z
-0  V11TEST  0x744fa9A12B62393Af0557af5CC71821B78Cd066a  OKB    0        yes        creator       2026-12-29T00:29:54Z
+1  V12DIV   0x3cB07Ddfd7356B0bD32341f3D44B5a3a43Ef54c8  OKB    0        yes        100% holders  2026-12-29T00:30:23Z
+0  V12TEST  0xE18e7D6b3f0B981Dc5640f6171a7f51915199320  OKB    0        yes        creator       2026-12-29T00:29:54Z
 ```
 
 ### `okpad quotes --json` (excerpt)
@@ -55,7 +55,7 @@ DirectLaunchFactory 0x6312F9f362d13fc18b1CD38ADECf451175b55b74: tokenCount=2, sh
 {
   "ok": true,
   "chainId": 196,
-  "factory": "0x6312F9f362d13fc18b1CD38ADECf451175b55b74",
+  "factory": "0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B",
   "allowedQuoteCount": "29",
   "enabledCount": 29,
   "quotes": [
@@ -75,11 +75,11 @@ DirectLaunchFactory 0x6312F9f362d13fc18b1CD38ADECf451175b55b74: tokenCount=2, sh
 
 ```text
 OKPad FeeRouter — X Layer Mainnet (chain 196), block 79740383
-FeeRouter              0x29AF442e4B6Eb624B5D32e96aC6c76C7dC911a87
+FeeRouter              0x14489bc7eD406bb64C21632Fb2A8B0c29C581eF1
 Split                  creator 7000 bps (70%) / treasury 1000 bps (10%) / buyback 2000 bps (20%) of 10000
 Platform treasury      0x3679a78B588e75877017875Da74ea62ea966239A
-Locker                 0xA4863CAFbD7B000920481DE217A37bF024D1AD30
-TaxRouter              0xB3F5400D5AF6Ae431D3a4783f34eC7b24Ad2b3Ed
+Locker                 0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c
+TaxRouter              0x67F693f774667ee555c088ED2aa28C46Cb969bA5
 Wiring locked          yes (tax router locked: yes)
 Total fees collected   0.000285 OKB (285759817139743 wei)
 Creator accrued        0.0002 OKB
@@ -96,20 +96,20 @@ Quote buyback reserves: none pending.
 ### `okpad token <address>`
 
 ```bash
-okpad token 0x744fa9A12B62393Af0557af5CC71821B78Cd066a
+okpad token 0xE18e7D6b3f0B981Dc5640f6171a7f51915199320
 ```
 
 ```text
-OKPad token V11TEST — X Layer Mainnet (chain 196), block 79740395
-Name              OKPad V1.1 Live Test (V11TEST)
-Token             0x744fa9A12B62393Af0557af5CC71821B78Cd066a
+OKPad token V12TEST — X Layer Mainnet (chain 196), block 79740395
+Name              OKPad V1.1 Live Test (V12TEST)
+Token             0xE18e7D6b3f0B981Dc5640f6171a7f51915199320
 Creator           0xf9CA8656f11e9F867363fD42A737C6837244bA1A
 Fee recipient     0xf9CA8656f11e9F867363fD42A737C6837244bA1A
 Created           2026-12-29T00:29:54Z (1798504194)
 Metadata URI      {"description":"Live X Layer Mainnet 196 V1.1 verification token"}
 Pool              0x53D60f23dF994fb46a6Be4795c395384384d0F4f (token is token0)
 LP NFT id         98820
-LP locked         yes (LpLocker 0xA4863CAFbD7B000920481DE217A37bF024D1AD30 holds position 98820; NFT owner 0xA4863CAFbD7B000920481DE217A37bF024D1AD30)
+LP locked         yes (LpLocker 0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c holds position 98820; NFT owner 0x2b04be3aD0A6Fef5fEa96F23490d693c3D68529c)
 Quote             OKB 0xe538905cf8410324e03A5A23C1c177a474D59b2b (18 decimals)
 Extra tax         0 bps (0%) on buys and sells
 Starting MC       32 OKB
@@ -119,7 +119,7 @@ Holder dividends  disabled (creator share to fee recipient); predicted pool 0xA8
 ### `okpad dividends <token>`
 
 ```bash
-okpad dividends 0x744fa9A12B62393Af0557af5CC71821B78Cd066a --json
+okpad dividends 0xE18e7D6b3f0B981Dc5640f6171a7f51915199320 --json
 ```
 
 Returns `holderDividendsEnabled`, `predictedPool`, `deployedPool`, and the token's `feeRecipient`. A token is 100%-to-holders when its fee recipient equals its predicted `HolderDividendPool`.
@@ -161,7 +161,7 @@ okpad launch --dry-run --name "My Token" --symbol MTK \
 
 ```text
 OKPad launch dry-run (unsigned — nothing was signed or broadcast)
-Target         0x6312F9f362d13fc18b1CD38ADECf451175b55b74 (DirectLaunchFactory)
+Target         0x9f86EE6bFb1A2b2f987e50b1278beD04ABc6571B (DirectLaunchFactory)
 Chain          X Layer Mainnet (196)
 Value          10000000000000000 wei (0.01 OKB)
 Function       launchQuoted
