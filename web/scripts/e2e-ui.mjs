@@ -445,7 +445,7 @@ async function runViewport(browser, viewport, label) {
   if (launchPreview.includes("~$0 MC")) fail(`${label} launch still shows ~$0 MC`);
   await assertNoStatusDots(page, `${label} launch`);
   await page.getByRole("button", { name: "USDC", exact: true }).click();
-  await page.getByText("Uniswap V3 1% · USDC", { exact: true }).waitFor();
+  await page.getByText("USDC · 1%", { exact: true }).waitFor();
   for (let i = 0; i < 3; i++) {
     await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
   }
@@ -457,7 +457,7 @@ async function runViewport(browser, viewport, label) {
   await page.getByRole("button", { name: /QQQ · wQQQx/ }).waitFor();
   await page.getByRole("button", { name: /BABA · wBABAx/ }).waitFor();
   await page.getByRole("button", { name: /NVDA · wNVDAx/ }).click();
-  await page.getByText("Uniswap V3 1% · wNVDAx", { exact: true }).waitFor();
+  await page.getByText("wNVDAx · 1%", { exact: true }).waitFor();
   for (let i = 0; i < 3; i++) {
     await presetButtons.nth(i).filter({ hasText: usdPreset }).waitFor();
   }

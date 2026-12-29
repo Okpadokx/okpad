@@ -222,7 +222,7 @@ export function TokenView({
       return;
     }
     if (!chain.wokb || !chain.swapRouter02) {
-      const msg = "Uniswap V3 is available on X Layer Mainnet 196.";
+      const msg = "Trading is available on X Layer Mainnet 196.";
       setFeedback({ tone: "error", message: msg });
       setStatus(msg);
       return;

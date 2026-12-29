@@ -57,7 +57,6 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
                 X Layer
               </span>
             </div>
-            <p className="mt-3 max-w-xs text-sm leading-6 text-mute">Direct Uniswap V3 token launchpad on X Layer.</p>
             <div className="mt-4 flex items-center gap-2">
               <a
                 href={APP_X_URL}
