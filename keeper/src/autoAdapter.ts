@@ -1,27 +1,22 @@
 /**
  * Adapter for automatic (no-staking) holder dividends with backward-looking,
- * time-weighted rounds computed on-chain (/workspace/okpad-auto-div/CHANGES.md,
- * interfaces/IHolderDividendPool.sol).
+ * time-weighted rounds computed on-chain (/workspace/okpad-auto-pool/contracts/src/HolderDividendPool.sol).
  *
- * Per dividend pool, each poll (every few minutes):
+ * Per dividend pool, each poll:
  *   1. Estimate holder-side fees accrued for the current round:
  *        70% of uncollected LP fees (read from the locked V3 position)
  *        + fees already credited to the pool in FeeRouter
- *        + rewards sitting in the pool but not yet assigned to a round (streamInfo.undistributed)
+ *        + rewards sitting in the pool waiting for the next round (currentRoundInfo.waitingRewards)
  *   2. If that is at least the round-close threshold for the quote (about $1.50)
- *      and the on-chain minimum round length has elapsed, call pool.syncRewards().
- *      syncRewards() collects the LP fees itself (atomic with the close), pulls the
- *      FeeRouter credit and closes the round. Otherwise nothing is collected, so
- *      fees keep accruing in the locked position.
- *   3. Read pool.batchPendingRewards(candidates) in chunks. Candidates are every
- *      address that ever held the token, so earlier rounds that were carried over
- *      can still be pushed.
- *   4. Keep candidates whose pending rewards are at least the holder payout
- *      threshold for the quote (about $0.15).
- *   5. pool.batchClaimFor(payable) in chunks; the pool pays each holder directly.
+ *      and the on-chain minimum round length has elapsed, call pool.syncRewards()
+ *      with at least 1,000,000 gas (above MIN_COLLECT_GAS = 600,000).
+ *   3. Read pool.batchPendingRewards(candidates) in chunks of 200 and push to
+ *      holders at or above the payout threshold (about $0.15) via pool.batchClaimFor(batch)
+ *      (default batch size 50, ~86k gas per holder).
+ *   4. Reclaim any failed payouts older than EXPIRY_DURATION (90 days) back to the
+ *      reward pot via pool.batchReclaimExpired(users).
  *
- * Payout amounts are computed entirely on-chain; the keeper only chooses when to
- * close a round and whom to push to. Every call is permissionless.
+ * Payout amounts are computed entirely on-chain; every call is permissionless.
  */
 import { decodeFunctionResult, getAddress, parseAbi, type Address, type Hex } from "viem";
 import { encodeCall, readContract } from "./chain.js";
@@ -30,8 +25,26 @@ import { WOKB, type KeeperConfig } from "./config.js";
 import type { DividendToken } from "./enumerate.js";
 import { chunk } from "./allocate.js";
 import { estimateUncollectedLpFees } from "./lpfees.js";
-import { loadThresholds, thresholdFor, type ThresholdTable } from "./thresholds.js";
-import { NATIVE, type AdapterContext, type DividendAdapter, type PlannedCall, type PayoutPlan, type RewardAsset } from "./adapters.js";
+import {
+  loadThresholds,
+  resolveThresholdFor,
+  thresholdFor,
+  type QuoteThreshold,
+  type ThresholdTable,
+} from "./thresholds.js";
+import {
+  NATIVE,
+  type AdapterContext,
+  type DividendAdapter,
+  type PlannedCall,
+  type PayoutPlan,
+  type RewardAsset,
+} from "./adapters.js";
+
+/** Minimum gas limit for syncRewards() (pool requires >= 600k MIN_COLLECT_GAS; use >= 1M). */
+export const SYNC_REWARDS_MIN_GAS = 1_000_000n;
+/** Default fallback expiry duration (90 days in seconds). */
+export const DEFAULT_EXPIRY_DURATION = 90n * 24n * 3600n;
 
 export const dividendPoolAbi = parseAbi([
   "function launchToken() view returns (address)",
@@ -41,13 +54,20 @@ export const dividendPoolAbi = parseAbi([
   "function isExcluded(address account) view returns (bool)",
   "function pendingRewards(address user) view returns (uint256)",
   "function batchPendingRewards(address[] users) view returns (uint256[] amounts)",
-  "function roundInfo() view returns (uint64 roundId, uint64 roundStart, uint64 earliestClose, uint256 liveTotalWeight, uint256 waitingRewards, uint256 lastRoundAmount, uint64 lastClosedAt)",
-  "function roundCount() view returns (uint64)",
+  "function EXPIRY_DURATION() view returns (uint256)",
+  "function failedPayoutOf(address user) view returns (uint256 amount, uint64 failedAt)",
+  "function currentRoundInfo() view returns (uint256 roundId, uint64 roundStart, uint64 earliestClose, uint256 liveTotalWeight, uint256 waitingRewards, uint256 lastRoundAmount, uint64 lastClosedAt)",
+  "function roundInfo(uint256 roundId) view returns (uint256 rewardPerWeight, uint256 accAtEnd, uint64 startTime, uint64 endTime, uint256 totalWeight, uint256 distributed)",
+  "function roundCount() view returns (uint256)",
+  "function roundWeight(address user) view returns (uint256 userWeight, uint256 totalWeight)",
   "function streamInfo() view returns (address asset, uint256 accRewardPerShare, uint256 streamTotal, uint256 streamDistributed, uint64 streamStart, uint64 periodFinish, uint256 undistributed, uint256 totalReceived, uint256 totalClaimed, uint256 eligibleSupply)",
   "function syncRewards() returns (uint256 newlyArrived)",
   "function claimFor(address user) returns (uint256 amount)",
   "function batchClaimFor(address[] users) returns (uint256 paidCount, uint256 totalPaid)",
+  "function reclaimExpired(address user) returns (uint256 reclaimed)",
+  "function batchReclaimExpired(address[] users) returns (uint256 reclaimedCount, uint256 totalReclaimed)",
   "event PayoutFailed(address indexed user, address indexed rewardAsset, uint256 amount)",
+  "event ExpiredPayoutReclaimed(address indexed user, address indexed rewardAsset, uint256 amount)",
   "event RewardsClaimed(address indexed user, address indexed rewardAsset, uint256 amount, address indexed caller)",
 ]);
 
@@ -67,6 +87,7 @@ export class AutoDividendAdapter implements DividendAdapter {
   readonly candidateMode = "ever-held" as const;
   readonly managesCollection = true;
   private thresholds: ThresholdTable;
+  private livePriceCache = new Map<string, QuoteThreshold | null>();
 
   constructor(private readonly config: KeeperConfig) {
     this.thresholds = loadThresholds(config.thresholdsPath);
@@ -109,12 +130,28 @@ export class AutoDividendAdapter implements DividendAdapter {
     return asset === NATIVE ? WOKB : asset;
   }
 
-  async roundCloseThreshold(_ctx: AdapterContext, asset: RewardAsset): Promise<bigint> {
-    return thresholdFor(this.thresholds, this.quoteOfAsset(asset), "roundClose", this.config);
+  async roundCloseThreshold(ctx: AdapterContext, asset: RewardAsset): Promise<bigint> {
+    return resolveThresholdFor(
+      ctx.rpc,
+      ctx.block,
+      this.thresholds,
+      this.livePriceCache,
+      this.quoteOfAsset(asset),
+      "roundClose",
+      this.config,
+    );
   }
 
-  async minPayoutFor(_ctx: AdapterContext, asset: RewardAsset): Promise<bigint> {
-    return thresholdFor(this.thresholds, this.quoteOfAsset(asset), "holderPayout", this.config);
+  async minPayoutFor(ctx: AdapterContext, asset: RewardAsset): Promise<bigint> {
+    return resolveThresholdFor(
+      ctx.rpc,
+      ctx.block,
+      this.thresholds,
+      this.livePriceCache,
+      this.quoteOfAsset(asset),
+      "holderPayout",
+      this.config,
+    );
   }
 
   minPayout(asset: RewardAsset): bigint {
@@ -155,7 +192,7 @@ export class AutoDividendAdapter implements DividendAdapter {
         ctx.rpc,
         t.distributor,
         dividendPoolAbi,
-        "roundInfo",
+        "currentRoundInfo",
         [],
         ctx.block,
       );
@@ -163,7 +200,7 @@ export class AutoDividendAdapter implements DividendAdapter {
       liveWeight = BigInt(ri[3]);
       undistributed = BigInt(ri[4]);
     } catch {
-      // Older pool without roundInfo: rely on streamInfo.
+      // Older pool without currentRoundInfo: rely on streamInfo.
     }
     const lp = await estimateUncollectedLpFees(ctx.rpc, {
       lpLocker: this.config.addresses.lpLocker,
@@ -199,6 +236,7 @@ export class AutoDividendAdapter implements DividendAdapter {
           data: encodeCall(dividendPoolAbi, "syncRewards"),
           token: t.token,
           asset,
+          minGasLimit: SYNC_REWARDS_MIN_GAS,
           benignReverts: ["RoundTooShort", "TooEarly", "NothingToSync", "NothingToClaim"],
         },
       ],
@@ -256,6 +294,73 @@ export class AutoDividendAdapter implements DividendAdapter {
       payouts: batch.map((a) => ({ address: a, amount: pending.get(a.toLowerCase()) ?? 0n })),
     }));
     return { calls, notes };
+  }
+
+  /**
+   * Plan batchReclaimExpired() calls for failed payouts older than EXPIRY_DURATION (90 days).
+   * Returns any users whose failedPayoutOf(user).amount is now 0 so the caller can prune them.
+   */
+  async planReclaims(
+    ctx: AdapterContext,
+    t: DividendToken,
+    failedUsers: Address[],
+  ): Promise<{ calls: PlannedCall[]; notes: string[]; clearedUsers: Address[] }> {
+    if (failedUsers.length === 0) return { calls: [], notes: [], clearedUsers: [] };
+    let expiryDuration = DEFAULT_EXPIRY_DURATION;
+    try {
+      expiryDuration = BigInt(
+        await readContract<bigint>(ctx.rpc, t.distributor, dividendPoolAbi, "EXPIRY_DURATION", [], ctx.block),
+      );
+    } catch {
+      // Fall back to 90 days if constant getter is absent.
+    }
+    const now = await this.blockTimestamp(ctx);
+    const expired: Address[] = [];
+    const clearedUsers: Address[] = [];
+    let pendingNotExpired = 0;
+
+    for (const user of failedUsers) {
+      try {
+        const res = await readContract<readonly [bigint, bigint]>(
+          ctx.rpc,
+          t.distributor,
+          dividendPoolAbi,
+          "failedPayoutOf",
+          [user],
+          ctx.block,
+        );
+        const amount = BigInt(res[0] ?? 0n);
+        const failedAt = BigInt(res[1] ?? 0n);
+        if (amount === 0n) {
+          clearedUsers.push(user);
+        } else if (failedAt > 0n && now >= failedAt + expiryDuration) {
+          expired.push(user);
+        } else {
+          pendingNotExpired++;
+        }
+      } catch {
+        // Older pool without failedPayoutOf: skip cleanly.
+        return { calls: [], notes: [], clearedUsers: [] };
+      }
+    }
+
+    const calls: PlannedCall[] = chunk(expired, this.config.batchSize).map((batch, i) => ({
+      kind: "reclaim" as const,
+      label: "batchReclaimExpired " + t.distributor + " batch " + (i + 1) + " (" + batch.length + " users)",
+      to: t.distributor,
+      data: encodeCall(dividendPoolAbi, "batchReclaimExpired", [batch]),
+      token: t.token,
+      benignReverts: ["PayoutNotExpired", "EmptyBatch"],
+    }));
+
+    const notes: string[] = [];
+    if (expired.length > 0 || pendingNotExpired > 0) {
+      notes.push(
+        "failedPayouts: tracked=" + failedUsers.length + " expired=" + expired.length +
+          " waitingExpiry=" + pendingNotExpired + " cleared=" + clearedUsers.length,
+      );
+    }
+    return { calls, notes, clearedUsers };
   }
 
   excludedHolders(t: DividendToken): Address[] {

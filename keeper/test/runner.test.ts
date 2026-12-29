@@ -103,7 +103,8 @@ class FakeChain {
         return { hash: "0xhash" + params[0], number: params[0], timestamp: "0x" + (3_000_000_000).toString(16) };
       case "eth_getLogs": {
         const f = params[0];
-        return this.logs().filter((l) => BigInt(l.blockNumber) >= BigInt(f.fromBlock) && BigInt(l.blockNumber) <= BigInt(f.toBlock));
+        const topic0 = f.topics?.[0]?.toLowerCase();
+        return this.logs().filter((l) => BigInt(l.blockNumber) >= BigInt(f.fromBlock) && BigInt(l.blockNumber) <= BigInt(f.toBlock) && (!topic0 || l.topics[0]?.toLowerCase() === topic0));
       }
       case "eth_call":
       case "eth_estimateGas": {
@@ -156,8 +157,8 @@ class FakeChain {
         return enc("isExcluded", false);
       case "creatorFees":
         return enc("creatorFees", this.credited);
-      case "roundInfo":
-        return enc("roundInfo", [1n, 0n, this.earliestClose, 1000n, 0n, 0n, 0n]);
+      case "currentRoundInfo":
+        return enc("currentRoundInfo", [1n, 0n, this.earliestClose, 1000n, 0n, 0n, 0n]);
       case "streamInfo":
         return enc("streamInfo", [A(0), 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 200n]);
       case "collectFeesForToken":

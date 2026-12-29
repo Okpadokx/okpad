@@ -33,7 +33,7 @@ export const NATIVE = "native" as const;
 export type RewardAsset = typeof NATIVE | Address;
 
 export interface PlannedCall {
-  kind: "collect" | "harvest" | "payout";
+  kind: "collect" | "harvest" | "payout" | "reclaim";
   label: string;
   to: Address;
   data: Hex;
@@ -42,6 +42,8 @@ export interface PlannedCall {
   payouts?: Payout[];
   /** Revert reasons that mean "nothing to do", not a failure. */
   benignReverts?: string[];
+  /** Optional minimum gas limit floor (e.g. MIN_COLLECT_GAS guard on syncRewards). */
+  minGasLimit?: bigint;
 }
 
 export interface AdapterContext {
@@ -74,6 +76,8 @@ export interface DividendAdapter {
   readonly managesCollection?: boolean;
   /** Collection + round-close calls chosen by the adapter. */
   roundCalls?(ctx: AdapterContext, t: DividendToken): Promise<{ calls: PlannedCall[]; note: string }>;
+  /** Optional reclaim of expired (>90d) failed payouts back to the reward pot. */
+  planReclaims?(ctx: AdapterContext, t: DividendToken, failedUsers: Address[]): Promise<{ calls: PlannedCall[]; notes: string[]; clearedUsers: Address[] }>;
 }
 
 export function assetKey(asset: RewardAsset): string {

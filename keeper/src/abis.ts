@@ -1,4 +1,4 @@
-/** Minimal ABIs used by the keeper (V1.4 contracts at 2791efd). */
+/** Minimal ABIs used by the keeper (V1.5 contracts). */
 import { parseAbi } from "viem";
 
 export const factoryAbi = parseAbi([
@@ -32,6 +32,12 @@ export const lpLockerAbi = parseAbi([
 export const feeRouterAbi = parseAbi([
   "function creatorFees(address recipient) view returns (uint256)",
   "function creatorFeesQuote(address recipient, address quote) view returns (uint256)",
+  "function treasuryFees() view returns (uint256)",
+  "function treasuryFeesQuote(address quote) view returns (uint256)",
+  "function claimTreasuryFees()",
+  "function claimTreasuryFeesQuote(address quote)",
+  "error NothingToClaim()",
+  "error OnlyTreasury()",
 ]);
 
 export const erc20Abi = parseAbi([
