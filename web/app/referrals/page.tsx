@@ -7,11 +7,11 @@ import { SiteHeader } from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
   title: `Referrals | ${APP_NAME}`,
-  description: "Share your referral link or custom code on OKPad. Earn a share of trading fees when friends trade on X Layer.",
+  description: "Referrals on OKPad are coming soon and not active yet.",
   alternates: { canonical: "/referrals" },
   openGraph: {
     title: `Referrals | ${APP_NAME}`,
-    description: "Share your referral link or custom code on OKPad. Earn a share of trading fees when friends trade on X Layer.",
+    description: "Referrals on OKPad are coming soon and not active yet.",
     url: "/referrals",
     siteName: APP_NAME,
     type: "website",
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: `Referrals | ${APP_NAME}`,
-    description: "Share your referral link or custom code on OKPad. Earn a share of trading fees when friends trade on X Layer.",
+    description: "Referrals on OKPad are coming soon and not active yet.",
     images: ["/og.jpg?v=151"],
   },
 };
@@ -31,10 +31,10 @@ export default function ReferralsPage() {
       <SiteHeader title="Referrals" />
       <main className="mx-auto max-w-4xl px-3 py-6 sm:px-4 sm:py-8">
         <div className="mb-6">
-          <p className="font-mono text-xs uppercase tracking-wider text-mute">Fee Sharing</p>
+          <p className="font-mono text-xs uppercase tracking-wider text-mute">Coming soon</p>
           <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-ink">Referrals</h1>
           <p className="mt-1 text-sm text-mute">
-            Share your link or custom code. When friends trade, you earn a share of their fees.
+            Referrals are coming soon and not active yet. You can set up your referral link or custom code now.
           </p>
         </div>
         <ReferralsPanel />
