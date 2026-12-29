@@ -11,6 +11,8 @@ const keeperRoot = resolve(import.meta.dirname, "..", "..");
 const repoRoot = resolve(keeperRoot, "..");
 const workflow = readFileSync(join(repoRoot, ".github", "workflows", "dividend-keeper.yml"), "utf8");
 const EXPR = "$" + "{{";
+// Compiled by tsconfig.test.json before node --test runs (CI runs npm test before npm run build).
+const built = resolve(import.meta.dirname, "..", "src", "deployments.js");
 
 /** Returns the YAML block of one named step (from its "- name:" line to the next step). */
 function stepBlock(name: string): string {
@@ -141,14 +143,14 @@ test("sequential: the second deployment starts only after the first has finished
 });
 
 /**
- * Runs the built dist/deployments.js with a stub dist/cli.js that records start/end times,
+ * Runs the compiled deployments.js with a stub cli.js that records start/end times,
  * pid, args and the deployment env, and exits 4 when asked (STUB_FAIL_FACTORY).
  */
 function runEntrypoint(manifest: unknown, extraEnv: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "keeper-entry-"));
   mkdirSync(join(dir, "dist"));
   symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"));
-  copyFileSync(join(keeperRoot, "dist", "deployments.js"), join(dir, "dist", "deployments.js"));
+  copyFileSync(built, join(dir, "dist", "deployments.js"));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(
     join(dir, "dist", "cli.js"),
@@ -178,8 +180,7 @@ function runEntrypoint(manifest: unknown, extraEnv: Record<string, string> = {})
 }
 
 test("entrypoint: V1.5-only manifest starts exactly one keeper process with the unchanged env and state path", () => {
-  const built = join(keeperRoot, "dist", "deployments.js");
-  assert.ok(existsSync(built), "run npm run build before npm test");
+  assert.ok(existsSync(built), "compiled deployments.js missing");
   const { status, lines } = runEntrypoint(v15);
   assert.equal(status, 0);
   assert.equal(lines.length, 2);
