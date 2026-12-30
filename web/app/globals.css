@@ -4,14 +4,14 @@
 
 :root {
   color-scheme: dark;
-  --canvas: #06080b;
-  --surface: #0c1017;
-  --raised: #101620;
-  --line: rgba(255, 255, 255, 0.08);
-  --hairline: rgba(255, 255, 255, 0.07);
-  --lime: #b8ff2c;
-  --emerald: #00e38a;
-  --ink: #f5f7fa;
+  --canvas: #090a0c;
+  --surface: #111317;
+  --raised: #181b21;
+  --line: rgba(230, 235, 242, 0.14);
+  --hairline: rgba(230, 235, 242, 0.09);
+  --chrome: #e6ebf2;
+  --emerald: #2ad981;
+  --ink: #f7f9fc;
 }
 
 html,
@@ -30,25 +30,6 @@ body {
   position: relative;
   min-height: 100vh;
   background-color: var(--canvas);
-  /* Subtle carbon gradient: a touch lighter at the top, settling into the base. */
-  background-image: linear-gradient(180deg, #090c11 0%, #06080b 38%, #05070a 100%);
-  background-attachment: fixed;
-}
-
-/* Tasteful emerald ambient top-glow behind the main container. */
-body::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 560px;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(ellipse 80% 40% at 50% -10%, rgba(0, 227, 138, 0.09), transparent 70%);
-}
-
-body > * {
-  position: relative;
-  z-index: 1;
 }
 
 .tabular {
@@ -60,39 +41,57 @@ body > * {
   font-family: var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Layered dark-carbon card: top-lit gradient, crisp 1px top-edge hairline highlight. */
+.font-serif-editorial {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+/* Brushed metallic silver header plate for graded top-mover slabs. */
+.slab-plate {
+  background: linear-gradient(90deg, #e7edf5 0%, #c6d0dd 52%, #eef2f7 100%);
+  color: #090a0c;
+}
+
+/* Prominent brushed-silver primary launch button. */
+.btn-chrome {
+  background: linear-gradient(180deg, #ffffff 0%, #d8e0eb 100%);
+  color: #090a0c;
+  border: 1px solid #ffffff;
+  transition: transform 120ms ease, filter 140ms ease;
+}
+
+.btn-chrome:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-chrome {
+    transition: none;
+  }
+  .btn-chrome:hover {
+    transform: none;
+  }
+}
+
+/* Crisp graphite card with subtle top specular hairline. */
 .panel {
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.022) 0%, rgba(255, 255, 255, 0) 42%),
-    #0c1017;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    0 18px 40px -28px rgba(0, 0, 0, 0.8);
+  border: 1px solid rgba(230, 235, 242, 0.14);
+  background: #111317;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .hairline {
   border-color: var(--hairline);
 }
 
-/* Glassmorphic sticky bars. */
+/* Solid matte graphite sticky bar (no glassmorphism). */
 .glass-bar {
-  background-color: rgba(6, 8, 11, 0.85);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
-  border-color: rgba(255, 255, 255, 0.07);
+  background-color: #090a0c;
+  border-color: rgba(230, 235, 242, 0.14);
 }
 
-/* Primary CTA: #00E38A with a subtle emerald glow on hover. */
 .bg-cta {
-  transition:
-    background-color 150ms ease,
-    box-shadow 150ms ease;
-}
-
-.bg-cta:hover {
-  box-shadow: 0 0 20px rgba(0, 227, 138, 0.22);
+  transition: background-color 140ms ease, transform 120ms ease;
 }
 
 input,
@@ -105,20 +104,17 @@ button {
 input,
 select,
 textarea {
-  background: #090c12;
-  color: #f5f7fa;
-  border-color: rgba(255, 255, 255, 0.08);
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
+  background: #111317;
+  color: #f7f9fc;
+  border-color: rgba(230, 235, 242, 0.14);
+  transition: border-color 140ms ease;
 }
 
 input:focus,
 select:focus,
 textarea:focus {
   outline: none;
-  border-color: rgba(0, 227, 138, 0.6);
-  box-shadow: 0 0 0 1px rgba(0, 227, 138, 0.25);
+  border-color: rgba(230, 235, 242, 0.55);
 }
 
 img {
@@ -137,16 +133,16 @@ h3 {
 }
 
 ::placeholder {
-  color: #7d8699;
+  color: #6f7787;
 }
 
 ::selection {
-  background: rgba(0, 227, 138, 0.3);
-  color: #f5f7fa;
+  background: rgba(230, 235, 242, 0.28);
+  color: #ffffff;
 }
 
 input[type="range"] {
-  accent-color: #00e38a;
+  accent-color: #e6ebf2;
 }
 
 ::-webkit-scrollbar {
@@ -155,7 +151,7 @@ input[type="range"] {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(230, 235, 242, 0.16);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: padding-box;
