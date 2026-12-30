@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { privateKeyToAccount } from "viem/accounts";
 import { buildModerationMessage, MemoryModerationStore, ModerationError, verifyOwnerRequest, type OwnerAction } from "../moderation.ts";
-import { cleanNotice, MAX_NOTICE_LENGTH, mergeControls, nextSiteStatus, NO_CONTROL, parseEnvControl, parseSiteControl, siteControlDetail } from "../siteControl.ts";
+import { cleanNotice, MAX_NOTICE_LENGTH, mergeControls, nextSiteStatus, NO_CONTROL, parseEnvControl, parseSiteControl, pauseReason, siteControlDetail } from "../siteControl.ts";
 
 // Published test keys, not the owner's.
 const owner = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
@@ -79,4 +79,16 @@ test("a failed answer never lifts a pause, and a real one does", () => {
   assert.equal(nextSiteStatus(paused, { ...NO_CONTROL, pauseLaunch: true, known: false }).pauseLaunch, true);
   assert.equal(mergeControls(NO_CONTROL, paused).pauseBuy, true, "a pause in the settings also counts with storage");
   for (const bad of [null, [], "x", {}, { pauseLaunch: 1, pauseBuy: 0 }]) assert.equal(parseSiteControl(bad), null);
+});
+
+test("a pause stops launching and buying, never selling or claiming", () => {
+  const all = { pauseLaunch: true, pauseBuy: true };
+  assert.equal(pauseReason(all, "sell"), null);
+  assert.equal(pauseReason(all, "claim"), null);
+  assert.ok(pauseReason(all, "launch"));
+  assert.ok(pauseReason(all, "buy"));
+  assert.equal(pauseReason({ pauseLaunch: true, pauseBuy: false }, "buy"), null);
+  assert.equal(pauseReason({ pauseLaunch: false, pauseBuy: true }, "launch"), null);
+  assert.ok(pauseReason({ pauseLaunch: false, pauseBuy: true }, "launch", true), "a launch with a first buy is also a buy");
+  assert.equal(pauseReason(NO_CONTROL, "buy"), null);
 });

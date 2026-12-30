@@ -90,3 +90,18 @@ export function nextSiteStatus(previous: SiteControl | null, answer: SiteStatus 
   const { known, ...control } = answer;
   return known ? control : mergeControls(before, control);
 }
+
+/**
+ * Why the owner's switch stops an action on this website, or null when it may go ahead. Selling and claiming are
+ * never stopped. `withFirstBuy` is a launch that also buys tokens.
+ */
+export function pauseReason(
+  control: Pick<SiteControl, "pauseLaunch" | "pauseBuy">,
+  action: "launch" | "buy" | "sell" | "claim",
+  withFirstBuy = false,
+): string | null {
+  if (action === "launch" && control.pauseLaunch) return "Launching is paused on this website right now.";
+  if (action === "launch" && withFirstBuy && control.pauseBuy) return "Buying is paused on this website right now. Set the first buy to 0 to launch.";
+  if (action === "buy" && control.pauseBuy) return "Buying is paused on this website right now. You can still sell.";
+  return null;
+}

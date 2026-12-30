@@ -374,8 +374,8 @@ export async function multicall(
       ...blockOpt,
     });
   } catch (error) {
+    if (nodeUnreachable(error)) return calls.map(() => ({ success: false, returnData: "0x" as const }));
     if (calls.length > MAX_SINGLE_CALLS) {
-      if (nodeUnreachable(error)) return calls.map(() => ({ success: false, returnData: "0x" as const }));
       const middle = calls.length >> 1;
       const first = await multicall(client, calls.slice(0, middle), blockNumber);
       return [...first, ...(await multicall(client, calls.slice(middle), blockNumber))];

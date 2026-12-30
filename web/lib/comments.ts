@@ -416,14 +416,17 @@ export async function readComments(tokenAddress: Address, limit = 50): Promise<T
   return (await pending).slice(0, limit);
 }
 
-export function commentsChanged(tokenAddress: Address): void {
-  listCache.delete(tokenAddress.toLowerCase());
+/** The next read asks storage again. The old list is kept in case storage fails, without a removed comment. */
+export function commentsChanged(tokenAddress: Address, removedId?: string): void {
+  const key = tokenAddress.toLowerCase();
+  const hit = listCache.get(key);
+  if (hit) listCache.set(key, { rows: hit.rows.filter((row) => row.id !== removedId), until: 0 });
 }
 
 /** Owner takedown. */
 export async function removeStoredComment(tokenAddress: Address, id: string): Promise<boolean> {
   const removed = await getDefaultCommentStore().remove(tokenAddress, id);
-  commentsChanged(tokenAddress);
+  if (removed) commentsChanged(tokenAddress, id);
   return removed;
 }
 
