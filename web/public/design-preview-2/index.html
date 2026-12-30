@@ -1,0 +1,1093 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OKPad — Silver Slab Concept</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #090a0c;
+      --surface: #111317;
+      --surface-2: #181b21;
+      --chrome: #e6ebf2;
+      --chrome-2: #bcc6d4;
+      --chrome-line: rgba(230, 235, 242, 0.14);
+      --chrome-strong: rgba(230, 235, 242, 0.30);
+      --ink: #f7f9fc;
+      --ink-dark: #090a0c;
+      --mute: #8c95a4;
+      --ice: #7ec4ff;
+      --up: #2ad981;
+      --down: #f2546b;
+      --serif: "Instrument Serif", Georgia, serif;
+      --display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+      --sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      max-width: 100%;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+    .tabular { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    /* Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg);
+      border-bottom: 1px solid var(--chrome-line);
+    }
+    .header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+    .nav-main {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav-link {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--mute);
+      padding: 4px 0;
+      position: relative;
+      transition: color 140ms ease;
+    }
+    .nav-link:hover { color: var(--ink); }
+    .nav-link.active {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .nav-link.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -14px;
+      height: 2px;
+      background: var(--chrome);
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .header-links-desktop {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .btn-connect {
+      background: var(--chrome);
+      color: var(--ink-dark);
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 15px;
+      border-radius: 6px;
+      transition: background 140ms ease;
+    }
+    .btn-connect:hover { background: #ffffff; }
+
+    /* Compact mobile quick-links bar (keeps Burn, Analytics, Leaderboard, Docs reachable on mobile) */
+    .mobile-subnav {
+      display: none;
+    }
+
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Editorial Gallery Masthead (flat, no outer card wrapper) */
+    .masthead {
+      padding: 34px 0 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      border-bottom: 1px solid var(--chrome-line);
+    }
+    .masthead-title {
+      margin: 0;
+      font-family: var(--display);
+      font-size: 50px;
+      font-weight: 700;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      color: var(--ink);
+    }
+    .masthead-title em {
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 400;
+      font-size: 58px;
+      letter-spacing: -0.01em;
+      color: var(--chrome);
+    }
+    .masthead-sub {
+      margin: 10px 0 0;
+      max-width: 580px;
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--mute);
+    }
+    .masthead-facts {
+      margin: 16px 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 20px;
+      font-size: 13px;
+      color: var(--mute);
+    }
+    .masthead-facts strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .btn-launch {
+      flex-shrink: 0;
+      height: 46px;
+      padding: 0 22px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #ffffff 0%, #d8e0eb 100%);
+      color: var(--ink-dark);
+      font-family: var(--display);
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid #ffffff;
+      transition: transform 120ms ease;
+    }
+    .btn-launch:hover { transform: translateY(-1px); }
+
+    /* GRADED COLLECTIBLE SLAB PODIUM (3-up on desktop, horizontal rail on mobile) */
+    .podium-sec {
+      padding: 24px 0 8px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .sec-title {
+      margin: 0;
+      font-family: var(--display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .sec-sub {
+      font-size: 13px;
+      color: var(--mute);
+      font-weight: 400;
+      margin-left: 8px;
+    }
+    .slab-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    /* PSA-style metallic collectible card slab */
+    .slab {
+      background: var(--surface);
+      border: 1px solid var(--chrome-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .slab:hover {
+      transform: translateY(-2px);
+      border-color: var(--chrome);
+    }
+    .slab-plate {
+      background: linear-gradient(90deg, #e7edf5 0%, #c6d0dd 52%, #eef2f7 100%);
+      color: var(--ink-dark);
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      border-bottom: 1px solid #090a0c;
+    }
+    .slab-inner {
+      padding: 12px;
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
+    }
+    .slab-art {
+      width: 92px;
+      height: 92px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid var(--chrome-line);
+      background: var(--surface-2);
+    }
+    .slab-art svg { width: 100%; height: 100%; display: block; }
+    .slab-info { min-width: 0; }
+    .slab-name {
+      font-family: var(--display);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .slab-sym {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--mute);
+      margin-left: 6px;
+      font-weight: 500;
+    }
+    .slab-nums {
+      margin-top: 4px;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .slab-mc {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .slab-chg {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .slab-spark {
+      margin-top: 6px;
+      width: 100%;
+      height: 22px;
+      display: block;
+    }
+    .slab-meta {
+      margin-top: 5px;
+      font-size: 11px;
+      color: var(--mute);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      margin-top: 22px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--chrome-line);
+    }
+    .sort-tabs { display: flex; gap: 22px; }
+    .sort-tab {
+      padding: 6px 0 11px;
+      font-family: var(--display);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--mute);
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+    .sort-tab.active {
+      color: var(--ink);
+      border-bottom-color: var(--chrome);
+    }
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 9px;
+    }
+    .search-input {
+      height: 35px;
+      width: 230px;
+      background: var(--surface);
+      border: 1px solid var(--chrome-line);
+      border-radius: 6px;
+      padding: 0 11px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+    .filter-select {
+      height: 35px;
+      background: var(--surface);
+      border: 1px solid var(--chrome-line);
+      border-radius: 6px;
+      padding: 0 10px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    /* Collector's Binder Grid */
+    .binder-grid {
+      margin: 18px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .foil-card {
+      background: var(--surface);
+      border: 1px solid var(--chrome-line);
+      border-radius: 9px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .foil-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--chrome-strong);
+    }
+    .foil-frame {
+      aspect-ratio: 1 / 1;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: var(--surface-2);
+    }
+    .foil-frame svg { width: 100%; height: 100%; display: block; }
+    .foil-body {
+      padding: 9px 3px 3px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .foil-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .foil-name {
+      font-family: var(--display);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .foil-sym {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--mute);
+      flex-shrink: 0;
+    }
+    .foil-price {
+      margin-top: 5px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .foil-mc {
+      font-family: var(--mono);
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .foil-chg {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pos { color: var(--up); }
+    .neg { color: var(--down); }
+    .foil-spark {
+      margin-top: 8px;
+      width: 100%;
+      height: 24px;
+      display: block;
+    }
+    .foil-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--mute);
+    }
+
+    .feed-note {
+      margin: 16px 0 0;
+      font-size: 12px;
+      color: var(--mute);
+    }
+
+    /* Ledger + Steps */
+    .lower-grid {
+      margin-top: 34px;
+      padding-top: 28px;
+      border-top: 1px solid var(--chrome-line);
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 28px;
+    }
+    .ledger {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-top: 1px solid var(--chrome-line);
+    }
+    .ledger li {
+      display: grid;
+      grid-template-columns: 62px minmax(0, 1fr) auto auto;
+      gap: 12px;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--chrome-line);
+      font-size: 13px;
+    }
+    .guide-box {
+      background: var(--surface);
+      border: 1px solid var(--chrome-line);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .guide-list {
+      list-style: none;
+      margin: 14px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 14px;
+    }
+    .guide-list li {
+      display: grid;
+      grid-template-columns: 22px minmax(0, 1fr);
+      gap: 10px;
+      align-items: baseline;
+    }
+    .guide-num {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 20px;
+      color: var(--chrome);
+    }
+    .guide-t { font-size: 14px; font-weight: 600; }
+    .guide-d { margin: 2px 0 0; font-size: 13px; color: var(--mute); line-height: 1.45; }
+
+    /* Footer */
+    .site-footer {
+      margin-top: 48px;
+      border-top: 1px solid var(--chrome-line);
+      background: #0d0e11;
+      padding: 32px 0 26px;
+    }
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 0.8fr;
+      gap: 28px;
+    }
+    .footer-heading {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--mute);
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--chrome-line);
+      margin: 0 0 10px;
+    }
+    .footer-links {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 7px;
+      font-size: 14px;
+      color: var(--mute);
+    }
+    .footer-legal {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--chrome-line);
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      font-size: 12px;
+      color: var(--mute);
+      line-height: 1.5;
+    }
+
+    .mobile-bar { display: none; }
+
+    /* Phone 390x844: compact header + Burn/Analytics/Leaderboard row + coins right on screen 1 */
+    @media (max-width: 960px) {
+      .slab-row { grid-template-columns: 1fr; }
+      .binder-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .lower-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .header-inner { padding: 9px 14px; }
+      .nav-main, .header-links-desktop { display: none; }
+      .mobile-subnav {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 0 14px 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--mute);
+      }
+      .mobile-subnav a:hover { color: var(--ink); }
+
+      .wrap { padding: 0 14px; }
+
+      .masthead {
+        padding: 12px 0 12px;
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+      }
+      .masthead-title {
+        font-size: 24px;
+        line-height: 1.05;
+      }
+      .masthead-title em { font-size: 29px; }
+      .masthead-sub, .masthead-facts { display: none; }
+      .btn-launch {
+        height: 36px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+
+      /* Horizontal swipeable graded slabs on phone — compact so grid cards also show on screen 1! */
+      .podium-sec { padding: 12px 0 4px; }
+      .sec-head { margin-bottom: 8px; }
+      .sec-title { font-size: 14px; }
+      .slab-row {
+        display: flex;
+        gap: 10px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        margin: 0 -14px;
+        padding: 0 14px 2px;
+      }
+      .slab-row::-webkit-scrollbar { display: none; }
+      .slab-row li { width: 274px; flex-shrink: 0; }
+      .slab-plate { padding: 5px 10px; font-size: 10px; }
+      .slab-inner { padding: 9px 10px; grid-template-columns: 68px minmax(0, 1fr); gap: 10px; }
+      .slab-art { width: 68px; height: 68px; }
+      .slab-name { font-size: 15px; }
+      .slab-mc { font-size: 16px; }
+      .slab-chg { font-size: 12px; }
+      .slab-spark { height: 18px; margin-top: 4px; }
+      .slab-meta { display: none; }
+
+      .toolbar {
+        margin-top: 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .toolbar-controls { order: 1; padding-bottom: 0; }
+      .search-input { width: 100%; flex: 1; height: 33px; }
+      .filter-select { height: 33px; }
+      .sort-tabs { order: 2; gap: 18px; }
+      .sort-tab { font-size: 13px; padding: 2px 0 8px; }
+
+      .binder-grid {
+        margin-top: 12px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .foil-card { padding: 6px; }
+      .foil-body { padding: 7px 2px 2px; }
+      .foil-mc { font-size: 15px; }
+      .foil-spark { height: 20px; margin-top: 6px; }
+
+      .footer-grid { grid-template-columns: 1fr; gap: 20px; }
+      .footer-legal { flex-direction: column; gap: 10px; }
+      .site-footer { padding-bottom: 80px; }
+
+      .mobile-bar {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        background: #0d0e11;
+        border-top: 1px solid var(--chrome-line);
+        padding: 8px 4px 10px;
+      }
+      .mobile-bar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--mute);
+      }
+      .mobile-bar a.active { color: var(--ink); }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#" class="brand">
+        <!-- Original OKPad Logo (unchanged) -->
+        <svg width="29" height="27" viewBox="96.04 99.53 208.16 193.45" aria-hidden="true">
+          <path d="M236.17 140.55 A80.81 80.81 0 1 0 235.9 252.71 L210.85 234.98 A50.7 50.7 0 1 1 211.37 158.46 Z" fill="#FFFFFF" />
+          <path d="M303.2 100.53 L255.82 187.48 L217.13 162.47 Z M205.72 162.92 L252.99 196.37 L205.54 231 L222.92 196.53 Z M255.62 205.63 L302.57 291.98 L217.21 231.09 Z" fill="#00E38A" />
+        </svg>
+        <span>OKPad</span>
+      </a>
+
+      <nav class="nav-main" aria-label="App sections">
+        <a href="#" class="nav-link active">Explore</a>
+        <a href="#" class="nav-link">Launch</a>
+        <a href="#" class="nav-link">Trade</a>
+        <a href="#" class="nav-link">Earn</a>
+        <a href="#" class="nav-link">Burn</a>
+      </nav>
+
+      <div class="header-right">
+        <div class="header-links-desktop">
+          <a href="#" class="nav-link">Analytics</a>
+          <a href="#" class="nav-link">Leaderboard</a>
+          <a href="#" class="nav-link">Docs ↗</a>
+        </div>
+        <button type="button" class="btn-connect">Connect</button>
+      </div>
+    </div>
+    <nav class="mobile-subnav" aria-label="More pages">
+      <a href="#">Burn</a>
+      <a href="#">Analytics</a>
+      <a href="#">Leaderboard</a>
+      <a href="#">Docs ↗</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <!-- EDITORIAL GALLERY MASTHEAD -->
+    <section class="masthead" aria-label="About OKPad">
+      <div>
+        <h1 class="masthead-title">The X Layer <em>token</em> floor.</h1>
+        <p class="masthead-sub">
+          Launch and trade tokens paired with OKB, stablecoins, or wrapped stocks. Liquidity locks forever, with optional holder rewards.
+        </p>
+        <div class="masthead-facts">
+          <span><strong>LP locked forever</strong></span>
+          <span><strong>70%</strong> of 1% fee to creators</span>
+          <span><strong>Optional</strong> holder rewards</span>
+          <span><strong>29</strong> pairs</span>
+          <span class="tabular"><strong>0.01 OKB</strong> launch</span>
+        </div>
+      </div>
+      <a href="#" class="btn-launch">Launch a token →</a>
+    </section>
+
+    <!-- 3-UP GRADED COLLECTIBLE SLAB PODIUM -->
+    <section class="podium-sec" aria-label="Top movers">
+      <div class="sec-head">
+        <h2 class="sec-title">Top movers <span class="sec-sub">by 24h activity</span></h2>
+      </div>
+      <ul class="slab-row" id="slab-row"></ul>
+    </section>
+
+    <!-- TOOLBAR + COLLECTOR'S BINDER GRID -->
+    <section aria-label="Tokens">
+      <div class="toolbar">
+        <div class="sort-tabs">
+          <button type="button" class="sort-tab active">Market cap</button>
+          <button type="button" class="sort-tab">Volume</button>
+          <button type="button" class="sort-tab">New</button>
+        </div>
+        <div class="toolbar-controls">
+          <input type="search" class="search-input" placeholder="Name, ticker or address" aria-label="Search tokens" />
+          <select class="filter-select" aria-label="Filter by pair">
+            <option>All pairs</option>
+            <option>Wrapped stocks</option>
+            <option>OKB</option>
+            <option>Stablecoins</option>
+          </select>
+        </div>
+      </div>
+
+      <ul class="binder-grid" id="binder-grid"></ul>
+      <p class="feed-note">
+        Sample preview tokens shown for layout review. Anyone can launch a token here. OKPad does not review them.
+      </p>
+    </section>
+
+    <!-- LIVE LEDGER + 3 STEPS -->
+    <section class="lower-grid" aria-label="Recent trades and launch guide">
+      <div>
+        <h2 class="sec-title" style="margin-bottom:12px;">Latest trades</h2>
+        <ul class="ledger">
+          <li>
+            <span class="pos" style="font-weight:600">Bought</span>
+            <span><strong>KOI</strong> <span style="color:var(--mute)">by 0x4E91…A20F</span></span>
+            <span class="tabular" style="font-weight:600">2.10 NVDAx</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">14s ago</span>
+          </li>
+          <li>
+            <span class="pos" style="font-weight:600">Bought</span>
+            <span><strong>ASTRO</strong> <span style="color:var(--mute)">by 0x8B12…77C1</span></span>
+            <span class="tabular" style="font-weight:600">5.40 OKB</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">41s ago</span>
+          </li>
+          <li>
+            <span class="neg" style="font-weight:600">Sold</span>
+            <span><strong>ONI</strong> <span style="color:var(--mute)">by 0x19D0…E4B3</span></span>
+            <span class="tabular" style="font-weight:600">0.72 TSLAx</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">1m ago</span>
+          </li>
+          <li>
+            <span class="pos" style="font-weight:600">Bought</span>
+            <span><strong>MATCHA</strong> <span style="color:var(--mute)">by 0xC2F4…519A</span></span>
+            <span class="tabular" style="font-weight:600">1.85 OKB</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">3m ago</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="guide-box">
+        <h2 class="sec-title">Launch your own in three steps</h2>
+        <ol class="guide-list">
+          <li>
+            <span class="guide-num">1</span>
+            <div>
+              <div class="guide-t">Connect a wallet</div>
+              <p class="guide-d">OKX Wallet, MetaMask, or any EVM wallet with OKB on X Layer.</p>
+            </div>
+          </li>
+          <li>
+            <span class="guide-num">2</span>
+            <div>
+              <div class="guide-t">Pick artwork &amp; pair</div>
+              <p class="guide-d">Pair with OKB, a stablecoin, or a wrapped stock. Turn on holder rewards if you want.</p>
+            </div>
+          </li>
+          <li>
+            <span class="guide-num">3</span>
+            <div>
+              <div class="guide-t">Confirm launch</div>
+              <p class="guide-d">0.01 OKB plus gas deploys the token and Uniswap V3 pool with locked liquidity.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div>
+          <div class="brand">
+            <svg width="26" height="24" viewBox="96.04 99.53 208.16 193.45" aria-hidden="true">
+              <path d="M236.17 140.55 A80.81 80.81 0 1 0 235.9 252.71 L210.85 234.98 A50.7 50.7 0 1 1 211.37 158.46 Z" fill="#FFFFFF" />
+              <path d="M303.2 100.53 L255.82 187.48 L217.13 162.47 Z M205.72 162.92 L252.99 196.37 L205.54 231 L222.92 196.53 Z M255.62 205.63 L302.57 291.98 L217.21 231.09 Z" fill="#00E38A" />
+            </svg>
+            <span>OKPad</span>
+            <span style="color:var(--mute);font-size:13px;font-weight:500;">/ X Layer</span>
+          </div>
+        </div>
+        <div>
+          <p class="footer-heading">Protocol</p>
+          <ul class="footer-links">
+            <li><a href="#">Docs ↗</a></li>
+            <li><a href="#">Builders ↗</a></li>
+            <li><a href="#">Explorer ↗</a></li>
+            <li><a href="#">Security ↗</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-heading">Legal</p>
+          <ul class="footer-links">
+            <li><a href="#">Terms</a></li>
+            <li><a href="#">Privacy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-legal">
+        <span>© 2026 OKPad. Non-custodial software interface for X Layer. Tokens are created by third parties and carry high risk.</span>
+        <span class="tabular">okpad.family</span>
+      </div>
+    </div>
+  </footer>
+
+  <nav class="mobile-bar" aria-label="Mobile navigation">
+    <a href="#" class="active">Explore</a>
+    <a href="#">Launch</a>
+    <a href="#">Trade</a>
+    <a href="#">Earn</a>
+    <a href="#">Profile</a>
+  </nav>
+
+  <script>
+    // 10 completely fresh, original custom-illustrated SVG artworks
+    const ARTS = {
+      // 1. Chrome Koi: Silver & vermilion koi fish in circular wave
+      KOI: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#0d141d"/>
+        <circle cx="120" cy="120" r="88" fill="#162231" stroke="#c7d4e5" stroke-width="2" stroke-opacity="0.35"/>
+        <circle cx="120" cy="120" r="64" fill="none" stroke="#7ec4ff" stroke-width="1.5" stroke-dasharray="6 6" opacity="0.5"/>
+        <!-- Koi body -->
+        <path d="M72 152 C68 92 122 58 164 82 C188 96 184 146 146 160 C122 168 100 162 84 176 L58 184 L72 152 Z" fill="#eef3f8" stroke="#090a0c" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M108 76 C134 74 156 84 166 102 C142 110 120 100 108 76 Z" fill="#f2546b"/>
+        <circle cx="146" cy="126" r="14" fill="#f2546b"/>
+        <!-- Fins -->
+        <path d="M110 144 L94 170 L124 158 Z" fill="#c7d4e5" stroke="#090a0c" stroke-width="3"/>
+        <circle cx="158" cy="100" r="5" fill="#090a0c"/>
+      </svg>`,
+
+      // 2. Astro Shiba: Shiba inside retro chrome space helmet
+      ASTRO: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#0c0e14"/>
+        <circle cx="44" cy="48" r="2.5" fill="#fff"/><circle cx="196" cy="44" r="3" fill="#7ec4ff"/>
+        <circle cx="204" cy="166" r="2" fill="#fff"/><circle cx="38" cy="182" r="2.5" fill="#fff"/>
+        <!-- Space suit collar -->
+        <path d="M62 240 C68 192 92 182 120 182 C148 182 172 192 178 240 Z" fill="#dfe6f0" stroke="#090a0c" stroke-width="4"/>
+        <rect x="92" y="180" width="56" height="14" rx="7" fill="#7ec4ff" stroke="#090a0c" stroke-width="3"/>
+        <!-- Outer glass helmet -->
+        <circle cx="120" cy="116" r="74" fill="#18202c" stroke="#e6ebf2" stroke-width="6"/>
+        <!-- Shiba inside -->
+        <polygon points="82,92 88,62 110,84" fill="#e6a64c" stroke="#090a0c" stroke-width="3"/>
+        <polygon points="158,92 152,62 130,84" fill="#e6a64c" stroke="#090a0c" stroke-width="3"/>
+        <circle cx="120" cy="122" r="44" fill="#e6a64c" stroke="#090a0c" stroke-width="3"/>
+        <ellipse cx="120" cy="136" rx="30" ry="22" fill="#fff5e4"/>
+        <circle cx="104" cy="116" r="5" fill="#090a0c"/><circle cx="136" cy="116" r="5" fill="#090a0c"/>
+        <ellipse cx="120" cy="128" rx="7" ry="5" fill="#090a0c"/>
+        <!-- Helmet specular reflection -->
+        <path d="M72 82 A56 56 0 0 1 118 54" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+      </svg>`,
+
+      // 3. Pixel Oni: Crisp Japanese mask with gold horns
+      ONI: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#1a1114"/>
+        <!-- Horns -->
+        <polygon points="74,84 54,28 102,68" fill="#f5d061" stroke="#090a0c" stroke-width="4" stroke-linejoin="round"/>
+        <polygon points="166,84 186,28 138,68" fill="#f5d061" stroke="#090a0c" stroke-width="4" stroke-linejoin="round"/>
+        <!-- Mask face -->
+        <path d="M58 88 C58 58 182 58 182 88 L174 176 C172 198 148 210 120 210 C92 210 68 198 66 176 Z" fill="#e83a4f" stroke="#090a0c" stroke-width="5"/>
+        <!-- Fierce eyes -->
+        <polygon points="78,108 112,120 82,128" fill="#ffffff" stroke="#090a0c" stroke-width="3"/>
+        <polygon points="162,108 128,120 158,128" fill="#ffffff" stroke="#090a0c" stroke-width="3"/>
+        <!-- Grin & fangs -->
+        <rect x="82" y="154" width="76" height="28" rx="6" fill="#090a0c"/>
+        <polygon points="90,154 102,154 96,174" fill="#ffffff"/>
+        <polygon points="138,154 150,154 144,174" fill="#ffffff"/>
+        <polygon points="110,182 120,164 130,182" fill="#f5d061"/>
+      </svg>`,
+
+      // 4. Bonsai Bull: Minimalist bull + sakura canopy
+      BONSAI: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#151318"/>
+        <circle cx="120" cy="108" r="76" fill="#231c28"/>
+        <!-- Sakura blossom canopy -->
+        <circle cx="88" cy="76" r="30" fill="#f7a8c4"/>
+        <circle cx="124" cy="64" r="34" fill="#ffc4d9"/>
+        <circle cx="156" cy="80" r="28" fill="#f7a8c4"/>
+        <!-- Bull head + silver horns -->
+        <path d="M56 106 Q72 138 96 130 L96 144 Q60 154 48 114 Z" fill="#e6ebf2" stroke="#090a0c" stroke-width="3"/>
+        <path d="M184 106 Q168 138 144 130 L144 144 Q180 154 192 114 Z" fill="#e6ebf2" stroke="#090a0c" stroke-width="3"/>
+        <path d="M84 122 L156 122 L144 194 L96 194 Z" fill="#262930" stroke="#090a0c" stroke-width="4" stroke-linejoin="round"/>
+        <circle cx="104" cy="148" r="5" fill="#ffffff"/><circle cx="136" cy="148" r="5" fill="#ffffff"/>
+        <circle cx="120" cy="184" r="14" fill="none" stroke="#f5d061" stroke-width="4"/>
+      </svg>`,
+
+      // 5. Mecha Duck: Armored chrome robo-duck
+      MECHA: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#10151c"/>
+        <polygon points="120,26 132,64 108,64" fill="#7ec4ff" stroke="#090a0c" stroke-width="3"/>
+        <!-- Armored head -->
+        <polygon points="62,78 178,78 190,154 160,188 80,188 50,154" fill="#dce3ed" stroke="#090a0c" stroke-width="5" stroke-linejoin="round"/>
+        <!-- Glowing blue visor -->
+        <polygon points="68,104 172,104 164,132 76,132" fill="#090a0c"/>
+        <polygon points="76,110 164,110 158,126 82,126" fill="#7ec4ff"/>
+        <!-- Steel beak -->
+        <polygon points="84,148 156,148 144,174 96,174" fill="#f5b841" stroke="#090a0c" stroke-width="4" stroke-linejoin="round"/>
+      </svg>`,
+
+      // 6. Matcha Frog: Zen frog in ceramic bowl
+      MATCHA: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#111a14"/>
+        <!-- Frog peeking -->
+        <circle cx="92" cy="96" r="22" fill="#74c668" stroke="#090a0c" stroke-width="4"/>
+        <circle cx="148" cy="96" r="22" fill="#74c668" stroke="#090a0c" stroke-width="4"/>
+        <ellipse cx="120" cy="126" rx="58" ry="38" fill="#74c668" stroke="#090a0c" stroke-width="4"/>
+        <path d="M84 96 Q92 88 100 96 M140 96 Q148 88 156 96" fill="none" stroke="#090a0c" stroke-width="4" stroke-linecap="round"/>
+        <!-- Matcha foam & ceramic bowl -->
+        <ellipse cx="120" cy="144" rx="76" ry="16" fill="#9de084" stroke="#090a0c" stroke-width="4"/>
+        <path d="M44 144 L196 144 C190 194 162 210 120 210 C78 210 50 194 44 144 Z" fill="#e8e2d5" stroke="#090a0c" stroke-width="5"/>
+      </svg>`,
+
+      // 7. Dice Cat: Lucky black cat on a giant white die
+      DICE: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#141418"/>
+        <!-- Giant white die -->
+        <rect x="48" y="88" width="144" height="122" rx="18" fill="#f3f5f8" stroke="#090a0c" stroke-width="5"/>
+        <circle cx="82" cy="122" r="10" fill="#090a0c"/><circle cx="158" cy="122" r="10" fill="#090a0c"/>
+        <circle cx="120" cy="149" r="10" fill="#f2546b"/>
+        <circle cx="82" cy="176" r="10" fill="#090a0c"/><circle cx="158" cy="176" r="10" fill="#090a0c"/>
+        <!-- Black cat peeking over top -->
+        <polygon points="80,88 86,44 112,74" fill="#121317" stroke="#e6ebf2" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="160,88 154,44 128,74" fill="#121317" stroke="#e6ebf2" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M76 92 C76 58 164 58 164 92 Z" fill="#121317" stroke="#e6ebf2" stroke-width="3"/>
+        <circle cx="104" cy="78" r="5" fill="#2ad981"/><circle cx="136" cy="78" r="5" fill="#2ad981"/>
+      </svg>`,
+
+      // 8. Origami Wolf: Faceted silver paper wolf
+      WOLF: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#0d111a"/>
+        <polygon points="62,42 98,86 58,120" fill="#9fb0c7" stroke="#090a0c" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="178,42 142,86 182,120" fill="#cfd9e6" stroke="#090a0c" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="98,86 142,86 120,144" fill="#eef3f8" stroke="#090a0c" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="58,120 98,86 120,144 86,164" fill="#b7c5d8" stroke="#090a0c" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="182,120 142,86 120,144 154,164" fill="#dce4ef" stroke="#090a0c" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="86,164 120,144 154,164 120,204" fill="#eef3f8" stroke="#090a0c" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="110,188 130,188 120,204" fill="#090a0c"/>
+        <circle cx="96" cy="126" r="5" fill="#7ec4ff"/><circle cx="144" cy="126" r="5" fill="#7ec4ff"/>
+      </svg>`,
+
+      // 9. Vinyl Bear: Designer toy bear + vinyl record halo
+      VINYL: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#17141a"/>
+        <!-- Vinyl record halo -->
+        <circle cx="120" cy="116" r="82" fill="#090a0c" stroke="#363c48" stroke-width="4"/>
+        <circle cx="120" cy="116" r="64" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
+        <!-- Chrome toy bear -->
+        <circle cx="78" cy="76" r="22" fill="#cfd8e3" stroke="#090a0c" stroke-width="4"/>
+        <circle cx="162" cy="76" r="22" fill="#cfd8e3" stroke="#090a0c" stroke-width="4"/>
+        <circle cx="120" cy="124" r="52" fill="#e6ebf2" stroke="#090a0c" stroke-width="4"/>
+        <ellipse cx="120" cy="138" rx="22" ry="16" fill="#ffffff"/>
+        <circle cx="102" cy="116" r="6" fill="#090a0c"/><circle cx="138" cy="116" r="6" fill="#090a0c"/>
+        <ellipse cx="120" cy="132" rx="7" ry="5" fill="#090a0c"/>
+      </svg>`,
+
+      // 10. Soda Ghost: Friendly ghost popping out of silver can
+      SODA: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#0e161b"/>
+        <!-- Ghost -->
+        <path d="M78 134 C78 70 162 70 162 134 Z" fill="#ffffff" stroke="#090a0c" stroke-width="4"/>
+        <circle cx="104" cy="102" r="6" fill="#090a0c"/><circle cx="136" cy="102" r="6" fill="#090a0c"/>
+        <ellipse cx="120" cy="116" rx="8" ry="5" fill="#7ec4ff"/>
+        <!-- Silver soda can -->
+        <rect x="68" y="128" width="104" height="84" rx="10" fill="#d5dde8" stroke="#090a0c" stroke-width="5"/>
+        <rect x="68" y="152" width="104" height="26" fill="#7ec4ff" stroke="#090a0c" stroke-width="3"/>
+        <text x="120" y="170" text-anchor="middle" font-family="monospace" font-size="14" font-weight="800" fill="#090a0c">FIZZ</text>
+      </svg>`,
+    };
+
+    const TOKENS = [
+      { sym: "KOI", name: "Chrome Koi", pair: "NVDAx", mc: "$518.4K", chg: "+168.4%", up: true, tax: "2% tax", age: "14m ago", vol: "$212K vol", spark: "M2 21 L18 19 L34 20 L50 15 L66 13 L82 9 L98 6 L118 2" },
+      { sym: "ASTRO", name: "Astro Shiba", pair: "OKB", mc: "$294.0K", chg: "+74.1%", up: true, tax: "0% tax", age: "36m ago", vol: "$118K vol", spark: "M2 20 L20 18 L38 19 L56 14 L74 12 L92 8 L118 4" },
+      { sym: "ONI", name: "Pixel Oni", pair: "TSLAx", mc: "$186.2K", chg: "+38.9%", up: true, tax: "3% tax", age: "1h ago", vol: "$84K vol", spark: "M2 18 L20 16 L38 17 L56 12 L74 13 L92 8 L118 5" },
+      { sym: "BONSAI", name: "Bonsai Bull", pair: "AAPLx", mc: "$142.8K", chg: "-8.4%", up: false, tax: "1% tax", age: "2h ago", vol: "$52K vol", spark: "M2 6 L20 8 L38 7 L56 12 L74 11 L92 16 L118 19" },
+      { sym: "MECHA", name: "Mecha Duck", pair: "GMEx", mc: "$108.5K", chg: "+24.6%", up: true, tax: "2% tax", age: "3h ago", vol: "$41K vol", spark: "M2 19 L22 17 L44 18 L66 13 L88 11 L118 6" },
+      { sym: "MATCHA", name: "Matcha Frog", pair: "OKB", mc: "$79.1K", chg: "+52.0%", up: true, tax: "0% tax", age: "4h ago", vol: "$33K vol", spark: "M2 22 L20 20 L40 16 L60 15 L80 10 L100 7 L118 3" },
+      { sym: "DICE", name: "Dice Cat", pair: "USDC", mc: "$61.4K", chg: "-3.1%", up: false, tax: "0% tax", age: "6h ago", vol: "$21K vol", spark: "M2 11 L24 10 L48 13 L72 12 L96 15 L118 16" },
+      { sym: "WOLF", name: "Origami Wolf", pair: "NVDAx", mc: "$44.9K", chg: "+15.2%", up: true, tax: "3% tax", age: "8h ago", vol: "$16K vol", spark: "M2 18 L24 17 L48 14 L72 15 L96 11 L118 8" },
+      { sym: "VINYL", name: "Vinyl Bear", pair: "OKB", mc: "$31.2K", chg: "+9.4%", up: true, tax: "0% tax", age: "11h ago", vol: "$11K vol", spark: "M2 16 L24 15 L48 15 L72 12 L96 11 L118 9" },
+      { sym: "SODA", name: "Soda Ghost", pair: "USDC", mc: "$22.7K", chg: "-6.8%", up: false, tax: "0% tax", age: "15h ago", vol: "$8K vol", spark: "M2 8 L24 10 L48 12 L72 11 L96 16 L118 19" },
+    ];
+
+    // Render Top 3 Graded Slabs
+    document.getElementById("slab-row").innerHTML = TOKENS.slice(0, 3).map((t, i) => `
+      <li>
+        <a href="#" class="slab">
+          <div class="slab-plate">
+            <span>#0${i + 1} · ${t.pair} PAIR</span>
+            <span>${t.vol}</span>
+          </div>
+          <div class="slab-inner">
+            <div class="slab-art">${ARTS[t.sym]}</div>
+            <div class="slab-info">
+              <div class="slab-name">${t.name}<span class="slab-sym">$${t.sym}</span></div>
+              <div class="slab-nums">
+                <span class="slab-mc">${t.mc}</span>
+                <span class="slab-chg ${t.up ? "pos" : "neg"}">${t.chg}</span>
+              </div>
+              <svg class="slab-spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+                <path d="${t.spark}" fill="none" stroke="${t.up ? "#2ad981" : "#f2546b"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <div class="slab-meta">
+                <span>${t.tax}</span>
+                <span>${t.age}</span>
+              </div>
+            </div>
+          </div>
+        </a>
+      </li>
+    `).join("");
+
+    // Render Collector's Binder Grid
+    document.getElementById("binder-grid").innerHTML = TOKENS.map((t) => `
+      <li>
+        <a href="#" class="foil-card">
+          <div class="foil-frame">${ARTS[t.sym]}</div>
+          <div class="foil-body">
+            <div class="foil-head">
+              <span class="foil-name">${t.name}</span>
+              <span class="foil-sym">$${t.sym}</span>
+            </div>
+            <div class="foil-price">
+              <span class="foil-mc">${t.mc}</span>
+              <span class="foil-chg ${t.up ? "pos" : "neg"}">${t.chg}</span>
+            </div>
+            <svg class="foil-spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+              <path d="${t.spark}" fill="none" stroke="${t.up ? "#2ad981" : "#f2546b"}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="foil-foot">
+              <span>${t.pair} · ${t.tax}</span>
+              <span>${t.age}</span>
+            </div>
+          </div>
+        </a>
+      </li>
+    `).join("");
+  </script>
+</body>
+</html>
