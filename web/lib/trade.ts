@@ -10,7 +10,7 @@ import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { READ_TIMEOUT_MS, withTimeout } from "./formErrors";
 import { waitForSuccessfulReceipt } from "./receipts";
-import { guarded, independentClient, type TradeIntent } from "./txGuard";
+import { guarded, independentClient, isRevert, type TradeIntent } from "./txGuard";
 import { NO_GAS_MESSAGE, POOL_EMPTY_CODE, type TradeStage } from "./tradeChecks";
 import {
   applyBuyTaxToInput,
@@ -333,8 +333,13 @@ export async function executeTrade(
   step("check", "Checking the trade…");
   // Approving can take minutes, and the first price came through OKPad's server. The least this trade
   // accepts can only go up from what the page showed, never down.
-  const quotedAt = Date.now();
-  const direct = await withTimeout(quoteTrade({ ...opts, client: independentClient(opts.walletClient) }), READ_TIMEOUT_MS);
+  let quotedAt = Date.now();
+  const direct = await withTimeout(quoteTrade({ ...opts, client: independentClient(opts.walletClient) }), READ_TIMEOUT_MS).catch((err: unknown) => {
+    // A sale must not depend on two public nodes. The page's own price still sets the least it accepts.
+    if (opts.side !== "sell" || isRevert(err) || (err instanceof Error && err.message === POOL_EMPTY_CODE)) throw err;
+    quotedAt = Date.now();
+    return withTimeout(quoteTrade({ ...opts, client: undefined }), READ_TIMEOUT_MS);
+  });
   const minOut = raisedMinOut(opts.minOut, direct, opts.slippageBps);
   const { call } = tradeCall({ ...opts, minOut });
   const request = { account: opts.account, ...call };
@@ -363,6 +368,7 @@ export async function executeTrade(
     {
       walletClient: opts.walletClient,
       account: opts.account,
+      saleClient: client,
       onConfirm: (summary) => step("sign", `${approved ? "Step 2 of 2: confirm" : "Confirm"} the ${opts.side} in your wallet.`, undefined, summary),
     },
     { ...intent, minOut, quotedAt },
@@ -411,7 +417,7 @@ async function ensureAllowance(
     const request = { account: opts.account, address: token, abi: erc20Abi, functionName: "approve", args: [spender, value] } as const;
     const gas = await withTimeout(bufferedContractGas(client, request), READ_TIMEOUT_MS);
     const hash = await guarded(
-      { walletClient: opts.walletClient, account: opts.account, onConfirm: (summary) => opts.onStep("approve", ask, undefined, summary) },
+      { walletClient: opts.walletClient, account: opts.account, saleClient: client, onConfirm: (summary) => opts.onStep("approve", ask, undefined, summary) },
       // The amount and target are what is checked here; the price is read again before the trade itself.
       { kind: "approve", amount: value, for: intent },
     ).writeContract({

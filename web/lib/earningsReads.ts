@@ -135,7 +135,7 @@ export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClie
   const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
   await preflightContract(client, request);
   const gas = await bufferedContractGas(client, request);
-  const hash = await guarded(ctx, { kind: "claim-dividends" }).writeContract({
+  const hash = await guarded({ walletClient: ctx.walletClient, account: ctx.account, onConfirm: ctx.onConfirm }, { kind: "claim-dividends" }).writeContract({
     ...request,
     chain: viemChainFor(ctx.chainKey),
     gas,

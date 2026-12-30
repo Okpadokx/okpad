@@ -1,6 +1,6 @@
 /**
  * The last check before a wallet opens. Every transaction and every signature on the site goes through
- * this file, and lib/__tests__/txGuard.test.ts fails if one does not.
+ * this file, and lib/__tests__/walletCalls.test.ts fails if one does not.
  *
  * It assumes the page data is hostile. What it compares against comes from two places only: addresses
  * written into this build, and X Layer itself, read past OKPad's own server (see independentClient).
@@ -14,7 +14,6 @@ import {
   custom,
   decodeFunctionData,
   encodeFunctionData,
-  fallback,
   formatUnits,
   http,
   keccak256,
@@ -46,6 +45,9 @@ const MAX_EXTRA_TAX_BPS = 500;
 /** SwapRouter02's own name for itself, used while it unwraps OKB for the seller. */
 const ROUTER_ITSELF = "0x0000000000000000000000000000000000000002";
 const READ_TIMEOUT_MS = 12_000;
+/** Shorter for a sale, because it has a second place to ask. */
+const SALE_READ_TIMEOUT_MS = 7_000;
+const NODE_TIMEOUT_MS = 4_500;
 const LOCK_LIMIT_MS = 180_000;
 
 export type GuardRule =
@@ -174,6 +176,9 @@ function wantRecipient(got: unknown, account: Address) {
   if (!same(got, account)) refuse("recipient", "Stopped: this request would pay a wallet that isn't yours. Nothing was sent.");
 }
 
+/** Both sides are cleaned the same way, so a ticker with odd characters can't stop its holders from selling. */
+const shownSymbol = (raw: string) => cleanDisplayText(cleanDisplayText(raw, 20), 20) || "TOKEN";
+
 /** Facts about a trade that must hold before either its approval or the trade itself. */
 function tradeRules(intent: TradeIntent, facts: ChainFacts) {
   const launched = facts.launched ?? refuse("provenance", NOT_OURS);
@@ -183,7 +188,7 @@ function tradeRules(intent: TradeIntent, facts: ChainFacts) {
   want(same(info.quote, intent.quote), "pair coin");
   want(Number(info.extraTaxBps) === intent.extraTaxBps, "token tax");
   want(intent.quoteDecimals === undefined || intent.quoteDecimals === asset.decimals, "amount");
-  want(intent.symbol === undefined || intent.symbol === (cleanDisplayText(info.symbol, 20) || "TOKEN") || intent.symbol === info.symbol, "token name");
+  want(intent.symbol === undefined || shownSymbol(intent.symbol) === shownSymbol(info.symbol), "token name");
   if (intent.amountIn <= 0n) refuse("value", "Stopped: there is no amount to trade. Nothing was sent.");
   if (intent.minOut <= 0n) refuse("min-out", "Stopped: this trade has no lowest amount you would accept. Nothing was sent.");
   const native = asset.kind === "okb" || intent.payWithOkb;
@@ -376,15 +381,52 @@ const NOT_OURS = "Stopped: OKPad's contracts did not launch this token. Nothing 
 const WRONG_CHAIN = "Switch your wallet to X Layer (chain 196) and try again. Nothing was sent.";
 const UNREAD = "Couldn't check this with X Layer, so nothing was sent. Try again in a moment.";
 
-function timed<T>(promise: Promise<T>): Promise<T> {
+function timed<T>(promise: Promise<T>, ms = READ_TIMEOUT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new TxGuardError("unread", UNREAD)), READ_TIMEOUT_MS);
+    timer = setTimeout(() => reject(new TxGuardError("unread", UNREAD)), ms);
   });
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
 const clients = new WeakMap<object, PublicClient>();
+
+type RpcArgs = { method: string; params?: unknown };
+
+/** A contract saying no is an answer. Anything else means the next source should be asked. */
+export function isRevert(error: unknown): boolean {
+  let at: unknown = error;
+  for (let depth = 0; at && depth < 8; depth += 1) {
+    const { name, code, message } = at as { name?: string; code?: unknown; message?: string };
+    if (name === "ContractFunctionRevertedError" || code === 3 || /execution reverted/i.test(message ?? "")) return true;
+    at = (at as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/** Asks one source after another, starting with the one that answered last, so a dead node costs its wait once. */
+function inTurn(sources: ((args: RpcArgs) => Promise<unknown>)[]) {
+  let first = 0;
+  return async (args: RpcArgs): Promise<unknown> => {
+    let failed: unknown;
+    const start = first;
+    for (let i = 0; i < sources.length; i += 1) {
+      const at = (start + i) % sources.length;
+      try {
+        const answer = await timed(sources[at]!(args), NODE_TIMEOUT_MS);
+        first = at;
+        return answer;
+      } catch (error) {
+        if (isRevert(error)) {
+          first = at;
+          throw error;
+        }
+        failed = error;
+      }
+    }
+    throw failed;
+  };
+}
 
 /**
  * X Layer read without OKPad's server in between: the public nodes first, then the person's own wallet.
@@ -393,30 +435,23 @@ const clients = new WeakMap<object, PublicClient>();
 export function independentClient(walletClient: Pick<WalletClient, "request">): PublicClient {
   const known = clients.get(walletClient);
   if (known) return known;
-  const request = (args: { method: string; params?: unknown }) => walletClient.request(args as never) as Promise<unknown>;
-  const client = createPublicClient({
-    transport: fallback([...rpcUrlsFor(CHAINS.mainnet).map((url) => http(url, { timeout: 4_500, retryCount: 0 })), custom({ request }, { retryCount: 0 })], { rank: false }),
-  }) as PublicClient;
+  const nodes = rpcUrlsFor(CHAINS.mainnet).map((url) => {
+    const node = http(url, { timeout: NODE_TIMEOUT_MS, retryCount: 0 })({});
+    return (args: RpcArgs) => node.request(args as never) as Promise<unknown>;
+  });
+  const request = inTurn([...nodes, (args) => walletClient.request(args as never) as Promise<unknown>]);
+  const client = createPublicClient({ transport: custom({ request }, { retryCount: 0 }) }) as PublicClient;
   clients.set(walletClient, client);
   return client;
-}
-
-function isRevert(error: unknown): boolean {
-  let at: unknown = error;
-  for (let depth = 0; at && depth < 8; depth += 1) {
-    if ((at as { name?: string }).name === "ContractFunctionRevertedError") return true;
-    at = (at as { cause?: unknown }).cause;
-  }
-  return false;
 }
 
 type Reader = Pick<PublicClient, "readContract" | "getCode">;
 const launchedCache = new Map<string, NonNullable<ChainFacts["launched"]>>();
 
 /** Which of our factories launched this token, asked of the factories themselves. */
-async function readLaunch(client: Reader, token: Address): Promise<NonNullable<ChainFacts["launched"]>> {
+async function readLaunch(client: Reader, token: Address, cache = launchedCache): Promise<NonNullable<ChainFacts["launched"]>> {
   const key = token.toLowerCase();
-  const cached = launchedCache.get(key);
+  const cached = cache.get(key);
   if (cached) return cached;
   let unread = false;
   const rows = await Promise.all(
@@ -432,7 +467,7 @@ async function readLaunch(client: Reader, token: Address): Promise<NonNullable<C
   );
   const found = rows.find((row) => row !== null);
   if (found) {
-    launchedCache.set(key, found);
+    cache.set(key, found);
     return found;
   }
   return unread ? refuse("unread", UNREAD) : refuse("provenance", NOT_OURS);
@@ -514,7 +549,7 @@ let openHere = 0;
 
 /** One OKPad tab at a time may have a request open, so two tabs can't both spend the same coins. */
 async function inOneTab<T>(run: () => Promise<T>): Promise<T> {
-  const locks = typeof window === "undefined" ? undefined : window.navigator.locks;
+  const locks = typeof window === "undefined" ? undefined : window.navigator?.locks;
   const counted = async () => {
     openHere += 1;
     try {
@@ -525,15 +560,19 @@ async function inOneTab<T>(run: () => Promise<T>): Promise<T> {
   };
   if (!locks || openHere > 0) return counted();
   return new Promise<T>((resolve, reject) => {
+    let granted = false;
     void locks
       .request("okpad-wallet-request", { ifAvailable: true }, async (lock) => {
+        granted = true;
         if (!lock) refuse("other-tab", "Another OKPad tab has a request open in your wallet. Answer it or close that tab, then try again.");
         const done = counted();
         done.then(resolve, reject);
         // An abandoned prompt must not block every other tab for good.
-        await Promise.race([done.catch(() => undefined), new Promise((end) => setTimeout(end, LOCK_LIMIT_MS))]);
+        let timer: ReturnType<typeof setTimeout>;
+        await Promise.race([done.catch(() => undefined), new Promise((end) => (timer = setTimeout(end, LOCK_LIMIT_MS)))]).finally(() => clearTimeout(timer));
       })
-      .catch(reject);
+      // Some private windows have no locks at all. That must not stop anyone from selling.
+      .catch((error) => (granted ? reject(error) : counted().then(resolve, reject)));
   });
 }
 
@@ -542,35 +581,71 @@ export type GuardOptions = {
   account: Address;
   /** Called with the plain summary right before the wallet opens. */
   onConfirm?: (summary: string) => void;
-  /** Tests only: where X Layer is read from. */
+  /**
+   * The site's normal client. Used for a sale only, and only when neither the public nodes nor the wallet
+   * can read X Layer. Without it a node outage would lock people into a token. The contract, the wallet
+   * that gets paid, the amount and the minimum are still checked against this build and the screen.
+   */
+  saleClient?: Reader;
+  /** Tests only: where X Layer is read from, and which code hashes are pinned. walletCalls.test.ts keeps both out of the site. */
   client?: Reader;
+  pins?: Readonly<Record<string, string>>;
 };
+
+const isSale = (intent: GuardIntent) => (intent.kind === "approve" ? intent.for : intent).kind === "trade" && ((intent.kind === "approve" ? intent.for : intent) as TradeIntent).side === "sell";
+const FROM_SITE = " X Layer's public nodes didn't answer, so this was checked through OKPad's server. Compare the lowest amount with what you expect.";
 
 /** `guarded({ walletClient, account }, intent).writeContract({ ... })` sends only what `intent` describes. */
 export function guarded(options: GuardOptions, intent: GuardIntent) {
   return {
-    async writeContract(request: TxRequest): Promise<Hash> {
+    async writeContract(asked: TxRequest): Promise<Hash> {
+      // A private copy of the known fields: nothing can change after the checks, and nothing extra
+      // (a data suffix, a delegation, another nonce) reaches the wallet unchecked.
+      const request: TxRequest = {
+        account: asked.account,
+        chain: asked.chain,
+        address: asked.address,
+        abi: asked.abi,
+        functionName: asked.functionName,
+        args: structuredClone(asked.args),
+        value: asked.value,
+        gas: asked.gas,
+      };
       const walletClient = options.walletClient as GuardWallet;
       const client = options.client ?? independentClient(walletClient);
       if (!same(request.account, options.account)) refuse("account", "Stopped: this request is for another account. Nothing was sent.");
       checkFresh(intent);
       await checkWallet(walletClient, options.account);
 
+      const saleClient = isSale(intent) ? options.saleClient : undefined;
+      let fromSite = false;
+      /** Reads past our server. A sale that gets no answer there asks our server, and says so. */
+      const read = async <T>(run: (from: Reader, own: boolean) => Promise<T>): Promise<T> => {
+        try {
+          return await timed(run(client, true), saleClient ? SALE_READ_TIMEOUT_MS : READ_TIMEOUT_MS);
+        } catch (error) {
+          if (!saleClient || !(error instanceof TxGuardError) || error.rule !== "unread") throw error;
+          fromSite = true;
+          return timed(run(saleClient, false));
+        }
+      };
+
       const facts: ChainFacts = {};
       const token = intent.kind === "trade" || intent.kind === "collect-fees" ? intent.token : intent.kind === "approve" && intent.for.kind === "trade" ? intent.for.token : null;
-      if (token) facts.launched = await timed(readLaunch(client, token));
-      if (intent.kind === "claim-dividends" || intent.kind === "sync-dividends") facts.poolSuite = await timed(readPoolSuite(client, request.address));
+      // What our server says is never remembered, so the next attempt asks X Layer again.
+      if (token) facts.launched = await read((from, own) => readLaunch(from, token, own ? launchedCache : new Map()));
+      if (intent.kind === "claim-dividends" || intent.kind === "sync-dividends") facts.poolSuite = await read((from) => readPoolSuite(from, request.address));
       checkCall(request, intent, facts);
 
       // For an approval the contract that gets the permission matters, not the token.
       const matters = intent.kind === "approve" ? (request.args![0] as Address) : facts.poolSuite ? facts.poolSuite.dividendFactory : request.address;
-      await timed(Promise.all([checkCode(client, matters), checkPage(intent)]));
+      await Promise.all([read((from, own) => checkCode(from, matters, options.pins, own && !options.pins ? codeOk : new Set())), timed(checkPage(intent))]);
 
       return inOneTab(async () => {
         // The checks above take a moment, and people switch accounts and networks in that moment.
         await checkWallet(walletClient, options.account);
         checkFresh(intent);
-        options.onConfirm?.(describeCall(request, intent, facts));
+        options.onConfirm?.(describeCall(request, intent, facts) + (fromSite ? FROM_SITE : ""));
         return walletClient.writeContract(request as never);
       });
     },
