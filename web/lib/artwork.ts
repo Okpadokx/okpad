@@ -42,12 +42,16 @@ export function artworkUploadsEnabled(): boolean {
   return artworkToken() !== null || artworkLocalDir() !== null;
 }
 
+let currentStore: { key: string; store: ArtworkStore } | null = null;
+
+/** The same object for every request, because the usage count and the blocked list are remembered per store. */
 export function getArtworkStore(): ArtworkStore | null {
   const token = artworkToken();
-  if (token) return blobArtworkStore(token);
   const dir = artworkLocalDir();
-  if (dir) return fileArtworkStore(dir);
-  return null;
+  const key = token ? "blob:" + token : dir ? "dir:" + dir : null;
+  if (!key) return null;
+  if (currentStore?.key !== key) currentStore = { key, store: token ? blobArtworkStore(token) : fileArtworkStore(dir!) };
+  return currentStore.store;
 }
 
 export function fileArtworkStore(dir: string): ArtworkStore {
@@ -141,6 +145,20 @@ export type ProcessedArtwork = { id: string; data: Buffer; contentType: "image/w
  * still move; everything else becomes a 512px WebP.
  */
 export async function processArtwork(bytes: Uint8Array): Promise<ProcessedArtwork> {
+  if (processing >= MAX_PROCESSING) throw new ArtworkError("Image uploads are busy right now. Try again in a minute.", 503);
+  processing += 1;
+  try {
+    return await processOne(bytes);
+  } finally {
+    processing -= 1;
+  }
+}
+
+/** Decoding uses a full processor core, so only a few images are handled at once. */
+const MAX_PROCESSING = 3;
+let processing = 0;
+
+async function processOne(bytes: Uint8Array): Promise<ProcessedArtwork> {
   if (bytes.length === 0) throw new ArtworkError("Choose an image to upload.", 400);
   if (bytes.length > MAX_UPLOAD_BYTES) throw new ArtworkError("That image is too large. Use an image under 1 MB.", 413);
   const sniffed = sniffImageType(bytes);
@@ -224,8 +242,8 @@ async function streamText(stream: ReadableStream): Promise<string> {
 }
 
 export function blobArtworkStore(token: string): ArtworkStore {
-  async function read(pathname: string) {
-    const result = await get(pathname, { access: "public", token });
+  async function read(pathname: string, useCache = true) {
+    const result = await get(pathname, { access: "public", token, useCache });
     if (!result || result.statusCode !== 200 || !result.stream) return null;
     return { stream: result.stream, contentType: result.blob.contentType || "application/octet-stream" };
   }
@@ -261,9 +279,9 @@ export function blobArtworkStore(token: string): ArtworkStore {
         cacheControlMaxAge: 60 * 60,
       });
     },
-    read,
+    read: (pathname) => read(pathname),
     async readText(pathname) {
-      const result = await read(pathname);
+      const result = await read(pathname, false);
       return result ? streamText(result.stream) : null;
     },
   };
@@ -323,6 +341,22 @@ export async function isArtworkBlocked(store: ArtworkStore, id: string, now = Da
   return cached.ids.has(id);
 }
 
+/** Adds an image id to blocked/ids.json. New views stop within minutes; copies in the CDN last up to a day. */
+export async function blockArtwork(store: ArtworkStore, id: string): Promise<void> {
+  if (!ID_PATTERN.test(id)) throw new ArtworkError("That isn't an image id.", 400);
+  const text = await store.readText(BLOCKED_LIST_PATH);
+  let ids: string[] = [];
+  try {
+    const parsed = JSON.parse(text || "{}") as { ids?: unknown };
+    if (Array.isArray(parsed.ids)) ids = parsed.ids.filter((v): v is string => typeof v === "string");
+  } catch {
+    // A damaged list is replaced.
+  }
+  const next = [...new Set([...ids, id])];
+  await store.save(BLOCKED_LIST_PATH, Buffer.from(JSON.stringify({ ids: next })), "application/json");
+  blockedCaches.set(store, { at: Date.now(), ids: new Set(next) });
+}
+
 export async function loadArtwork(store: ArtworkStore, id: string) {
   if (!ID_PATTERN.test(id)) return null;
   return store.read(artworkPath(id));
@@ -354,8 +388,8 @@ async function pipeline(commands: (string | number)[][]): Promise<unknown[]> {
   return rows.map((row) => row.result);
 }
 
-export const SHARED_IP_DAILY_LIMIT = 40;
-export const SHARED_GLOBAL_HOURLY_LIMIT = 300;
+export const SHARED_IP_DAILY_LIMIT = 20;
+export const SHARED_GLOBAL_HOURLY_LIMIT = 120;
 
 /** Returns false when the shared per-IP daily or global hourly limit is exceeded. Fails open on KV errors. */
 export async function sharedUploadLimitAllows(ip: string, now = Date.now()): Promise<boolean> {

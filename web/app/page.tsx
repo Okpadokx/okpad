@@ -1,6 +1,6 @@
 import LaunchApp from "@/components/LaunchApp";
 import { isAppTab } from "@/lib/appTab";
-import { getLaunchSnapshot } from "@/lib/snapshotCache";
+import { getFirstSnapshot } from "@/lib/snapshotCache";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const { tab } = await searchParams;
   let initialSnapshot = null;
   try {
-    initialSnapshot = await getLaunchSnapshot("mainnet");
+    initialSnapshot = await getFirstSnapshot("mainnet");
   } catch {
     initialSnapshot = null;
   }

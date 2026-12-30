@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getLaunchSnapshot, SNAPSHOT_CACHE_CONTROL } from "@/lib/snapshotCache";
+import { getLaunchSnapshotJson, SNAPSHOT_CACHE_CONTROL } from "@/lib/snapshotCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,9 +11,9 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "Unknown chain" }, { status: 400 });
   }
   try {
-    const snapshot = await getLaunchSnapshot(chain);
-    return Response.json(snapshot, {
+    return new Response(await getLaunchSnapshotJson(chain), {
       headers: {
+        "Content-Type": "application/json",
         "Cache-Control": SNAPSHOT_CACHE_CONTROL,
         Vary: "Accept-Encoding",
       },

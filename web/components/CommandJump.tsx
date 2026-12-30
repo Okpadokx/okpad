@@ -6,7 +6,7 @@ import { isAddress } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { pillAddr } from "@/lib/format";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
-import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { fetchLaunchSnapshot, searchAllTokens, type SearchHit } from "@/lib/snapshotClient";
 import { isHiddenFromPublicLists } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 
@@ -16,6 +16,9 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [tokens, setTokens] = useState<TokenRow[]>([]);
+  // Set when there are more launches than the list holds. Search then also asks the server.
+  const [partial, setPartial] = useState(false);
+  const [found, setFound] = useState<SearchHit[]>([]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -42,9 +45,30 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
     if (!open) return;
     fetchLaunchSnapshot(wallet.chainKey)
       .catch(() => readLaunchpadState(wallet.chainKey))
-      .then((state) => setTokens(state.tokens))
+      .then((state) => {
+        setTokens(state.tokens);
+        setPartial("tokenCount" in state && state.tokenCount !== null);
+      })
       .catch(() => setTokens([]));
   }, [open, wallet.chainKey]);
+
+  useEffect(() => {
+    const text = query.trim();
+    setFound([]);
+    if (!partial || text.length < 2) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchAllTokens(text)
+        .then((rows) => {
+          if (!cancelled) setFound(rows);
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, partial]);
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -63,6 +87,10 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
         rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: pillAddr(token.address) });
       }
     }
+    for (const token of found) {
+      if (isHiddenFromPublicLists(token)) continue;
+      rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: pillAddr(token.address) });
+    }
     const seen = new Set<string>();
     return rows
       .filter((row) => {
@@ -71,7 +99,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
         return true;
       })
       .slice(0, 8);
-  }, [query, tokens]);
+  }, [query, tokens, found]);
 
   function go(href: string) {
     setOpen(false);

@@ -1,6 +1,6 @@
 import type { ChainKey } from "./chains";
 import type { FeeRouterState, TokenRow } from "./rpc";
-import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
+import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot, type SnapshotToken, type TokenSnapshot } from "./snapshotCodec";
 
 export type ClientSnapshot = {
   deployed: boolean;
@@ -10,6 +10,8 @@ export type ClientSnapshot = {
   feeRouter: FeeRouterState | null;
   tokens: TokenRow[];
   quoteUsdPrices: Record<string, number>;
+  /** Public tokens in total when `tokens` holds only some of them. */
+  tokenCount: number | null;
 };
 
 type PrefetchWindow = Window & {
@@ -54,6 +56,7 @@ export async function fetchLaunchSnapshot(chainKey: ChainKey): Promise<ClientSna
     feeRouter: feeFromJson(payload.feeRouter),
     tokens: payload.tokens.map(tokenFromJson),
     quoteUsdPrices: quoteUsdPricesFromJson(payload.quoteUsdPrices),
+    tokenCount: payload.tokenCount ?? null,
   };
 }
 
@@ -70,4 +73,28 @@ export async function fetchTokenSnapshot(chainKey: ChainKey, address: string): P
     token: payload.token ? tokenFromJson(payload.token) : null,
     impersonation: payload.impersonation === true,
   };
+}
+
+type SearchAnswer = { tokens?: SnapshotToken[] };
+
+async function readSearch(query: string): Promise<SearchAnswer> {
+  const response = await fetch("/api/search?" + query, { signal: AbortSignal.timeout(6_000) });
+  if (!response.ok) throw new Error("Search failed");
+  return (await response.json()) as SearchAnswer;
+}
+
+export type SearchHit = Pick<SnapshotToken, "address" | "name" | "symbol" | "metadataURI">;
+
+/** Search over every launch. The list on the page holds only part of them when there are very many. */
+export async function searchAllTokens(query: string): Promise<SearchHit[]> {
+  return (await readSearch(new URLSearchParams({ q: query }).toString())).tokens ?? [];
+}
+
+/** The token list plus everything this wallet launched or earns from, which a shortened list can leave out. */
+export async function fetchWalletSnapshot(chainKey: ChainKey, wallet: string): Promise<ClientSnapshot> {
+  const snapshot = await fetchLaunchSnapshot(chainKey);
+  if (snapshot.tokenCount === null || chainKey !== "mainnet") return snapshot;
+  const own = (await readSearch(new URLSearchParams({ wallet }).toString())).tokens ?? [];
+  const listed = new Set(snapshot.tokens.map((t) => t.address.toLowerCase()));
+  return { ...snapshot, tokens: [...snapshot.tokens, ...own.filter((t) => !listed.has(t.address.toLowerCase())).map(tokenFromJson)] };
 }

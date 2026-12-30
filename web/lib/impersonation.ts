@@ -1,16 +1,13 @@
+import { usesOkpadName } from "./brandWarning.ts";
+
 /**
  * Impersonation ("fake token") rule.
  *
  * A token launched on OKPad is treated as an impersonation of OKPad when any of these hold:
- * 1. Its name or ticker, after normalisation, contains "okpad" or is a close lookalike of it.
+ * 1. Its name or ticker uses the OKPad name or a close lookalike of it (usesOkpadName in lib/brandWarning.ts).
+ *    Words that only contain the same letters, such as Cookpad or OK Paddle, are not matched.
  * 2. Its X link points to the official @okpadfamily account.
- * 3. Its website link points to okpad.family (or a subdomain of it).
- *
- * Normalisation: Unicode NFKC, lower case, removal of zero-width and combining characters,
- * mapping of common lookalike characters (Cyrillic/Greek letters, "0" for "o", "4"/"@" for "a"),
- * then removal of every character that is not a-z or 0-9. After that, "okpad" is matched as a
- * substring, or the whole string is an adjacent swap or a doubled letter of "okpad" ("kopad", "okpadd"). Other near spellings such as
- * "OKPay" or "OKB Pad" are not matched, to avoid flagging unrelated names.
+ * 3. Its website link points to okpad.family (or a subdomain of it), except the token's own page there.
  *
  * Impersonation tokens are hidden from public lists, search, the trade picker and trade tapes.
  * Their token page shows an "unofficial token" notice instead of the trading view. Unlike the
@@ -30,13 +27,36 @@ export const KNOWN_IMPERSONATION_TOKENS: ReadonlySet<string> = new Set([
   "0xa8bf4f24a2462eea648c24f2dd6c371585bb0000", // "OkPad" (OKP), launched 2026-12-29 23:43:17 UTC
 ]);
 
-/** The official OKPad token, once it exists. Set together with the deployment record, never from token metadata. */
-let officialToken = "";
+/** The official OKPad token, once it exists: from the settings, and from the fee router's mainToken on chain. */
+let configuredToken = "";
+let chainToken = "";
+
+function realAddress(address: string | null | undefined): string {
+  const value = (address ?? "").trim().toLowerCase();
+  return /^0x[0-9a-f]{40}$/.test(value) && !/^0x0{40}$/.test(value) ? value : "";
+}
 
 /** Called once by lib/config.ts with the configured main token. The official token is never an impersonation. */
 export function setOfficialToken(address: string | null | undefined): void {
-  const value = (address ?? "").trim().toLowerCase();
-  officialToken = /^0x[0-9a-f]{40}$/.test(value) && !/^0x0{40}$/.test(value) ? value : "";
+  configuredToken = realAddress(address);
+}
+
+/**
+ * Called whenever fee router data arrives. Only the OKPad owner can set mainToken on that contract, so the
+ * official token is recognised even before the site's settings are updated. A failed read (zero) changes nothing.
+ */
+export function noteOfficialToken(address: string | null | undefined): void {
+  chainToken = realAddress(address) || chainToken;
+}
+
+/** True once either source named the official token. */
+export function officialTokenKnown(): boolean {
+  return configuredToken !== "" || chainToken !== "";
+}
+
+export function isOfficialToken(address: string | null | undefined): boolean {
+  const value = realAddress(address);
+  return value !== "" && (value === configuredToken || value === chainToken);
 }
 
 const OFFICIAL_X_HANDLE = "okpadfamily";
@@ -75,9 +95,7 @@ const TYPO_VARIANTS: ReadonlySet<string> = (() => {
 
 /** True when a token name or ticker is "OKPad" or a close lookalike. */
 export function isOkpadLookalike(raw: string | null | undefined): boolean {
-  const text = normalizeBrandText(raw);
-  if (!text) return false;
-  return text.includes(TARGET) || TYPO_VARIANTS.has(text);
+  return usesOkpadName(raw) || TYPO_VARIANTS.has(normalizeBrandText(raw));
 }
 
 function parseLinks(metadataURI: string | null | undefined): { twitter: string; website: string } {
@@ -118,8 +136,8 @@ export function linksOfficialXAccount(link: string | null | undefined): boolean 
   const parsed = hostAndPath(value);
   if (!parsed) return false;
   const host = parsed.host.replace(/^(www\.|mobile\.|m\.)/, "");
-  if (host !== "x.com" && host !== "twitter.com") return false;
-  const first = parsed.path.split("/").filter(Boolean)[0] ?? "";
+  if (!["x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com", "nitter.net"].includes(host)) return false;
+  const first = (parsed.path.split("/").filter(Boolean)[0] ?? "").replace(/^(?:@|%40)/, "");
   return first === OFFICIAL_X_HANDLE;
 }
 
@@ -136,8 +154,13 @@ export function isImpersonationToken(token: ImpersonationCandidate | null | unde
   if (!token || typeof token.address !== "string") return false;
   const address = token.address.trim().toLowerCase();
   if (KNOWN_IMPERSONATION_TOKENS.has(address)) return true;
-  if (officialToken && address === officialToken) return false;
+  if (isOfficialToken(address)) return false;
   if (isOkpadLookalike(token.name) || isOkpadLookalike(token.symbol)) return true;
   const links = parseLinks(token.metadataURI);
-  return linksOfficialXAccount(links.twitter) || linksOfficialWebsite(links.website);
+  return linksOfficialXAccount(links.twitter) || (linksOfficialWebsite(links.website) && !isOwnTokenPage(links.website, address));
+}
+
+/** Creators may link to their own token's page on okpad.family. */
+function isOwnTokenPage(link: string, address: string): boolean {
+  return hostAndPath(link)?.path.replace(/\/+$/, "") === "/token/" + address;
 }

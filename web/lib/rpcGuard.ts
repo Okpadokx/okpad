@@ -111,10 +111,10 @@ export function validateRpcParams(method: string, params: unknown): { ok: true }
     const valid = addresses.length > 0 && addresses.length <= MAX_GET_LOGS_ADDRESSES && addresses.every((a) => typeof a === "string" && ADDRESS_RE.test(a));
     return valid ? { ok: true } : { ok: false, error: "eth_getLogs requires a contract address" };
   }
-  if (params !== undefined && !Array.isArray(params)) return { ok: false, error: "params must be a list" };
+  if (params !== undefined && params !== null && !Array.isArray(params)) return { ok: false, error: "params must be a list" };
   const list = (params ?? []) as unknown[];
   if (method === "eth_getBlockByNumber" || method === "eth_getBlockByHash") {
-    return list[1] === true ? { ok: false, error: "Full blocks are not available here" } : { ok: true };
+    return list.length > 2 || (list[1] !== undefined && list[1] !== false) ? { ok: false, error: "Full blocks are not available here" } : { ok: true };
   }
   if (method === "eth_call" || method === "eth_estimateGas") {
     const tx = list[0] as { to?: unknown } | null | undefined;
@@ -124,8 +124,31 @@ export function validateRpcParams(method: string, params: unknown): { ok: true }
     if (list.length > 2) return { ok: false, error: method + " does not allow overrides" };
     return { ok: true };
   }
-  if (method === "eth_feeHistory" && !(Number(list[0]) <= 128)) return { ok: false, error: "eth_feeHistory allows at most 128 blocks" };
+  if (method === "eth_feeHistory" && !(Number(list[0]) >= 1 && Number(list[0]) <= 128)) return { ok: false, error: "eth_feeHistory allows at most 128 blocks" };
   return { ok: true };
+}
+
+const CALL_FIELDS = new Set(["from", "to", "data", "input", "value", "gas", "gasPrice", "maxFeePerGas", "maxPriorityFeePerGas", "nonce", "type", "chainId", "accessList"]);
+const LOG_FIELDS = new Set(["address", "topics", "fromBlock", "toBlock", "blockHash"]);
+const MAX_PARAMS_DEPTH = 6;
+
+function shallowEnough(value: unknown, depth = MAX_PARAMS_DEPTH): boolean {
+  if (value === null || typeof value !== "object") return true;
+  return depth > 0 && Object.values(value).every((v) => shallowEnough(v, depth - 1));
+}
+
+/**
+ * The request that is sent on, built again from the parts that were checked. The visitor's own text is never
+ * forwarded: some nodes ignore upper and lower case in names, so {"method": allowed, "Method": other} would
+ * run the second one, and its answer would be cached for everybody under the first. Null when there are
+ * fields a node could read differently.
+ */
+export function canonicalRpcBody(method: string, params: unknown): string | null {
+  const list = (params ?? []) as unknown[];
+  if (!shallowEnough(list)) return null;
+  const fields = method === "eth_getLogs" ? LOG_FIELDS : method === "eth_call" || method === "eth_estimateGas" ? CALL_FIELDS : null;
+  if (fields && !Object.keys(list[0] as object).every((name) => fields.has(name))) return null;
+  return JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: list });
 }
 
 function stableStringify(value: unknown): string {

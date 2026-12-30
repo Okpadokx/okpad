@@ -31,7 +31,9 @@ import {
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { ActionFeedback } from "@/components/ActionFeedback";
+import { useSiteControl } from "@/components/useSiteControl";
 import { useWalletSession } from "@/components/WalletSession";
+import { pauseReason } from "@/lib/siteControl";
 import { preflightContract } from "@/lib/preflight";
 import {
   READ_TIMEOUT_MS,
@@ -541,6 +543,7 @@ function LaunchView({
   setStatus: (v: string) => void;
   onLaunched: () => void;
 }) {
+  const siteControl = useSiteControl();
   const launch = useLaunchForm();
   const { form, setNote } = launch;
   const { name, symbol, description, image, twitter, telegram, website, devBuy, preset, taxBps } = form;
@@ -644,6 +647,12 @@ function LaunchView({
     const errors = validateLaunchForm(toLaunchInput(form));
     if (countLaunchErrors(errors) > 0) {
       launch.showErrors(errors);
+      return;
+    }
+
+    const paused = pauseReason(siteControl, "launch", Number(devBuy) > 0);
+    if (paused) {
+      setNote({ tone: "error", message: paused });
       return;
     }
 

@@ -33,33 +33,37 @@ const BASE_TARGETS: CopycatTarget[] = [
   ...OKPAD_BRAND,
 ];
 
-let tokenTargetsPromise: Promise<CopycatTarget[]> | null = null;
+type Candidate = { name: string; symbol: string; image?: string; address?: string };
 
-/** Loads every OKPad launch, including hidden test tokens, once per page load. */
-function loadTokenTargets(): Promise<CopycatTarget[]> {
-  if (!tokenTargetsPromise) {
-    tokenTargetsPromise = fetch("/api/token-directory", { cache: "no-store", signal: AbortSignal.timeout(10_000) })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("directory unavailable");
-        const data = (await res.json()) as { tokens?: ListedToken[] };
-        return (data.tokens ?? []).map((t) => ({
-          kind: "okpad-token" as const,
-          name: t.name,
-          symbol: t.symbol,
-          address: t.address,
-          image: parseMetadata(t.metadataURI).image,
-          imageHash: t.imageHash,
-          launchIndex: typeof t.launchIndex === "number" ? t.launchIndex : undefined,
-          createdAt: typeof t.createdAt === "string" ? t.createdAt : undefined,
-          factory: typeof t.factory === "string" ? t.factory : undefined,
-        }));
-      })
-      .catch(() => {
-        tokenTargetsPromise = null;
-        return [] as CopycatTarget[];
-      });
-  }
-  return tokenTargetsPromise;
+const answers = new Map<string, CopycatTarget[]>();
+
+/** The site compares against every launch and sends only the ones that could match. */
+async function loadTokenTargets(query: string): Promise<CopycatTarget[]> {
+  const known = answers.get(query);
+  if (known) return known;
+  const res = await fetch("/api/token-directory?" + query, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error("directory unavailable");
+  const data = (await res.json()) as { tokens?: ListedToken[] };
+  const targets = (data.tokens ?? []).map((t) => ({
+    kind: "okpad-token" as const,
+    name: t.name,
+    symbol: t.symbol,
+    address: t.address,
+    image: parseMetadata(t.metadataURI).image,
+    imageHash: t.imageHash,
+    launchIndex: typeof t.launchIndex === "number" ? t.launchIndex : undefined,
+    createdAt: typeof t.createdAt === "string" ? t.createdAt : undefined,
+    factory: typeof t.factory === "string" ? t.factory : undefined,
+  }));
+  if (answers.size >= 50) answers.clear();
+  answers.set(query, targets);
+  return targets;
+}
+
+function targetQuery({ name, symbol, image, address }: Candidate, imageHash?: string): string {
+  if (address) return new URLSearchParams({ address: address.toLowerCase() }).toString();
+  if (!name.trim() && !symbol.trim() && !image?.trim()) return "";
+  return new URLSearchParams({ name: name.trim(), symbol: symbol.trim(), image: image?.trim() ?? "", imageHash: imageHash ?? "" }).toString();
 }
 
 const clientImageHashCache = new Map<string, string | null>();
@@ -99,19 +103,30 @@ function useImageContentHash(image?: string): string | undefined {
   return hash;
 }
 
-function useCopycatMatches(candidate: { name: string; symbol: string; image?: string; address?: string }): CopycatMatch[] {
+function useCopycatMatches(candidate: Candidate): CopycatMatch[] {
   const [tokenTargets, setTokenTargets] = useState<CopycatTarget[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    void loadTokenTargets().then((rows) => {
-      if (!cancelled) setTokenTargets(rows);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const { name, symbol, image, address } = candidate;
   const imageHash = useImageContentHash(image);
+  const query = targetQuery(candidate, imageHash);
+  useEffect(() => {
+    if (!query) return setTokenTargets([]);
+    let cancelled = false;
+    // Wait for a pause in typing on the launch form.
+    const timer = setTimeout(
+      () => {
+        loadTokenTargets(query)
+          .then((rows) => {
+            if (!cancelled) setTokenTargets(rows);
+          })
+          .catch(() => undefined);
+      },
+      address ? 0 : 400,
+    );
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, address]);
   return useMemo(
     () =>
       findCopycatMatches({ name, symbol, image, imageHash, address }, [

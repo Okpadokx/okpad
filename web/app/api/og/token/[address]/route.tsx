@@ -20,6 +20,16 @@ const OG_CACHE_CONTROL = "public, s-maxage=30, stale-while-revalidate=120";
 const limiter = new SlidingWindowIpRateLimiter(60, 60_000, 2_000);
 /** Unusual letters and emoji are downloaded while drawing, so a slow font server must not hold the card. */
 const DRAW_MS = 6_000;
+/** Drawing takes about half a second of processor time, so finished cards are kept and new ones are limited. */
+const CARD_FRESH_MS = 60_000;
+const MAX_CARDS = 60;
+const drawBudget = new SlidingWindowIpRateLimiter(60, 60_000, 1);
+const finishedCards = new Map<string, { png: ArrayBuffer; at: number }>();
+const drawing = new Map<string, Promise<ArrayBuffer | null>>();
+
+function sendCard(png: ArrayBuffer): Response {
+  return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": OG_CACHE_CONTROL } });
+}
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 
@@ -537,17 +547,34 @@ export async function GET(
     }
   }
 
+  // One card per token, whatever is added to the address. Unknown tokens all share one picture.
+  const key = token ? chain + ":" + token.address.toLowerCase() : "fallback";
+  const done = finishedCards.get(key);
+  if (done && done.at + CARD_FRESH_MS > Date.now()) return sendCard(done.png);
+  let pending = drawing.get(key);
+  if (!pending) {
+    if (!drawBudget.allow("all").allowed) return done ? sendCard(done.png) : Response.redirect(new URL("/og.jpg", request.nextUrl.origin), 302);
+    pending = drawFirst(token, warning).finally(() => drawing.delete(key));
+    drawing.set(key, pending);
+  }
+  const png = await pending;
+  if (!png) return Response.redirect(new URL("/og.jpg", request.nextUrl.origin), 302);
+  if (finishedCards.size >= MAX_CARDS && !finishedCards.has(key)) finishedCards.delete(finishedCards.keys().next().value!);
+  finishedCards.set(key, { png, at: Date.now() });
+  return sendCard(png);
+}
+
+async function drawFirst(token: TokenRow | null, warning: BrandWarning | undefined): Promise<ArrayBuffer | null> {
   const cards = [
     ...(token ? [renderTokenCard(token, warning), renderTokenCard(token, warning, true)] : []),
-    renderFallbackCard(wanted),
+    renderFallbackCard(null),
   ];
   for (const card of cards) {
     try {
-      const png = await draw(card);
-      return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": OG_CACHE_CONTROL } });
+      return await draw(card);
     } catch {
       // Try the next, simpler card.
     }
   }
-  return Response.redirect(new URL("/og.jpg", request.nextUrl.origin), 302);
+  return null;
 }

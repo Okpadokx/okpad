@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TradeFeedback } from "@/components/TradeFeedbackBanner";
+import { useSiteControl } from "@/components/useSiteControl";
 import { useWalletSession } from "@/components/WalletSession";
 import { erc20Abi } from "@/lib/abi";
 import { CHAINS, type ChainKey } from "@/lib/chains";
@@ -9,6 +10,7 @@ import { READ_TIMEOUT_MS, SENT_NOT_CONFIRMED_MESSAGE, withTimeout } from "@/lib/
 import { formatQuote, formatTokens } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
 import { getPublicClient, type TokenRow } from "@/lib/rpc";
+import { pauseReason } from "@/lib/siteControl";
 import { findSuite } from "@/lib/suites";
 import {
   computeMinAmountOut,
@@ -53,6 +55,7 @@ type Quote = { key: string; out: bigint; error: string | null };
 
 export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; chainKey: ChainKey; side: TradeSide; onDone?: () => void }) {
   const session = useWalletSession();
+  const paused = pauseReason(useSiteControl(), side);
   const chain = CHAINS[chainKey];
   const [amounts, setAmounts] = useState<Record<TradeSide, string>>(() => startAmounts(token));
   const [wantsOkb, setWantsOkb] = useState(true);
@@ -247,6 +250,7 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
   async function submit() {
     if (busy.current) return;
     const fail = (message: string, more: Partial<TradeFeedback> = {}) => setFeedback({ tone: "error", message, ...more });
+    if (paused) return fail(paused);
     if (!session.walletClient || !account || !session.provider) {
       const noExtension = session.authMode === "injected" && !hasInjectedWallet(session.detected);
       setFeedback(

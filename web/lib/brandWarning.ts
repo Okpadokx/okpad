@@ -35,8 +35,18 @@ const LOOKALIKES: Record<string, string> = {
   "\u0138": "k", "\u0199": "k", "\u049b": "k", "\u049d": "k", "\u049f": "k", "\u04a1": "k", "\u13e6": "k", "\uab96": "k", "\u2c95": "k", "\u2c94": "k",
   "\u01a5": "p", "\u00fe": "p", "\u13e2": "p", "\uab92": "p", "\u146d": "p", "\u2ca3": "p", "\u2ca2": "p",
   "\u15e9": "a", "\u13aa": "a", "\uab7a": "a", "\u2c81": "a", "\u2c80": "a", "\u039b": "a", "\u03bb": "a", "\u0394": "a",
-  "\u0257": "d", "\u0256": "d", "\u15ea": "d", "\u13a0": "d", "\uab70": "d", "\u0501": "d",
+  "\u0257": "d", "\u0256": "d", "\u15ea": "d", "\u13a0": "d", "\uab70": "d", "\u0501": "d", "\u00f0": "d", "\u00d0": "d",
+  "\ua4f3": "o", "\ua4d7": "k", "\ua4d1": "p", "\ua4ee": "a", "\ua4d3": "d", // Lisu
+  "\u3007": "o", "\u0d20": "o", "\u101d": "o", "\u05e1": "o", "\ua74a": "o", "\ua74b": "o", "\u0186": "o", "\u0254": "o",
+  "\ua740": "k", "\ua741": "k", "\u2c69": "k", "\u2c6a": "k", "\u2c63": "p", "\u1d7d": "p", "\u023a": "a", "\u2c65": "a", "\u2200": "a",
 };
+
+/** Circles in front of "KPad" that read as its O, and the "OK" button emoji. */
+const ROUND_O = /[\u2b55\u26aa\u26ab\u25cb\u25ef\u25cf\u{1f534}\u{1f535}\u{1f7e0}-\u{1f7e4}\u{1f311}-\u{1f315}\u{1fa99}](?=\ufe0f?\p{L})/gu;
+const OK_BUTTON = /\u{1f197}/gu;
+/** Any script's digit zero reads as O. */
+const ZERO_DIGITS = /[\u0660\u06f0\u07c0\u0966\u09e6\u0a66\u0ae6\u0b66\u0be6\u0c66\u0ce6\u0d66\u0e50\u0ed0\u0f20\u1040\u17e0\u1810]/gu;
+const DIRECTION_OVERRIDE = /[\u202d\u202e\u2066-\u2068]/u;
 
 /** Emoji letters: regional indicators and filled squares or circles. */
 function emojiLetter(code: number): string | null {
@@ -49,33 +59,45 @@ function emojiLetter(code: number): string | null {
 /** Folds styled and lookalike letters to plain ones, keeping spaces, punctuation and capitals. */
 function foldKeepingWords(raw: string): string {
   let out = "";
-  for (const ch of stripHiddenChars(raw).normalize("NFKD").replace(/[\p{M}\ufe0e\ufe0f]/gu, "")) {
+  const prepared = raw.replace(ROUND_O, "o").replace(OK_BUTTON, "OK").replace(ZERO_DIGITS, "0");
+  for (const ch of stripHiddenChars(prepared).normalize("NFKD").replace(/[\p{M}\ufe0e\ufe0f]/gu, "")) {
     out += LOOKALIKES[ch] ?? emojiLetter(ch.codePointAt(0)!) ?? ch;
   }
   return out;
 }
 
-const LEADING = "(?:the|real|official|my|new|get|go|buy|join|not|baby|mini|x|okx|xlayer)*";
-// Ordinary words that only start with the same letters: OK paddle, OK paddy, OK padre, OK padlock, OK padding.
-const OTHER_WORD = /^(?:dl|dy|di|de|do|re$|res$|lock|awan|ma$)/;
-const SINGLE_WORD = new RegExp("^" + LEADING + "o+k+p+a+d(.*)$");
-const SWAPPED = new Set(["kopad", "opkad", "okapd", "okpda"]);
+/** Letters before "okpad" that make another word: tokpad, wokpad, bangkokpad. Cookpad and bookpad have a double o. */
+const OTHER_START = /^(?:t|w|y|b|r|n|br|st|sm|bl|gr|tikt|bangk|reeb|springb|kap|am|vladivost|bialyst)$/;
+// Ordinary words that only start with the same letters: OK paddle, paddy, padre, padlock, padding, padel, pad thai.
+// Kept narrow, because "OKPadDex" and "OKPadDividend" use the name.
+const OTHER_WORD = /^(?:dl|dy|di(?:ng|es?$)|de[nr]s?$|dock|res?$|els?$|lock|awan|ma$|thai)/;
+const SINGLE_WORD = /^(.*?)(o+)k+p+a+d(.*)$/;
+/** Swapped letters, other letters that look the same (Q for O, "cl" for d), and the name written backwards. */
+const SWAPPED = new Set(["dapko", "kopad", "opkad", "okapd", "okpda", "qkpad", "okpacl", "okpaci"]);
 
 function wordUsesBrand(word: string): boolean {
   if (SWAPPED.has(word)) return true;
   const match = SINGLE_WORD.exec(word);
   if (!match) return false;
-  return /^d*$/.test(match[1]!) || !OTHER_WORD.test(match[1]!);
+  const [, before, os, after] = match as unknown as [string, string, string, string];
+  if (before && (os.length > 1 || OTHER_START.test(before))) return false;
+  return /^d*$/.test(after) || !OTHER_WORD.test(after);
 }
 
 /** True when text contains the OKPad name, a lookalike spelling, or the name with characters between its letters. */
 export function usesOkpadName(raw: string | null | undefined): boolean {
   if (typeof raw !== "string" || !raw) return false;
-  const folded = foldKeepingWords(raw.slice(0, 256));
+  const text = raw.slice(0, 256);
+  // "dapKO" with a direction override is shown as "OKpad".
+  if (DIRECTION_OVERRIDE.test(text) && foldedUsesBrand(foldKeepingWords(Array.from(text).reverse().join("")))) return true;
+  return foldedUsesBrand(foldKeepingWords(text));
+}
+
+function foldedUsesBrand(folded: string): boolean {
   // "$" and "@" stand for letters inside a word, but at the start they only mark a ticker or a handle.
   const chunks = folded.split(/[^\p{L}\p{N}$@]+/u).map((c) => c.replace(/^[$@]+/, "")).filter(Boolean);
   if (chunks.some((chunk) => wordUsesBrand(normalizeLabel(chunk)))) return true;
-  // "OK Pad", "O.K.Pad" and "OKPadMoon": whole neighbouring words that spell the name exactly.
+  // "OK Pad", "O.K.Pad", "OK Pad2" and "OKPadMoon": neighbouring words that spell the name from the first letter on.
   const words = chunks
     .flatMap((chunk) => chunk.split(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u))
     .map(normalizeLabel)
@@ -84,7 +106,10 @@ export function usesOkpadName(raw: string | null | undefined): boolean {
     let joined = "";
     for (let end = start; end < words.length && joined.length < BRAND.length; end += 1) {
       joined += words[end];
-      if (joined === BRAND) return true;
+      if (joined === BRAND) {
+        if (!OTHER_WORD.test(words[end + 1] ?? "") || end === start) return true;
+      } else if (joined.length > BRAND.length && joined.startsWith(BRAND) && /^o?k?pad/.test(words[end]!) && wordUsesBrand(joined)) return true;
+      // The last word must hold all of "pad": "OK Pa Dude" only happens to spell it.
     }
   }
   return false;
@@ -104,13 +129,27 @@ function hostOf(url: URL): string {
   return url.hostname.toLowerCase().replace(/\.$/, "").replace(/^(?:www|mobile|m)\./, "");
 }
 
+const SOCIAL_HOSTS = new Set(["x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com", "nitter.net", "t.me", "telegram.me", "telegram.dog"]);
+
+function decodeLoose(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /** The part of a link people read: every host label, and the account name on X and Telegram. */
 function linkUsesBrand(raw: unknown): boolean {
   const url = asUrl(raw);
   if (!url) return false;
   const host = hostOf(url);
   if (host === BRAND_DOMAIN || host.endsWith("." + BRAND_DOMAIN)) return true;
-  if (host === "x.com" || host === "twitter.com" || host === "t.me" || host === "telegram.me") {
+  // Redirects and tricks such as okpad.family@evil.example still show our address to the reader.
+  if (/okpad\.family|okpadfamily/i.test(decodeLoose(url.href.slice(url.origin.length)) + url.username + url.password)) return true;
+  // An encoded lookalike keeps its plain letters in front: xn--kpad-... is "okpad" with another letter for the O.
+  if (host.split(".").some((label) => /^xn--(?:kpad|opad|okad|okpd|okpa)-/.test(label))) return true;
+  if (SOCIAL_HOSTS.has(host)) {
     const account = (url.pathname.split("/").filter(Boolean)[0] ?? "").replace(/^@/, "");
     return account.toLowerCase() === BRAND_X_HANDLE || usesOkpadName(account);
   }

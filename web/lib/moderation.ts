@@ -56,6 +56,13 @@ export interface TokenReport {
 }
 
 export type ModerationAction = "hide" | "unhide";
+/** Everything the owner can sign. The last three carry a detail: the settings, a comment id or an image id. */
+export const OWNER_ACTIONS = ["hide", "unhide", "list", "site-control", "remove-comment", "block-image"] as const;
+export type OwnerAction = (typeof OWNER_ACTIONS)[number];
+const TOKEN_ACTIONS: ReadonlySet<string> = new Set(["hide", "unhide", "remove-comment"]);
+const DETAIL_ACTIONS: ReadonlySet<string> = new Set(["site-control", "remove-comment", "block-image"]);
+/** One line, so a detail can never add lines to the signed message. */
+const DETAIL_RE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]{1,1200}$/;
 
 export interface ModerationStore {
   /** Saves a report unless this token or this reporter already reached its cap. */
@@ -64,6 +71,9 @@ export interface ModerationStore {
   listHidden(): Promise<Address[]>;
   setHidden(token: Address, hidden: boolean): Promise<void>;
   consumeNonce(nonce: string, ttlMs: number): Promise<boolean>;
+  /** One small named document, such as the site's emergency switch. Null when it was never written. */
+  readDoc(name: string): Promise<string | null>;
+  writeDoc(name: string, text: string): Promise<void>;
 }
 
 export class ModerationError extends Error {
@@ -78,6 +88,7 @@ export class ModerationError extends Error {
 const REPORTS_KEY = "okpad:reports";
 const HIDDEN_KEY = "okpad:hidden-tokens";
 const NONCE_PREFIX = "okpad:moderation-nonce:";
+const DOC_PREFIX = "okpad:doc:";
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
 
 const TOKEN_REPORTS_PREFIX = "okpad:reports:token:";
@@ -178,6 +189,15 @@ export class UpstashModerationStore implements ModerationStore {
     const result = await this.command(["SET", NONCE_PREFIX + nonce, "1", "NX", "PX", ttlMs]);
     return result === "OK";
   }
+
+  async readDoc(name: string): Promise<string | null> {
+    const text = await this.command(["GET", DOC_PREFIX + name]);
+    return typeof text === "string" ? text : null;
+  }
+
+  async writeDoc(name: string, text: string): Promise<void> {
+    await this.command(["SET", DOC_PREFIX + name, text]);
+  }
 }
 
 export interface BlobSdkLike {
@@ -195,8 +215,8 @@ export interface BlobSdkLike {
   ): Promise<{ url: string; pathname: string }>;
   get(
     pathname: string,
-    options: { access: "private"; token: string; abortSignal?: AbortSignal },
-  ): Promise<{ stream: ReadableStream<Uint8Array>; statusCode?: number } | null>;
+    options: { access: "private"; token: string; abortSignal?: AbortSignal; useCache?: boolean },
+  ): Promise<{ stream: ReadableStream<Uint8Array> | null; statusCode?: number } | null>;
   list(options: {
     prefix?: string;
     limit?: number;
@@ -210,6 +230,7 @@ export interface BlobSdkLike {
 const BLOB_REPORTS_PREFIX = "moderation/reports/";
 const BLOB_HIDDEN_PREFIX = "moderation/hidden/";
 const BLOB_NONCE_PREFIX = "moderation/nonces/";
+const BLOB_DOC_PREFIX = "moderation/docs/";
 const REPORT_LIST_MAX_PAGES = 5;
 
 /**
@@ -338,6 +359,24 @@ export class VercelBlobModerationStore implements ModerationStore {
       throw err;
     }
   }
+
+  async readDoc(name: string): Promise<string | null> {
+    const sdk = await this.sdkLoader();
+    const res = await sdk.get(`${BLOB_DOC_PREFIX}${name}.json`, { access: "private", token: this.token, useCache: false, abortSignal: storageSignal() });
+    return res?.stream ? new Response(res.stream).text() : null;
+  }
+
+  async writeDoc(name: string, text: string): Promise<void> {
+    const sdk = await this.sdkLoader();
+    await sdk.put(`${BLOB_DOC_PREFIX}${name}.json`, text, {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: "application/json",
+      token: this.token,
+      abortSignal: storageSignal(),
+    });
+  }
 }
 
 /** In-memory store for tests only. Never used in production because it is not durable. */
@@ -368,6 +407,13 @@ export class MemoryModerationStore implements ModerationStore {
     if (this.nonces.has(nonce)) return false;
     this.nonces.add(nonce);
     return true;
+  }
+  docs = new Map<string, string>();
+  async readDoc(name: string) {
+    return this.docs.get(name) ?? null;
+  }
+  async writeDoc(name: string, text: string) {
+    this.docs.set(name, text);
   }
 }
 
@@ -420,16 +466,18 @@ export function buildReport(input: { tokenAddress: unknown; reason: unknown; det
 }
 
 export function buildModerationMessage(p: {
-  action: ModerationAction | "list";
+  action: OwnerAction;
   tokenAddress: string;
   timestamp: number;
   nonce: string;
+  detail?: string;
 }): string {
   return [
     "OKPad Moderation",
     "Domain: " + MODERATION_DOMAIN,
     "Action: " + p.action,
     "Token: " + (p.tokenAddress ? getAddress(p.tokenAddress) : "none"),
+    ...(p.detail ? ["Detail: " + p.detail] : []),
     "Timestamp: " + p.timestamp,
     "Nonce: " + p.nonce,
   ].join("\n");
@@ -441,6 +489,7 @@ export interface SignedModerationRequest {
   timestamp: unknown;
   nonce: unknown;
   signature: unknown;
+  detail?: unknown;
 }
 
 const NONCE_RE = /^[a-zA-Z0-9_-]{8,64}$/;
@@ -454,11 +503,18 @@ export async function verifyOwnerRequest(
   req: SignedModerationRequest,
   store: ModerationStore,
   nowMs = Date.now(),
-): Promise<{ action: ModerationAction | "list"; tokenAddress: Address | null }> {
-  const action = req.action;
-  if (action !== "hide" && action !== "unhide" && action !== "list") throw new ModerationError("Unknown action");
+  /** Only tests pass another wallet. */
+  owner: Address = MODERATION_OWNER,
+): Promise<{ action: OwnerAction; tokenAddress: Address | null; detail: string }> {
+  const action = OWNER_ACTIONS.find((name) => name === req.action);
+  if (!action) throw new ModerationError("Unknown action");
+  let detail = "";
+  if (DETAIL_ACTIONS.has(action)) {
+    if (typeof req.detail !== "string" || !DETAIL_RE.test(req.detail)) throw new ModerationError("Invalid detail");
+    detail = req.detail;
+  }
   let tokenAddress: Address | null = null;
-  if (action !== "list") {
+  if (TOKEN_ACTIONS.has(action)) {
     if (typeof req.tokenAddress !== "string" || !isAddress(req.tokenAddress)) throw new ModerationError("Invalid token address");
     tokenAddress = getAddress(req.tokenAddress);
   }
@@ -473,17 +529,18 @@ export async function verifyOwnerRequest(
     tokenAddress: tokenAddress ?? "",
     timestamp: req.timestamp as number,
     nonce: req.nonce,
+    detail,
   });
   let ok = false;
   try {
-    ok = await verifyMessage({ address: MODERATION_OWNER, message, signature: req.signature as Hex });
+    ok = await verifyMessage({ address: owner, message, signature: req.signature as Hex });
   } catch {
     ok = false;
   }
   if (!ok) throw new ModerationError("Only the OKPad owner wallet can do this", 403);
   const fresh = await store.consumeNonce(req.nonce, MODERATION_REPLAY_WINDOW_MS * 2);
   if (!fresh) throw new ModerationError("This signature was already used", 409);
-  return { action, tokenAddress };
+  return { action, tokenAddress, detail };
 }
 
 let hiddenCache: { value: Set<string>; expires: number } | null = null;

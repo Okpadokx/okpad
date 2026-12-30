@@ -4,9 +4,9 @@ import {
   isAddress,
   type Address,
 } from "viem";
-import { erc20Abi, multicall3Abi } from "./abi";
+import { erc20Abi } from "./abi";
 import type { ChainKey } from "./chains";
-import { MULTICALL3, ZERO_ADDRESS } from "./config";
+import { ZERO_ADDRESS } from "./config";
 import {
   DEFAULT_TIMEFRAME,
   computeTopHolders,
@@ -24,7 +24,8 @@ import {
   type Timeframe,
   type TokenHolder,
 } from "./marketDataParsers";
-import { getPublicClient, priceFromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
+import { getPublicClient, multicall, priceFromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
+import { SlidingWindowIpRateLimiter } from "./rpcGuard";
 import { CURRENT_SUITE, findSuite, type ProtocolSuite } from "./suites";
 import { trimCache } from "./trimCache";
 
@@ -77,7 +78,11 @@ const GT_HEADERS = {
 };
 const FETCH_TIMEOUT_MS = 3_000;
 const STATS_FRESH_MS = 30_000;
-const STATS_STALE_MS = 180_000;
+/** Figures for 24 hours stay useful for a while when GeckoTerminal is down or busy. */
+const STATS_KEEP_MS = 30 * 60_000;
+const POOLS_PER_CALL = 30;
+const MAX_POOL_CALLS = 3;
+const MAX_POOL_STATS = 20_000;
 const DETAIL_FRESH_MS = 20_000;
 const DETAIL_STALE_MS = 180_000;
 const HOLDERS_FRESH_MS = 30_000;
@@ -86,6 +91,7 @@ const PAYLOAD_FRESH_MS = 15_000;
 const PAYLOAD_STALE_MS = 120_000;
 const LOG_CHUNK_SIZE = 100n;
 const MAX_HOLDER_LOG_CHUNKS = 10;
+const MAX_HOLDER_READS = 1_500;
 
 type CacheEntry<T> = {
   value: T;
@@ -93,8 +99,9 @@ type CacheEntry<T> = {
   staleUntil: number;
 };
 
-const statsCache = new Map<string, CacheEntry<Record<string, PoolMarketStats>>>();
-const statsInflight = new Map<string, Promise<Record<string, PoolMarketStats>>>();
+/** Last answer for each pool. `stats` is null when GeckoTerminal does not list the pool. */
+const poolStats = new Map<string, { stats: PoolMarketStats | null; at: number }>();
+const poolStatsInflight = new Map<string, Promise<void>>();
 const ohlcvCache = new Map<string, CacheEntry<OhlcvCandle[]>>();
 const ohlcvInflight = new Map<string, Promise<OhlcvCandle[]>>();
 const tradesCache = new Map<string, CacheEntry<MarketTrade[]>>();
@@ -140,8 +147,14 @@ export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): 
 const GT_COOLDOWN_MS = 20_000;
 let gtPausedUntil = 0;
 
+/**
+ * GeckoTerminal's free tier allows about 30 requests a minute for one address. All callers share this
+ * budget, so opening thousands of token pages cannot get the whole site blocked there.
+ */
+const gtBudget = new SlidingWindowIpRateLimiter(25, 60_000, 1);
+
 async function fetchJson(url: string): Promise<unknown | null> {
-  if (Date.now() < gtPausedUntil) return null;
+  if (Date.now() < gtPausedUntil || !gtBudget.allow("all").allowed) return null;
   try {
     const res = await fetch(url, {
       headers: GT_HEADERS,
@@ -183,12 +196,11 @@ async function cachedFetch<T>(
         cache.set(key, { value: result, freshUntil: stamped + freshMs, staleUntil: stamped + staleMs });
         return result;
       }
-      if (cached && cached.staleUntil > Date.now()) return cached.value;
-      return fallback;
+      // Old data is better than an empty chart while the source is down or our budget is used up.
+      return cached ? cached.value : fallback;
     })
     .catch(() => {
-      if (cached && cached.staleUntil > Date.now()) return cached.value;
-      return fallback;
+      return cached ? cached.value : fallback;
     })
     .finally(() => {
       inflight.delete(key);
@@ -202,40 +214,56 @@ async function cachedFetch<T>(
   return task;
 }
 
+/**
+ * 24 hour figures by pool. Pools are asked for in the order given, a few calls at a time, so with thousands
+ * of tokens the later ones follow on the next refreshes. Pools without an answer yet are left out.
+ */
 export async function fetchPoolsMarketStats(
   chainKey: ChainKey,
-  pools: Address[],
+  pools: readonly Address[],
 ): Promise<Record<string, PoolMarketStats>> {
   if (chainKey !== "mainnet" || pools.length === 0) return {};
-  const normalized = [...new Set(pools.map((p) => p.toLowerCase()).filter((p) => isAddress(p)))].sort();
-  if (normalized.length === 0) return {};
-  const cacheKey = `${chainKey}:${normalized.join(",")}`;
-  return cachedFetch(
-    cacheKey,
-    statsCache,
-    statsInflight,
-    STATS_FRESH_MS,
-    STATS_STALE_MS,
-    async () => {
-      const batches: string[][] = [];
-      for (let i = 0; i < normalized.length; i += 30) {
-        batches.push(normalized.slice(i, i + 30));
-      }
-      const responses = await Promise.all(
-        batches.map((batch) => fetchJson(`${GT_BASE}/pools/multi/${batch.join(",")}`)),
-      );
-      const merged: Record<string, PoolMarketStats> = {};
-      let anyOk = false;
-      for (const json of responses) {
-        if (json) {
-          anyOk = true;
-          Object.assign(merged, parseMultiPoolsResponse(json));
-        }
-      }
-      return anyOk ? merged : null;
-    },
-    {},
-  );
+  const wanted = [...new Set(pools.map((p) => p.toLowerCase()).filter((p) => isAddress(p)))];
+  const now = Date.now();
+  const due = wanted.filter((pool) => (poolStats.get(pool)?.at ?? 0) + STATS_FRESH_MS <= now);
+  const waiting: Promise<void>[] = [];
+  const fresh = due.filter((pool) => {
+    const pending = poolStatsInflight.get(pool);
+    if (pending) waiting.push(pending);
+    return !pending;
+  });
+  for (let i = 0; i < fresh.length && i < POOLS_PER_CALL * MAX_POOL_CALLS; i += POOLS_PER_CALL) {
+    const batch = fresh.slice(i, i + POOLS_PER_CALL);
+    const task = readPoolStats(batch).finally(() => {
+      for (const pool of batch) poolStatsInflight.delete(pool);
+    });
+    for (const pool of batch) poolStatsInflight.set(pool, task);
+    waiting.push(task);
+  }
+  await Promise.all(waiting);
+  const out: Record<string, PoolMarketStats> = {};
+  for (const pool of wanted) {
+    const entry = poolStats.get(pool);
+    if (entry?.stats && entry.at + STATS_KEEP_MS > Date.now()) out[pool] = entry.stats;
+  }
+  return out;
+}
+
+/** When a pool was last asked for, so callers can put the ones that waited longest first. */
+export function poolStatsReadAt(pool: string): number {
+  return poolStats.get(pool.toLowerCase())?.at ?? 0;
+}
+
+async function readPoolStats(batch: string[]): Promise<void> {
+  const json = await fetchJson(`${GT_BASE}/pools/multi/${batch.join(",")}`);
+  if (!json) return;
+  const parsed = parseMultiPoolsResponse(json);
+  const at = Date.now();
+  for (const pool of batch) {
+    poolStats.delete(pool);
+    poolStats.set(pool, { stats: parsed[pool] ?? null, at });
+  }
+  while (poolStats.size > MAX_POOL_STATS) poolStats.delete(poolStats.keys().next().value!);
 }
 
 export async function fetchPoolOhlcv(
@@ -489,23 +517,17 @@ export async function readTokenHoldersFull(
         }
       }
 
-      const addresses = [...candidateMap.values()];
+      // A token spammed to thousands of wallets still costs a fixed number of reads.
+      if (candidateMap.size > MAX_HOLDER_READS) complete = false;
+      const addresses = [...candidateMap.values()].slice(0, MAX_HOLDER_READS);
       if (addresses.length === 0) return { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false };
 
       const calls = addresses.map((address) => ({
         target: token.address,
-        allowFailure: true,
         callData: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [address] }),
       }));
 
-      const mcRows = (await client
-        .readContract({
-          address: MULTICALL3,
-          abi: multicall3Abi,
-          functionName: "aggregate3",
-          args: [calls],
-        })
-        .catch(() => [])) as Array<{ success: boolean; returnData: `0x${string}` }>;
+      const mcRows = await multicall(client, calls);
 
       const balances: Array<{ address: Address; balance: bigint }> = [];
       mcRows.forEach((row, idx) => {
@@ -533,6 +555,9 @@ export async function readTokenHoldersFull(
     { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false },
   );
 }
+
+/** New market reads one server instance starts per minute, for all visitors together. */
+const marketBudget = new SlidingWindowIpRateLimiter(90, 60_000, 1);
 
 async function buildTokenMarketData(
   chainKey: ChainKey,
@@ -606,6 +631,12 @@ export async function getTokenMarketData(
   if (pending) {
     if (cached && cached.staleUntil > now) return cached.value;
     return pending;
+  }
+
+  // A cold token page costs about 14 chain reads. Under a flood of different tokens, answer from what is known.
+  if (!marketBudget.allow("all").allowed) {
+    if (cached) return cached.value;
+    throw new Error("Market data is busy right now");
   }
 
   const task = buildTokenMarketData(chainKey, token, timeframe)

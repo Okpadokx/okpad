@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAddress, isAddress } from "viem";
 import {
   CommentValidationError,
-  getDefaultCommentStore,
+  commentsChanged,
+  readComments,
   verifyAndStoreComment,
   type CommentSubmission,
 } from "@/lib/comments";
@@ -11,13 +12,13 @@ import { isSameSiteRequest, readLimitedText } from "@/lib/requestGuard";
 import { extractClientIp } from "@/lib/rpcGuard";
 import { SharedRateLimiter } from "@/lib/sharedRateLimit";
 import { isHiddenExploreToken, isImpersonationToken } from "@/lib/config";
-import { getLaunchSnapshot } from "@/lib/snapshotCache";
+import { findToken, readCachedLaunchSnapshotFull } from "@/lib/snapshotCache";
 
 /** Impersonation tokens have no public token page, so they take no comments. Unknown tokens are left to the usual checks. */
 async function isImpersonationAddress(address: string): Promise<boolean> {
   if (isImpersonationToken({ address })) return true;
   try {
-    const snapshot = await getLaunchSnapshot("mainnet");
+    const snapshot = await readCachedLaunchSnapshotFull("mainnet");
     const row = snapshot.tokens.find((token) => token.address.toLowerCase() === address.toLowerCase());
     return row ? isImpersonationToken(row) : false;
   } catch {
@@ -33,6 +34,10 @@ const MAX_REQUEST_BYTES = 8192;
 const COMMENT_POST_RATE_LIMIT = 10;
 const COMMENT_POST_WINDOW_MS = 60_000;
 const commentPostRateLimiter = new SharedRateLimiter("comments", COMMENT_POST_RATE_LIMIT, COMMENT_POST_WINDOW_MS);
+
+/** New wallets are free, so limits per wallet or address do not stop a spammer with many of both. */
+const tokenLimiter = new SharedRateLimiter("comments-token", 30, 10 * 60_000);
+const everyone = new SharedRateLimiter("comments-all", 600, 60 * 60_000);
 
 const SECURITY_HEADERS = {
   "Cache-Control": "no-store",
@@ -56,11 +61,18 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const store = getDefaultCommentStore();
-    const comments = await store.list(tokenAddress, limit);
+    // Made-up addresses stop here, before they cost a storage read.
+    const { snapshot, check } = await findToken("mainnet", tokenAddress);
+    if (!snapshot.token) {
+      return NextResponse.json(
+        { error: check === "unsure" ? "Could not check this token. Try again in a minute" : "Token not found" },
+        { status: check === "unsure" ? 503 : 404, headers: SECURITY_HEADERS },
+      );
+    }
+    const comments = await readComments(tokenAddress, limit);
     return NextResponse.json(
       { token: tokenAddress, comments },
-      { status: 200, headers: SECURITY_HEADERS },
+      { status: 200, headers: { ...SECURITY_HEADERS, "Cache-Control": "public, max-age=0, s-maxage=10, stale-while-revalidate=30" } },
     );
   } catch {
     return NextResponse.json(
@@ -123,7 +135,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Could not check this token. Try again in a minute" }, { status: 503, headers: SECURITY_HEADERS });
       }
     }
-    const comment = await verifyAndStoreComment(payload);
+    const comment = await verifyAndStoreComment(payload, undefined, async () => {
+      if (!(await tokenLimiter.allow(String(payload.tokenAddress).toLowerCase())) || !(await everyone.allow("all"))) {
+        throw new CommentValidationError("This token gets many comments right now. Try again in a few minutes.", 429);
+      }
+    });
+    commentsChanged(comment.tokenAddress);
     return NextResponse.json(
       { comment },
       { status: 201, headers: SECURITY_HEADERS },

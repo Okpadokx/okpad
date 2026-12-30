@@ -51,7 +51,7 @@ import {
   type TokenRow,
   type TradeTapeItem,
 } from "@/lib/rpc";
-import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { fetchWalletSnapshot } from "@/lib/snapshotClient";
 import { signOkpadMessage } from "@/lib/txGuard";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 import { CHAINS } from "@/lib/chains";
@@ -113,7 +113,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     (async () => {
       try {
         const [state, okb] = await Promise.all([
-          fetchLaunchSnapshot(wallet.chainKey).catch(() => readLaunchpadState(wallet.chainKey)),
+          fetchWalletSnapshot(wallet.chainKey, address).catch(() => readLaunchpadState(wallet.chainKey)),
           readOkbBalance(wallet.chainKey, address).catch(() => null),
         ]);
         if (cancelled) return;
