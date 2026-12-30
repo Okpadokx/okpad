@@ -225,6 +225,17 @@ test("launch --dry-run emits calldata identical to SDK encodeLaunchQuotedCall", 
   assert.equal(decoded.args[8], 100);
 });
 
+const SALT = "0x" + "11".repeat(32);
+
+test("launch uses a new random salt each time unless one is given", async () => {
+  const args = ["launch", "--dry-run", "--name", "A", "--symbol", "A", "--json"];
+  const [one, two] = [json(await run(args)), json(await run(args))];
+  assert.match(one.params.salt, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(one.params.salt, two.params.salt);
+  assert.ok(!/^0x0+$/.test(one.params.salt));
+  assert.equal(json(await run([...args, "--salt", SALT])).params.salt, SALT);
+});
+
 test("launch --dry-run resolves quote symbols and adds the initial OKB buy to value", async () => {
   const okb = json(await run(["launch", "--dry-run", "--name", "A", "--symbol", "A", "--initial-okb-buy-wei", "5000000000000000", "--json"]));
   assert.equal(okb.transaction.value, (LAUNCH_FEE_WEI + 5000000000000000n).toString());
@@ -232,9 +243,9 @@ test("launch --dry-run resolves quote symbols and adds the initial OKB buy to va
   assert.equal(usdc.params.quote.toLowerCase(), A.USDC.toLowerCase());
   assert.equal(usdc.params.quoteSymbol, "USDC");
   assert.equal(usdc.transaction.value, LAUNCH_FEE_WEI.toString());
-  const byAddr = json(await run(["launch", "--dry-run", "--name", "A", "--symbol", "A", "--quote", A.USDC.toLowerCase(), "--json"]));
+  const byAddr = json(await run(["launch", "--dry-run", "--name", "A", "--symbol", "A", "--quote", A.USDC.toLowerCase(), "--salt", SALT, "--json"]));
   assert.equal(byAddr.params.quote.toLowerCase(), A.USDC.toLowerCase());
-  const noBuy = json(await run(["launch", "--dry-run", "--name", "A", "--symbol", "A", "--quote", "USDC", "--json"]));
+  const noBuy = json(await run(["launch", "--dry-run", "--name", "A", "--symbol", "A", "--quote", "USDC", "--salt", SALT, "--json"]));
   assert.equal(byAddr.transaction.data, noBuy.transaction.data);
 });
 

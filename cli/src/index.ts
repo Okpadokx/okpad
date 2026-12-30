@@ -49,7 +49,7 @@ v2-validate options:
 launch options (dry-run only; the CLI never signs or broadcasts):
   --metadata-uri <uri>         Token metadata URI (default empty)
   --preset <0|1|2>             Starting market-cap preset (default 0)
-  --salt <bytes32>             CREATE2 salt (default 0x00..00)
+  --salt <bytes32>             CREATE2 salt (default: random)
   --quote <symbol|address>     Quote asset (default OKB)
   --extra-tax-bps <n>          Extra tax, 0..500 bps (default 0)
   --fee-recipient <address>    Fee recipient (default: the creator)
