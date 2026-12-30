@@ -32,8 +32,8 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function ReferralsPage() {
-  const { tx } = serverText();
+export default async function ReferralsPage() {
+  const { tx } = await serverText();
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title={tx(en.referrals_page.referrals)} />

@@ -4,8 +4,8 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { en } from "@/messages/en";
 import { serverText } from "@/lib/i18n/server";
 
-export default function LeaderboardPage() {
-  const { tx } = serverText();
+export default async function LeaderboardPage() {
+  const { tx } = await serverText();
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title={tx(en.LaunchApp.leaderboard)} />

@@ -3,8 +3,8 @@ import { T } from "@/components/T";
 import { en } from "@/messages/en";
 import { serverText } from "@/lib/i18n/server";
 
-export default function TokenNotFound() {
-  const { tx } = serverText();
+export default async function TokenNotFound() {
+  const { tx } = await serverText();
   return (
     <NotFoundPage title={tx(en.token_address_notfound.noOkpadTokenAtThis)}>
       <p><T k="token_address_notfound.checkThatTheWholeAddress" /></p>

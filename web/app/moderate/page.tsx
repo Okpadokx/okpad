@@ -15,8 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function ModeratePage() {
-  const { tx } = serverText();
+export default async function ModeratePage() {
+  const { tx } = await serverText();
   return (
     <div className="min-h-screen">
       <SiteHeader title={tx(en.moderate_page.moderation)} />

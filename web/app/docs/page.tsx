@@ -132,8 +132,8 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-function Sub({ title, children }: { title: string; children: ReactNode }) {
-  const { tx } = serverText();
+async function Sub({ title, children }: { title: string; children: ReactNode }) {
+  const { tx } = await serverText();
   return (
     <div className="min-w-0">
       <h3 className="font-display text-base font-semibold text-ink">{tx(title)}</h3>
@@ -144,8 +144,8 @@ function Sub({ title, children }: { title: string; children: ReactNode }) {
 
 const P = ({ children }: { children: ReactNode }) => <p className="max-w-prose text-mute">{children}</p>;
 
-function List({ items }: { items: ReactNode[] }) {
-  const { tx } = serverText();
+async function List({ items }: { items: ReactNode[] }) {
+  const { tx } = await serverText();
   return (
     <ul className="max-w-prose list-disc space-y-2 pl-5 text-mute marker:text-mute/60">
       {items.map((item, i) => (
@@ -170,8 +170,8 @@ const STEPS: { title: string; body: ReactNode }[] = [
   { title: en.docs_page.checkAndConfirm, body: en.docs_page.yourWalletShowsOneTransaction },
 ];
 
-export default function DocsPage() {
-  const { tx } = serverText();
+export default async function DocsPage() {
+  const { tx } = await serverText();
   const address = (value: string) => "https://www.oklink.com/xlayer/address/" + value;
   return (
     <div data-docs-page="" className="min-h-screen bg-paper text-ink">

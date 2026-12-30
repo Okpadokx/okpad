@@ -84,8 +84,8 @@ function Pattern({ address }: { address: string }) {
   );
 }
 
-function Card({ token, art, address }: { token: TokenRow | null; art: string | null; address: string }) {
-  const { tx } = serverText();
+async function Card({ token, art, address }: { token: TokenRow | null; art: string | null; address: string }) {
+  const { tx } = await serverText();
   const name = token ? cut(token.name || token.symbol, 34) : tx(en.token_address_opengraphimage.tokenOnOkpad);
   const cap = !token
     ? null

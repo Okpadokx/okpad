@@ -11,8 +11,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: translateText(await requestLocale(), `Page not found | ${APP_NAME}`) };
 }
 
-export default function NotFound() {
-  const { tx } = serverText();
+export default async function NotFound() {
+  const { tx } = await serverText();
   return (
     <NotFoundPage title={tx(en.notfound.thisPageDoesnTExist)}>
       <p><T k="notfound.theLinkMayBeOld" /></p>

@@ -33,8 +33,10 @@ export type ServerText = {
  * Text helpers for server components. The root layout calls rememberRequestLocale first.
  * Only use this while rendering on the server.
  */
-export function serverText(): ServerText {
-  const locale = localeBox().locale;
+export async function serverText(): Promise<ServerText> {
+  // Read the request header directly. The root layout and the page can render at the same time,
+  // so a value the layout stores may not be set yet when the page asks for its text.
+  const locale = await requestLocale();
   return {
     locale,
     t: (key, vars) => translate(locale, key, vars),

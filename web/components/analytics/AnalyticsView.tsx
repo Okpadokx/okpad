@@ -51,7 +51,7 @@ export function AnalyticsView() {
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-2xl">
           <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]"><T k="LaunchApp.analytics" /></h1>
-          <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope"><T k="analytics_AnalyticsView.everythingLaunchedAndTradedOn" vars={{ v0: CONTRACTS_NAME, v1: Number(CURRENT_SUITE.deployBlock).toLocaleString("en-US") }} parts={{ t0: <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", CURRENT_SUITE.factory)} target="_blank" rel="noopener noreferrer">{CONTRACTS_NAME}</a> }} /></p>
+          <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope"><T k="analytics_AnalyticsView.everythingLaunchedAndTradedOn" vars={{ v0: tx(CONTRACTS_NAME), v1: Number(CURRENT_SUITE.deployBlock).toLocaleString("en-US") }} parts={{ t0: <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", CURRENT_SUITE.factory)} target="_blank" rel="noopener noreferrer">{tx(CONTRACTS_NAME)}</a> }} /></p>
         </div>
         <div className="flex items-center gap-3">
           {data?.updatedAt ? <span className="text-xs text-mute"><T k="analytics_AnalyticsView.updated" vars={{ v0: formatTimestamp(data.updatedAt) }} /></span> : null}

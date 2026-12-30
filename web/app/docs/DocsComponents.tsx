@@ -179,7 +179,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
               <tr key={c.name} className="align-top">
                 <td className="py-4 pr-4">
                   <div className="text-sm font-medium text-ink">{c.name}</div>
-                  <div className="mt-1 text-xs leading-relaxed text-mute">{c.role}</div>
+                  <div className="mt-1 text-xs leading-relaxed text-mute">{tx(c.role)}</div>
                 </td>
                 <td className="py-4 pl-4">
                   <code className="tabular block break-all text-xs leading-5 text-ink">
@@ -218,7 +218,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-ink">{c.name}</div>
-                <div className="mt-0.5 text-xs leading-relaxed text-mute">{c.role}</div>
+                <div className="mt-0.5 text-xs leading-relaxed text-mute">{tx(c.role)}</div>
               </div>
               <CopyButton
                 value={c.address}

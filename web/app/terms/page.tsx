@@ -107,8 +107,8 @@ const sections: LegalSection[] = [
   },
 ];
 
-export default function TermsPage() {
-  const { tx } = serverText();
+export default async function TermsPage() {
+  const { tx } = await serverText();
   return (
     <LegalPage
       title={tx(en.privacy_page.termsOfUse)}
