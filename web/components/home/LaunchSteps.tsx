@@ -27,7 +27,7 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
       <ol className="mt-5 grid gap-5 md:grid-cols-3 md:gap-8">
         {steps.map((step, i) => (
           <li key={step.title} className="flex gap-3.5 md:block">
-            <span aria-hidden="true" className="font-display text-2xl font-semibold leading-7 text-emerald">
+            <span aria-hidden="true" className="font-display text-2xl font-extrabold leading-7 text-cta">
               {i + 1}
             </span>
             <div className="md:mt-1.5">

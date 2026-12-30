@@ -331,7 +331,7 @@ export default function LaunchApp({
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "bg-cta font-semibold text-cta-ink hover:bg-cta-hover" : "text-mute hover:bg-white/[0.04] hover:text-ink"}`}
+                className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-cta decoration-2 underline-offset-[6px]" : "font-medium text-mute hover:text-ink"}`}
               >
                 {item.label}
               </button>
@@ -489,7 +489,7 @@ export default function LaunchApp({
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-[#00E38A]" : "text-mute"}`}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-cta" : "text-mute"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
               {item.label}
