@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { aggregateExploreTokens } from "../config.ts";
-import { TOP_TRADERS_SINCE, rankTopTraders } from "../topTraders.ts";
+import { TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE, rankTopTraders } from "../topTraders.ts";
 
 const OKP = "0xa8bF4f24A2462EEa648c24f2Dd6c371585Bb0000";
 const OKP_META =
@@ -91,4 +91,20 @@ test("Top Traders reset does not change aggregate inputs: impersonation tokens s
 test("Top Traders cutoff is the fixed reset time", () => {
   assert.equal(TOP_TRADERS_SINCE, 1798589800);
   assert.equal(new Date(TOP_TRADERS_SINCE * 1000).toISOString(), "2026-12-30T00:16:40.000Z");
+});
+
+test("Top Traders: the deployer and keeper wallets are never ranked, even after the cutoff", () => {
+  const deployer = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A";
+  const keeper = "0xCAFeE20bDAa14bF896edcecE97C63b22F0eCddEd";
+  assert.ok(TOP_TRADERS_EXCLUDED_WALLETS.has(deployer.toLowerCase()));
+  assert.ok(TOP_TRADERS_EXCLUDED_WALLETS.has(keeper.toLowerCase()));
+  const rows = rankTopTraders(
+    [
+      { token: REAL, trader: deployer, okb: 50n, timestamp: after },
+      { token: REAL, trader: keeper.toLowerCase(), okb: 40n, timestamp: after + 86400 },
+      { token: REAL, trader: ALICE, okb: 1n, timestamp: after },
+    ],
+    tokens,
+  );
+  assert.deepEqual(rows, [{ address: ALICE.toLowerCase(), volume: 1n }]);
 });
