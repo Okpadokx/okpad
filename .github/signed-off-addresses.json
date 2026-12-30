@@ -1,0 +1,242 @@
+{
+  "readme": "Signed-off addresses. CI fails when an address in the code differs from this file. Only change it when the owner has checked every new address on the explorer. Update: node scripts/ci/address-guard.mjs --write",
+  "chainId": 196,
+  "version": "1.5",
+  "sourceCommit": "35af583ec8389d10fd8cb3d655cd9208bee93ebe",
+  "launchpadTokenCreationCodeSha256": "b95dfe8dc5420f9aa6ffc9e96b64e908e888b78207fccbfea54f8d0372919ed2",
+  "roles": {
+    "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+    "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
+    "buybackExecutor": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+    "mainToken": "0x0000000000000000000000000000000000000000",
+    "FeeRouter": "0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a",
+    "LpLocker": "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060",
+    "DirectLaunchFactory": "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
+    "LaunchpadTokenDeployer": "0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189",
+    "TaxRouter": "0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621",
+    "HolderDividendFactory": "0x874383527c3d2a4284F0CeC661631B8ef2452661",
+    "HolderDividendPool": "0xFA7d22B5df7Da9250552715D381dcBd3F4710a33"
+  },
+  "files": {
+    "cli/src/commands.ts": {
+      "addresses": 1,
+      "sha256": "0b035a6e9fdc18c7c68a425dec79e35afaa3b8df716663fedd32abd78335bc00"
+    },
+    "contracts/script/DeployMainnet.s.sol": {
+      "addresses": 63,
+      "sha256": "8dedf4c33ced2bef6c3d0dc2f10dd1ffdfcd954118f01e41216011d97e93163e"
+    },
+    "contracts/script/DeployOKPadV2.s.sol": {
+      "addresses": 8,
+      "sha256": "ecabb3d80606e8504a076672c0c69256ba81f1016572debd60bc9556351d3dbe"
+    },
+    "contracts/script/VerifyMainnet196.s.sol": {
+      "addresses": 3,
+      "sha256": "c2f1ee52a099dbd26009ce6eda7ecad00300e2227086b60006dd66cf7f1c9d70"
+    },
+    "contracts/script/VerifyMainnetE2E.s.sol": {
+      "addresses": 4,
+      "sha256": "f993ba1f94533e4c3905df2c2c3b1727608eb9b3dc16768e458bc31318d3688f"
+    },
+    "deployments/xlayer-196-live-tests.json": {
+      "addresses": 32,
+      "sha256": "d4efbe83cabcf3e1acc62a640013cbbe88ec8c65c3b3219b4f7abe7ba56bdb97"
+    },
+    "deployments/xlayer-196-quotes.json": {
+      "addresses": 58,
+      "sha256": "d71d86f425ad2c24d43317c6d4e32ae6414bb10c9aeee01ccfb34e3dcd36a4bd"
+    },
+    "deployments/xlayer-196.json": {
+      "addresses": 114,
+      "sha256": "fe08bc0b7328e372d102f53614b6bde27a04eac69327296fba986b961371f96e"
+    },
+    "examples/02-prepare-launch-calldata.mjs": {
+      "addresses": 1,
+      "sha256": "9d1796033c85f6b024a3fe66ead0eb5f3e0129d41d0126657bbc7fdc70fe8e49"
+    },
+    "indexer/config.yaml": {
+      "addresses": 5,
+      "sha256": "e2c8b06b092fae02ab373e5a31e102fb5ace75f1b3b26af6874843ee3d3e3e6a"
+    },
+    "indexer/src/config.ts": {
+      "addresses": 6,
+      "sha256": "e563409bc15da2b9b8087dadd3f8538ac3bc38eda0a19c41bb39894984ee34d9"
+    },
+    "indexer/src/handlers.ts": {
+      "addresses": 4,
+      "sha256": "7079c4dab639b572bd810ce2555f8d95081e4fbeeef533aaa0b10b08cceadf61"
+    },
+    "keeper/quote-prices.snapshot.json": {
+      "addresses": 30,
+      "sha256": "3d84a5b06400357887a8474f28a12c071de6b6ee1cddddc6a8ecce9f265f894f"
+    },
+    "keeper/src/adapters.ts": {
+      "addresses": 1,
+      "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
+    },
+    "keeper/src/autoAdapter.ts": {
+      "addresses": 3,
+      "sha256": "57677900086bf58dbb79dd3dd94d8586b34886e17d44d0b3aa8792e784fdb4cc"
+    },
+    "keeper/src/config.ts": {
+      "addresses": 8,
+      "sha256": "70a095e033cddd486a20723f26693ab8254139f166f76ce1a00caaf64d7a2cb2"
+    },
+    "keeper/src/enumerate.ts": {
+      "addresses": 1,
+      "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
+    },
+    "keeper/src/holders.ts": {
+      "addresses": 3,
+      "sha256": "a44a0bc31e0bb2434c6a04edcebb9643eed35dbc8dc1e314d33a61680dff80dc"
+    },
+    "keeper/src/oracle.ts": {
+      "addresses": 17,
+      "sha256": "809273629eb2f86dad3ffc5c5c08976049632ed7132442ecc1e24f244da61979"
+    },
+    "keeper/src/thresholds.ts": {
+      "addresses": 3,
+      "sha256": "1a0d34c5323311343b24c8689a6969860659fe400cf4e5df24675b6f37ed9e1a"
+    },
+    "keeper/src/watchChain.ts": {
+      "addresses": 1,
+      "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
+    },
+    "keeper/thresholds.json": {
+      "addresses": 30,
+      "sha256": "3d84a5b06400357887a8474f28a12c071de6b6ee1cddddc6a8ecce9f265f894f"
+    },
+    "scripts/v16/deploy-v16.mjs": {
+      "addresses": 1,
+      "sha256": "1273061c4e32bdb8548005d309106cf72d9aaad212976be963b0ccafd52c6c7d"
+    },
+    "scripts/v16/handover-check.sh": {
+      "addresses": 1,
+      "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
+    },
+    "scripts/v16/quotes.json": {
+      "addresses": 58,
+      "sha256": "9896246a033e5dca459fd9713d09ab67a3c5f264e36b09f565e5f8ef7221ebd1"
+    },
+    "scripts/v16/v16-live-e2e.mjs": {
+      "addresses": 39,
+      "sha256": "4b26b37a73f149f407634f3560d9e914a45df7b4aa217fdc56c30798d67d3a64"
+    },
+    "sdk/src/addresses.ts": {
+      "addresses": 17,
+      "sha256": "96bc4c547e6ed33e6151d7046a2f175ebdb536492d78811de0ef173bbcaf26c7"
+    },
+    "sdk/src/dividends.ts": {
+      "addresses": 1,
+      "sha256": "0b035a6e9fdc18c7c68a425dec79e35afaa3b8df716663fedd32abd78335bc00"
+    },
+    "sdk/src/quotes.ts": {
+      "addresses": 27,
+      "sha256": "523f58ecdcdbbc3d3f129c54608b8a79c7180a63a00574c9d86ad9a1fc015d0e"
+    },
+    "sdk/src/v2.ts": {
+      "addresses": 6,
+      "sha256": "504c895e62884065e9b49c64ffc61ed5b398e82f5f277ee0a01919872b1f2a7c"
+    },
+    "sdk/src/vanity.ts": {
+      "addresses": 1,
+      "sha256": "766420595b5abe665af055be4cac15ea24dc217a0e8b794549a4025892284671"
+    },
+    "tokenlists/validate.mjs": {
+      "addresses": 4,
+      "sha256": "718fca00dd51ee4611d516f4aae993ca8cc043ad0f3c37339aad8f09b138e07b"
+    },
+    "tokenlists/xlayer-196.tokenlist.json": {
+      "addresses": 29,
+      "sha256": "5bf1e41a633264a4a1751d9f7d7017d44d2f2e7281edaa1188ddea89980fbfa6"
+    },
+    "web/components/LaunchApp.tsx": {
+      "addresses": 1,
+      "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
+    },
+    "web/components/TokenView.tsx": {
+      "addresses": 2,
+      "sha256": "2ee579a2a74a54ddb5f73ca986240e3c5e2e171dc7f2e3fe4210598c73cd6b92"
+    },
+    "web/lib/buyback.ts": {
+      "addresses": 1,
+      "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
+    },
+    "web/lib/chains.ts": {
+      "addresses": 5,
+      "sha256": "5cc684ada2c8d9b1eb3f26558ad2d4df81a7de86f4344cbd9904ba9ebf6091c8"
+    },
+    "web/lib/comments.ts": {
+      "addresses": 1,
+      "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
+    },
+    "web/lib/config.ts": {
+      "addresses": 28,
+      "sha256": "c2626d2a7d12192879a9cb21d9cca93b1ea642677fe7de3dcd4b05a0cd2b5f27"
+    },
+    "web/lib/copycat.ts": {
+      "addresses": 11,
+      "sha256": "64730505544403938e7a046585ea6d6999100f9bea5c6573af6d37482f854ea7"
+    },
+    "web/lib/impersonation.ts": {
+      "addresses": 1,
+      "sha256": "94251dea423a82003914119e4ddff579415801b4d4ed4094b3ab30c3bfabafb7"
+    },
+    "web/lib/marketDataParsers.ts": {
+      "addresses": 3,
+      "sha256": "7de04d57ac37816bb60a7b27501d87beebf8c0eafadbc3a9ab8d240e8d62de74"
+    },
+    "web/lib/metrics/service.ts": {
+      "addresses": 2,
+      "sha256": "2a509bc83500d90823c4106205cfbd20338235ce708ae6af5e877944afd74997"
+    },
+    "web/lib/moderation.ts": {
+      "addresses": 1,
+      "sha256": "ea42773b652259f3e26580d26a537d6a639e09612c934ac84d4f0c8fcbfac55c"
+    },
+    "web/lib/prices.ts": {
+      "addresses": 5,
+      "sha256": "02178a5e5d1c459ded425ba1ef6bbcd59a8eceb3d4339d4645c5c2f2707a4457"
+    },
+    "web/lib/quotes.ts": {
+      "addresses": 29,
+      "sha256": "76c29d8c616711c098460255bae92c43dd88754a66daad7e6e9bb4df1b95ec52"
+    },
+    "web/lib/referrals.ts": {
+      "addresses": 4,
+      "sha256": "48d46d3f499d243c2dd6f2375b437b330580e9079b97bbe085a3e1ac01dd7e02"
+    },
+    "web/lib/rpc.ts": {
+      "addresses": 7,
+      "sha256": "98960c2df03ee452eb76df3672a87b640be29d921157b23ccbc3f9abcafa0cc2"
+    },
+    "web/lib/suites.ts": {
+      "addresses": 5,
+      "sha256": "e2c8b06b092fae02ab373e5a31e102fb5ace75f1b3b26af6874843ee3d3e3e6a"
+    },
+    "web/lib/topTraders.ts": {
+      "addresses": 11,
+      "sha256": "a9d3516a2a9455d2995e0d75e75f1fbc77dc3c7195908d38d3f87f61b95e45f2"
+    },
+    "web/lib/trade.ts": {
+      "addresses": 2,
+      "sha256": "9489df5beb404412dff08ddc1502408af1bed57ae49b60c897ce26634c484237"
+    },
+    "web/lib/tradeMath.ts": {
+      "addresses": 1,
+      "sha256": "2429d19bfbda56927e9a879f9913e4bc1ea69c415d7a2f5b16c70187837aebf1"
+    },
+    "web/lib/vanity.ts": {
+      "addresses": 1,
+      "sha256": "766420595b5abe665af055be4cac15ea24dc217a0e8b794549a4025892284671"
+    },
+    "web/public/llms.txt": {
+      "addresses": 11,
+      "sha256": "7ab82607fad1f3b8ebf28d9101323514d92e26f670500d6cc23227e7fd440c85"
+    },
+    "web/scripts/e2e-ui.mjs": {
+      "addresses": 11,
+      "sha256": "148fedd1043da7890ea362bc3d6c7a23de8275ce6cdff963359cabc60a57f7cf"
+    }
+  }
+}

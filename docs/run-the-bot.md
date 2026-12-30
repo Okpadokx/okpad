@@ -36,6 +36,13 @@ The repository includes a scheduled GitHub Actions workflow ([dividend-keeper.ym
 - Keeper wallet OKB balance below `KEEPER_LOW_BALANCE_WARN_WEI`.
 - Heartbeat timeout (no completed tick for > 30 minutes).
 
+## If the Saved State Is Broken
+
+The scheduled bot checks its saved state before it uses it. When a file is damaged, the run stops at "Restore durable state" and nothing is sent. The key is not loaded.
+
+1. Find out who changed the [`keeper-state`](https://github.com/Okpadokx/okpad/commits/keeper-state) branch. Every normal commit there is by `okpad-keeper[bot]` and starts with `chore(keeper): checkpoint state`. Anything else means someone has write access who should not: follow [If something looks wrong](security/github-hardening.md#10-if-something-looks-wrong).
+2. Delete the `keeper-state` branch on GitHub (**Branches**, then the bin icon). The next run starts a new branch and reads the history from the chain again. Payouts wait until that is done, which can take several runs. No rewards are lost.
+
 ## Permissionless Fallback
 
 If the bot stops, **holder funds are not stuck**. Any wallet can call `syncRewards()` and `claim()` directly on a token's `HolderDividendPool`, or through the token page on [okpad.family](https://okpad.family).

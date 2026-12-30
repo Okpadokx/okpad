@@ -18,7 +18,7 @@ Two facts to keep in mind:
 - [ ] **3. Rehearse.** Run the deploy script without `--broadcast`. It simulates and sends nothing. It reads the deployer key from `XLAYER_DEPLOYER_PRIVATE_KEY`, so this is an owner step on the real network. Anyone can rehearse on a local fork with a test key.
 - [ ] **4. OWNER: clear old address settings.** These override the repository and would keep parts of the system on V1.5:
   - Vercel environment variables: `NEXT_PUBLIC_LAUNCHPAD_ADDRESS`, `NEXT_PUBLIC_LAUNCHPAD_TOKEN_DEPLOYER`, `NEXT_PUBLIC_FEE_ROUTER_ADDRESS`, `NEXT_PUBLIC_LP_LOCKER_ADDRESS`, `NEXT_PUBLIC_TAX_ROUTER_ADDRESS`, `NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS`, `NEXT_PUBLIC_DEPLOY_BLOCK`.
-  - GitHub Actions variables: `KEEPER_FACTORY`, `KEEPER_LP_LOCKER`, `KEEPER_FEE_ROUTER`, `KEEPER_DIVIDEND_FACTORY`, `KEEPER_TAX_ROUTER`, `KEEPER_START_BLOCK`.
+  - GitHub Actions variables: `KEEPER_FACTORY`, `KEEPER_LP_LOCKER`, `KEEPER_FEE_ROUTER`, `KEEPER_DIVIDEND_FACTORY`, `KEEPER_TAX_ROUTER`, `KEEPER_SWAP_ROUTER`, `KEEPER_START_BLOCK`. The scheduled bot no longer reads these, so this is only tidying up.
 - [ ] **5. OWNER: get the bot ready.** The bot change that serves V1.5 and V1.6 (pull request #115) must be merged first. Without it, V1.5 holders stop getting automatic payouts after the switch. In GitHub, set the secrets `KEEPER_ALERT_WEBHOOK_URL` and `KEEPER_HEARTBEAT_URL`, and check that `OKPAD_KEEPER_PRIVATE_KEY` is available to the `keeper` environment.
 - [ ] **6. Write down the way back.** Note the current production deployment's URL in Vercel and the current `main` commit.
 
@@ -32,7 +32,10 @@ Two facts to keep in mind:
   ```
 
   If it stops, read its last message. "Nothing was sent" means run the same command again. "Transactions may have been sent" means run the same command with `--resume` added. Never delete the `.broadcast` folder to get past an error.
-- [ ] **8. Save the result in the repository** as `deployments/xlayer-196-v1-6.json`, and merge it in its own pull request. A rollback needs this file, so it must not be part of the switch.
+- [ ] **8. Save the result in the repository** as `deployments/xlayer-196-v1-6.json`, and merge it in its own pull request. A rollback needs this file, so it must not be part of the switch. CI stays red until the new addresses are signed off, so do that in the same pull request:
+
+  1. **OWNER:** compare every address in the file with the output of step 7, and open each one on the explorer.
+  2. Run `node scripts/ci/address-guard.mjs --write` and commit `.github/signed-off-addresses.json`.
 - [ ] **9. Check the new contracts** (read-only):
 
   ```bash
@@ -58,16 +61,17 @@ Two facts to keep in mind:
   node scripts/v16-migrate/migrate-v16.mjs --deployment deployments/xlayer-196-v1-6.json --e2e <results-folder> --test
   node scripts/sync-addresses.mjs --write
   node scripts/sync-doc-metrics.mjs --write
+  node scripts/ci/address-guard.mjs --write --source-commit <v1.6-sha>
   ```
 
-  Then update by hand the documents it lists at the end.
+  Then update by hand the documents it lists at the end. The last command signs off the new addresses: `<v1.6-sha>` is the full commit from step 7, and CI compares the live contracts with a build of it. Run that command again if an address changes later in this pull request. Commit `.github/signed-off-addresses.json` with the rest. That commit must stay on a branch or tag in this repository.
 - [ ] **12. Check custom token addresses.** This must report a match with the deployed `LaunchpadTokenDeployer`:
 
   ```bash
   node scripts/token-creation-code.mjs --check --rpc https://rpc.xlayer.tech
   ```
 
-- [ ] **13. OWNER: merge the switch.** Wait for green CI. Then make sure Vercel has built it as the new production deployment.
+- [ ] **13. OWNER: merge the switch.** Wait for green CI. The check **OWNER, READ BEFORE MERGING** is red on purpose: open its summary and compare every `NEW` address with step 8. It is not a required check, so it does not block the merge. Then make sure Vercel has built it as the new production deployment. If you turned off automatic domains in Vercel, press **Promote** on it.
 - [ ] **14. Check the live site.** Run `node scripts/verify-production.mjs`. Then, by hand: connect a wallet, open one V1.5 token and one V1.6 token, and do a small buy and sell on each.
 - [ ] **15. Check the bot's next run** (within about 15 minutes). The log must show `keeper: finished v1.5 with exit code 0` and then `keeper: finished v1.6 with exit code 0`. The `keeper-state` branch must hold both `state.json` (V1.5) and `state-v1.6.json`.
 - [ ] **16. OWNER: close V1.5 to new launches** once steps 14 and 15 pass. Turn its quotes off as shown in [Turn quotes off or on](#turn-quotes-off-or-on). V1.5 tokens are not affected.
@@ -92,7 +96,10 @@ Roll back if launches, trades or claims fail on V1.6, or the site shows wrong am
   node scripts/check-manifests.mjs
   node scripts/token-creation-code.mjs --check
   node scripts/sync-addresses.mjs --check
+  node scripts/ci/address-guard.mjs --check
   ```
+
+  The revert also brings back the V1.5 sign-off. If the last command still fails, other addresses changed since: check them, then run it with `--write` instead of `--check`.
 
 - [ ] **8. OWNER: merge the revert, then promote it.** When its production deployment is ready, run `vercel promote <new-deployment-url>`. This also turns automatic production deployments back on.
 - [ ] **9. Check the bot's next run.** It must finish without errors. `state.json` stays the V1.5 file through both switches, so V1.5 holder history is not lost.
