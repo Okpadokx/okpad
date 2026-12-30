@@ -1,4 +1,5 @@
 export * from "./addresses.js";
+export * from "./suites.js";
 export * from "./quotes.js";
 export * from "./abis.js";
 export * from "./math.js";

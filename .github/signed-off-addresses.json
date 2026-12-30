@@ -66,6 +66,10 @@
       "addresses": 4,
       "sha256": "7079c4dab639b572bd810ce2555f8d95081e4fbeeef533aaa0b10b08cceadf61"
     },
+    "indexer/src/suites.ts": {
+      "addresses": 5,
+      "sha256": "e2c8b06b092fae02ab373e5a31e102fb5ace75f1b3b26af6874843ee3d3e3e6a"
+    },
     "keeper/quote-prices.snapshot.json": {
       "addresses": 30,
       "sha256": "3d84a5b06400357887a8474f28a12c071de6b6ee1cddddc6a8ecce9f265f894f"
@@ -133,6 +137,10 @@
     "sdk/src/quotes.ts": {
       "addresses": 27,
       "sha256": "523f58ecdcdbbc3d3f129c54608b8a79c7180a63a00574c9d86ad9a1fc015d0e"
+    },
+    "sdk/src/suites.ts": {
+      "addresses": 5,
+      "sha256": "e2c8b06b092fae02ab373e5a31e102fb5ace75f1b3b26af6874843ee3d3e3e6a"
     },
     "sdk/src/v2.ts": {
       "addresses": 6,

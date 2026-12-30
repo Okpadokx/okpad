@@ -56,6 +56,9 @@ const HISTORICAL = [
   // Code hashes belong to the address they were read from. Rerun scripts/pin-code-hashes.mjs after migrating.
   /^web\/lib\/codeHashes\.ts$/,
   /^web\/lib\/__tests__\/suites(Single)?\.test\.ts$/,
+  // Same for the SDK and indexer records of earlier suites.
+  /^sdk\/src\/suites\.ts$/,
+  /^indexer\/src\/suites\.ts$/,
 ];
 const SKIP_DIRS = new Set(["node_modules", ".git", "out", "cache", "dist", ".next", ".test-dist", "broadcast", "coverage"]);
 const TEXT_EXT = /\.(ts|tsx|mjs|cjs|js|json|md|txt|yaml|yml)$/;
