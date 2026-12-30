@@ -4,6 +4,7 @@ import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { firstBuyShare, formatShare, launchCost, quoteFor } from "@/lib/launchForm";
 import { quoteAmountLabel, startingMcLabel } from "@/lib/prices";
+import { pointForComma } from "@/lib/tradeChecks";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { PairPicker } from "./PairPicker";
 import type { LaunchFormState } from "./useLaunchForm";
@@ -82,8 +83,11 @@ export function StepMarket({
                 placeholder="0"
                 className={inputClass(Boolean(errors.devBuy)) + " pr-20"}
                 value={form.devBuy}
-                onChange={(event) => update({ devBuy: event.target.value.replace(",", ".") })}
-                onBlur={() => check("devBuy")}
+                onChange={(event) => update({ devBuy: event.target.value })}
+                onBlur={() => {
+                  update({ devBuy: pointForComma(form.devBuy) });
+                  check("devBuy");
+                }}
               />
               <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-mute">
                 {quote.symbol}

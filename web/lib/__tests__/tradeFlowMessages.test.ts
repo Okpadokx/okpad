@@ -1,14 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { decodeFunctionData, encodeAbiParameters, pad, toEventSelector } from "viem";
 import { swapRouterAbi, taxRouterAbi } from "../abi.ts";
-import { SENT_NOT_CONFIRMED_MESSAGE } from "../formErrors.ts";
+import { SENT_NOT_CONFIRMED_MESSAGE, validateLaunchForm } from "../formErrors.ts";
 import {
   GAS_RESERVE_OKB,
   balanceProblem,
   floorUnits,
   maxOkbSpend,
+  pointForComma,
   priceMovedAway,
   readAmount,
   tradeDoneMessage,
@@ -18,7 +20,8 @@ import { TAXED_SELL_TOPIC, TRANSFER_TOPIC, WITHDRAWAL_TOPIC, readTradeResult } f
 import { hasSavedSignIn } from "../walletRestore.ts";
 
 register("../../scripts/ts-ext-loader.mjs", import.meta.url);
-const { assertPoolCanPay, tradeCall } = await import("../trade.ts");
+const { assertPoolCanPay, quoteTrade, tradeCall } = await import("../trade.ts");
+const { QUOTE_ASSETS } = await import("../quotes.ts");
 const { earlyBuyersFrom } = await import("../creatorHoldings.ts");
 
 const addr = (n: number) => ("0x" + n.toString(16).padStart(40, "0")) as `0x${string}`;
@@ -38,6 +41,16 @@ test("commas are read the way they were meant, and never guessed", () => {
   assert.equal(value("12,345,678", "sell"), 12345678n * E);
   assert.equal(value("1,000"), "Did you mean 1000 or 1.000? Write it without the comma.");
   assert.equal(value("1,2,3"), "Write the amount with numbers and one point, for example 1234.5.");
+});
+
+test("a first buy of 1,000 is asked about, never read as 1", () => {
+  assert.equal(pointForComma("0,5"), "0.5");
+  assert.equal(pointForComma("1,234.5"), "1234.5");
+  assert.equal(pointForComma("1,000"), "1,000");
+  const form = { name: "Cat", symbol: "CAT", image: "", description: "", twitter: "", telegram: "", website: "", feeRecipient: "", holderDividends: false, devBuy: "1,000", quote: { kind: "usdc", symbol: "USDC", decimals: 6 } };
+  assert.match(validateLaunchForm(form).devBuy ?? "", /without a comma/);
+  const field = readFileSync(new URL("../../components/launch/StepMarket.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(field, /replace\(",", "\."\)/);
 });
 
 test("every bad amount says what to change", () => {
@@ -123,6 +136,18 @@ test("a sell the pool can only part fill is refused", () => {
   assert.throws(() => assertPoolCanPay(9n, 4295128740n), /POOL_EMPTY/);
   assert.throws(() => assertPoolCanPay(9n, 1461446703485210103287273052203988822378723970341n), /POOL_EMPTY/);
   assert.doesNotThrow(() => assertPoolCanPay(9n, 5n * 10n ** 25n));
+});
+
+test("a route through several pools is refused when any of them runs out", async () => {
+  const pair = QUOTE_ASSETS.find((q) => q.id === "wTSLAx")!;
+  const [fine, empty] = [5n * 10n ** 25n, 4295128740n];
+  const quote = (side: "buy" | "sell", after: bigint[]) =>
+    quoteTrade({ chainKey: "mainnet", token: addr(2), factory: undefined, quote: pair.address, side, payWithOkb: true, amountIn: E, client: { simulateContract: async () => ({ result: [9n, after, [], 0n] }) } as never });
+  assert.equal(await quote("buy", [fine, fine, fine]), 9n);
+  assert.equal(await quote("sell", [fine, fine, fine]), 9n);
+  await assert.rejects(quote("buy", [empty, fine, fine]), /ROUTE_EMPTY/);
+  await assert.rejects(quote("sell", [fine, fine, empty]), /ROUTE_EMPTY/);
+  assert.match(tradeErrorMessage(new Error("ROUTE_EMPTY"), { side: "buy", symbol: "CAT", payout: "OKB", stage: "check" }), /^There isn't enough .*Nothing was bought\..*smaller amount/);
 });
 
 const ME = addr(1), TOKEN = addr(2), QUOTE = addr(3), WOKB = addr(4), POOL = addr(5), TAX = addr(6);

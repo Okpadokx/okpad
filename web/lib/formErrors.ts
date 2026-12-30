@@ -138,7 +138,9 @@ export function validateLaunchForm(input: LaunchFormInput): LaunchFieldErrors {
       const places = input.quote.kind === "okb" ? 18 : input.quote.decimals;
       errors.devBuy = /decimal/i.test(message)
         ? input.quote.symbol + " amounts can have at most " + places + " decimal places."
-        : "Enter the initial buy as a number in " + input.quote.symbol + ", for example 0.1, or leave it blank.";
+        : buy.includes(",")
+          ? "Write the initial buy without a comma, for example 1000 or 0.5."
+          : "Enter the initial buy as a number in " + input.quote.symbol + ", for example 0.1, or leave it blank.";
     }
   }
 
