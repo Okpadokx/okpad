@@ -192,12 +192,11 @@ export class VercelBlobModerationStore implements ModerationStore {
    * Blob has no atomic list-and-trim operation. After each successful write, retain the
    * first MAX_REPORTS_STORED entries in the lexicographic report order (newest first,
    * encoded by the inverted timestamp in the pathname), then delete every older entry.
-   * Cursor through all pages so a pre-existing backlog is also cleaned up.
+   * Cursor through all pages and sort locally because the SDK does not promise ordering.
    */
   private async pruneReports(sdk: BlobSdkLike): Promise<void> {
     let cursor: string | undefined;
-    let retained = 0;
-    const expired: string[] = [];
+    const pathnames: string[] = [];
     do {
       const page = await sdk.list({
         prefix: BLOB_REPORTS_PREFIX,
@@ -206,13 +205,11 @@ export class VercelBlobModerationStore implements ModerationStore {
         token: this.token,
         abortSignal: storageSignal(),
       });
-      for (const blob of page.blobs) {
-        if (retained < MAX_REPORTS_STORED) retained++;
-        else expired.push(blob.pathname);
-      }
+      pathnames.push(...page.blobs.map((blob) => blob.pathname));
       cursor = page.hasMore ? page.cursor : undefined;
       if (page.hasMore && !cursor) throw new Error("Blob report listing did not provide a cursor");
     } while (cursor);
+    const expired = pathnames.sort().slice(MAX_REPORTS_STORED);
     if (expired.length > 0) {
       await sdk.del(expired, { token: this.token, abortSignal: storageSignal() });
     }
