@@ -18,7 +18,6 @@ export function TokenAge({ createdAt }: { createdAt: bigint }) {
   const seconds = Number(createdAt);
   if (!(seconds > 0)) return null;
   return (
-    // The age can tick over between the server render and the browser render.
     <time dateTime={new Date(seconds * 1000).toISOString()} suppressHydrationWarning>
       {formatRelativeTime(seconds)}
     </time>
@@ -42,25 +41,27 @@ export function TokenCard({
     <li className="relative min-w-0" data-testid="token-card">
       <Link
         href={`/token/${token.address}`}
-        className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-card transition-colors hover:border-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald"
+        className="flex h-full flex-col rounded-[10px] border border-line bg-card p-1.5 shadow-card transition-all hover:-translate-y-0.5 hover:border-chrome/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chrome sm:p-2"
       >
-        <TokenArtwork address={token.address} image={parseMetadata(token.metadataURI).image} eager={eager} className="w-full" />
-        <span className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
-          <span className="flex min-w-0 items-baseline gap-1.5" data-testid="token-ticker">
-            <span className="truncate font-display text-[15px] font-semibold text-ink">{token.name}</span>
-            <span className="max-w-[45%] shrink-0 truncate text-xs text-mute">{token.symbol}</span>
+        <span className="block overflow-hidden rounded-md border border-white/[0.08] bg-raised">
+          <TokenArtwork address={token.address} image={parseMetadata(token.metadataURI).image} eager={eager} className="w-full" />
+        </span>
+        <span className="flex flex-1 flex-col px-1 pb-0.5 pt-2">
+          <span className="flex min-w-0 items-baseline justify-between gap-1.5" data-testid="token-ticker">
+            <span className="truncate font-display text-[14px] font-bold tracking-tight text-ink">{token.name}</span>
+            <span className="max-w-[42%] shrink-0 truncate font-mono text-[11px] text-mute">{"$"}{token.symbol}</span>
           </span>
-          <span className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
-            <span className="tabular text-lg font-semibold leading-6 text-ink">
+          <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
+            <span className="tabular text-[16px] font-bold leading-6 text-ink sm:text-[17px]">
               <span className="sr-only">Market cap </span>
               {marketCapText(token)}
             </span>
-            <PriceChange value={token.priceChange24hPct} className="text-[13px]" />
+            <PriceChange value={token.priceChange24hPct} className="text-xs font-semibold" />
           </span>
-          {spark ? <Sparkline values={spark} className="mt-2 h-7 w-full" /> : null}
-          <span className="mt-auto flex flex-wrap justify-between gap-x-2 pt-2 text-xs text-mute">
+          {spark ? <Sparkline values={spark} className="mt-2 h-5 w-full sm:h-6" /> : null}
+          <span className="mt-auto flex flex-wrap justify-between gap-x-2 border-t border-white/[0.06] pt-2 text-[11px] text-mute">
             <span>
-              {token.quoteSymbol} pair{token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : ""}
+              {token.quoteSymbol} pair{token.extraTaxBps > 0 ? ` · ${token.extraTaxBps / 100}% tax` : ""}
             </span>
             <TokenAge createdAt={token.createdAt} />
           </span>
@@ -70,7 +71,7 @@ export function TokenCard({
         name={token.name}
         watched={watched}
         onToggle={onToggleWatch}
-        className="absolute right-1.5 top-1.5 bg-black/60"
+        className="absolute right-2.5 top-2.5 bg-paper/75 sm:right-3 sm:top-3"
       />
     </li>
   );

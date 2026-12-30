@@ -1,7 +1,7 @@
 /** Sorting, filtering and trending rules for the home page feed. */
 import { QUOTE_ASSETS, quoteByAddress, type QuoteGroupId } from "./quotes.ts";
 
-export type FeedSort = "mcap" | "volume" | "new";
+export type FeedSort = "hot" | "mcap" | "volume" | "new";
 export type FeedShow = "all" | "watch" | "dividends" | "tax";
 /** "all", "group:<id>" for a family of pairs, or "quote:<address>" for one pair. */
 export type PairFilter = string;
@@ -32,7 +32,11 @@ const GROUP_LABELS: Record<QuoteGroupId, string> = {
 const newestFirst = (a: FeedToken, b: FeedToken) =>
   a.createdAt === b.createdAt ? 0 : a.createdAt > b.createdAt ? -1 : 1;
 
+const activityScore = (t: Pick<FeedToken, "txns24h" | "volume24hUsd">) =>
+  tradeCount(t) * 10 + (t.volume24hUsd || 0);
+
 const SORTERS: Record<FeedSort, (a: FeedToken, b: FeedToken) => number> = {
+  hot: (a, b) => activityScore(b) - activityScore(a) || SORTERS.mcap(a, b),
   mcap: (a, b) => (b.marketCapUsd || 0) - (a.marketCapUsd || 0) || newestFirst(a, b),
   volume: (a, b) => (b.volume24hUsd || 0) - (a.volume24hUsd || 0) || SORTERS.mcap(a, b),
   new: newestFirst,
@@ -75,10 +79,9 @@ export function tradeCount(token: Pick<FeedToken, "txns24h">): number {
  */
 export function trendingTokens<T extends FeedToken>(tokens: readonly T[], limit = 8): T[] {
   if (tokens.length < 4) return [];
-  const score = (t: T) => tradeCount(t) * 10 + (t.volume24hUsd || 0);
   return tokens
-    .filter((t) => score(t) > 0)
-    .sort((a, b) => score(b) - score(a) || SORTERS.mcap(a, b))
+    .filter((t) => activityScore(t) > 0)
+    .sort(SORTERS.hot)
     .slice(0, limit);
 }
 

@@ -19,7 +19,7 @@ import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
 /** Plain text label (no badge or dot styling). */
 export function HolderDividendsBadge() {
-  return <span className="text-[11px] font-medium text-[#00E38A]">Holder fee sharing on</span>;
+  return <span className="text-[11px] font-medium text-chrome">Holder fee sharing on</span>;
 }
 
 function rewardMeta(state: DividendPoolState, token: TokenRow): { symbol: string; decimals: number } {
@@ -344,7 +344,7 @@ function Stat({
   return (
     <div className="min-w-0">
       <dt className="text-[11px] text-mute">{label}</dt>
-      <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-[#00E38A]" : "text-ink")}>{value}</dd>
+      <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-chrome" : "text-ink")}>{value}</dd>
       {note ? <p className="mt-0.5 text-[11px] text-mute">{note}</p> : null}
     </div>
   );

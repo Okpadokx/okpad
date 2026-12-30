@@ -46,7 +46,7 @@ function XMark({ size = 16 }: { size?: number }) {
 
 function ExternalArrow() {
   return (
-    <span aria-hidden="true" className="ml-1.5 text-[11px] text-mute/70 transition-colors group-hover:text-cta">
+    <span aria-hidden="true" className="ml-1.5 text-[11px] text-mute transition-colors group-hover:text-cta">
       ↗
     </span>
   );
@@ -61,7 +61,7 @@ const iconButton = `inline-flex h-9 w-9 items-center justify-center rounded-lg b
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
   return (
     <footer
-      className={`mt-10 border-t border-line bg-[#0C1017] ${padded ? "pb-28 md:pb-0" : ""}`}
+      className={`mt-12 border-t border-line bg-[#0D0E11] ${padded ? "pb-28 md:pb-0" : ""}`}
       data-testid="site-footer"
     >
       <div className="mx-auto max-w-6xl px-3 sm:px-4">

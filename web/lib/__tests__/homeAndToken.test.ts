@@ -35,6 +35,12 @@ test("feed sorts by market cap, volume and launch time, newest first on ties", (
   assert.equal(names(selectFeed(rows, DEFAULT_FEED, "", none)), "T2 T1 T4 T3");
   assert.equal(names(selectFeed(rows, { ...DEFAULT_FEED, sort: "volume" }, "", none)), "T1 T2 T4 T3");
   assert.equal(names(selectFeed(rows, { ...DEFAULT_FEED, sort: "new" }, "", none)), "T4 T3 T2 T1");
+  const active = [
+    token(1, { marketCapUsd: 100, txns24h: { buys: 0, sells: 0 } }),
+    token(2, { marketCapUsd: 20, txns24h: { buys: 3, sells: 2 }, volume24hUsd: 5 }),
+    token(3, { marketCapUsd: 50, txns24h: { buys: 1, sells: 0 }, volume24hUsd: 2 }),
+  ];
+  assert.equal(names(selectFeed(active, { ...DEFAULT_FEED, sort: "hot" }, "", none)), "T2 T3 T1");
   assert.equal(names(rows), "T1 T2 T3 T4", "the input list is not reordered");
 });
 

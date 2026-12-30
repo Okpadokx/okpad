@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
+import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
 import { APP_NAME, APP_SITE_URL } from "@/lib/config";
 import "./globals.css";
@@ -10,15 +10,11 @@ const sans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const mono = JetBrains_Mono({
+const serif = Instrument_Serif({
   subsets: ["latin"],
-  variable: "--font-mono",
-  display: "swap",
-});
-
-const display = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-display",
+  weight: ["400"],
+  style: ["italic"],
+  variable: "--font-serif",
   display: "swap",
 });
 
@@ -58,12 +54,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#06080b",
+  themeColor: "#090a0c",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable}`}>
+    <html lang="en" className={`${sans.variable} ${serif.variable}`}>
       <body className="bg-paper font-sans text-ink antialiased">
         <script
           dangerouslySetInnerHTML={{

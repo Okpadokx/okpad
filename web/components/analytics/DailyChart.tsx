@@ -31,7 +31,7 @@ const HEIGHT = 250;
 const PAD = { top: 12, right: 4, bottom: 26, left: 52 };
 /** Checked with the palette validator against the page background. */
 const BAR = "#00A96A";
-const BAR_ON = "#00E38A";
+const BAR_ON = "#E6EBF2";
 
 const show = (metric: ChartMetric, value: number | null) => (metric === "launches" ? formatCount(value) : value === null ? "No price" : formatUsdMetric(value));
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";

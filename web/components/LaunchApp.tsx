@@ -327,17 +327,17 @@ export default function LaunchApp({
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "bg-cta font-semibold text-cta-ink hover:bg-cta-hover" : "text-mute hover:bg-white/[0.04] hover:text-ink"}`}
+                className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-semibold text-[#C9CED6] hover:text-ink"}`}
               >
                 {item.label}
               </button>
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
+            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Analytics
             </Link>
-            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
+            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Leaderboard
             </Link>
             <Link
@@ -345,7 +345,7 @@ export default function LaunchApp({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Docs (opens in a new tab)"
-              className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm"
+              className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"
             >
               Docs ↗
             </Link>
@@ -354,7 +354,7 @@ export default function LaunchApp({
           </div>
         </div>
         <CommandJump trigger={false} />
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs text-mute sm:px-3 lg:hidden" aria-label="Quick links">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
@@ -486,7 +486,7 @@ export default function LaunchApp({
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-[#00E38A]" : "text-mute"}`}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-[#C9CED6]"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
               {item.label}
@@ -494,11 +494,11 @@ export default function LaunchApp({
           ))}
           <Link
             href="/profile"
-            className="flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] text-mute"
+            className="flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold text-[#C9CED6]"
           >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-              <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#8B92A5" strokeWidth="1.4" />
-              <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#8B92A5" strokeWidth="1.4" />
+              <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
+              <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
             </svg>
             Profile
           </Link>
@@ -511,7 +511,7 @@ export default function LaunchApp({
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="min-w-0 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-      <div className="text-[11px] uppercase tracking-[0.06em] text-zinc-400">{label}</div>
+      <div className="text-[11px] uppercase tracking-[0.06em] text-mute">{label}</div>
       <div className="tabular mt-0.5 text-sm font-semibold text-white">{value}</div>
       {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
     </div>
