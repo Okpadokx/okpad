@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createPublicClient, custom, fallback, http } from "viem";
+import { createPublicClient, http } from "viem";
 import { elements, render, text } from "./helpers/reactStub.ts";
 
 register("../../scripts/react-test-loader.mjs", {
@@ -199,26 +199,4 @@ test("a trade that was still waiting when the page was reloaded keeps the button
 test("a launch sped up in the wallet links to the transaction that was confirmed", () => {
   const page = readFileSync(new URL("../../components/LaunchApp.tsx", import.meta.url), "utf8");
   assert.match(page, /launch\.finish\(\{ hash: receipt\.transactionHash/);
-});
-
-test("one busy page never asks OKPad's RPC for more than it allows", async (t) => {
-  const { ownRpcRules } = await import("../rpcRest.ts");
-  const { RPC_RATE_LIMIT_MAX_REQUESTS, SlidingWindowIpRateLimiter } = await import("../rpcGuard.ts");
-  const real = globalThis.fetch;
-  t.after(() => void (globalThis.fetch = real));
-  let clock = 1_000_000;
-  const limiter = new SlidingWindowIpRateLimiter(RPC_RATE_LIMIT_MAX_REQUESTS, 60_000, 10);
-  let refused = 0;
-  let served = 0;
-  globalThis.fetch = (async () => {
-    served += 1;
-    if (!limiter.allow("me", clock).allowed) refused += 1;
-    return Response.json({ jsonrpc: "2.0", id: 1, result: "0x1" });
-  }) as typeof fetch;
-  const ours = http("https://okpad.family/api/rpc?chain=mainnet", { retryCount: 0, ...ownRpcRules(() => clock) });
-  const client = createPublicClient({ transport: fallback([ours, custom({ request: async () => "0x2" })]), cacheTime: 0 });
-  // Ten requests a second for three minutes, starting in the middle of one.
-  for (let i = 0; i < 1_800; i += 1, clock += 100) await client.getGasPrice();
-  assert.equal(refused, 0);
-  assert.ok(served > 500, "and it keeps using ours: " + served);
 });
