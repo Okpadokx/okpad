@@ -11,7 +11,7 @@ import { isTelegramLink, isXLink, type TokenMeta } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
 const action =
-  "inline-flex h-8 items-center rounded-lg border border-line px-3 text-xs font-medium text-ink transition-colors hover:border-white/25";
+  "tap inline-flex items-center rounded-lg border border-line px-3 text-xs sm:min-h-8 font-medium text-ink transition-colors hover:border-white/25";
 
 /** Who this token is on the left, what it is worth on the right. */
 export function TokenHero({
@@ -24,6 +24,7 @@ export function TokenHero({
   onShare,
   xShareUrl,
   onTrade,
+  warning = null,
 }: {
   token: TokenRow;
   meta: TokenMeta | null;
@@ -34,6 +35,8 @@ export function TokenHero({
   onShare: () => void;
   xShareUrl: string;
   onTrade: (side: "buy" | "sell") => void;
+  /** One plain sentence when this token may be posing as OKPad. Null shows nothing. */
+  warning?: string | null;
 }) {
   const links = [
     { label: "X", href: isXLink(meta?.twitter) ? meta?.twitter : undefined },
@@ -52,7 +55,7 @@ export function TokenHero({
           </a>
           <ReportTokenButton tokenAddress={token.address} />
         </div>
-        <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+        <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center sm:mt-2.5 sm:[&>a]:min-h-0">
           {links.map((link) => (
             <a key={link.label} className="text-cobalt hover:underline" href={link.href} target="_blank" rel="noopener noreferrer">
               {link.label}
@@ -75,6 +78,12 @@ export function TokenHero({
             </h1>
             <WatchButton name={token.name} watched={watched} onToggle={onToggleWatch} className="-mt-0.5 shrink-0" />
           </div>
+          {/* IMPERSONATOR WARNING SLOT. Pass the text from the detection function as `warning` in TokenView. */}
+          {warning ? (
+            <p className="mt-1.5 text-sm font-medium leading-snug text-sell" role="note" data-testid="impersonator-warning">
+              {warning}
+            </p>
+          ) : null}
           <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-mute">
             <span>
               Created by <AddressLink address={token.creator} className="tabular text-ink hover:underline" />

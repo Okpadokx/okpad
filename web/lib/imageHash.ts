@@ -145,18 +145,12 @@ export function cachedImageContentHash(rawUrl: string | null | undefined): strin
 }
 
 /**
- * Downloads an image safely (SSRF-guarded, size-capped, timeout-capped) and returns
- * `sha256:<hex>`, or null if the URL is invalid, blocked, unreachable, or not an image.
+ * Downloads an image safely (SSRF-guarded, size-capped, timeout-capped). Null if the URL is invalid,
+ * blocked, unreachable, or not an image.
  */
-export async function fetchImageContentHash(rawUrl: string | null | undefined, deps: ImageHashDeps = {}): Promise<string | null> {
+export async function downloadPublicImage(rawUrl: string | null | undefined, deps: ImageHashDeps = {}): Promise<Uint8Array | null> {
   const initial = normalizeFetchableImageUrl(rawUrl);
   if (!initial) return null;
-  const cacheKey = initial.toString();
-  if (!deps.skipCache) {
-    const hit = cache.get(cacheKey);
-    if (hit && hit.expiresAt > Date.now()) return hit.hash;
-  }
-
   const lookupFn = deps.lookupFn ?? ((host) => lookup(host, { all: true }));
   const fetchFn = deps.fetchFn ?? ((u, init) => fetch(u, init));
 
@@ -166,12 +160,10 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (isBlockedHostname(current.hostname)) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
         return null;
       }
       const records = await lookupFn(current.hostname).catch(() => []);
       if (records.length === 0 || records.some((r) => isBlockedIp(r.address))) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
         return null;
       }
 
@@ -185,12 +177,10 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("location");
         if (!loc || hop === MAX_REDIRECTS) {
-          if (!deps.skipCache) cacheSet(cacheKey, null);
           return null;
         }
         const nextUrl = normalizeFetchableImageUrl(new URL(loc, current).toString());
         if (!nextUrl) {
-          if (!deps.skipCache) cacheSet(cacheKey, null);
           return null;
         }
         current = nextUrl;
@@ -198,13 +188,11 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       }
 
       if (!res.ok) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
         return null;
       }
 
       const contentLen = Number(res.headers.get("content-length") ?? "0");
       if (Number.isFinite(contentLen) && contentLen > MAX_BYTES) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
         return null;
       }
 
@@ -219,7 +207,6 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
           total += value.byteLength;
           if (total > MAX_BYTES) {
             await reader.cancel().catch(() => {});
-            if (!deps.skipCache) cacheSet(cacheKey, null);
             return null;
           }
           chunks.push(value);
@@ -227,7 +214,6 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       } else {
         const buf = new Uint8Array(await res.arrayBuffer());
         if (buf.byteLength > MAX_BYTES) {
-          if (!deps.skipCache) cacheSet(cacheKey, null);
           return null;
         }
         chunks.push(buf);
@@ -235,7 +221,6 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       }
 
       if (total === 0) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
         return null;
       }
 
@@ -247,19 +232,30 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       }
 
       if (!looksLikeImage(res.headers.get("content-type"), combined)) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
         return null;
       }
 
-      const hash = "sha256:" + createHash("sha256").update(combined).digest("hex");
-      if (!deps.skipCache) cacheSet(cacheKey, hash);
-      return hash;
+      return combined;
     }
     return null;
   } catch {
-    if (!deps.skipCache) cacheSet(cacheKey, null);
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** `sha256:<hex>` of an image at a public URL, or null when it can't be downloaded. */
+export async function fetchImageContentHash(rawUrl: string | null | undefined, deps: ImageHashDeps = {}): Promise<string | null> {
+  const url = normalizeFetchableImageUrl(rawUrl);
+  if (!url) return null;
+  const cacheKey = url.toString();
+  if (!deps.skipCache) {
+    const hit = cache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) return hit.hash;
+  }
+  const bytes = await downloadPublicImage(rawUrl, deps);
+  const hash = bytes ? "sha256:" + createHash("sha256").update(bytes).digest("hex") : null;
+  if (!deps.skipCache) cacheSet(cacheKey, hash);
+  return hash;
 }

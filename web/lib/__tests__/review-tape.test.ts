@@ -6,11 +6,10 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 
 // Item 9
 test("empty trade tapes say No recent trades", () => {
-  const app = read("components/LaunchApp.tsx");
+  const app = read("components/token/TradeTab.tsx");
   const view = read("components/TokenView.tsx");
   assert.doesNotMatch(app, /No trades yet/);
   assert.doesNotMatch(view, /No trades recorded yet/);
-  assert.equal((app.match(/No recent trades/g) ?? []).length, 1);
   assert.match(read("components/token/TokenTrades.tsx"), /No recent trades\./);
   assert.doesNotMatch(read("components/PriceChart.tsx"), /No trades yet/);
   // The home page leaves the section out instead of showing an empty one.

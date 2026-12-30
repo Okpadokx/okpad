@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
 import { APP_NAME, APP_SITE_URL } from "@/lib/config";
@@ -22,7 +22,7 @@ const display = Space_Grotesk({
   display: "swap",
 });
 
-const defaultDescription = "Launch and trade tokens on X Layer.";
+const defaultDescription = "Launch your own token on X Layer, or trade the ones other people made. Liquidity is locked from the first block.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_SITE_URL),
@@ -53,6 +53,12 @@ export const metadata: Metadata = {
     description: defaultDescription,
     images: ["/og.jpg?v=151"],
   },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#06080b",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -130,8 +130,8 @@ test("price impact is n/a when the pool spot price is unavailable", () => {
   }
 });
 
-test("both trade panels read the pool sqrtPriceX96 and pass it into the price impact calculation", () => {
-  for (const file of ["components/TokenView.tsx", "components/LaunchApp.tsx"]) {
+test("the trade panel reads the pool sqrtPriceX96 and passes it into the price impact calculation", () => {
+  for (const file of ["components/token/useTrade.ts"]) {
     const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     assert.equal(src.includes("readPoolSpotPrice("), true, `${file} must read the pool spot price`);
     assert.equal(/\n\s+poolSpot,\n/.test(src), true, `${file} must pass poolSpot`);

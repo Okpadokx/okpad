@@ -19,10 +19,13 @@ test("buy amounts keep the OKB ceiling and ERC-20 quote decimals", () => {
 });
 
 test("trade panels use parseTradeAmount for quotes, submits, and price impact", () => {
-  for (const file of ["components/LaunchApp.tsx", "components/TokenView.tsx"]) {
-    const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-    assert.equal(src.includes("inputDecimals === 18 ? parseOkb(cleaned)"), false, file);
-    assert.equal(src.includes("parseTradeAmount(cleaned, side, inputDecimals)"), true, file);
+  const checks = readFileSync(new URL("../tradeChecks.ts", import.meta.url), "utf8");
+  assert.equal(checks.includes("parseTradeAmount(cleaned, side, inputDecimals)"), true);
+  const hook = readFileSync(new URL("../../components/token/useTrade.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(hook, /parseOkb\(|parseQuoteUnits\(/);
+  // One panel for the token page and the Trade tab, so the two can't drift apart.
+  for (const file of ["components/TokenView.tsx", "components/token/TradeTab.tsx"]) {
+    assert.match(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), /<TradePanel/, file);
   }
 });
 
