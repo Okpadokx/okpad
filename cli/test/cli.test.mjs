@@ -225,7 +225,6 @@ test("launch --dry-run emits calldata identical to SDK encodeLaunchQuotedCall", 
   assert.equal(decoded.args[8], 100);
 });
 
-const SALT = "0x" + "11".repeat(32);
 
 test("launch uses a new random salt each time unless one is given", async () => {
   const args = ["launch", "--dry-run", "--name", "A", "--symbol", "A", "--json"];
