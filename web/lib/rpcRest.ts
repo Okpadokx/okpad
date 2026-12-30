@@ -1,4 +1,12 @@
 const REST_MS = 30_000;
+/** A little longer than /api/rpc keeps an answer, so nothing read before a transaction is shown after it. */
+const FRESH_MS = 6_000;
+let freshUntil = 0;
+
+/** Call when a transaction from this page is confirmed. Reads skip the server's short cache for a moment. */
+export function readFreshFromNow(now = Date.now()) {
+  freshUntil = now + FRESH_MS;
+}
 
 /** True for a request for a whole block with all its transactions. */
 function wantsFullBlock(body: unknown): boolean {
@@ -20,9 +28,10 @@ function wantsFullBlock(body: unknown): boolean {
 export function ownRpcRules(now: () => number = Date.now) {
   let restUntil = 0;
   return {
-    onFetchRequest: (_request: Request, init: RequestInit) => {
+    onFetchRequest: (request: Request, init: RequestInit) => {
       if (now() < restUntil) throw new Error("OKPad's RPC is taking a break");
       if (wantsFullBlock(init.body)) throw new Error("OKPad's RPC does not serve whole blocks");
+      if (now() < freshUntil) return { ...init, url: request.url + "&fresh=1" };
     },
     onFetchResponse: (response: Response) => {
       if (response.status === 429 || response.status === 503) restUntil = now() + REST_MS;
