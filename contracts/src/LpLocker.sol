@@ -543,24 +543,30 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
         uint32 window = availableAge < TWAP_WINDOW ? availableAge : TWAP_WINDOW;
 
-        uint32[] memory secondsAgos = new uint32[](4);
+        uint32[] memory secondsAgos = new uint32[](7);
         secondsAgos[0] = window;
         secondsAgos[1] = MIN_TWAP_WINDOW;
-        secondsAgos[2] = 1;
+        secondsAgos[2] = 30;
+        secondsAgos[3] = 10;
+        secondsAgos[4] = 3;
+        secondsAgos[5] = 1;
 
         try IUniswapV3Pool(pool).observe(secondsAgos) returns (
             int56[] memory tickCumulatives,
             uint160[] memory
         ) {
-            if (tickCumulatives.length < 4) return (0, false);
-            // Use whichever price values the launch token highest: the long average, the 60s average, or the price
-            // before this second's trades. A price that just rose, or a dump in this block, cannot open the floor.
-            uint160 best = _sqrtFromCumulative(tickCumulatives[3] - tickCumulatives[0], window);
-            uint160 sqrtShort = _sqrtFromCumulative(tickCumulatives[3] - tickCumulatives[1], MIN_TWAP_WINDOW);
-            uint160 sqrtLast = _sqrtFromCumulative(tickCumulatives[3] - tickCumulatives[2], 1);
+            if (tickCumulatives.length < 7) return (0, false);
+            // Use whichever average values the launch token highest: the long one, or any slice of the last 60 seconds.
+            // The slices cover the minute without gaps, so a price that just rose still counts, and a dump has to be
+            // held through every slice, not just across one block, before it can lower the floor.
+            uint160 best = _sqrtFromCumulative(tickCumulatives[6] - tickCumulatives[0], window);
             bool tokenIsToken0 = token < quote;
-            if (tokenIsToken0 ? sqrtShort > best : sqrtShort < best) best = sqrtShort;
-            if (tokenIsToken0 ? sqrtLast > best : sqrtLast < best) best = sqrtLast;
+            for (uint256 i = 1; i < 6; ++i) {
+                uint160 slice = _sqrtFromCumulative(
+                    tickCumulatives[i + 1] - tickCumulatives[i], secondsAgos[i] - secondsAgos[i + 1]
+                );
+                if (tokenIsToken0 ? slice > best : slice < best) best = slice;
+            }
             return (best, true);
         } catch {
             return (0, false);
