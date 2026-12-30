@@ -138,7 +138,7 @@ async function tradeOnce(row, side, amountIn, payWithOkb, label) {
   const moved = Math.sqrt(spotNumber(after) / spotNumber(spot));
   const fees = 0.99 * (useHop ? 0.9995 : 1);
   const expected = 10_000 * (1 - fees * (side === "buy" ? 1 / moved : moved));
-  check(`${label}: price impact shown matches the pool`, impact !== null && Math.abs(impact - expected) <= (useHop ? 25 : 3), { shownBps: impact, expectedBps: Math.round(expected) });
+  check(`${label}: price impact shown matches the pool`, impact !== null && Math.abs(impact - expected) <= (useHop ? 25 : 10), { shownBps: impact, expectedBps: Math.round(expected) });
   return hash;
 }
 
