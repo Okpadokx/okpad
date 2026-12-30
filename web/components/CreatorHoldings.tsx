@@ -37,9 +37,11 @@ function fmtPaid(value: string, decimals: number): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: 6 });
 }
 
-function fmtShare(bpsValue: number): string {
-  if (bpsValue > 0 && bpsValue < 0.01) return "<0.01%";
-  return bpsValue.toFixed(2) + "%";
+/** The server sends hundredths of a percent: 322.58 is 3.23%. */
+export function fmtShare(bps: number): string {
+  const pct = bps / 100;
+  if (pct > 0 && pct < 0.01) return "<0.01%";
+  return pct.toFixed(2) + "%";
 }
 
 /** Shows how much the creator bought in the launch transaction and how much the creator holds now. */

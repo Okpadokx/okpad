@@ -7,6 +7,7 @@ import { creatorFeeOnVolume } from "@/lib/tradeFlow";
 export function TokenFigures({
   volume24hUsd,
   txns24h,
+  partial24h = false,
   holderCount,
   holderCountComplete,
   top10Pct,
@@ -15,6 +16,8 @@ export function TokenFigures({
 }: {
   volume24hUsd: number;
   txns24h: { buys: number; sells: number };
+  /** The totals count only the trades OKPad found, so there may be more. */
+  partial24h?: boolean;
   holderCount: number | null;
   holderCountComplete: boolean;
   top10Pct: string;
@@ -25,8 +28,8 @@ export function TokenFigures({
   const trades = txns24h.buys + txns24h.sells;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4" data-testid="token-figures">
-      <Figure term="24h volume" value={volumeText(volume24hUsd, trades)} />
-      <Figure term="24h trades" value={String(trades)} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
+      <Figure term="24h volume" value={volumeText(volume24hUsd, trades) + (partial24h && volume24hUsd > 0 ? "+" : "")} note={partial24h ? "Found so far" : undefined} />
+      <Figure term="24h trades" value={String(trades) + (partial24h ? "+" : "")} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
       <Figure
         term="Holders"
         value={holderCount === null ? "Unknown" : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}

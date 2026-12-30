@@ -6,9 +6,11 @@ import { useSiteControl } from "@/components/useSiteControl";
 import { useWalletSession } from "@/components/WalletSession";
 import { erc20Abi } from "@/lib/abi";
 import { CHAINS, type ChainKey } from "@/lib/chains";
-import { READ_TIMEOUT_MS, SENT_NOT_CONFIRMED_MESSAGE, withTimeout } from "@/lib/formErrors";
+import { isReplacedError, isRevertError, READ_TIMEOUT_MS, SENT_NOT_CONFIRMED_MESSAGE, withTimeout } from "@/lib/formErrors";
 import { formatQuote, formatTokens } from "@/lib/format";
+import { forgetPendingTrade, readPendingTrade, rememberPendingTrade, type PendingTrade } from "@/lib/pendingTrade";
 import { quoteKind } from "@/lib/quotes";
+import { waitForSuccessfulReceipt } from "@/lib/receipts";
 import { getPublicClient, type TokenRow } from "@/lib/rpc";
 import { pauseReason } from "@/lib/siteControl";
 import { findSuite } from "@/lib/suites";
@@ -72,6 +74,7 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
   /** The trade on screen. An older one that finishes later can't overwrite a newer one. */
   const run = useRef(0);
   const busy = useRef(false);
+  const sent = useRef<`0x${string}` | undefined>(undefined);
 
   const pairIsOkb = quoteKind(token.quote) === "okb";
   const hopDisabledForTax = !pairIsOkb && token.extraTaxBps > 0;
@@ -224,6 +227,60 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     (value: bigint) => (side === "buy" ? `${formatTokens(value)} ${token.symbol}` : `${formatQuote(value, moneyDecimals)} ${moneySymbol}`),
     [moneyDecimals, moneySymbol, side, token.symbol],
   );
+  /** What a confirmed trade did, from its receipt. */
+  const doneMessage = (logs: Parameters<typeof readTradeResult>[0], from: Pick<PendingTrade, "side" | "paid" | "native">, trader: `0x${string}`) => {
+    const result = readTradeResult(logs, {
+      side: from.side,
+      account: trader,
+      token: token.address,
+      quote: token.quote,
+      wokb: chain.wokb ?? token.quote,
+      native: from.native,
+      taxRouter: findSuite(token.factory)?.taxRouter,
+    });
+    const out = result.paidOut === null ? null : from.native ? `${formatQuote(result.paidOut, 18)} OKB` : `${formatQuote(result.paidOut, token.quoteDecimals)} ${token.quoteSymbol}`;
+    return tradeDoneMessage(from.side, result.tokens !== null ? formatTokens(result.tokens) : null, token.symbol, from.side === "buy" ? from.paid : out);
+  };
+
+  // A trade sent before this page was reloaded or left. Until X Layer answers, the button waits as it did then.
+  useEffect(() => {
+    if (!account || busy.current) return;
+    const pending = readPendingTrade(account, token.address);
+    if (!pending) return;
+    const id = ++run.current;
+    const live = () => run.current === id;
+    busy.current = true;
+    sent.current = pending.hash;
+    setStage("sent");
+    setFeedback({ tone: "info", message: `Your last ${pending.side} of ${token.symbol} was sent. Waiting for X Layer to confirm.`, txHash: pending.hash });
+    waitForSuccessfulReceipt(getPublicClient(chainKey), pending.hash, "Trade")
+      .then((receipt) => {
+        forgetPendingTrade(pending.hash);
+        if (!live()) return;
+        setFeedback({ tone: "success", message: doneMessage(receipt.logs, pending, account), txHash: receipt.transactionHash });
+        onDone?.();
+      })
+      .catch((err) => {
+        if (isRevertError(err) || isReplacedError(err)) forgetPendingTrade(pending.hash);
+        if (live()) setFeedback({ tone: "error", message: tradeErrorMessage(err, { side: pending.side, symbol: token.symbol, payout: moneySymbol, stage: "sent" }), txHash: pending.hash });
+      })
+      .finally(() => {
+        if (!live()) return;
+        busy.current = false;
+        setStage(null);
+        setTick((n) => n + 1);
+      });
+    return () => {
+      // Another wallet or token is on screen now, so this one no longer holds the button.
+      if (!live()) return;
+      run.current += 1;
+      busy.current = false;
+      setStage(null);
+      setFeedback(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, chainKey, token.address]);
+
   const inText = (value: bigint) => `${floorUnits(value, inputDecimals, side === "buy" ? 6 : 2)} ${unit}`;
 
   function setAmount(value: string) {
@@ -235,6 +292,7 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
   /** Frees the button. A request still open in the wallet can go through later, so the message says so. */
   function stopWaiting() {
     const wasSent = stage === "sent";
+    if (wasSent) forgetPendingTrade(sent.current);
     run.current += 1;
     busy.current = false;
     setStage(null);
@@ -276,6 +334,10 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     const go = (next: TradeStage, message: string, txHash?: `0x${string}`, detail?: string) => {
       if (next === "approving") approved = true;
       at = next;
+      if (next === "sent" && txHash) {
+        sent.current = txHash;
+        rememberPendingTrade({ hash: txHash, account, token: token.address, side, paid: inText(amountIn), native, sentAt: Date.now() });
+      }
       if (next === "sent") sentHash = txHash;
       if (!live()) {
         // Someone stopped waiting. What is already out runs on, but the wallet is not opened again for it.
@@ -344,29 +406,16 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
         quoteDecimals: token.quoteDecimals,
         onStep: (step) => go(step.stage, step.message, step.txHash, step.detail),
       });
-      const result = readTradeResult(receipt.logs, {
-        side,
-        account,
-        token: token.address,
-        quote: token.quote,
-        wokb: chain.wokb ?? token.quote,
-        native,
-        taxRouter: findSuite(token.factory)?.taxRouter,
-      });
-      if (sentHash && hash !== sentHash && result.tokens === null) throw new Error("TX_REPLACED");
+      forgetPendingTrade(sentHash);
       // A trade someone stopped waiting for still reports back, unless a newer one is running.
       if (live() || !busy.current) {
-        const money = side === "buy" ? inText(amountIn) : result.paidOut !== null ? outText(result.paidOut) : null;
-        setFeedback({
-          tone: "success",
-          message: tradeDoneMessage(side, result.tokens !== null ? formatTokens(result.tokens) : null, token.symbol, money),
-          txHash: hash,
-        });
+        setFeedback({ tone: "success", message: doneMessage(receipt.logs, { side, paid: inText(amountIn), native }, account), txHash: hash });
         setAmounts((all) => ({ ...all, [side]: "" }));
       }
       void session.refreshBalance();
       onDone?.();
     } catch (err) {
+      if (isRevertError(err) || isReplacedError(err)) forgetPendingTrade(sentHash);
       if (live()) fail(tradeErrorMessage(err, { side, symbol: token.symbol, payout: moneySymbol, stage: at, approved }), { txHash: sentHash });
     } finally {
       if (live()) {

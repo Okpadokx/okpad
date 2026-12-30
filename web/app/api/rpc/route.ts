@@ -135,13 +135,15 @@ export async function POST(request: NextRequest) {
   if (!body) return jsonError(400, "Unsupported request fields");
 
   const cacheable = CACHEABLE.has(payload.method);
+  // The page asks for this right after its own transaction, when an answer from two seconds ago is wrong.
+  const fresh = request.nextUrl.searchParams.get("fresh") === "1";
   const ttlMs = LONG_CACHE_METHODS.has(payload.method) ? LONG_CACHE_TTL_MS : CACHE_TTL_MS;
   const key = canonicalCacheKey(chain, {
     method: payload.method,
     params: payload.params,
   });
 
-  if (cacheable) {
+  if (cacheable && !fresh) {
     const nowMs = Date.now();
     const cached = responseCache.get(key, nowMs);
     if (cached) {
@@ -163,12 +165,12 @@ export async function POST(request: NextRequest) {
   // Joining a request that is already running costs nothing. New ones share one budget for all visitors, so a
   // flood from thousands of addresses cannot get this server blocked by the public nodes. Wallet pages then ask
   // the public nodes directly.
-  if (!(cacheable && inflight.has(key)) && (active >= MAX_ACTIVE || !upstreamBudget.allow("all").allowed)) {
+  if (!(cacheable && !fresh && inflight.has(key)) && (active >= MAX_ACTIVE || !upstreamBudget.allow("all").allowed)) {
     return jsonError(503, "RPC is busy", { "retry-after": "5" });
   }
 
   if (cacheable) {
-    let pending = inflight.get(key);
+    let pending = fresh ? undefined : inflight.get(key);
     if (!pending) {
       pending = forward(chain, body)
         .then((result) => {
@@ -178,8 +180,9 @@ export async function POST(request: NextRequest) {
           return result;
         })
         .finally(() => {
-          inflight.delete(key);
+          if (inflight.get(key) === started) inflight.delete(key);
         });
+      const started = pending;
       inflight.set(key, pending);
     }
     try {

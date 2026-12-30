@@ -34,6 +34,13 @@ export function summarizeFlow(trades: readonly FlowTrade[]): TradeFlow | null {
   return { buys, sells: trades.length - buys, bought, sold, unit, boughtPct: (bought / (bought + sold)) * 100 };
 }
 
+/** Trades of the last 24 hours among the ones OKPad has loaded. `usd` is null when one of them has no price. */
+export function seenIn24h(trades: readonly FlowTrade[], nowSeconds: number): { buys: number; sells: number; usd: number | null } {
+  const recent = trades.filter((t) => t.timestamp >= nowSeconds - 86_400);
+  const buys = recent.filter((t) => t.kind === "buy").length;
+  return { buys, sells: recent.length - buys, usd: recent.every((t) => t.volumeUsd > 0) ? recent.reduce((sum, t) => sum + t.volumeUsd, 0) : null };
+}
+
 /** On-chain swaps in the shape the token page lists, with amounts in the pair's own units. */
 export function flowTradeFromSwap(
   swap: { txHash: string; kind: "buy" | "sell"; trader: string; okb: bigint; tokens: bigint; timestamp?: number },

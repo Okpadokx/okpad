@@ -20,13 +20,15 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
   const extra = wallet.detected.filter((row) => !matchWalletId(row));
   const panel = useRef<HTMLDivElement | null>(null);
 
-  const clearConnectError = wallet.clearConnectError;
+  // Both change with every wallet update. Running this again then would wipe the error it should show.
+  const latest = useRef({ clear: wallet.clearConnectError, close: onClose });
+  latest.current = { clear: wallet.clearConnectError, close: onClose };
   useEffect(() => {
-    clearConnectError();
+    latest.current.clear();
     const opener = document.activeElement;
     panel.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") latest.current.close();
       if (event.key !== "Tab" || !panel.current) return;
       // Keep Tab inside the window while it covers the page.
       const stops = [...panel.current.querySelectorAll<HTMLElement>("button, a[href]")];
@@ -46,7 +48,7 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
       window.removeEventListener("keydown", onKey);
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
-  }, [clearConnectError, onClose]);
+  }, []);
 
   async function connectDetected(provider: DetectedProvider["provider"]) {
     wallet.clearConnectError();

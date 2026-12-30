@@ -187,10 +187,8 @@ export async function lookupReferralCode(code: string): Promise<Address | null> 
         rememberReferralCode(normalized, address);
         return address;
       }
-    } else if (res.status === 404) {
-      // Not in the shared directory. Fall back to a code saved in this browser.
-      return lookupLocalReferralCode(normalized);
     }
+    // Not in the shared directory. Fall back to a code saved in this browser.
   } catch {
     // Offline or directory unavailable: use the local directory.
   }

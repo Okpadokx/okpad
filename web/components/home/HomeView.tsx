@@ -105,7 +105,7 @@ export function HomeView({
               </ul>
             )}
             <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
-              {tokens.length} {tokens.length === 1 ? "token" : "tokens"}, {formatUsdVolume(volume)} traded in the last 24 hours.{" "}
+              {tokens.length} {tokens.length === 1 ? "token" : "tokens"}{volume > 0 ? `, ${formatUsdVolume(volume)} traded in the last 24 hours` : ""}.{" "}
               Anyone can launch a token here. OKPad does not review them.
             </p>
           </section>

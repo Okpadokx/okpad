@@ -850,7 +850,8 @@ function LaunchView({
       setNote({ tone: "info", message: "Launch sent. Waiting for X Layer to confirm it…" });
       const receipt = await waitForWallet(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), () => setNote({ tone: "info", message: "Launch sent. X Layer is taking longer than usual to confirm it. Don't launch again." }));
       setPendingLaunch(null);
-      launch.finish({ hash, ...(readLaunchedToken(receipt) ?? { address: null, name, symbol, image }) });
+      // A launch that was sped up in the wallet was confirmed under another hash.
+      launch.finish({ hash: receipt.transactionHash ?? hash, ...(readLaunchedToken(receipt) ?? { address: null, name, symbol, image }) });
       setStatus("");
       onLaunched();
     } catch (err) {

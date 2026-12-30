@@ -31,7 +31,7 @@ import { tokenFromJson, type TokenSnapshot } from "@/lib/snapshotCodec";
 import type { TradeSide } from "@/lib/tradeChecks";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import type { Timeframe, TokenMarketPayload } from "@/lib/marketData";
-import { flowTradeFromSwap, type FlowTrade } from "@/lib/tradeFlow";
+import { flowTradeFromSwap, seenIn24h, type FlowTrade } from "@/lib/tradeFlow";
 
 // These carry the code that talks to wallets and contracts, so they load beside the page, not before it.
 const TradePanel = dynamic(() => import("@/components/token/TradePanel").then((m) => m.TradePanel), { loading: () => <TradePanelSpace /> });
@@ -231,15 +231,21 @@ export function TokenView({
     return (Number(bps) / 100).toFixed(2);
   })();
 
-  const volume24hUsd = market?.stats?.volume24hUsd ?? token?.volume24hUsd ?? 0;
+  const reportedVolume = market?.stats?.volume24hUsd ?? token?.volume24hUsd ?? 0;
   const priceChange24hPct = market?.stats?.priceChange24hPct ?? token?.priceChange24hPct ?? null;
-  const txns24h = market?.stats?.txns24h ?? token?.txns24h ?? { buys: 0, sells: 0 };
+  const reportedTxns = market?.stats?.txns24h ?? token?.txns24h ?? { buys: 0, sells: 0 };
   // Until market data arrives, list the swaps this page read from chain itself.
   const recentTrades: FlowTrade[] = market?.trades.length
     ? market.trades
     : token
       ? tape.map((swap) => flowTradeFromSwap(swap, token))
       : [];
+  // The day's totals come from an outside service that doesn't know new pools yet. Trades listed right below
+  // must never sit under "$0 traded", so then the totals count what was found, marked with a plus.
+  const seen = seenIn24h(recentTrades, Date.now() / 1000);
+  const partial24h = seen.buys + seen.sells > reportedTxns.buys + reportedTxns.sells;
+  const txns24h = partial24h ? { buys: seen.buys, sells: seen.sells } : reportedTxns;
+  const volume24hUsd = partial24h ? Math.max(seen.usd ?? 0, reportedVolume) : reportedVolume;
   const meta = token ? parseMetadata(token.metadataURI) : null;
   const shareUrl = token ? `${APP_SITE_URL}/token/${token.address}` : "";
   const xShareUrl = token
@@ -370,6 +376,7 @@ export function TokenView({
                 <TokenFigures
                   volume24hUsd={volume24hUsd}
                   txns24h={txns24h}
+                  partial24h={partial24h}
                   holderCount={market && market.holderCount > 0 ? market.holderCount : null}
                   holderCountComplete={market?.holderCountComplete ?? false}
                   top10Pct={top10Pct}
