@@ -44,6 +44,10 @@ const HIDDEN_TEST_TOKENS = new Set(
     "0xf23b54765beb6cf53ce9d58d7e2a4e3e0eb0d723", // V15USD
     "0x1c3bc7a3557321b1a1b154ac811610e21cb86be1", // V15DIV
     "0x9b3a9c20c583b1f050088fa073cbb634a507badc", // V15TAX
+    "0xacdcc4d2c682b4911f46526618006e9444bee007", // TSTA (V1.5 live site test "Test A")
+    "0x9a8bf712ceb556c6c3ac65584fc2cd4d6b85026c", // TSTB (V1.5 live site test "Test B")
+    "0xf87c26940d4586cb428b309cad3889073f04fd57", // TSTC (V1.5 live site test "Test C")
+    "0x312e716655f55c00b38c32d19da0e68dc368c527", // TSTD (V1.5 live site test "Test D")
   ].map((a) => a.toLowerCase()),
 );
 const IMPERSONATION_TOKENS = new Set(["0xa8bf4f24a2462eea648c24f2dd6c371585bb0000"]);
