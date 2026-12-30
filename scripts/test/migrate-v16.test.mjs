@@ -34,10 +34,20 @@ function inputs(dir, extra = {}) {
   );
   const e2e = path.join(dir, "e2e.json");
   const launches = [
-    { token: addr(0xaa01), symbol: "V16USD", mode: "erc20_usdc_quote" },
-    { token: addr(0xaa02), symbol: "V16DIV", mode: "holder_dividend" },
+    { token: addr(0xaa01), symbol: "V16USD", mode: "erc20_usdc_quote", launchTx: "0x" + "1".repeat(64) },
+    { token: addr(0xaa02), symbol: "V16DIV", mode: "holder_dividend_auto_okb", launchTx: "0x" + "2".repeat(64) },
+    { token: addr(0xaa03), symbol: "V16TAX", mode: "taxed_okb", launchTx: "0x" + "3".repeat(64) },
   ];
-  fs.writeFileSync(e2e, JSON.stringify({ summary: { result: "PASS", failures: 0 }, launches }));
+  const checks = [{ name: "all launches passed", ok: true }, { name: "net OKB spent is under 0.1", ok: true }];
+  const report = {
+    chainId: 196, dryRun: false, isLocalFork: false,
+    deployment: { version: "1.6.0", contracts: {
+      feeRouter: contracts.FeeRouter, locker: contracts.LpLocker, factory: contracts.DirectLaunchFactory,
+      taxRouter: contracts.TaxRouter, divFactory: contracts.HolderDividendFactory, tokenDeployer: contracts.LaunchpadTokenDeployer,
+    } },
+    summary: { result: "PASS", failures: 0, checks: 2, passed: 2, warnings: 0 }, launches, checks,
+  };
+  fs.writeFileSync(e2e, JSON.stringify(report));
   return { dep, e2e, contracts, launches };
 }
 const run = (script, args) => spawnSync("node", [script, ...args], { encoding: "utf8" });
@@ -117,4 +127,45 @@ test("migration refuses a deployment without proven creation code and changes no
   assert.equal(r.status, 1);
   assert.match(r.stderr, /no launchpadTokenCreationCode/);
   assert.equal(read(dir, "deployments/xlayer-196.json"), before);
+});
+
+test("real migration requires complete mainnet evidence before writing any files", { skip: switched }, () => {
+  const dir = checkout();
+  const { dep, e2e } = inputs(fs.mkdtempSync(path.join(os.tmpdir(), "okpad-migrate-in-")));
+  const script = path.join(REPO, "scripts/v16-migrate/migrate-v16.mjs");
+  const args = ["--repo", dir, "--deployment", dep];
+  const before = read(dir, "deployments/xlayer-196.json");
+  const checkRefused = (extra, message) => {
+    const r = run(script, [...args, ...extra]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, message);
+    assert.equal(read(dir, "deployments/xlayer-196.json"), before);
+  };
+  checkRefused([], /requires --e2e/);
+  const preview = run(script, [...args, "--dry-run"]);
+  assert.equal(preview.status, 0, preview.stdout + preview.stderr);
+  assert.match(preview.stdout, /preview only/);
+  assert.equal(read(dir, "deployments/xlayer-196.json"), before);
+  const valid = JSON.parse(fs.readFileSync(e2e, "utf8"));
+  const cases = [
+    [(r) => { r.summary.result = "ERROR"; }, /e2e did not pass/],
+    [(r) => { r.summary.failures = undefined; }, /explicit zero failure/],
+    [(r) => { r.chainId = 195; }, /chain 196/],
+    [(r) => { delete r.isLocalFork; }, /non-fork/],
+    [(r) => { r.deployment.version = "1.5"; }, /version does not match/],
+    [(r) => { delete r.deployment.contracts.factory; }, /missing a valid DirectLaunchFactory/],
+    [(r) => { r.deployment.contracts.factory = addr(1); }, /different DirectLaunchFactory/],
+    [(r) => { r.checks[0].ok = false; }, /no failed or unknown/],
+    [(r) => { r.summary.passed = 1; }, /summary does not agree/],
+    [(r) => { r.checks[1].name = "other check"; }, /final net-spend check/],
+    [(r) => { delete r.launches[0].launchTx; }, /without a transaction hash/],
+    [(r) => { r.launches.pop(); }, /missing launch mode taxed_okb/],
+    [(r) => { r.launches[1].token = r.launches[0].token; }, /duplicate launched tokens/],
+  ];
+  for (const [mutate, expected] of cases) {
+    const report = structuredClone(valid);
+    mutate(report);
+    fs.writeFileSync(e2e, JSON.stringify(report));
+    checkRefused(["--e2e", e2e], expected);
+  }
 });

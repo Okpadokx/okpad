@@ -19,7 +19,7 @@
  * Also replaces LAUNCHPAD_TOKEN_CREATION_CODE (web, sdk) with the bytecode recorded in the deployment JSON, so custom
  * token addresses are predicted for the V1.6 suite.
  *
- *   --e2e        optional live e2e results; its launched test tokens are added to HIDDEN_EXPLORE_TOKENS (web) and
+ *   --e2e        required for real writes; its launched test tokens are added to HIDDEN_EXPLORE_TOKENS (web) and
  *                HIDDEN_TEST_TOKENS (keeper, scripts/verify-production.mjs).
  *   --dry-run    print the planned changes without writing.
  *   --rehearsal  allow a fork/sample deployment and fork e2e results (never for the real switch).
@@ -203,6 +203,10 @@ async function main() {
   }
 
   let tokens = [];
+  if (!o.e2e && !o.rehearsal) {
+    if (!o.dryRun) fail("a real migration requires --e2e with completed mainnet test results");
+    log("WARN: preview only; a real migration requires completed mainnet test results (--e2e)");
+  }
   if (o.e2e) {
     let p = path.resolve(o.e2e);
     if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, "results.json");
@@ -212,6 +216,24 @@ async function main() {
     if (e2e.dryRun === true) fail("e2e results are from a dry run");
     if (sum.result !== "PASS" || Number(sum.failures || 0) !== 0) fail("e2e did not pass: result=" + sum.result + " failures=" + sum.failures);
     if (e2e.isLocalFork === true && !o.rehearsal) fail("e2e results are from a local fork; pass --rehearsal only for rehearsals");
+    if (!o.rehearsal) {
+      if (e2e.chainId !== 196 || e2e.dryRun !== false || e2e.isLocalFork !== false) {
+        fail("e2e results must explicitly record a non-fork, non-dry-run chain 196 run");
+      }
+      if (e2e.deployment?.version !== dep.version) fail("e2e deployment version does not match");
+      if (e2e.error || sum.failures !== 0) fail("e2e results contain an error or no explicit zero failure count");
+      const checks = e2e.checks;
+      if (!Array.isArray(checks) || !checks.length || checks.some((c) => c?.ok !== true && !(c?.ok === null && c?.warn === true))) {
+        fail("e2e results must include the completed checks with no failed or unknown result");
+      }
+      if (sum.checks !== checks.length || sum.passed !== checks.filter((c) => c.ok === true).length ||
+          sum.warnings !== checks.filter((c) => c.warn === true).length) {
+        fail("e2e summary does not agree with the recorded checks");
+      }
+      if (!checks.some((c) => c.ok === true && /^net OKB spent is under /.test(c.name || ""))) {
+        fail("e2e results are missing the final net-spend check");
+      }
+    }
     const ec = e2e.deployment?.contracts || {};
     const pairs = [
       ["feeRouter", "FeeRouter"],
@@ -222,14 +244,22 @@ async function main() {
       ["tokenDeployer", "LaunchpadTokenDeployer"],
     ];
     for (const [a, b] of pairs) {
+      if (!o.rehearsal && !isAddr(ec[a])) fail("e2e results missing a valid " + b + " address");
       if (ec[a] && lc(ec[a]) !== lc(C[b])) fail("e2e results were run against a different " + b + ": " + ec[a] + " vs " + C[b]);
     }
     const launches = Array.isArray(e2e.launches) ? e2e.launches : Array.isArray(sum.launches) ? sum.launches : [];
     for (const l of launches) {
       if (!isAddr(l.token)) fail("e2e launch without a token address");
+      if (!o.rehearsal && !/^0x[0-9a-fA-F]{64}$/.test(l.launchTx || "")) fail("e2e launch without a transaction hash");
       tokens.push({ address: lc(l.token), symbol: l.symbol || "V16TEST", mode: l.mode || "launch" });
     }
     if (tokens.length === 0) fail("e2e results contain no launched tokens");
+    if (!o.rehearsal) {
+      for (const mode of ["erc20_usdc_quote", "holder_dividend_auto_okb", "taxed_okb"]) {
+        if (!tokens.some((t) => t.mode === mode)) fail("e2e results missing launch mode " + mode);
+      }
+      if (new Set(tokens.map((t) => t.address)).size !== tokens.length) fail("e2e results contain duplicate launched tokens");
+    }
   }
 
   // ---------- current state ----------

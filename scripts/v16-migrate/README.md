@@ -11,8 +11,12 @@ node scripts/v16-migrate/migrate-v16.mjs --deployment <v16-deploy.json> --e2e <l
 node scripts/v16-migrate/migrate-v16.mjs --deployment <v16-deploy.json> --e2e <live-e2e-results.json|dir> --test
 ```
 
-`--e2e` is optional. When given, the results must be PASS, not a dry run, and must come from the same
-deployment; the tokens launched by that run are added to `HIDDEN_EXPLORE_TOKENS` in `web/lib/config.ts` and
+`--e2e` is required for a real migration. Only a dry-run preview or a local rehearsal can omit it.
+The report must explicitly identify a chain 196 mainnet run on the same deployment, include all three
+launch modes and their transaction hashes, and have a consistent PASS summary with the final
+net-spend check. An interrupted run must not be relabelled as PASS. These checks validate the
+record's completeness; they do not independently verify its on-chain transactions.
+The tokens launched by that run are added to `HIDDEN_EXPLORE_TOKENS` in `web/lib/config.ts` and
 `HIDDEN_TEST_TOKENS` in `keeper/src/oracle.ts` and `scripts/verify-production.mjs`, and the size assertion in `web/lib/__tests__/hiddenExploreTokens.test.ts` is updated.
 
 ## What it changes
