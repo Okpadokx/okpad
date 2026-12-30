@@ -247,6 +247,7 @@ export class UpstashRestCommentStore implements CommentStorageAdapter {
       },
       body: JSON.stringify(args),
       cache: "no-store",
+      signal: AbortSignal.timeout(2_500),
     });
     if (!res.ok) {
       throw new Error(`Comment KV request failed (${res.status})`);

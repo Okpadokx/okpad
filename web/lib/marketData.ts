@@ -26,6 +26,7 @@ import {
 } from "./marketDataParsers";
 import { getPublicClient, priceFromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
 import { CURRENT_SUITE, findSuite, type ProtocolSuite } from "./suites";
+import { trimCache } from "./trimCache";
 
 export {
   candlesFromTrades,
@@ -135,13 +136,19 @@ export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): 
   };
 }
 
+/** After "too many requests" GeckoTerminal is left alone for a while; asking again only extends the block. */
+const GT_COOLDOWN_MS = 20_000;
+let gtPausedUntil = 0;
+
 async function fetchJson(url: string): Promise<unknown | null> {
+  if (Date.now() < gtPausedUntil) return null;
   try {
     const res = await fetch(url, {
       headers: GT_HEADERS,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       cache: "no-store",
     });
+    if (res.status === 429) gtPausedUntil = Date.now() + GT_COOLDOWN_MS;
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -172,6 +179,7 @@ async function cachedFetch<T>(
     .then((result) => {
       if (result !== null) {
         const stamped = Date.now();
+        trimCache(cache, stamped);
         cache.set(key, { value: result, freshUntil: stamped + freshMs, staleUntil: stamped + staleMs });
         return result;
       }
@@ -603,6 +611,7 @@ export async function getTokenMarketData(
   const task = buildTokenMarketData(chainKey, token, timeframe)
     .then((value) => {
       const stamped = Date.now();
+      trimCache(payloadCache, stamped);
       payloadCache.set(key, {
         value,
         freshUntil: stamped + PAYLOAD_FRESH_MS,

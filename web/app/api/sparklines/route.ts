@@ -3,6 +3,7 @@ import { readSparklines } from "@/lib/sparklineService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 /** Real 24 hour price lines for the home page cards. */
 export async function GET(request: NextRequest) {

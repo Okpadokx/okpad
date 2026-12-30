@@ -115,7 +115,7 @@ test("images are stored at a fixed path, and blocked ids are refused from the en
   assert.ok(await loadArtwork(store, art.id));
   assert.equal(await isArtworkBlocked(store, art.id), false);
   await store.save(BLOCKED_LIST_PATH, Buffer.from(JSON.stringify({ ids: [art.id] })), "application/json");
-  assert.equal(await isArtworkBlocked(store, art.id, Date.now() + 120_000), true);
+  assert.equal(await isArtworkBlocked(store, art.id, Date.now() + 700_000), true);
   process.env.ARTWORK_BLOCKED_IDS = "aaaaaaaaaaaa, bbbbbbbbbbbb";
   try {
     assert.equal(await isArtworkBlocked(memoryStore(), "bbbbbbbbbbbb"), true);

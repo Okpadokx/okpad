@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isSameSiteRequest, readLimitedBody } from "@/lib/requestGuard";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 import {
   ArtworkError,
@@ -13,6 +14,7 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const uploadLimiter = new SlidingWindowIpRateLimiter(10, 10 * 60_000, 2_000);
 const dailyLimiter = new SlidingWindowIpRateLimiter(40, 24 * 60 * 60_000, 5_000);
@@ -29,20 +31,10 @@ export async function GET() {
   return json({ enabled: artworkUploadsEnabled() });
 }
 
-function sameOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === request.headers.get("host");
-  } catch {
-    return false;
-  }
-}
-
 export async function POST(request: NextRequest) {
   const token = artworkUploadsEnabled();
   if (!token) return json({ error: "Image uploads aren't available. Paste an image link instead." }, 503);
-  if (!sameOrigin(request)) return json({ error: "Uploads must come from this site." }, 403);
+  if (!isSameSiteRequest(request.headers)) return json({ error: "Uploads must come from this site." }, 403);
 
   const ip = extractClientIp(request.headers);
   for (const limiter of [uploadLimiter, dailyLimiter]) {
@@ -64,21 +56,15 @@ export async function POST(request: NextRequest) {
     return json({ error: "Too many image uploads. Wait a bit and try again, or paste an image link." }, 429, { "Retry-After": "3600" });
   }
 
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) {
-    return json({ error: "That image is too large. Use an image under 1 MB." }, 413);
-  }
-
-  let bytes: Uint8Array;
-  try {
-    const buffer = await request.arrayBuffer();
-    bytes = new Uint8Array(buffer);
-  } catch {
-    return json({ error: "The upload couldn't be read. Try again." }, 400);
+  const read = await readLimitedBody(request, MAX_UPLOAD_BYTES);
+  if (!read.ok) {
+    return read.status === 413
+      ? json({ error: "That image is too large. Use an image under 1 MB." }, 413)
+      : json({ error: "The upload couldn't be read. Try again." }, 400);
   }
 
   try {
-    const art = await processArtwork(bytes);
+    const art = await processArtwork(read.bytes);
     await storeArtwork(getArtworkStore()!, art);
     return json({ url: artworkPublicUrl(art.id), id: art.id });
   } catch (err) {

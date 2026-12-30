@@ -1,3 +1,5 @@
+import { stripHiddenChars } from "./tokenText.ts";
+
 export type TokenMeta = {
   description: string;
   image: string;
@@ -16,14 +18,14 @@ const UNSAFE = /<|>|onerror\s*=|onload\s*=|(?:java|vb)script:/i;
  * here. Length is counted in UTF-8 bytes, the same way the contract counts it.
  */
 export function sanitizeLaunchText(raw: string, maxBytes: number): string {
-  const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  const cleaned = stripHiddenChars(raw).replace(/\s+/gu, " ").trim();
   if (/<|>/.test(cleaned)) throw new Error("Text contains blocked markup.");
   if (new TextEncoder().encode(cleaned).length > maxBytes) throw new Error("Text exceeds " + maxBytes + " characters.");
   return cleaned;
 }
 
 export function sanitizeText(raw: string, max: number): string {
-  const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  const cleaned = stripHiddenChars(raw.replace(/[\u0000-\u001f\u007f]/g, "")).trim();
   if (UNSAFE.test(cleaned)) throw new Error("Text contains blocked markup.");
   if (cleaned.length > max) throw new Error(`Text exceeds ${max} characters.`);
   return cleaned;
@@ -74,7 +76,8 @@ export function parseMetadata(raw?: string | null): TokenMeta {
   const empty: TokenMeta = { description: "", image: "", twitter: "", telegram: "", website: "" };
   if (!raw) return empty;
   try {
-    const parsed = JSON.parse(raw) as Partial<TokenMeta>;
+    const parsed = JSON.parse(raw) as Partial<TokenMeta> | null;
+    if (!parsed || typeof parsed !== "object") return empty;
     return {
       description: safeParsed(parsed.description),
       image: safeUrl(parsed.image),
@@ -87,17 +90,23 @@ export function parseMetadata(raw?: string | null): TokenMeta {
   }
 }
 
-function safeParsed(value?: string): string {
+function safeParsed(value?: unknown): string {
   try {
-    return sanitizeText(value || "", 500);
+    if (typeof value !== "string") return "";
+    return sanitizeText(value, 500);
   } catch {
     return "";
   }
 }
 
-function safeUrl(value?: string): string {
+function safeUrl(value?: unknown): string {
   try {
-    return sanitizeUrl(value || "");
+    if (typeof value !== "string") return "";
+    const clean = sanitizeUrl(value);
+    // Hidden characters and "https://okpad.family@other.site" both make a link look like another one.
+    if (!clean || stripHiddenChars(clean) !== clean) return "";
+    const url = new URL(clean);
+    return url.username || url.password ? "" : clean;
   } catch {
     return "";
   }

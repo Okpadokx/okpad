@@ -35,7 +35,7 @@ export const MODERATION_STORAGE_TIMEOUT_MS = 2_500;
  * the page renders without the owner-hidden filter instead of hanging.
  */
 export const HIDDEN_LIST_READ_BUDGET_MS = 1_500;
-const HIDDEN_CACHE_MS = 10_000;
+const HIDDEN_CACHE_MS = 30_000;
 /** After a failed or slow read, do not retry storage on every request for this long. */
 const HIDDEN_FAILURE_BACKOFF_MS = 5_000;
 
@@ -309,11 +309,8 @@ export class VercelBlobModerationStore implements ModerationStore {
         abortSignal: storageSignal(),
       });
     } else {
-      try {
-        await sdk.del(pathname, { token: this.token, abortSignal: storageSignal() });
-      } catch {
-        // Already absent.
-      }
+      // Deleting a missing file is not an error, so a failure here means the token is still hidden.
+      await sdk.del(pathname, { token: this.token, abortSignal: storageSignal() });
     }
   }
 
@@ -495,11 +492,13 @@ let hiddenRetryAfter = 0;
 /** Bumped whenever the cache is cleared, so a read started before the clear cannot refill it. */
 let hiddenGeneration = 0;
 
-function refreshOwnerHidden(store: ModerationStore): Promise<Set<string>> {
+type HiddenLoader = (store: ModerationStore) => Promise<Address[]>;
+
+function refreshOwnerHidden(store: ModerationStore, load: HiddenLoader): Promise<Set<string>> {
   if (!hiddenInflight) {
     const generation = hiddenGeneration;
     const task: Promise<Set<string>> = Promise.resolve()
-      .then(() => store.listHidden())
+      .then(() => load(store))
       .then((list) => {
         if (generation !== hiddenGeneration) return new Set(list.map((a) => a.toLowerCase()));
         const value = new Set(list.map((a) => a.toLowerCase()));
@@ -541,7 +540,7 @@ function settleWithin<T>(promise: Promise<T>, ms: number): Promise<T | undefined
  * cannot hang the server-rendered homepage or /api/snapshot. A read that finishes after the
  * budget still fills the cache for later requests.
  */
-export async function readOwnerHiddenTokens(): Promise<Set<string>> {
+export async function readOwnerHiddenTokens(load: HiddenLoader = (store) => store.listHidden()): Promise<Set<string>> {
   const store = getModerationStore();
   if (!store) return new Set();
   const now = Date.now();
@@ -549,7 +548,7 @@ export async function readOwnerHiddenTokens(): Promise<Set<string>> {
   const fallback = () => hiddenCache?.value ?? new Set<string>();
   // Backing off after a slow or failed read: answer at once, even if the slow read is still pending.
   if (hiddenRetryAfter > now) return fallback();
-  const result = await settleWithin(refreshOwnerHidden(store), HIDDEN_LIST_READ_BUDGET_MS);
+  const result = await settleWithin(refreshOwnerHidden(store, load), HIDDEN_LIST_READ_BUDGET_MS);
   if (result === undefined) {
     // Storage did not answer within the budget: back off and serve the last known list (or none).
     if (hiddenRetryAfter <= Date.now()) hiddenRetryAfter = Date.now() + HIDDEN_FAILURE_BACKOFF_MS;
