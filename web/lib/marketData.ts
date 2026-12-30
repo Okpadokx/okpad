@@ -24,7 +24,7 @@ import {
   type Timeframe,
   type TokenHolder,
 } from "./marketDataParsers";
-import { getPublicClient, multicall, priceFromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
+import { getPublicClient, multicall, price18FromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
 import { SlidingWindowIpRateLimiter } from "./rpcGuard";
 import { CURRENT_SUITE, findSuite, type ProtocolSuite } from "./suites";
 import { trimCache } from "./trimCache";
@@ -121,7 +121,7 @@ export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): 
   const tokenAmount = Number(swap.tokens) / 10 ** tokenDecimals;
   const quoteUsd = token.quoteUsd > 0 ? token.quoteUsd : 0;
   const volumeUsd = quoteUsd > 0 && Number.isFinite(quoteAmount) ? quoteAmount * quoteUsd : 0;
-  const priceQuote = Number(priceFromSwap(token, swap)) / 10 ** quoteDecimals;
+  const priceQuote = Number(price18FromSwap(token, swap)) / 1e18;
   const priceUsd =
     quoteUsd > 0 && Number.isFinite(priceQuote) && priceQuote > 0
       ? priceQuote * quoteUsd

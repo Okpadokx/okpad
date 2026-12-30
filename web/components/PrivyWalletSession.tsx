@@ -51,6 +51,8 @@ export function PrivyWalletSession({ onSession, loginWanted, onLoginOpened }: Wa
   const [walletKind, setWalletKind] = useState<WalletKind | null>(null);
   const activeWalletRef = useRef<ConnectedWallet | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const shownAccount = useRef(account);
+  shownAccount.current = account;
 
   const detachProvider = useCallback(() => {
     unsubscribeRef.current?.();
@@ -148,13 +150,15 @@ export function PrivyWalletSession({ onSession, loginWanted, onLoginOpened }: Wa
       return;
     }
     try {
-      setBalance(await readOkbBalance(chainKey, account));
+      const next = await readOkbBalance(chainKey, account);
+      if (shownAccount.current === account) setBalance(next);
     } catch {
-      setBalance(0n);
+      // A failed read is not an empty wallet, so the last known balance stays.
     }
   }, [account, chainKey]);
 
   useEffect(() => {
+    setBalance(0n);
     refreshBalance();
     const id = setInterval(refreshBalance, 12_000);
     return () => clearInterval(id);

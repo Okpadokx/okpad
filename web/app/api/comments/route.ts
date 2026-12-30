@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAddress, isAddress } from "viem";
 import {
   CommentValidationError,
+  commentsArePermanent,
   commentsChanged,
   readComments,
   verifyAndStoreComment,
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
     }
     const comments = await readComments(tokenAddress, limit);
     return NextResponse.json(
-      { token: tokenAddress, comments },
+      { token: tokenAddress, comments, permanent: commentsArePermanent() },
       { status: 200, headers: { ...SECURITY_HEADERS, "Cache-Control": "public, max-age=0, s-maxage=10, stale-while-revalidate=30" } },
     );
   } catch {

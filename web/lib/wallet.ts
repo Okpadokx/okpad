@@ -174,29 +174,47 @@ export async function connectProvider(provider: EthereumProvider): Promise<{ add
   return { address: accounts[0], provider };
 }
 
+/** Used when the browser blocks storage. Connecting must work there too. */
+const unsaved = new Map<string, string>();
+
+function readSaved(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return unsaved.get(key) ?? null;
+  }
+}
+
+function save(key: string, value: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    if (value === null) unsaved.delete(key);
+    else unsaved.set(key, value);
+  }
+}
+
 export function wasExplicitlyDisconnected(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(WALLET_DISCONNECTED_KEY) === "1";
+  return readSaved(WALLET_DISCONNECTED_KEY) === "1";
 }
 
 export function markWalletDisconnected() {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(WALLET_DISCONNECTED_KEY, "1");
+  save(WALLET_DISCONNECTED_KEY, "1");
 }
 
 export function clearWalletDisconnected() {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(WALLET_DISCONNECTED_KEY);
+  save(WALLET_DISCONNECTED_KEY, null);
 }
 
 export function rememberWalletProvider(id: string) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(WALLET_PROVIDER_KEY, id);
+  save(WALLET_PROVIDER_KEY, id);
 }
 
 export function rememberedWalletProvider(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(WALLET_PROVIDER_KEY);
+  return readSaved(WALLET_PROVIDER_KEY);
 }
 
 export function providerStorageId(provider: EthereumProvider, detected: DetectedProvider[]): string {

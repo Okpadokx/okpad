@@ -250,11 +250,11 @@ export async function registerReferralCode(params: {
       return {
         ok: false,
         status: res.status,
-        error: typeof body.error === "string" ? body.error : "Could not save the code to the shared directory.",
+        error: typeof body.error === "string" ? body.error : "The code couldn't be saved. Try again in a moment.",
       };
     }
     return { ok: true, code: typeof body.code === "string" ? body.code : null };
   } catch {
-    return { ok: false, status: 0, error: "Could not reach the shared directory." };
+    return { ok: false, status: 0, error: "The code couldn't be saved, because OKPad couldn't be reached. Try again in a moment." };
   }
 }

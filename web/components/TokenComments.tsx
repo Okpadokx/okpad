@@ -32,6 +32,8 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
   const wallet = useWalletSession();
   const [comments, setComments] = useState<TokenComment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [permanent, setPermanent] = useState(true);
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -41,14 +43,13 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       const res = await fetch(`/api/comments?token=${encodeURIComponent(tokenAddress)}`, {
         cache: "no-store",
       });
-      if (!res.ok) {
-        setComments([]);
-        return;
-      }
-      const data = (await res.json()) as { comments?: TokenComment[] };
+      if (!res.ok) throw new Error("Comments unavailable");
+      const data = (await res.json()) as { comments?: TokenComment[]; permanent?: boolean };
       setComments(Array.isArray(data.comments) ? data.comments : []);
+      setPermanent(data.permanent !== false);
+      setFailed(false);
     } catch {
-      setComments([]);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -167,13 +168,20 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
             </button>
           )}
         </div>
-        {error ? <p className="text-xs text-sell">{error}</p> : null}
+        {permanent ? null : (
+          <p className="text-xs text-mute" data-testid="comments-not-permanent">
+            OKPad can&apos;t store comments for good yet, so a comment can disappear after a while.
+          </p>
+        )}
+        {error ? <p className="text-xs text-sell" role="alert">{error}</p> : null}
       </form>
 
       {loading ? (
         <p className="text-sm text-mute">Loading comments...</p>
+      ) : failed && comments.length === 0 ? (
+        <p className="text-sm text-mute">Comments couldn&apos;t be loaded right now. Reload the page to try again.</p>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-mute">No comments yet — connect your wallet to post the first thesis.</p>
+        <p className="text-sm text-mute">No comments yet. Connect your wallet to post the first one.</p>
       ) : (
         <div className="space-y-2.5">
           {comments.map((item) => (

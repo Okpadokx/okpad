@@ -1,6 +1,7 @@
 import { AddressLink } from "@/components/AddressLink";
 import { formatDexNumber, formatRelativeTime, formatUsdVolume, shortAddr } from "@/lib/format";
 import type { FlowTrade } from "@/lib/tradeFlow";
+import { isTradingContract } from "@/lib/tradingContracts";
 
 const MAX_ROWS = 15;
 
@@ -45,7 +46,7 @@ export function TokenTrades({
                   ) : null}
                 </td>
                 <td className="hidden px-2 py-2.5 text-right sm:table-cell">
-                  <AddressLink address={t.trader} className="tabular text-mute hover:text-ink" />
+                  {isTradingContract(t.trader) ? <span className="text-mute">-</span> : <AddressLink address={t.trader} className="tabular text-mute hover:text-ink" />}
                 </td>
                 <td className="py-2.5 pl-2 text-right">
                   <a

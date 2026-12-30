@@ -156,6 +156,13 @@ export function countLaunchErrors(errors: LaunchFieldErrors): number {
   return LAUNCH_FIELD_ORDER.filter((field) => Boolean(errors[field])).length;
 }
 
+/** In the error when the wallet replaced or cancelled the transaction after it was sent. */
+export const REPLACED_CODE = "TX_REPLACED";
+
+export function isReplacedError(err: unknown): boolean {
+  return err instanceof Error && err.message.includes(REPLACED_CODE);
+}
+
 /** True when lib/txGuard.ts stopped a request before the wallet opened. */
 export function isGuardRefusal(err: unknown): err is Error {
   return err instanceof Error && err.name === "TxGuardError";
@@ -165,6 +172,7 @@ export function isGuardRefusal(err: unknown): err is Error {
 export function plainActionError(err: unknown, fallback: string, quoteSymbol = ""): string {
   // The transaction guard already says what happened in plain words (lib/txGuard.ts).
   if (isGuardRefusal(err)) return err.message;
+  if (isReplacedError(err)) return "The transaction was cancelled or replaced in your wallet, so it didn't go through. You can try again.";
   const code = typeof err === "object" && err && "code" in err ? Number((err as { code?: number }).code) : undefined;
   const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
   const details =

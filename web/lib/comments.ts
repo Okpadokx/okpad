@@ -384,6 +384,11 @@ export function getDefaultCommentStore(): CommentStorageAdapter {
   return globalForComments.__okpadCommentStore;
 }
 
+/** False when comments live in one server's memory only, where they disappear with that server. */
+export function commentsArePermanent(store: CommentStorageAdapter = getDefaultCommentStore()): boolean {
+  return !(store instanceof InMemoryCommentStore);
+}
+
 const COMMENTS_FRESH_MS = 10_000;
 const MAX_COMMENT_CACHE = 500;
 const listCache = new Map<string, { rows: TokenComment[]; until: number }>();

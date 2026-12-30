@@ -13,12 +13,16 @@ import { useUncollectedFees, useWalletDividends } from "@/components/earn/hooks"
 import { lpLockerAbi } from "@/lib/abi";
 import type { ChainKey } from "@/lib/chains";
 import { mergeCollectTokens, ownsFeeToken, visibleExploreTokens } from "@/lib/config";
-import { claimableNote, claimCreatorBalances, claimResultNote, collectPoolFees, combineQuoteFees, planCreatorClaims, preflightPoolFees } from "@/lib/creatorClaims";
+import { claimableNote, claimCreatorBalances, claimResultNote, collectPoolFees, combineQuoteFees, planCreatorClaims, plainCollectError, preflightPoolFees } from "@/lib/creatorClaims";
 import { resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
+import type { DividendRead } from "@/lib/earningsReads";
 import { plainActionError } from "@/lib/formErrors";
 import { getPublicClient, readCreatorFees, readCreatorQuoteFees, readLaunchpadState, type CreatorOkbFees, type CreatorQuoteFeesResult, type TokenRow } from "@/lib/rpc";
 import { suiteForToken } from "@/lib/suites";
 import { assertSelectedChain, type EthereumProvider } from "@/lib/wallet";
+
+/** With no token on the site there is nothing to check. */
+const NO_DIVIDENDS: DividendRead = { rows: [], paying: new Set(), failed: false };
 
 export function EarnView({
   account,
@@ -89,6 +93,7 @@ export function EarnView({
     earnLock.current = true;
     setEarnBusy("collect");
     report("Checking your pools for fees to collect…");
+    let collected = 0;
     try {
       await assertSelectedChain(provider, chainKey);
       // The public snapshot leaves out internal verification tokens, but collecting still
@@ -107,7 +112,6 @@ export function EarnView({
       const targets = pool.filter((t) => account && ownsFeeToken(t, account));
       if (targets.length === 0) throw new Error("This wallet has no tokens to collect fees for. Launch a token or be set as a fee recipient first.");
       const client = getPublicClient(chainKey);
-      let collected = 0;
       let syncedEarlyMessage: string | null = null;
       let lastRevert = "No pool fees to collect yet.";
       for (const token of targets) {
@@ -157,7 +161,8 @@ export function EarnView({
           : syncedEarlyMessage ?? "Pool fees collected.", "success");
       finished();
     } catch (err) {
-      report(plainActionError(err, "Collecting fees failed. Try again."), "error");
+      report(plainCollectError(err, collected, "Collecting fees failed. Try again."), "error");
+      if (collected > 0) finished();
     } finally {
       earnLock.current = false;
       setEarnBusy("");
@@ -256,7 +261,7 @@ export function EarnView({
       </section>
 
       <FeeTokenList tokens={mine} account={account} fees={uncollected} paying={dividends?.paying ?? null} ready={ready} />
-      <DividendList chainKey={chainKey} data={dividends} usdPrices={usdPrices} onClaimed={finished} />
+      <DividendList chainKey={chainKey} data={dividends ?? (ready && listed.length === 0 ? NO_DIVIDENDS : null)} usdPrices={usdPrices} onClaimed={finished} />
     </div>
   );
 }

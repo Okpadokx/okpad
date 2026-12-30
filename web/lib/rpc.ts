@@ -421,6 +421,16 @@ export function priceFromSqrt(
   return (q192 * tokenScale) / priceX192;
 }
 
+/**
+ * What the whole supply is worth in raw units of the pair coin. Read from the pool price itself: one token
+ * of a USDC pair is worth about 3 raw units, so going through a whole number per token loses a third.
+ */
+export function marketCapFromSqrt(sqrtPriceX96: bigint, tokenIsToken0: boolean, totalSupply: bigint): bigint {
+  if (sqrtPriceX96 <= 0n) return 0n;
+  const priceX192 = sqrtPriceX96 * sqrtPriceX96;
+  return tokenIsToken0 ? (priceX192 * totalSupply) / 2n ** 192n : (totalSupply * 2n ** 192n) / priceX192;
+}
+
 export function humanQuotePrice(price: bigint, quoteDecimals = 18): number {
   if (quoteDecimals < 0) return 0;
   return Number(price) / 10 ** quoteDecimals;
@@ -431,7 +441,7 @@ type LaunchpadStateResult = {
   feeRouter: FeeRouterState | null;
   launchFee: bigint;
   deployed: boolean;
-  /** Factories of earlier suites whose token list could not be read in full. Absent when complete. */
+  /** Factories whose token list could not be read in full. Absent when complete. */
   incompleteSuites?: Address[];
   /** True while there are launches this server has not read yet. The next read continues. */
   catchingUp?: boolean;
@@ -461,9 +471,14 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       ...LEGACY_SUITES.map((suite) => readLegacySuiteTokens(chainKey, suite, currentRead)),
     ]);
     const { tokens, feeRouter, launchFee } = current;
+    // "No launches yet" and "couldn't ask" are different answers. Only the factory's own count is the first one.
+    if (current.count === null && tokens.length === 0 && legacy.every((row) => row.tokens.length === 0)) throw new Error("The token list could not be read");
     const catchingUp = current.count !== null && current.count <= BigInt(MAX_LISTED_TOKENS) && BigInt(tokens.length) < current.count;
     if (legacy.length === 0) return { tokens, feeRouter, launchFee, deployed: true, catchingUp };
-    const incompleteSuites = LEGACY_SUITES.filter((_, index) => !legacy[index].complete).map((suite) => suite.factory);
+    const incompleteSuites = [
+      ...(current.count === null ? [CURRENT_SUITE.factory] : []),
+      ...LEGACY_SUITES.filter((_, index) => !legacy[index].complete).map((suite) => suite.factory),
+    ];
     return {
       tokens: mergeSuiteTokens([tokens, ...legacy.map((row) => row.tokens)]),
       feeRouter,
@@ -690,7 +705,7 @@ async function readMarkets(client: PublicClient, launchpad: Address, infos: Disc
         tokenDecimals,
         totalSupply,
         price,
-        marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
+        marketCap: marketCapFromSqrt(slot0[0], info.tokenIsToken0, totalSupply),
         liquidity: readable(liquidityRow)
           ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
           : 0n,
@@ -810,7 +825,9 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
     else if (!attempted.has(key)) tokens.push(unreadRow(entry, launchpad));
   }
 
-  return { tokens, feeRouter: suite.legacy ? null : feeState, launchFee, count: tokenCount };
+  // Without the first read the totals are not zero but unknown.
+  const routerRead = read<Address>(2, feeRouterAbi, "mainToken") !== null;
+  return { tokens, feeRouter: suite.legacy || !routerRead ? null : feeState, launchFee, count: tokenCount };
 }
 
 export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
@@ -922,12 +939,15 @@ export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): P
   return items.sort((a, b) => Number(a.blockNumber - b.blockNumber));
 }
 
-export function priceFromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
+/** Price of one token after a swap, in the pair coin with 18 decimals whatever its own decimals are. */
+export function price18FromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
+  const quoteDecimals = token.quoteDecimals ?? 18;
+  const extra = Math.max(0, 18 - quoteDecimals);
   if (swap.sqrtPriceX96 && swap.sqrtPriceX96 > 0n) {
-    return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, token.tokenDecimals ?? 18, token.quoteDecimals ?? 18);
+    return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, (token.tokenDecimals ?? 18) + extra, quoteDecimals);
   }
   if (swap.tokens === 0n) return 0n;
-  return (swap.okb * 10n ** 18n) / swap.tokens;
+  return (swap.okb * 10n ** BigInt((token.tokenDecimals ?? 18) + extra)) / swap.tokens;
 }
 
 export function protocolStatsFrom(tokens: TokenRow[], feeRouter: FeeRouterState | null, swaps: TradeTapeItem[]): ProtocolStats {

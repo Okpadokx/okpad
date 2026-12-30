@@ -133,14 +133,20 @@ export function TokenView({
     if (!address || !latestToken.current) return;
     let cancelled = false;
     const row = latestToken.current;
-    void import("@/lib/dividends")
-      .then(({ resolveDividendPool }) => resolveDividendPool(chainKey, row))
-      .then((resolved) => {
-        if (!cancelled) setHolderDividends(resolved.enabled);
-      })
-      .catch(() => undefined);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = () =>
+      void import("@/lib/dividends")
+        .then(({ resolveDividendPool }) => resolveDividendPool(chainKey, row))
+        .then((resolved) => {
+          if (!cancelled) setHolderDividends(resolved.enabled);
+        })
+        .catch(() => {
+          if (!cancelled) retry = setTimeout(read, REFRESH_MS);
+        });
+    read();
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
   }, [address, chainKey]);
 
@@ -332,6 +338,7 @@ export function TokenView({
               timeframe={timeframe}
               onTimeframeChange={setTimeframe}
               loading={marketLoading}
+              quoteSymbol={token.quoteSymbol}
             />
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
               <div className="grid min-w-0 gap-6 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">

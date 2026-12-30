@@ -100,12 +100,15 @@ export function PriceChart({
   timeframe = "5m",
   onTimeframeChange,
   loading = false,
+  quoteSymbol = "OKB",
 }: {
   candles?: OhlcvCandle[];
   points?: SwapPoint[];
   timeframe?: Timeframe;
   onTimeframeChange?: (tf: Timeframe) => void;
   loading?: boolean;
+  /** Coin the points are priced in when there are no dollar candles. */
+  quoteSymbol?: string;
 }) {
   const [mode, setMode] = useState<"candles" | "line">("candles");
   const [hover, setHover] = useState<Readout | null>(null);
@@ -430,7 +433,7 @@ export function PriceChart({
               <span>Vol <span className="text-ink">{formatUsdVolume(active.volumeUsd)}</span></span>
             </>
           ) : (
-            <span>Price <span className="text-ink">{formatChartPrice(active.close, false)} OKB</span></span>
+            <span>Price <span className="text-ink">{formatChartPrice(active.close, false)} {quoteSymbol}</span></span>
           )}
           {active.timestamp > 0 ? <span>{formatTooltipTime(active.timestamp)}</span> : null}
         </>
