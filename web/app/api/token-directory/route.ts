@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchImageContentHash } from "@/lib/imageHash";
-import { parseMetadata } from "@/lib/metadata";
+import { hashDirectoryArtwork } from "@/lib/directoryHashes";
 import { readCachedLaunchSnapshotFull } from "@/lib/snapshotCache";
 
 export const runtime = "nodejs";
@@ -18,18 +17,7 @@ export async function GET(request: NextRequest) {
   try {
     const snapshot = await readCachedLaunchSnapshotFull(chain);
     const items = snapshot.tokens;
-    const hashes = new Array<string | null>(items.length).fill(null);
-    const concurrency = 4;
-    let cursor = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-        while (cursor < items.length) {
-          const i = cursor++;
-          const img = parseMetadata(items[i]!.metadataURI).image;
-          if (img) hashes[i] = await fetchImageContentHash(img).catch(() => null);
-        }
-      }),
-    );
+    const hashes = await hashDirectoryArtwork(items.map((t) => t.metadataURI));
     return NextResponse.json(
       {
         tokens: items.map((t, i) => ({

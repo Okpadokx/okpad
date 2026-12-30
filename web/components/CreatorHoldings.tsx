@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
+import { formatShareBps } from "@/lib/shareFormat";
 
 type Holdings = {
   boughtAtLaunch: boolean;
@@ -24,11 +25,6 @@ function fmtTokens(value: string): string {
 function fmtPaid(value: string, decimals: number): string {
   const n = Number(formatUnits(BigInt(value), decimals));
   return n.toLocaleString("en-US", { maximumFractionDigits: 6 });
-}
-
-function fmtShare(bpsValue: number): string {
-  if (bpsValue > 0 && bpsValue < 0.01) return "<0.01%";
-  return bpsValue.toFixed(2) + "%";
 }
 
 /** Shows how much the creator bought in the launch transaction and how much the creator holds now. */
@@ -82,7 +78,7 @@ export function CreatorHoldings({
             <dd className="tabular text-ink" data-testid="creator-launch-buy">
               {data.boughtAtLaunch ? (
                 <>
-                  {fmtTokens(data.launchBuyTokens)} tokens ({fmtShare(data.launchBuyShareBps)} of supply) for{" "}
+                  {fmtTokens(data.launchBuyTokens)} tokens ({formatShareBps(data.launchBuyShareBps)} of supply) for{" "}
                   {fmtPaid(data.launchBuyPaid, quoteDecimals)} {quoteSymbol}
                   {explorer && data.launchTxHash ? (
                     <>
@@ -106,7 +102,7 @@ export function CreatorHoldings({
           <div className="flex flex-wrap items-baseline gap-x-2">
             <dt className="text-mute">Holds now</dt>
             <dd className="tabular text-ink" data-testid="creator-holds-now">
-              {fmtTokens(data.currentBalance)} tokens ({fmtShare(data.currentShareBps)} of supply)
+              {fmtTokens(data.currentBalance)} tokens ({formatShareBps(data.currentShareBps)} of supply)
             </dd>
           </div>
         </dl>

@@ -160,6 +160,8 @@ export interface ImageHashDeps {
   /** Test seam. When set, replaces the pinned HTTPS transport below. */
   fetchFn?: (url: string, init: RequestInit) => Promise<Response>;
   skipCache?: boolean;
+  /** Per-request timeout in ms, capped at the default 4 s. Used to fit a shared time budget. */
+  timeoutMs?: number;
 }
 
 export interface PinnedAddress {
@@ -282,22 +284,43 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
 
   let current: URL = initial;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timeoutMs =
+    deps.timeoutMs !== undefined && Number.isFinite(deps.timeoutMs)
+      ? Math.max(1, Math.min(TIMEOUT_MS, Math.floor(deps.timeoutMs)))
+      : TIMEOUT_MS;
+  // A failure caused only by a shortened budget timeout is not cached, so a later call can retry it.
+  const cacheFailures = !deps.skipCache && timeoutMs >= TIMEOUT_MS;
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  // Responses that are discarded before their body is read (redirects, errors, oversized
+  // Content-Length) are cancelled here so the connection is released right away.
+  const open = new Set<Response>();
+  const discard = async (res: Response) => {
+    open.delete(res);
+    try {
+      await res.body?.cancel();
+    } catch {
+      // Already closed or errored.
+    }
+  };
+  const reject = () => {
+    if (cacheFailures) cacheSet(cacheKey, null);
+    return null;
+  };
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (isBlockedHostname(current.hostname)) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
+        reject();
         return null;
       }
       const records = await lookupFn(current.hostname).catch(() => []);
       if (records.length === 0 || records.some((r) => isBlockedIp(r.address))) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
+        reject();
         return null;
       }
 
       const pinned = pickPinnedAddress(records);
       if (!pinned) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
+        reject();
         return null;
       }
 
@@ -311,16 +334,18 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
             headers: { Accept: "image/*,*/*;q=0.1" },
           })
         : await pinnedHttpsGet(current, pinned, { signal: ctrl.signal });
+      if (res.body) open.add(res);
 
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("location");
+        await discard(res);
         if (!loc || hop === MAX_REDIRECTS) {
-          if (!deps.skipCache) cacheSet(cacheKey, null);
+          reject();
           return null;
         }
         const nextUrl = normalizeFetchableImageUrl(new URL(loc, current).toString());
         if (!nextUrl) {
-          if (!deps.skipCache) cacheSet(cacheKey, null);
+          reject();
           return null;
         }
         current = nextUrl;
@@ -328,15 +353,18 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       }
 
       if (!res.ok) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
+        await discard(res);
+        reject();
         return null;
       }
 
       const contentLen = Number(res.headers.get("content-length") ?? "0");
       if (Number.isFinite(contentLen) && contentLen > MAX_BYTES) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
+        await discard(res);
+        reject();
         return null;
       }
+      open.delete(res);
 
       const chunks: Uint8Array[] = [];
       let total = 0;
@@ -349,7 +377,7 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
           total += value.byteLength;
           if (total > MAX_BYTES) {
             await reader.cancel().catch(() => {});
-            if (!deps.skipCache) cacheSet(cacheKey, null);
+            reject();
             return null;
           }
           chunks.push(value);
@@ -357,7 +385,7 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       } else {
         const buf = new Uint8Array(await res.arrayBuffer());
         if (buf.byteLength > MAX_BYTES) {
-          if (!deps.skipCache) cacheSet(cacheKey, null);
+          reject();
           return null;
         }
         chunks.push(buf);
@@ -365,7 +393,7 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       }
 
       if (total === 0) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
+        reject();
         return null;
       }
 
@@ -377,7 +405,7 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
       }
 
       if (!looksLikeImage(res.headers.get("content-type"), combined)) {
-        if (!deps.skipCache) cacheSet(cacheKey, null);
+        reject();
         return null;
       }
 
@@ -387,9 +415,13 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
     }
     return null;
   } catch {
-    if (!deps.skipCache) cacheSet(cacheKey, null);
+    reject();
     return null;
   } finally {
     clearTimeout(timer);
+    // Release any response that was not read to the end, and abort the request so the
+    // connection closes even when the remote keeps the body open.
+    for (const res of open) await discard(res);
+    ctrl.abort();
   }
 }
