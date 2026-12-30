@@ -41,7 +41,7 @@ test("ProfileView uses batched readCreatorQuoteFees and reports the result befor
 });
 
 test("Earn tab warns when quote reads fail and BurnView describes automatic buybacks without executor/poke controls", () => {
-  const src = readWeb("components/LaunchApp.tsx");
+  const src = readWeb("components/earn/EarnView.tsx") + readWeb("components/burn/BurnView.tsx") + readWeb("components/LaunchApp.tsx");
   assert.ok(src.includes("readCreatorQuoteFees"));
   assert.ok(src.includes("Some quote-token fee balances could not be read. Try claiming again in a moment."));
   assert.ok(!src.includes("buybackExecutor"));
@@ -65,7 +65,7 @@ test("multi-hop sell to OKB unwraps WOKB to native OKB via multicall + unwrapWET
 test("ProfileView pins post-claim quote refresh to lastClaimBlock and labels quote-paired Creator Fees rows cleanly", () => {
   const profileSrc = readWeb("components/ProfileView.tsx");
   assert.ok(profileSrc.includes("await refreshClaimableQuotes(lastClaimBlock);"));
-  assert.ok(profileSrc.includes('quoteKind(token.quote) !== "okb"'));
+  assert.ok(readWeb("components/profile/FeeTokens.tsx").includes('quoteKind(token.quote) !== "okb"'));
   const rpcSrc = readWeb("lib/rpc.ts");
   assert.ok(rpcSrc.includes("blockNumber?: bigint"));
 });
