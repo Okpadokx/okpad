@@ -13,6 +13,7 @@
 import { getAddress, toEventSelector, type Address } from "viem";
 import { erc20Abi, TRANSFER_TOPIC } from "./abis.js";
 import { readContract } from "./chain.js";
+import { mapLimit } from "./enumerate.js";
 import { isRangeLimitError, RpcError, type RpcClient, type RpcLog } from "./rpc.js";
 
 export const ZERO = "0x0000000000000000000000000000000000000000";
@@ -299,11 +300,9 @@ export async function verifyBalances(
   balances: Record<string, string> = {},
 ): Promise<VerifyResult> {
   const list: Holder[] = [...holders, ...extraAddresses.map((a) => ({ address: a, balance: BigInt(balances[a.toLowerCase()] ?? "0") }))];
-  const mismatches: VerifyResult["mismatches"] = [];
-  for (const h of list) {
-    const onchain = await readContract<bigint>(rpc, token, erc20Abi, "balanceOf", [h.address], block);
-    if (onchain !== h.balance) mismatches.push({ address: h.address, replayed: h.balance, onchain });
-  }
+  // Several at once: one by one, a coin with thousands of holders would use up the whole run.
+  const found = await mapLimit(list, 8, async (h) => ({ address: h.address, replayed: h.balance, onchain: await readContract<bigint>(rpc, token, erc20Abi, "balanceOf", [h.address], block) }));
+  const mismatches = found.filter((h) => h.onchain !== h.replayed);
   return { checked: list.length, mismatches };
 }
 
@@ -329,7 +328,7 @@ export interface MultiScanResult {
   complete: Map<string, boolean>;
   /** Map of lowercase address -> whether a reorg triggered a rescan. */
   rescanned: Map<string, boolean>;
-  /** True if stopped early due to deadlineMs or maxBlocksPerRun. */
+  /** True if stopped early due to deadlineMs, maxBlocksPerRun or a node that is behind. */
   stoppedEarly: boolean;
   chunksProcessed: number;
 }
@@ -338,6 +337,7 @@ export interface MultiScanResult {
  * Scan multiple contract addresses together in ONE multi-address eth_getLogs call per chunk.
  * Supports:
  *  - per-target reorg detection & deploymentBlock caching
+ *  - nodes that are behind: a block they don't have yet is neither a reorg nor a block without transfers
  *  - automatic chunk halving on HTTP 400 / -32602 / range-limit errors
  *  - soft wall-clock time budget (deadlineMs) & maxBlocksPerRun cap
  *  - incremental checkpoint callbacks during long cold starts
@@ -365,14 +365,21 @@ export async function scanMultiAddressLogs<
   // 1. Validate checkpoints & resolve starting block per target.
   const nextFrom = new Map<string, bigint>();
   const targetByAddr = new Map<string, MultiScanTarget<TState>>();
+  let behind = false;
   for (const t of targets) {
     const key = t.address.toLowerCase();
     targetByAddr.set(key, t);
     rescanned.set(key, false);
     if (t.state.lastBlock !== null) {
       const last = BigInt(t.state.lastBlock);
-      const hash = await rpc.getBlockHash(last);
-      if (last > toBlock || !hash || !t.state.lastBlockHash || hash.toLowerCase() !== t.state.lastBlockHash.toLowerCase()) {
+      const hash = last > toBlock ? null : await rpc.getBlockHash(last);
+      if (!hash) {
+        // The node is behind the last run. The history stays and the scan goes on when a node has the block.
+        complete.set(key, false);
+        behind = true;
+        continue;
+      }
+      if (!t.state.lastBlockHash || hash.toLowerCase() !== t.state.lastBlockHash.toLowerCase()) {
         const cachedDep = t.state.deploymentBlock ?? null;
         t.state = t.resetState();
         t.state.deploymentBlock = cachedDep;
@@ -400,7 +407,7 @@ export async function scanMultiAddressLogs<
   let chunk = params.chunkSize < 1n ? 1n : params.chunkSize;
   let blocksScanned = 0n;
   let chunksProcessed = 0;
-  let stoppedEarly = false;
+  let stoppedEarly = behind;
 
   while (nextFrom.size > 0) {
     if (deadlineMs !== undefined && Date.now() >= deadlineMs) {
@@ -492,6 +499,11 @@ export async function scanMultiAddressLogs<
     }
 
     const endHash = await rpc.getBlockHash(chunkEnd);
+    if (!endHash) {
+      // This node has not seen the block, so it could not know the transfers in it either.
+      stoppedEarly = true;
+      break;
+    }
     for (const k of activeKeys) {
       const t = targetByAddr.get(k)!;
       t.applyLogs(t.state, byAddr.get(k) ?? []);

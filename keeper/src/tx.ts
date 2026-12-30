@@ -180,7 +180,11 @@ export class TxExecutor {
       }
     }
     const receipt = await this.waitForReceipt(hash, raw);
-    if (!receipt) return { label: tx.label, to: tx.to, status: "pending", hash, gasEstimate, reason: "receipt timeout" };
+    if (!receipt) {
+      // It can still land later, so the next run asks the chain for the nonce again.
+      this.nonce = null;
+      return { label: tx.label, to: tx.to, status: "pending", hash, gasEstimate, reason: "receipt timeout" };
+    }
     this.nonce = nonce + 1n;
     const gasUsed = BigInt(receipt.gasUsed);
     if (BigInt(receipt.status) === 1n) return { label: tx.label, to: tx.to, status: "confirmed", hash, gasEstimate, gasUsed };
