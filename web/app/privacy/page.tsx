@@ -36,7 +36,9 @@ const sections: LegalSection[] = [
     bullets: [
       "Your watchlist of tokens.",
       "Your wallet connection preference, such as the wallet you last used.",
-      "A referrer address, if you arrived through a referral link.",
+      "A referrer address, if you arrived through a referral link, and your own referral code if you made one.",
+      "A launch you started but did not finish, so you can pick it up again.",
+      "Whether you prefer the grid or the list on the home page.",
       "Profile details you choose to save, such as a display name, bio, and social handles.",
       "This information stays on your device. You can remove it at any time by clearing site data for okpad.family in your browser.",
     ],
@@ -46,6 +48,15 @@ const sections: LegalSection[] = [
     title: "Comments",
     paragraphs: [
       "If you post a comment on a token page, you sign it with your wallet. The comment text, your public wallet address, and the token address are stored so other visitors can read the thread. Do not include personal information in comments.",
+    ],
+  },
+  {
+    id: "uploads",
+    title: "Images, reports and referral codes",
+    bullets: [
+      "If you upload artwork for a token, the image is stored and anyone can see it. OKPad re-saves it and gives it a new address.",
+      "If you report a token, the report is stored with a scrambled code made from your IP address, used only to limit repeat reports. The IP address itself is not saved with the report.",
+      "If you choose a custom referral code, the code and your public wallet address are stored so the code can be looked up. Referrals are not active yet.",
     ],
   },
   {
@@ -81,9 +92,8 @@ const sections: LegalSection[] = [
 export default function PrivacyPage() {
   return (
     <LegalPage
-      eyebrow="Legal"
       title="Privacy Policy"
-      updated="December 28, 2026"
+      updated="December 29, 2026"
       intro="This policy explains what information OKPad handles when you use okpad.family, and what stays on your device."
       sections={sections}
       other={{ label: "Terms of Use", href: "/terms" }}
