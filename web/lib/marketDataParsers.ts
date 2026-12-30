@@ -99,7 +99,7 @@ export function parseMultiPoolsResponse(json: unknown): Record<string, PoolMarke
     const attrs = (item as { attributes?: Record<string, unknown> }).attributes;
     if (!attrs || typeof attrs !== "object") continue;
     const rawAddress = typeof attrs.address === "string" ? attrs.address.toLowerCase() : "";
-    if (!rawAddress) continue;
+    if (!/^0x[0-9a-f]{40}$/.test(rawAddress)) continue;
     const volObj = attrs.volume_usd as Record<string, unknown> | undefined;
     const chgObj = attrs.price_change_percentage as Record<string, unknown> | undefined;
     const txObj = attrs.transactions as Record<string, Record<string, unknown>> | undefined;

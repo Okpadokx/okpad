@@ -52,6 +52,8 @@ export type TokenRow = {
   poolQuoteBalance?: bigint;
   /** The launched token held by the pool, in token units. Part of the pool, but not money someone put in. */
   poolTokenBalance?: bigint;
+  /** True when the price was not read yet, so price, supply and market cap are 0. */
+  unread?: true;
   /** Set by the server when the token uses the OKPad name or links but is not the official token. */
   brandWarning?: BrandWarning;
   quoteUsd: number;
@@ -83,8 +85,8 @@ type TokenInfo = {
   quoteDecimals: number;
 };
 
-/** Keyed by chain and factory. */
-const discoveryCache = new Map<string, { count: bigint; infos: Array<{ address: Address; info: TokenInfo }> }>();
+/** Launched tokens by position in the factory's list, keyed by chain and factory. */
+const discoveryCache = new Map<string, Array<{ address: Address; info: TokenInfo } | undefined>>();
 
 const MARKET_CALLS_PER_TOKEN = 6;
 const WOKB_ADDRESS = "0xe538905cf8410324e03A5A23C1c177a474D59b2b";
@@ -328,12 +330,39 @@ export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
   return task;
 }
 
+/** Calls per multicall: about 70 KB, which fits /api/rpc's body limit and the gas limit of public nodes. */
+export const MULTICALL_CHUNK = 150;
+const MULTICALL_CONCURRENCY = 6;
+/** Up to this many calls are asked one by one after a multicall failed. */
+const MAX_SINGLE_CALLS = 24;
+
+type MulticallRow = { success: boolean; returnData: `0x${string}` };
+
+/** True when the node did not answer at all. Asking again in smaller pieces would only multiply the load. */
+function nodeUnreachable(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 8; depth += 1) {
+    const { name, status, cause } = current as { name?: string; status?: number; cause?: unknown };
+    if (name === "TimeoutError") return true;
+    // 400 and 413 can mean "this request is too big", so a smaller one may work.
+    if (name === "HttpRequestError") return status !== 400 && status !== 413;
+    current = cause;
+  }
+  return false;
+}
+
+/** Reads many contracts in bounded pieces. A call that could not be read comes back as unsuccessful. */
 export async function multicall(
   client: PublicClient,
   calls: { target: Address; callData: `0x${string}` }[],
   blockNumber?: bigint,
-) {
+): Promise<readonly MulticallRow[]> {
   if (calls.length === 0) return [];
+  if (calls.length > MULTICALL_CHUNK) {
+    const chunks: (typeof calls)[] = [];
+    for (let i = 0; i < calls.length; i += MULTICALL_CHUNK) chunks.push(calls.slice(i, i + MULTICALL_CHUNK));
+    return (await mapWithConcurrency(chunks, MULTICALL_CONCURRENCY, (chunk) => multicall(client, chunk, blockNumber))).flat();
+  }
   const blockOpt = blockNumber !== undefined ? { blockNumber } : {};
   try {
     return await client.readContract({
@@ -343,7 +372,13 @@ export async function multicall(
       args: [calls.map((c) => ({ target: c.target, allowFailure: true, callData: c.callData }))],
       ...blockOpt,
     });
-  } catch {
+  } catch (error) {
+    if (calls.length > MAX_SINGLE_CALLS) {
+      if (nodeUnreachable(error)) return calls.map(() => ({ success: false, returnData: "0x" as const }));
+      const middle = calls.length >> 1;
+      const first = await multicall(client, calls.slice(0, middle), blockNumber);
+      return [...first, ...(await multicall(client, calls.slice(middle), blockNumber))];
+    }
     return mapWithConcurrency(calls, 8, async (call) => {
       try {
         const data = await client.call({ to: call.target, data: call.callData, ...blockOpt });
@@ -386,6 +421,8 @@ type LaunchpadStateResult = {
   deployed: boolean;
   /** Factories of earlier suites whose token list could not be read in full. Absent when complete. */
   incompleteSuites?: Address[];
+  /** True while there are launches this server has not read yet. The next read continues. */
+  catchingUp?: boolean;
 };
 
 /** One suite's state. `count` is the factory's token count, or null when it could not be read. */
@@ -412,13 +449,15 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       ...LEGACY_SUITES.map((suite) => readLegacySuiteTokens(chainKey, suite, currentRead)),
     ]);
     const { tokens, feeRouter, launchFee } = current;
-    if (legacy.length === 0) return { tokens, feeRouter, launchFee, deployed: true };
+    const catchingUp = current.count !== null && current.count <= BigInt(MAX_LISTED_TOKENS) && BigInt(tokens.length) < current.count;
+    if (legacy.length === 0) return { tokens, feeRouter, launchFee, deployed: true, catchingUp };
     const incompleteSuites = LEGACY_SUITES.filter((_, index) => !legacy[index].complete).map((suite) => suite.factory);
     return {
       tokens: mergeSuiteTokens([tokens, ...legacy.map((row) => row.tokens)]),
       feeRouter,
       launchFee,
       deployed: true,
+      catchingUp: catchingUp || incompleteSuites.length > 0,
       ...(incompleteSuites.length > 0 ? { incompleteSuites } : {}),
     };
   })().finally(() => {
@@ -464,6 +503,210 @@ async function readLegacySuiteTokens(
   return result ?? { tokens: legacyTokensCache.get(key) ?? [], complete: false };
 }
 
+/** A node that reports an absurd token count must not make the site ask for millions of tokens. */
+const MAX_LISTED_TOKENS = 50_000;
+/** A new server finds this many launches per read, so its first answer comes quickly. The next reads add the rest. */
+const MAX_NEW_TOKENS_PER_READ = 1_500;
+/** Prices read per refresh for one factory. With more launches than this, quiet tokens take turns. */
+export const MARKET_READS_PER_PASS = 600;
+const NEWEST_EVERY_PASS = 150;
+const LARGEST_EVERY_PASS = 200;
+const MAX_WATCHED = 100;
+
+type DiscoveredToken = { address: Address; info: TokenInfo };
+
+/** Last price read of each token, by address. `at` is 0 for a token that was never read. */
+const lastRows = new Map<string, { row: TokenRow; at: number }>();
+/** Tokens somebody opened lately. They are refreshed on every pass. */
+const watchedTokens = new Map<string, true>();
+
+export function watchToken(address: string): void {
+  const key = address.toLowerCase();
+  watchedTokens.delete(key);
+  watchedTokens.set(key, true);
+  if (watchedTokens.size > MAX_WATCHED) watchedTokens.delete(watchedTokens.keys().next().value!);
+}
+
+/** Launches are permanent and only added at the end, so each one is read from the factory once. */
+async function discoverTokens(client: PublicClient, launchpad: Address, cacheKey: string, count: bigint): Promise<DiscoveredToken[]> {
+  const known = discoveryCache.get(cacheKey) ?? [];
+  discoveryCache.set(cacheKey, known);
+  const total = count > BigInt(MAX_LISTED_TOKENS) ? MAX_LISTED_TOKENS : Number(count);
+  const missing: number[] = [];
+  // From both ends: the oldest launches are the established ones, the newest are what people look for.
+  for (let low = 0, high = total - 1; low <= high && missing.length < MAX_NEW_TOKENS_PER_READ; low += 1, high -= 1) {
+    if (!known[low]) missing.push(low);
+    if (high !== low && !known[high]) missing.push(high);
+  }
+  if (missing.length > 0) {
+    const addressRows = await multicall(
+      client,
+      missing.map((i) => ({ target: launchpad, callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenAt", args: [BigInt(i)] }) })),
+    );
+    const found: { index: number; address: Address }[] = [];
+    addressRows.forEach((row, n) => {
+      if (!row.success) return;
+      try {
+        found.push({
+          index: missing[n]!,
+          address: decodeFunctionResult({ abi: launchpadAbi, functionName: "tokenAt", data: row.returnData }) as Address,
+        });
+      } catch {
+        /* asked again on the next read */
+      }
+    });
+    const infos = await readTokenInfos(client, launchpad, found.map((f) => f.address));
+    found.forEach((f, n) => {
+      const info = infos[n];
+      if (info) known[f.index] = { address: f.address, info };
+    });
+  }
+  return known.filter((entry): entry is DiscoveredToken => Boolean(entry));
+}
+
+async function readTokenInfos(client: PublicClient, launchpad: Address, addresses: Address[]): Promise<(TokenInfo | null)[]> {
+  const rows = await multicall(
+    client,
+    addresses.map((address) => ({
+      target: launchpad,
+      callData: encodeFunctionData({ abi: launchpadAbi, functionName: "getTokenInfo", args: [address] }),
+    })),
+  );
+  return rows.map((row) => {
+    if (!row.success || !row.returnData || row.returnData === "0x") return null;
+    try {
+      return decodeFunctionResult({ abi: launchpadAbi, functionName: "getTokenInfo", data: row.returnData }) as TokenInfo;
+    } catch {
+      return null;
+    }
+  });
+}
+
+/** Times the market cap grew since launch. Comparable between tokens with different quote assets. */
+function growth(row: TokenRow): number {
+  return row.startingMc > 0n ? Number((row.marketCap * 1_000n) / row.startingMc) : 0;
+}
+
+/** Which tokens get a price read now: opened, newest and largest ones always, the others in turn. */
+function tokensToRead(infos: DiscoveredToken[]): DiscoveredToken[] {
+  if (infos.length <= MARKET_READS_PER_PASS) return infos;
+  const picked = new Map<string, DiscoveredToken>();
+  const add = (entry: DiscoveredToken) => picked.set(entry.address.toLowerCase(), entry);
+  for (const entry of infos.slice(-NEWEST_EVERY_PASS)) add(entry);
+  const rest = infos.map((entry) => ({ entry, last: lastRows.get(entry.address.toLowerCase()) }));
+  for (const { entry } of rest) if (watchedTokens.has(entry.address.toLowerCase())) add(entry);
+  rest
+    .filter((r) => r.last)
+    .sort((a, b) => growth(b.last!.row) - growth(a.last!.row))
+    .slice(0, LARGEST_EVERY_PASS)
+    .forEach((r) => add(r.entry));
+  // Longest ago first. The sort is stable, so on a first read the oldest launches come first.
+  rest.sort((a, b) => (a.last?.at ?? 0) - (b.last?.at ?? 0));
+  for (const { entry } of rest) {
+    if (picked.size >= MARKET_READS_PER_PASS) break;
+    add(entry);
+  }
+  return [...picked.values()];
+}
+
+/** Row for a token whose price was not read yet: a price of 0 is shown as unknown. */
+function unreadRow({ address, info }: DiscoveredToken, launchpad: Address): TokenRow {
+  return { ...baseRow(address, info, launchpad), tokenDecimals: 18, totalSupply: 0n, price: 0n, marketCap: 0n, liquidity: 0n, unread: true };
+}
+
+function baseRow(address: Address, info: TokenInfo, launchpad: Address) {
+  return {
+    address,
+    factory: launchpad,
+    creator: info.creator,
+    feeRecipient: info.feeRecipient,
+    name: info.name,
+    symbol: info.symbol,
+    metadataURI: info.metadataURI,
+    createdAt: info.createdAt,
+    pool: info.pool,
+    positionId: info.positionId,
+    lpNftTokenId: info.positionId,
+    startingMcOkb: info.startingMcOkb,
+    tokenIsToken0: info.tokenIsToken0,
+    quote: (info.quote || WOKB_ADDRESS) as Address,
+    startingMc: info.startingMc ?? info.startingMcOkb,
+    extraTaxBps: Number(info.extraTaxBps ?? 0),
+    quoteDecimals: Number(info.quoteDecimals ?? 18),
+    quoteSymbol: info.quote ? (quoteByAddress(info.quote)?.symbol ?? "QUOTE") : "OKB",
+    volumeOkb: 0n,
+    quoteUsd: 0,
+    priceUsd: 0,
+    marketCapUsd: 0,
+    volume24hUsd: 0,
+    priceChange24hPct: null,
+    txns24h: { buys: 0, sells: 0 },
+  };
+}
+
+/** Current price, liquidity and pool balances. Tokens that could not be read are left out. */
+async function readMarkets(client: PublicClient, launchpad: Address, infos: DiscoveredToken[]): Promise<TokenRow[]> {
+  const marketRows = await multicall(
+    client,
+    infos.flatMap(({ address, info }) => [
+      { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
+      { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "decimals" }) },
+      { target: info.pool, callData: encodeFunctionData({ abi: poolAbi, functionName: "slot0" }) },
+      { target: info.pool, callData: encodeFunctionData({ abi: poolLiquidityAbi, functionName: "liquidity" }) },
+      { target: (info.quote || WOKB_ADDRESS) as Address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [info.pool] }) },
+      { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [info.pool] }) },
+    ]),
+  );
+  const tokens: TokenRow[] = [];
+  infos.forEach(({ address, info }, index) => {
+    const at = (offset: number) => marketRows[index * MARKET_CALLS_PER_TOKEN + offset];
+    const [supplyRow, decimalsRow, slotRow, liquidityRow, quoteBalanceRow, tokenBalanceRow] = [at(0), at(1), at(2), at(3), at(4), at(5)];
+    const readable = (row: MulticallRow | undefined): row is MulticallRow => Boolean(row?.success && row.returnData && row.returnData !== "0x");
+    if (!readable(supplyRow) || !readable(slotRow)) return;
+    try {
+      const totalSupply = decodeFunctionResult({ abi: erc20Abi, functionName: "totalSupply", data: supplyRow.returnData }) as bigint;
+      const tokenDecimals = readable(decimalsRow)
+        ? Number(decodeFunctionResult({ abi: erc20Abi, functionName: "decimals", data: decimalsRow.returnData }))
+        : 18;
+      const slot0 = decodeFunctionResult({ abi: poolAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
+      const balance = (row: MulticallRow | undefined) =>
+        readable(row) ? (decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: row.returnData }) as bigint) : undefined;
+      const base = baseRow(address, info, launchpad);
+      const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, base.quoteDecimals);
+      const row: TokenRow = {
+        ...base,
+        tokenDecimals,
+        totalSupply,
+        price,
+        marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
+        liquidity: readable(liquidityRow)
+          ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
+          : 0n,
+        poolQuoteBalance: balance(quoteBalanceRow),
+        poolTokenBalance: balance(tokenBalanceRow),
+      };
+      tokens.push(row);
+      lastRows.set(address.toLowerCase(), { row, at: Date.now() });
+    } catch {
+      /* skip broken rows */
+    }
+  });
+  return tokens;
+}
+
+/** One token straight from its factory, in two calls. Null when no known factory launched it or it could not be read. */
+export async function readLaunchedToken(chainKey: ChainKey, address: Address): Promise<TokenRow | null> {
+  if (!contractsReady(chainKey)) return null;
+  const client = clientFor(CHAINS[chainKey]);
+  for (const suite of ALL_SUITES) {
+    const [info] = await readTokenInfos(client, suite.factory, [address]);
+    if (!info || !(info.createdAt > 0n)) continue;
+    const [row] = await readMarkets(client, suite.factory, [{ address, info }]);
+    return row ?? null;
+  }
+  return null;
+}
+
 /** Reads one suite's tokens, plus launch fee and fee router totals when it is the current suite. */
 async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise<SuiteStateResult> {
   const client = clientFor(CHAINS[chainKey]);
@@ -503,76 +746,18 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
   const mainToken = (read<Address>(2, feeRouterAbi, "mainToken") ?? "0x0000000000000000000000000000000000000000") as Address;
   const hasMainToken = mainToken !== "0x0000000000000000000000000000000000000000";
 
-  const cached = discoveryCache.get(cacheKey);
-  let infos: Array<{ address: Address; info: TokenInfo }> = [];
-  if (cached && cached.count === count && cached.infos.length === Number(count)) {
-    infos = cached.infos;
-  } else {
-    const tokenCalls = [];
-    for (let i = 0n; i < count; i++) {
-      tokenCalls.push({
-        target: launchpad,
-        callData: encodeFunctionData({ abi: launchpadAbi, functionName: "tokenAt", args: [i] }),
-      });
-    }
-    const tokenAddrsRaw = await multicall(client, tokenCalls);
-    const addresses: Address[] = [];
-    tokenAddrsRaw.forEach((row) => {
-      if (!row.success) return;
-      try {
-        addresses.push(decodeFunctionResult({ abi: launchpadAbi, functionName: "tokenAt", data: row.returnData }) as Address);
-      } catch {
-        /* skip */
-      }
-    });
-
-    const infoRows = await multicall(
-      client,
-      addresses.map((address) => ({
-        target: launchpad,
-        callData: encodeFunctionData({ abi: launchpadAbi, functionName: "getTokenInfo", args: [address] }),
-      })),
-    );
-
-    infoRows.forEach((row, index) => {
-      if (!row.success || !row.returnData || row.returnData === "0x") return;
-      try {
-        const info = decodeFunctionResult({ abi: launchpadAbi, functionName: "getTokenInfo", data: row.returnData }) as TokenInfo;
-        infos.push({ address: addresses[index], info });
-      } catch {
-        /* skip broken rows */
-      }
-    });
-    if (infos.length === Number(count)) discoveryCache.set(cacheKey, { count, infos });
-  }
-
-  const marketCalls = infos.flatMap(({ address, info }) => [
-    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) },
-    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "decimals" }) },
-    { target: info.pool, callData: encodeFunctionData({ abi: poolAbi, functionName: "slot0" }) },
-    { target: info.pool, callData: encodeFunctionData({ abi: poolLiquidityAbi, functionName: "liquidity" }) },
-    {
-      target: (info.quote || WOKB_ADDRESS) as Address,
-      callData: encodeFunctionData({
-        abi: erc20Abi,
-        functionName: "balanceOf",
-        args: [info.pool],
-      }),
-    },
-    { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [info.pool] }) },
+  const infos = await discoverTokens(client, launchpad, cacheKey, count);
+  const due = tokensToRead(infos);
+  const [marketTokens, supplyRows] = await Promise.all([
+    readMarkets(client, launchpad, due),
+    hasMainToken
+      ? multicall(client, [{ target: mainToken, callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }) }])
+      : Promise.resolve([]),
   ]);
-  // Batch mainToken.totalSupply into the same multicall instead of a separate sequential RPC round-trip
-  if (hasMainToken) {
-    marketCalls.push({
-      target: mainToken,
-      callData: encodeFunctionData({ abi: erc20Abi, functionName: "totalSupply" }),
-    });
-  }
-  const marketRows = await multicall(client, marketCalls);
 
   let mainTokenSupply = 0n;
   if (hasMainToken) {
-    const supplyRow = marketRows[infos.length * MARKET_CALLS_PER_TOKEN];
+    const supplyRow = supplyRows[0];
     if (supplyRow?.success && supplyRow.returnData && supplyRow.returnData !== "0x") {
       try {
         mainTokenSupply = decodeFunctionResult({
@@ -600,74 +785,16 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
     mainTokenSupply,
   };
 
+  const seen = new Map(marketTokens.map((row) => [row.address.toLowerCase(), row]));
+  const attempted = new Set(due.map((entry) => entry.address.toLowerCase()));
   const tokens: TokenRow[] = [];
-  infos.forEach(({ address, info }, index) => {
-    const supplyRow = marketRows[index * MARKET_CALLS_PER_TOKEN];
-    const decimalsRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 1];
-    const slotRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 2];
-    const liquidityRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 3];
-    const quoteBalanceRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 4];
-    if (!supplyRow?.success || !slotRow?.success) return;
-    try {
-      const totalSupply = decodeFunctionResult({ abi: erc20Abi, functionName: "totalSupply", data: supplyRow.returnData }) as bigint;
-      const tokenDecimals =
-        decimalsRow?.success && decimalsRow.returnData && decimalsRow.returnData !== "0x"
-          ? Number(decodeFunctionResult({ abi: erc20Abi, functionName: "decimals", data: decimalsRow.returnData }))
-          : 18;
-      const slot0 = decodeFunctionResult({ abi: poolAbi, functionName: "slot0", data: slotRow.returnData }) as readonly [bigint, ...unknown[]];
-      const liquidity =
-        liquidityRow?.success && liquidityRow.returnData && liquidityRow.returnData !== "0x"
-          ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
-          : 0n;
-      const poolQuoteBalance =
-        quoteBalanceRow?.success && quoteBalanceRow.returnData && quoteBalanceRow.returnData !== "0x"
-          ? (decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: quoteBalanceRow.returnData }) as bigint)
-          : undefined;
-      const tokenBalanceRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 5];
-      const poolTokenBalance =
-        tokenBalanceRow?.success && tokenBalanceRow.returnData && tokenBalanceRow.returnData !== "0x"
-          ? (decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: tokenBalanceRow.returnData }) as bigint)
-          : undefined;
-      const quoteDecimals = Number(info.quoteDecimals ?? 18);
-      const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, quoteDecimals);
-      tokens.push({
-        address,
-        factory: launchpad,
-        creator: info.creator,
-        feeRecipient: info.feeRecipient,
-        name: info.name,
-        symbol: info.symbol,
-        metadataURI: info.metadataURI,
-        createdAt: info.createdAt,
-        pool: info.pool,
-        positionId: info.positionId,
-        lpNftTokenId: info.positionId,
-        startingMcOkb: info.startingMcOkb,
-        tokenIsToken0: info.tokenIsToken0,
-        quote: (info.quote || "0xe538905cf8410324e03A5A23C1c177a474D59b2b") as Address,
-        startingMc: info.startingMc ?? info.startingMcOkb,
-        extraTaxBps: Number(info.extraTaxBps ?? 0),
-        quoteDecimals,
-        quoteSymbol: info.quote ? (quoteByAddress(info.quote)?.symbol ?? "QUOTE") : "OKB",
-        tokenDecimals,
-        totalSupply,
-        price,
-        marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
-        volumeOkb: 0n,
-        liquidity,
-        poolQuoteBalance,
-        poolTokenBalance,
-        quoteUsd: 0,
-        priceUsd: 0,
-        marketCapUsd: 0,
-        volume24hUsd: 0,
-        priceChange24hPct: null,
-        txns24h: { buys: 0, sells: 0 },
-      });
-    } catch {
-      /* skip broken rows */
-    }
-  });
+  for (const entry of infos) {
+    const key = entry.address.toLowerCase();
+    const row = seen.get(key) ?? lastRows.get(key)?.row;
+    if (row) tokens.push(row);
+    // Not read yet because there are many launches. A token that was asked for and failed is left out, as before.
+    else if (!attempted.has(key)) tokens.push(unreadRow(entry, launchpad));
+  }
 
   return { tokens, feeRouter: suite.legacy ? null : feeState, launchFee, count: tokenCount };
 }
@@ -679,38 +806,52 @@ export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Pro
   const fromBlock = recentFromBlock(latest);
   const swapEvent = poolAbi.find((x) => x.type === "event" && x.name === "Swap") as never;
 
-  const perToken = await mapWithConcurrency(tokens, 6, async (token) => {
-    const logs = await getLogsChunked<{
-      args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
-      transactionHash: `0x${string}`;
-      blockNumber: bigint;
-    }>(client, {
-      address: token.pool,
-      event: swapEvent,
-      fromBlock,
-      toBlock: latest,
-    }).catch(() => []);
-    return logs.map((raw): TradeTapeItem => {
+  // One request covers many pools. Asking per pool would cost every visitor hundreds of requests.
+  const pools = busiestTokens(tokens, MAX_TAPE_POOLS);
+  const byPool = new Map(pools.map((token) => [token.pool.toLowerCase(), token]));
+  const logs = await getLogsChunked<{
+    address: Address;
+    args: { recipient: Address; amount0: bigint; amount1: bigint; sqrtPriceX96: bigint };
+    transactionHash: `0x${string}`;
+    blockNumber: bigint;
+  }>(client, {
+    address: pools.map((token) => token.pool).sort(),
+    event: swapEvent,
+    fromBlock,
+    toBlock: latest,
+  }).catch(() => []);
+
+  return logs
+    .flatMap((raw): TradeTapeItem[] => {
+      const token = byPool.get(raw.address.toLowerCase());
+      if (!token) return [];
       const wokbDelta = token.tokenIsToken0 ? raw.args.amount1 : raw.args.amount0;
       const tokenDelta = token.tokenIsToken0 ? raw.args.amount0 : raw.args.amount1;
-      const buy = wokbDelta > 0n;
-      return {
-        kind: buy ? "buy" : "sell",
-        token: token.address,
-        trader: raw.args.recipient,
-        okb: wokbDelta < 0n ? -wokbDelta : wokbDelta,
-        tokens: tokenDelta < 0n ? -tokenDelta : tokenDelta,
-        txHash: raw.transactionHash,
-        blockNumber: raw.blockNumber,
-        sqrtPriceX96: raw.args.sqrtPriceX96,
-      };
-    });
-  });
-
-  return perToken
-    .flat()
+      return [
+        {
+          kind: wokbDelta > 0n ? "buy" : "sell",
+          token: token.address,
+          trader: raw.args.recipient,
+          okb: wokbDelta < 0n ? -wokbDelta : wokbDelta,
+          tokens: tokenDelta < 0n ? -tokenDelta : tokenDelta,
+          txHash: raw.transactionHash,
+          blockNumber: raw.blockNumber,
+          sqrtPriceX96: raw.args.sqrtPriceX96,
+        },
+      ];
+    })
     .sort((a, b) => Number(b.blockNumber - a.blockNumber))
     .slice(0, 20);
+}
+
+/** /api/rpc accepts up to 100 addresses in one log search. */
+const MAX_TAPE_POOLS = 100;
+
+/** Tokens most likely to have trades: by 24 hour trades, then newest. */
+function busiestTokens(tokens: TokenRow[], limit: number): TokenRow[] {
+  if (tokens.length <= limit) return tokens;
+  const trades = (t: TokenRow) => t.txns24h.buys + t.txns24h.sells;
+  return [...tokens].sort((a, b) => trades(b) - trades(a) || Number(b.createdAt - a.createdAt)).slice(0, limit);
 }
 
 export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {

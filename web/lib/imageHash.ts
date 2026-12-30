@@ -19,7 +19,8 @@ const TIMEOUT_MS = 4_000;
 const MAX_REDIRECTS = 2;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const FAILED_TTL_MS = 10 * 60 * 1000; // a host that was down gets another try
-const CACHE_MAX = 500;
+/** Room for every launch: with fewer places than launches the same images would be downloaded over and over. */
+const CACHE_MAX = 20_000;
 
 const cache = new Map<string, { hash: string | null; expiresAt: number }>();
 

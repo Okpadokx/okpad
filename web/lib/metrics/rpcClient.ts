@@ -206,37 +206,43 @@ export class MetricsRpcClient {
     calls: Array<{ target: Address; callData: `0x${string}` }>,
   ): Promise<Array<{ success: boolean; returnData: `0x${string}` }>> {
     if (calls.length === 0) return [];
-    const CHUNK = 80;
-    const results: Array<{ success: boolean; returnData: `0x${string}` }> = [];
-    for (let i = 0; i < calls.length; i += CHUNK) {
-      const slice = calls.slice(i, i + CHUNK);
-      const data = encodeFunctionData({
-        abi: metricsMulticall3Abi,
-        functionName: "aggregate3",
-        args: [slice.map((c) => ({ target: c.target, allowFailure: true, callData: c.callData }))],
-      });
-      const raw = await this.ethCall(MULTICALL3 as Address, data);
-      const decoded = decodeFunctionResult({
-        abi: metricsMulticall3Abi,
-        functionName: "aggregate3",
-        data: raw,
-      }) as Array<{ success: boolean; returnData: `0x${string}` }>;
-      results.push(...decoded);
-    }
-    return results;
+    const CHUNK = 120;
+    const starts: number[] = [];
+    for (let i = 0; i < calls.length; i += CHUNK) starts.push(i);
+    const parts = new Array<Array<{ success: boolean; returnData: `0x${string}` }>>(starts.length);
+    let next = 0;
+    // A few at a time: with thousands of launches one after the other takes longer than the request may.
+    const worker = async () => {
+      while (next < starts.length) {
+        const n = next++;
+        const slice = calls.slice(starts[n], starts[n]! + CHUNK);
+        const data = encodeFunctionData({
+          abi: metricsMulticall3Abi,
+          functionName: "aggregate3",
+          args: [slice.map((c) => ({ target: c.target, allowFailure: true, callData: c.callData }))],
+        });
+        const raw = await this.ethCall(MULTICALL3 as Address, data);
+        parts[n] = decodeFunctionResult({ abi: metricsMulticall3Abi, functionName: "aggregate3", data: raw }) as Array<{
+          success: boolean;
+          returnData: `0x${string}`;
+        }>;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, starts.length) }, worker));
+    return parts.flat();
   }
 
   async getLogs(filter: {
     fromBlock: bigint;
     toBlock: bigint;
-    address: Address | Address[];
+    address?: Address | Address[];
     topics?: Array<string | string[] | null>;
   }): Promise<RawRpcLog[]> {
     const payload: Record<string, unknown> = {
       fromBlock: toHexBlock(filter.fromBlock),
       toBlock: toHexBlock(filter.toBlock),
-      address: filter.address,
     };
+    if (filter.address) payload.address = filter.address;
     if (filter.topics) payload.topics = filter.topics;
     return this.request<RawRpcLog[]>("eth_getLogs", [payload], isRangeLimitError);
   }
@@ -252,6 +258,8 @@ export type AdaptiveScanOptions = {
   concurrency?: number;
   /** Scan newest-first so partial scans still cover recent/24h data first. */
   newestFirst?: boolean;
+  /** Event signatures of interest. With very many addresses the node filters by these and the addresses are checked here. */
+  eventTopics?: string[];
   /** Hard time budget in ms for serverless safety. */
   budgetMs?: number;
 };
@@ -272,6 +280,9 @@ export function compareRawLogs(a: RawRpcLog, b: RawRpcLog): number {
   if (txDiff !== 0) return txDiff;
   return Number(BigInt(a.logIndex) - BigInt(b.logIndex));
 }
+
+/** Sending thousands of addresses with every request would cost hundreds of megabytes per scan. */
+const MAX_FILTER_ADDRESSES = 300;
 
 /**
  * Fetches logs across [fromBlock, toBlock] in adaptive chunks with bounded
@@ -300,6 +311,10 @@ export async function scanLogsAdaptive(
   const newestFirst = options.newestFirst ?? true;
   const deadline = options.budgetMs ? Date.now() + options.budgetMs : Number.POSITIVE_INFINITY;
 
+  const byTopic = addresses.length > MAX_FILTER_ADDRESSES && Boolean(options.eventTopics?.length);
+  const filter = byTopic ? { topics: [options.eventTopics!] } : { address: addresses };
+  const ours = new Set(addresses.map((a) => a.toLowerCase()));
+
   const ranges: Array<{ from: bigint; to: bigint }> = [];
   for (let cursor = fromBlock; cursor <= toBlock; cursor += maxChunk) {
     const end = cursor + maxChunk - 1n > toBlock ? toBlock : cursor + maxChunk - 1n;
@@ -320,8 +335,8 @@ export async function scanLogsAdaptive(
     }
     requests++;
     try {
-      const batch = await client.getLogs({ fromBlock: from, toBlock: to, address: addresses });
-      return { logs: batch.filter((l) => !l.removed), ok: true };
+      const batch = await client.getLogs({ fromBlock: from, toBlock: to, ...filter });
+      return { logs: batch.filter((l) => !l.removed && (!byTopic || ours.has(l.address.toLowerCase()))), ok: true };
     } catch (error) {
       if (isRangeLimitError(error) && to > from) {
         const mid = from + (to - from) / 2n;

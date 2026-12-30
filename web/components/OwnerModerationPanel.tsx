@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toHex } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
-import { buildModerationMessage, MODERATION_OWNER, type ModerationAction } from "@/lib/moderation";
+import { buildModerationMessage, MODERATION_OWNER, type ModerationAction, type OwnerAction } from "@/lib/moderation";
+import { MAX_NOTICE_LENGTH, NO_CONTROL, parseSiteControl, siteControlDetail, type SiteControl } from "@/lib/siteControl";
 
 type Report = { id: string; tokenAddress: string; reason: string; details: string; reporter: string | null; createdAt: number };
 
@@ -21,13 +22,17 @@ export function OwnerModerationPanel() {
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [control, setControl] = useState<SiteControl>(NO_CONTROL);
+  const [commentToken, setCommentToken] = useState("");
+  const [commentId, setCommentId] = useState("");
+  const [imageId, setImageId] = useState("");
   const isOwner = wallet.account?.toLowerCase() === MODERATION_OWNER.toLowerCase();
 
-  async function signed(action: ModerationAction | "list", tokenAddress?: string) {
+  async function signed(action: OwnerAction, tokenAddress?: string, detail?: string) {
     if (!wallet.account) throw new Error("Connect the owner wallet first.");
     const timestamp = Date.now();
     const n = nonce();
-    const msg = buildModerationMessage({ action, tokenAddress: tokenAddress ?? "", timestamp, nonce: n });
+    const msg = buildModerationMessage({ action, tokenAddress: tokenAddress ?? "", timestamp, nonce: n, detail });
     let signature: string;
     if (wallet.walletClient) {
       signature = await wallet.walletClient.signMessage({ account: wallet.account, message: msg });
@@ -39,7 +44,7 @@ export function OwnerModerationPanel() {
     const res = await fetch("/api/moderation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, tokenAddress, timestamp, nonce: n, signature }),
+      body: JSON.stringify({ action, tokenAddress, timestamp, nonce: n, signature, detail }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string; reports?: Report[]; hidden?: string[] };
     if (!res.ok) throw new Error(data.error || "Request failed");
@@ -72,6 +77,27 @@ export function OwnerModerationPanel() {
       setMessage(action === "hide" ? "Token hidden from public lists." : "Token shown again.");
     });
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/site-status", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data: unknown) => {
+        const loaded = parseSiteControl(data);
+        if (loaded && !cancelled) setControl(loaded);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const saveControl = (next: SiteControl) =>
+    run(async () => {
+      await signed("site-control", undefined, siteControlDetail(next));
+      setControl(next);
+      setMessage("Saved. Open pages follow within about a minute.");
+    });
+
   const reportedTokens = [...new Set((reports ?? []).map((r) => r.tokenAddress.toLowerCase()))];
 
   return (
@@ -91,6 +117,45 @@ export function OwnerModerationPanel() {
         </button>
       </div>
 
+      <section className="border-t border-white/[0.06] pt-3" data-testid="site-control">
+        <h2 className="font-medium text-ink">Emergency switch</h2>
+        <p className="mt-1 text-mute">
+          This changes what okpad.family offers, nothing else. The contracts on X Layer keep running, and anyone can still launch and buy
+          through a block explorer or another app. Selling and claiming stay available here.
+        </p>
+        <label className="mt-2 block text-mute">
+          Notice on every page (plain text)
+          <textarea
+            className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink"
+            rows={2}
+            maxLength={MAX_NOTICE_LENGTH}
+            value={control.notice}
+            onChange={(e) => setControl({ ...control, notice: e.target.value })}
+          />
+        </label>
+        <label className="mt-2 flex items-center gap-2 text-ink">
+          <input type="checkbox" checked={control.pauseLaunch} onChange={(e) => setControl({ ...control, pauseLaunch: e.target.checked })} />
+          Pause launching
+        </label>
+        <label className="mt-1 flex items-center gap-2 text-ink">
+          <input type="checkbox" checked={control.pauseBuy} onChange={(e) => setControl({ ...control, pauseBuy: e.target.checked })} />
+          Pause buying
+        </label>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" disabled={busy || !wallet.account} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void saveControl(control)}>
+            Save (sign)
+          </button>
+          <button
+            type="button"
+            disabled={busy || !wallet.account}
+            className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50"
+            onClick={() => void saveControl({ ...control, pauseLaunch: true, pauseBuy: true })}
+          >
+            Pause launching and buying now (sign)
+          </button>
+        </div>
+      </section>
+
       <section className="border-t border-white/[0.06] pt-3">
         <h2 className="font-medium text-ink">Hide a token by address</h2>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -106,6 +171,44 @@ export function OwnerModerationPanel() {
           </button>
           <button type="button" disabled={busy || !wallet.account || !manual} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void change("unhide", manual)}>
             Unhide
+          </button>
+        </div>
+      </section>
+
+      <section className="border-t border-white/[0.06] pt-3">
+        <h2 className="font-medium text-ink">Remove a comment or an uploaded image</h2>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Token 0x…" value={commentToken} onChange={(e) => setCommentToken(e.target.value)} aria-label="Token of the comment" />
+          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Comment id" value={commentId} onChange={(e) => setCommentId(e.target.value)} aria-label="Comment id" />
+          <button
+            type="button"
+            disabled={busy || !wallet.account || !commentToken || !commentId}
+            className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50"
+            onClick={() =>
+              void run(async () => {
+                await signed("remove-comment", commentToken.trim(), commentId.trim());
+                setMessage("Comment removed.");
+              })
+            }
+          >
+            Remove comment
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-mute">Comment ids are listed at /api/comments?token=0x…</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Image id: the 12 characters after /i/" value={imageId} onChange={(e) => setImageId(e.target.value)} aria-label="Image id" />
+          <button
+            type="button"
+            disabled={busy || !wallet.account || !imageId}
+            className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50"
+            onClick={() =>
+              void run(async () => {
+                await signed("block-image", undefined, imageId.trim());
+                setMessage("Image blocked. Purge the CDN cache in Vercel to remove copies that are already cached.");
+              })
+            }
+          >
+            Block image
           </button>
         </div>
       </section>

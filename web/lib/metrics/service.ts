@@ -2,6 +2,7 @@ import {
   decodeEventLog,
   decodeFunctionResult,
   encodeFunctionData,
+  toEventSelector,
   type Abi,
   type Address,
 } from "viem";
@@ -60,6 +61,17 @@ const DEFAULT_LOG_CHUNK_SIZE = BigInt(Math.max(10, Number(process.env.METRICS_LO
 const DEFAULT_SCAN_CONCURRENCY = 6;
 const DEAD_ADDRESS = "0x000000000000000000000000000000000000dEaD" as const;
 const MAX_BLOCK_TS_CACHE = 4_000;
+const EVENT_TOPICS = [metricsFactoryAbi, metricsFeeRouterAbi, metricsV3PoolAbi, metricsDividendPoolAbi].flatMap((abi) =>
+  (abi as Abi).flatMap((item) => (item.type === "event" ? [toEventSelector(item)] : [])),
+);
+/** The checkpoint can be large, and the shared store counts every write. */
+const KV_SAVE_GAP_MS = 2 * 60_000;
+let lastKvSave = 0;
+/** A node that reports an absurd count must not make the site ask for millions of tokens. */
+const MAX_METRICS_TOKENS = 50_000;
+/** After a failed build the last figures are kept and the chain gets a rest, instead of a retry per request. */
+const METRICS_RETRY_MS = 15_000;
+let metricsRetryAfter = 0;
 
 type ResponseCacheEntry = {
   value: MetricsResponse;
@@ -89,6 +101,8 @@ export function resetMetricsCaches(): void {
   responseCache.clear();
   responseInflight.clear();
   eventCacheByChain.clear();
+  metricsRetryAfter = 0;
+  lastKvSave = 0;
   blockTsCache.clear();
 }
 
@@ -197,9 +211,9 @@ export async function readOnChainProtocolState(
 
   const latestTimestamp = (await client.getBlockTimestamp(latestBlock).catch(() => 0)) || Math.floor(Date.now() / 1000);
 
-  const tokenCount = Number(decodeRow<bigint>(header[0], metricsFactoryAbi, "tokenCount") ?? 0n);
+  const tokenCount = Math.min(MAX_METRICS_TOKENS, Number(decodeRow<bigint>(header[0], metricsFactoryAbi, "tokenCount") ?? 0n));
   const launchFeeOKB = decodeRow<bigint>(header[1], metricsFactoryAbi, "launchFeeOKB") ?? 10n ** 16n;
-  const quoteCount = Number(decodeRow<bigint>(header[2], metricsFactoryAbi, "allowedQuoteCount") ?? 0n);
+  const quoteCount = Math.min(500, Number(decodeRow<bigint>(header[2], metricsFactoryAbi, "allowedQuoteCount") ?? 0n));
   const wokb = (decodeRow<Address>(header[3], metricsFactoryAbi, "wokb") ?? fallbackWokb) as Address;
   const onChainDivFactory = decodeRow<Address>(header[4], metricsFactoryAbi, "dividendFactory");
   const divFactoryAddr =
@@ -719,6 +733,7 @@ export async function syncProtocolEvents(
       fromBlock: forwardFrom,
       toBlock: state.latestBlock,
       addresses,
+      eventTopics: EVENT_TOPICS,
       maxChunkSize: chunkSize,
       concurrency,
       newestFirst: !hasPreviousRange, // newestFirst on cold start for instant 24h; ascending on incremental delta
@@ -748,6 +763,7 @@ export async function syncProtocolEvents(
         fromBlock: DEPLOY_BLOCK,
         toBlock: backTo,
         addresses,
+        eventTopics: EVENT_TOPICS,
         maxChunkSize: chunkSize,
         concurrency,
         newestFirst: true,
@@ -785,7 +801,8 @@ export async function syncProtocolEvents(
     ingestRawLogs(rawLogs, timestamps, state, cache, includeHiddenTokens);
   }
 
-  if (checkpointDirty) {
+  if (checkpointDirty && (store.kind !== "kv" || Date.now() - lastKvSave >= KV_SAVE_GAP_MS)) {
+    if (store.kind === "kv") lastKvSave = Date.now();
     await store.save({
       version: 1,
       scopeKey,
@@ -799,7 +816,7 @@ export async function syncProtocolEvents(
       dividendEvents: [...cache.dividendEvents.entries()],
       swapRollups: cache.swapRollups,
       savedAtMs: Date.now(),
-    });
+    }).catch(() => undefined); // The figures are complete without it. Only the next cold start is slower.
   }
 
   return {
@@ -943,6 +960,10 @@ export async function getMetrics(chainKey: ChainKey = "mainnet"): Promise<Metric
   }
 
   let pending = responseInflight.get(chainKey);
+  if (!pending && metricsRetryAfter > now) {
+    if (cached) return cached.value;
+    throw new Error("Metrics are unavailable right now");
+  }
   if (!pending) {
     pending = buildLiveMetrics(chainKey)
       .then((value) => {
@@ -953,6 +974,10 @@ export async function getMetrics(chainKey: ChainKey = "mainnet"): Promise<Metric
           staleUntil: stamped + METRICS_STALE_MS,
         });
         return value;
+      })
+      .catch((error: unknown) => {
+        metricsRetryAfter = Date.now() + METRICS_RETRY_MS;
+        throw error;
       })
       .finally(() => {
         responseInflight.delete(chainKey);
@@ -965,5 +990,6 @@ export async function getMetrics(chainKey: ChainKey = "mainnet"): Promise<Metric
     return cached.value;
   }
 
-  return pending;
+  // Old figures are better than an error page while the chain cannot be read.
+  return cached ? pending.catch(() => cached.value) : pending;
 }

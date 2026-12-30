@@ -1,13 +1,16 @@
 import type { ChainKey } from "./chains";
-import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
-import { okpadBrandWarning } from "./brandWarning";
-import { isHiddenExploreToken, isImpersonationToken, MAIN_TOKEN_ADDRESS, publicLaunchSnapshot } from "./config";
+import type { Address } from "viem";
+import { fetchPoolsMarketStats, poolStatsReadAt, usdVolumeToOkbWei, type PoolMarketStats } from "./marketData";
+import { okpadBrandWarning, type BrandWarning } from "./brandWarning";
+import { isOfficialToken, noteOfficialToken } from "./impersonation";
+import { MAX_FIRST_ROWS, MAX_LISTED, publicList } from "./publicList";
+import { isHiddenExploreToken, isImpersonationToken, publicLaunchSnapshot } from "./config";
 import { withDeadline } from "./deadline";
 import { readHiddenTokensShared } from "./hiddenListCache";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
-import { getPublicClient, readLaunchpadState, readTelemetry } from "./rpc";
-import { snapshotToJson, type LaunchSnapshot, type TokenSnapshot } from "./snapshotCodec";
+import { getPublicClient, readLaunchedToken, readLaunchpadState, readTelemetry, watchToken, type TokenRow } from "./rpc";
+import { quoteUsdPricesFromJson, snapshotToJson, tokenToJson, type LaunchSnapshot, type SnapshotToken, type TokenSnapshot } from "./snapshotCodec";
 import { SlidingWindowIpRateLimiter } from "./rpcGuard";
 import { completeSnapshot } from "./snapshotMerge";
 import { createLaunchCheck, launchedOnAny, type LaunchCheck } from "./tokenLookup";
@@ -26,8 +29,40 @@ type CacheEntry<T> = {
   staleUntil: number;
 };
 
+/** With thousands of tokens one refresh costs more, so the list is rebuilt less often. */
+function freshMs(tokens: number): number {
+  return tokens > 1_000 ? 15_000 : FRESH_MS;
+}
+/** After a failed read the chain gets a rest, instead of a new attempt for every visitor. */
+const RETRY_MS = 3_000;
+const retryAfter = new Map<ChainKey, number>();
+/** Waiting for GeckoTerminal never holds up the first list by more than this. Its answer is used on the next refresh. */
+const STATS_WAIT_MS = 1_200;
+
 const snapshotCache = new Map<ChainKey, CacheEntry<LaunchSnapshot>>();
+/** Chains whose list still misses launches, so the next read starts sooner. */
+const catchingUp = new Set<ChainKey>();
+const CATCH_UP_MS = 2_000;
 const snapshotInflight = new Map<ChainKey, Promise<LaunchSnapshot>>();
+
+/** Pools to ask GeckoTerminal about, most useful first: price moved, then newest, then the ones that waited longest. */
+function statsOrder(tokens: readonly TokenRow[]): Address[] {
+  if (tokens.length <= 90) return tokens.map((t) => t.pool);
+  const moved = tokens.filter((t) => t.marketCap * 100n > t.startingMc * 102n).sort((a, b) => (b.marketCap > a.marketCap ? 1 : -1));
+  const waiting = [...tokens].sort((a, b) => poolStatsReadAt(a.pool) - poolStatsReadAt(b.pool));
+  return [...moved.slice(0, 40), ...tokens.slice(-20).reverse(), ...waiting].map((t) => t.pool);
+}
+
+/** Name, ticker and links never change after launch, so each token is checked once. */
+const brandChecks = new Map<string, BrandWarning | null>();
+function brandCheck(token: SnapshotToken): BrandWarning | null {
+  const known = brandChecks.get(token.address);
+  if (known !== undefined) return known;
+  const warning = okpadBrandWarning(token);
+  if (brandChecks.size >= 50_000) brandChecks.clear();
+  brandChecks.set(token.address, warning);
+  return warning;
+}
 
 async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
   const [state, telemetry, quoteUsd] = await Promise.all([
@@ -38,13 +73,15 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
       QUOTE_ASSETS.filter((asset) => asset.kind === "okb" || asset.kind === "usdc"),
     ),
   ]);
+  if (state.catchingUp && state.tokens.length > 1_000) catchingUp.add(chainKey);
+  else catchingUp.delete(chainKey);
   const needed = QUOTE_ASSETS.filter((asset) =>
     state.tokens.some((token) => token.quote.toLowerCase() === asset.address.toLowerCase()),
   );
   const missing = needed.filter((asset) => !(quoteUsd[asset.id] > 0) && asset.kind === "stock");
   const [extraPrices, poolStats] = await Promise.all([
     missing.length ? readQuoteUsdPrices(chainKey, missing) : Promise.resolve({}),
-    fetchPoolsMarketStats(chainKey, state.tokens.map((token) => token.pool)),
+    withDeadline(fetchPoolsMarketStats(chainKey, statsOrder(state.tokens)), STATS_WAIT_MS).catch(() => ({}) as Record<string, PoolMarketStats>),
   ]);
   const live = missing.length ? { ...quoteUsd, ...extraPrices } : quoteUsd;
   const pricedTokens = await attachUsdPrices(chainKey, state.tokens, live);
@@ -72,20 +109,52 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
     quoteUsdPrices: live,
     incompleteSuites: state.incompleteSuites,
   });
-  const official = [MAIN_TOKEN_ADDRESS, state.feeRouter?.mainToken];
+  // Set before anything filters fakes, so the real token is never one of them.
+  noteOfficialToken(state.feeRouter?.mainToken);
   for (const token of snapshot.tokens) {
-    const warning = okpadBrandWarning(token, official);
+    const warning = isOfficialToken(token.address) ? null : brandCheck(token);
     if (warning) token.brandWarning = warning;
   }
   return completeSnapshot(snapshot, snapshotCache.get(chainKey)?.value ?? null);
 }
 
-export async function getLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
-  const snapshot = publicLaunchSnapshot(await readCachedLaunchSnapshotFull(chainKey));
+/** Lists made from one full snapshot, kept until the next one so a flood of requests does no work twice. */
+type PublicLists = { hidden: string; all: LaunchSnapshot; listed: LaunchSnapshot; first: LaunchSnapshot; json?: string };
+const publicLists = new WeakMap<LaunchSnapshot, PublicLists>();
+
+async function readPublicLists(chainKey: ChainKey): Promise<PublicLists> {
+  const full = await readCachedLaunchSnapshotFull(chainKey);
   // Tokens the owner hid after reports (plan item 23) stay out of public lists.
   const ownerHidden = await readHiddenTokensShared();
-  if (ownerHidden.size === 0) return snapshot;
-  return { ...snapshot, tokens: snapshot.tokens.filter((t) => !ownerHidden.has(t.address.toLowerCase())) };
+  const hidden = [...ownerHidden].sort().join();
+  const known = publicLists.get(full);
+  if (known?.hidden === hidden) return known;
+  const visible = publicLaunchSnapshot(full);
+  const all = ownerHidden.size === 0 ? visible : { ...visible, tokens: visible.tokens.filter((t) => !ownerHidden.has(t.address.toLowerCase())) };
+  const lists = { hidden, all, listed: publicList(all, MAX_LISTED), first: publicList(all, MAX_FIRST_ROWS) };
+  publicLists.set(full, lists);
+  return lists;
+}
+
+/** Public token list. With more than MAX_LISTED tokens it holds the most useful ones and `tokenCount` says how many exist. */
+export async function getLaunchSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
+  return (await readPublicLists(chainKey)).listed;
+}
+
+/** First rows for the home page's HTML. */
+export async function getFirstSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
+  return (await readPublicLists(chainKey)).first;
+}
+
+/** The public list as text, written once per refresh. */
+export async function getLaunchSnapshotJson(chainKey: ChainKey): Promise<string> {
+  const lists = await readPublicLists(chainKey);
+  return (lists.json ??= JSON.stringify(lists.listed));
+}
+
+/** Every public token, for search on the server. Too large to send to a browser. */
+export async function getAllPublicTokens(chainKey: ChainKey): Promise<readonly SnapshotToken[]> {
+  return (await readPublicLists(chainKey)).all.tokens;
 }
 
 export async function readCachedLaunchSnapshotFull(chainKey: ChainKey): Promise<LaunchSnapshot> {
@@ -93,6 +162,10 @@ export async function readCachedLaunchSnapshotFull(chainKey: ChainKey): Promise<
   const cached = snapshotCache.get(chainKey);
   if (cached && cached.freshUntil > now) return cached.value;
 
+  if ((retryAfter.get(chainKey) ?? 0) > now && !snapshotInflight.has(chainKey)) {
+    if (cached && cached.staleUntil - STALE_MS + LAST_GOOD_MS > now) return cached.value;
+    throw new Error("The token list could not be read");
+  }
   const task = refreshSnapshot(chainKey);
   if (cached && cached.staleUntil > now) {
     void task.catch(() => undefined);
@@ -115,8 +188,12 @@ function refreshSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
   const task = buildSnapshot(chainKey)
     .then((value) => {
       const stamped = Date.now();
-      snapshotCache.set(chainKey, { value, freshUntil: stamped + FRESH_MS, staleUntil: stamped + STALE_MS });
+      snapshotCache.set(chainKey, { value, freshUntil: stamped + (catchingUp.has(chainKey) ? CATCH_UP_MS : freshMs(value.tokens.length)), staleUntil: stamped + STALE_MS });
       return value;
+    })
+    .catch((error: unknown) => {
+      retryAfter.set(chainKey, Date.now() + RETRY_MS);
+      throw error;
     })
     .finally(() => {
       snapshotInflight.delete(chainKey);
@@ -140,11 +217,29 @@ const checkMainnetLaunch = createLaunchCheck((address) =>
   ),
 );
 
+/** Rows read on their own: launched after the list was built, or not priced yet. */
+const SINGLE_FRESH_MS = 15_000;
+const singleRows = new Map<string, { row: SnapshotToken; until: number }>();
+const singleBudget = new SlidingWindowIpRateLimiter(120, 60_000, 1);
+
+async function readSingleRow(chainKey: ChainKey, address: `0x${string}`, full: LaunchSnapshot): Promise<SnapshotToken | null> {
+  const key = chainKey + ":" + address;
+  const hit = singleRows.get(key);
+  if (hit && hit.until > Date.now()) return hit.row;
+  if (!singleBudget.allow("all").allowed) return hit?.row ?? null;
+  const read = await withDeadline(readLaunchedToken(chainKey, address), 4_000).catch(() => null);
+  if (!read) return hit?.row ?? null;
+  const [priced] = await attachUsdPrices(chainKey, [read], quoteUsdPricesFromJson(full.quoteUsdPrices));
+  const row = tokenToJson(priced!);
+  const warning = isOfficialToken(address) ? null : brandCheck(row);
+  if (warning) row.brandWarning = warning;
+  if (singleRows.size >= 1_000) singleRows.delete(singleRows.keys().next().value!);
+  singleRows.set(key, { row, until: Date.now() + SINGLE_FRESH_MS });
+  return row;
+}
+
 /** Made-up addresses each cost chain reads, so an instance only looks up so many a minute. */
 const lookupBudget = new SlidingWindowIpRateLimiter(120, 60_000, 1);
-
-const FORCED_REFRESH_GAP_MS = 5_000;
-let lastForcedRefresh = 0;
 
 export async function getTokenSnapshot(chainKey: ChainKey, address: string): Promise<TokenSnapshot> {
   const { snapshot, check } = await findToken(chainKey, address);
@@ -173,17 +268,22 @@ export async function findToken(chainKey: ChainKey, address: string): Promise<{ 
       impersonation,
     };
   };
-  let snapshot = pick(await readCachedLaunchSnapshotFull(chainKey));
-  if (snapshot.token || snapshot.impersonation) return { snapshot, check: "launched" };
+  const full = await readCachedLaunchSnapshotFull(chainKey);
+  const snapshot = pick(full);
+  if (snapshot.impersonation) return { snapshot, check: "launched" };
+  if (snapshot.token) {
+    // Opened tokens are refreshed with every list. One that has no price yet is read right now.
+    watchToken(wanted);
+    const row = snapshot.token.unread ? await readSingleRow(chainKey, wanted, full) : null;
+    return { snapshot: row ? { ...snapshot, token: row } : snapshot, check: "launched" };
+  }
   // Internal pre-launch verification tokens are never served on their own token page, API, or share card.
   if (isHiddenExploreToken(address)) return { snapshot, check: "unknown" };
   const check = chainKey === "mainnet" && lookupBudget.allow("all").allowed ? await checkMainnetLaunch(wanted) : "unsure";
-  if (check === "launched" && Date.now() - lastForcedRefresh > FORCED_REFRESH_GAP_MS) {
-    // Launched after the cached list was built, so build a new one instead of showing "not found".
-    lastForcedRefresh = Date.now();
-    snapshot = pick(await refreshSnapshot(chainKey).catch(() => readCachedLaunchSnapshotFull(chainKey)));
-  }
-  return { snapshot, check };
+  if (check !== "launched") return { snapshot, check };
+  // Launched after the cached list was built. Reading this one token is much cheaper than a new list.
+  const row = await readSingleRow(chainKey, wanted, full);
+  return { snapshot: row ? pick({ ...full, tokens: [row] }) : snapshot, check };
 }
 
 export const SNAPSHOT_CACHE_CONTROL = "public, s-maxage=10, stale-while-revalidate=60";

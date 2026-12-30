@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hiddenTokensChanged, readHiddenTokensShared } from "@/lib/hiddenListCache";
 import { getModerationStore, ModerationError, verifyOwnerRequest } from "@/lib/moderation";
+import { ArtworkError, blockArtwork, getArtworkStore } from "@/lib/artwork";
+import { removeStoredComment } from "@/lib/comments";
+import { isOfficialToken } from "@/lib/impersonation";
+import { parseSiteControl } from "@/lib/siteControl";
+import { saveSiteControl } from "@/lib/siteControlStore";
+import { readCachedLaunchSnapshotFull } from "@/lib/snapshotCache";
 import { isSameSiteRequest, readLimitedText } from "@/lib/requestGuard";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
@@ -12,6 +18,15 @@ const limiter = new SlidingWindowIpRateLimiter(30, 60_000, 2_000);
 
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
+function parseDetail(detail: string): object {
+  try {
+    const parsed: unknown = JSON.parse(detail);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Public: which tokens the owner hid, and whether storage is configured. */
 export async function GET() {
   const hidden = [...(await readHiddenTokensShared())];
@@ -20,7 +35,7 @@ export async function GET() {
   });
 }
 
-/** Owner-only: hide, unhide, or list reports. Requires a signature from the owner wallet. */
+/** Owner-only: hide or show a token, read reports, set the emergency switch, remove a comment or an image. */
 export async function POST(request: NextRequest) {
   if (!isSameSiteRequest(request.headers)) {
     return NextResponse.json({ error: "Requests must come from this site" }, { status: 403, headers: HEADERS });
@@ -46,13 +61,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400, headers: HEADERS });
   }
   try {
-    const { action, tokenAddress } = await verifyOwnerRequest(
+    const { action, tokenAddress, detail } = await verifyOwnerRequest(
       {
         action: body.action,
         tokenAddress: body.tokenAddress,
         timestamp: body.timestamp,
         nonce: body.nonce,
         signature: body.signature,
+        detail: body.detail,
       },
       store,
     );
@@ -60,11 +76,32 @@ export async function POST(request: NextRequest) {
       const [reports, hidden] = await Promise.all([store.listReports(200), store.listHidden()]);
       return NextResponse.json({ reports, hidden }, { headers: HEADERS });
     }
+    if (action === "site-control") {
+      const control = parseSiteControl({ ...parseDetail(detail), updatedAt: body.timestamp });
+      if (!control) throw new ModerationError("Those site settings can't be read");
+      if (!(await saveSiteControl(control))) throw new ModerationError("A newer change is already saved. Load the page again.", 409);
+      return NextResponse.json({ ok: true, control }, { headers: HEADERS });
+    }
+    if (action === "remove-comment") {
+      if (!(await removeStoredComment(tokenAddress!, detail))) throw new ModerationError("That comment was not found", 404);
+      return NextResponse.json({ ok: true }, { headers: HEADERS });
+    }
+    if (action === "block-image") {
+      const images = getArtworkStore();
+      if (!images) throw new ModerationError("Image storage is not set up", 503);
+      await blockArtwork(images, detail);
+      return NextResponse.json({ ok: true }, { headers: HEADERS });
+    }
+    if (action === "hide") {
+      // Loading the list also tells this server which token is the official one.
+      await readCachedLaunchSnapshotFull("mainnet").catch(() => null);
+      if (isOfficialToken(tokenAddress)) throw new ModerationError("This is the official OKPad token, so it can't be hidden", 409);
+    }
     await store.setHidden(tokenAddress!, action === "hide");
     hiddenTokensChanged();
     return NextResponse.json({ ok: true, hidden: await store.listHidden() }, { headers: HEADERS });
   } catch (error) {
-    if (error instanceof ModerationError) {
+    if (error instanceof ModerationError || error instanceof ArtworkError) {
       return NextResponse.json({ error: error.message }, { status: error.status, headers: HEADERS });
     }
     return NextResponse.json({ error: "Moderation request failed" }, { status: 500, headers: HEADERS });

@@ -9,6 +9,7 @@ import {
   MAX_RATE_LIMIT_IPS,
   SlidingWindowIpRateLimiter,
   canonicalCacheKey,
+  canonicalRpcBody,
   extractClientIp,
   isCacheableRpcResponse,
   reinjectRpcId,
@@ -72,7 +73,22 @@ async function postRpc(url: string, body: string): Promise<{ status: number; bod
   return { status: response.status, body: await response.text() };
 }
 
+/** Requests one server instance sends on per minute, and at the same time, for all visitors together. */
+const MAX_UPSTREAM_PER_MINUTE = 1_500;
+const MAX_ACTIVE = 40;
+const upstreamBudget = new SlidingWindowIpRateLimiter(MAX_UPSTREAM_PER_MINUTE, 60_000, 1);
+let active = 0;
+
 async function forward(chain: ChainKey, body: string): Promise<{ status: number; body: string }> {
+  active += 1;
+  try {
+    return await tryNodes(chain, body);
+  } finally {
+    active -= 1;
+  }
+}
+
+async function tryNodes(chain: ChainKey, body: string): Promise<{ status: number; body: string }> {
   const urls = rpcUrlsFor(CHAINS[chain]);
   let lastStatus = 502;
   for (const url of urls) {
@@ -115,10 +131,12 @@ export async function POST(request: NextRequest) {
   const check = validateRpcParams(payload.method, payload.params);
   if (!check.ok) return jsonError(400, check.error);
 
+  const body = canonicalRpcBody(payload.method, payload.params);
+  if (!body) return jsonError(400, "Unsupported request fields");
+
   const cacheable = CACHEABLE.has(payload.method);
   const ttlMs = LONG_CACHE_METHODS.has(payload.method) ? LONG_CACHE_TTL_MS : CACHE_TTL_MS;
   const key = canonicalCacheKey(chain, {
-    jsonrpc: payload.jsonrpc,
     method: payload.method,
     params: payload.params,
   });
@@ -142,10 +160,17 @@ export async function POST(request: NextRequest) {
     });
   }
 
+  // Joining a request that is already running costs nothing. New ones share one budget for all visitors, so a
+  // flood from thousands of addresses cannot get this server blocked by the public nodes. Wallet pages then ask
+  // the public nodes directly.
+  if (!(cacheable && inflight.has(key)) && (active >= MAX_ACTIVE || !upstreamBudget.allow("all").allowed)) {
+    return jsonError(503, "RPC is busy", { "retry-after": "5" });
+  }
+
   if (cacheable) {
     let pending = inflight.get(key);
     if (!pending) {
-      pending = forward(chain, raw)
+      pending = forward(chain, body)
         .then((result) => {
           if (result.status === 200 && result.body.length <= MAX_CACHED_BODY_CHARS && isCacheableRpcResponse(result.body)) {
             responseCache.set(key, { body: result.body, expires: Date.now() + ttlMs });
@@ -159,8 +184,7 @@ export async function POST(request: NextRequest) {
     }
     try {
       const shared = await pending;
-      const body = shared.status === 200 ? reinjectRpcId(shared.body, payload.id) : shared.body;
-      return new Response(body, {
+      return new Response(shared.status === 200 ? reinjectRpcId(shared.body, payload.id) : shared.body, {
         status: shared.status,
         headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
       });
@@ -170,8 +194,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await forward(chain, raw);
-    return new Response(result.body, {
+    const result = await forward(chain, body);
+    return new Response(result.status === 200 ? reinjectRpcId(result.body, payload.id) : result.body, {
       status: result.status,
       headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" },
     });

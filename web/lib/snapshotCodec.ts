@@ -1,6 +1,7 @@
 import type { Address } from "viem";
 import type { BrandWarning } from "./brandWarning.ts";
 import type { FeeRouterState, TokenRow } from "./rpc";
+import { noteOfficialToken } from "./impersonation.ts";
 import { cleanDisplayText } from "./tokenText.ts";
 
 export type SnapshotToken = Omit<
@@ -61,6 +62,8 @@ export type LaunchSnapshot = {
   quoteUsdPrices: Record<string, string>;
   /** Factories of earlier suites whose tokens may be missing from this snapshot. Absent when complete. */
   incompleteSuites?: string[];
+  /** How many public tokens exist when `tokens` holds only some of them. Absent when the list is complete. */
+  tokenCount?: number;
 };
 
 export type TokenSnapshot = {
@@ -91,6 +94,8 @@ function feeToJson(fee: FeeRouterState | null): SnapshotFeeRouter | null {
 
 export function feeFromJson(fee: SnapshotFeeRouter | null): FeeRouterState | null {
   if (!fee) return null;
+  // The browser learns here which token is the official one, so it never hides that token as a fake.
+  noteOfficialToken(fee.mainToken);
   return {
     mainToken: fee.mainToken,
     mainTokenLocked: fee.mainTokenLocked,
