@@ -2,11 +2,11 @@ import type { ChainKey } from "./chains";
 import type { Address } from "viem";
 import { fetchPoolsMarketStats, poolStatsReadAt, usdVolumeToOkbWei, type PoolMarketStats } from "./marketData";
 import { okpadBrandWarning, type BrandWarning } from "./brandWarning";
-import { isOfficialToken, noteOfficialToken } from "./impersonation";
+import { isOfficialToken } from "./impersonation";
 import { MAX_FIRST_ROWS, MAX_LISTED, publicList } from "./publicList";
 import { isHiddenExploreToken, isImpersonationToken, publicLaunchSnapshot } from "./config";
 import { withDeadline } from "./deadline";
-import { readHiddenTokensShared } from "./hiddenListCache";
+import { readHiddenTokensShared, rememberOfficialToken } from "./hiddenListCache";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
 import { getPublicClient, readLaunchedToken, readLaunchpadState, readTelemetry, watchToken, type TokenRow } from "./rpc";
@@ -110,7 +110,7 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
     incompleteSuites: state.incompleteSuites,
   });
   // Set before anything filters fakes, so the real token is never one of them.
-  noteOfficialToken(state.feeRouter?.mainToken);
+  await rememberOfficialToken(state.feeRouter?.mainToken);
   for (const token of snapshot.tokens) {
     const warning = isOfficialToken(token.address) ? null : brandCheck(token);
     if (warning) token.brandWarning = warning;

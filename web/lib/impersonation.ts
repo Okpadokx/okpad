@@ -49,6 +49,11 @@ export function noteOfficialToken(address: string | null | undefined): void {
   chainToken = realAddress(address) || chainToken;
 }
 
+/** True once either source named the official token. */
+export function officialTokenKnown(): boolean {
+  return configuredToken !== "" || chainToken !== "";
+}
+
 export function isOfficialToken(address: string | null | undefined): boolean {
   const value = realAddress(address);
   return value !== "" && (value === configuredToken || value === chainToken);

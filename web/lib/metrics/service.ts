@@ -31,6 +31,7 @@ import {
   metricsFeeRouterAbi,
   metricsV3PoolAbi,
 } from "./abis.ts";
+import { noteOfficialToken } from "../impersonation.ts";
 import { computeMetricsResponse } from "./aggregate.ts";
 import { getMetricsCheckpointStore, type SwapRollup } from "./checkpointStore.ts";
 import {
@@ -224,6 +225,7 @@ export async function readOnChainProtocolState(
         : null;
 
   const mainToken = (decodeRow<Address>(header[5], metricsFeeRouterAbi, "mainToken") ?? ZERO_ADDRESS) as Address;
+  noteOfficialToken(mainToken);
   const mainTokenLocked = Boolean(decodeRow<boolean>(header[6], metricsFeeRouterAbi, "mainTokenLocked"));
   const pendingBuybackOKB = decodeRow<bigint>(header[7], metricsFeeRouterAbi, "pendingBuybackOKB") ?? 0n;
   const totalOkbSpentOnBuybacks = decodeRow<bigint>(header[8], metricsFeeRouterAbi, "totalOkbSpentOnBuybacks") ?? 0n;

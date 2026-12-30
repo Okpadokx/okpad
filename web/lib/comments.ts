@@ -75,7 +75,7 @@ export function isValidNonZeroAddress(addr: unknown): addr is Address {
 const LINK_ENDINGS =
   "com|net|org|io|xyz|app|fun|family|finance|site|online|top|live|link|me|gg|co|dev|info|pro|vip|club|shop|store|win|bet|cash|money|exchange|network|world|space|website|click|lol|wtf|ai|cc|to|ru|cn|pw|su|tk|ly|gd|page|tech|trade|zone|tools|claims|claim|airdrop|eth|crypto";
 const LINK_RE = new RegExp(
-  "(?:https?|hxxps?|wss?|ipfs|tg|javascript|data)\\s*:|\\bwww\\s*\\.|xn--|[\\p{L}\\p{N}-]\\s?(?:\\.|\\(dot\\)|\\[dot\\]|\\[\\.\\]|\\(\\.\\))\\s?(?:" + LINK_ENDINGS + ")(?![\\p{L}\\p{N}])(?:\\s?[/?:#]|(?=\\s|$|[^\\p{L}\\p{N}\\s]))",
+  "(?:https?|hxxps?|wss?|ipfs|javascript)\\s*:|\\btg\\s*:\\s*/|\\bdata\\s*:\\s*[a-z]+/|\\bwww\\s*\\.|xn--|[\\p{L}\\p{N}-]\\s?(?:\\.|\\(dot\\)|\\[dot\\]|\\[\\.\\]|\\(\\.\\))\\s?(?:" + LINK_ENDINGS + ")(?![\\p{L}\\p{N}])(?:\\s?[/?:#]|(?=\\s|$|[^\\p{L}\\p{N}\\s]))",
   "iu",
 );
 
@@ -261,10 +261,13 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
  * and sets a 90-day TTL on per-token comment lists so Redis memory stays bounded.
  */
 export class UpstashRestCommentStore implements CommentStorageAdapter {
-  constructor(
-    private readonly restUrl: string,
-    private readonly restToken: string,
-  ) {}
+  private readonly restUrl: string;
+  private readonly restToken: string;
+
+  constructor(restUrl: string, restToken: string) {
+    this.restUrl = restUrl;
+    this.restToken = restToken;
+  }
 
   private async command(args: (string | number)[]): Promise<unknown> {
     const res = await fetch(this.restUrl, {

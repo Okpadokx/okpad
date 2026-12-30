@@ -503,6 +503,8 @@ export async function verifyOwnerRequest(
   req: SignedModerationRequest,
   store: ModerationStore,
   nowMs = Date.now(),
+  /** Only tests pass another wallet. */
+  owner: Address = MODERATION_OWNER,
 ): Promise<{ action: OwnerAction; tokenAddress: Address | null; detail: string }> {
   const action = OWNER_ACTIONS.find((name) => name === req.action);
   if (!action) throw new ModerationError("Unknown action");
@@ -531,7 +533,7 @@ export async function verifyOwnerRequest(
   });
   let ok = false;
   try {
-    ok = await verifyMessage({ address: MODERATION_OWNER, message, signature: req.signature as Hex });
+    ok = await verifyMessage({ address: owner, message, signature: req.signature as Hex });
   } catch {
     ok = false;
   }

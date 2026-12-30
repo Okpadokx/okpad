@@ -23,6 +23,8 @@ export function OwnerModerationPanel() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [control, setControl] = useState<SiteControl>(NO_CONTROL);
+  /** Until the current state is known, saving the form could lift a pause by accident. */
+  const [controlKnown, setControlKnown] = useState(false);
   const [commentToken, setCommentToken] = useState("");
   const [commentId, setCommentId] = useState("");
   const [imageId, setImageId] = useState("");
@@ -83,7 +85,9 @@ export function OwnerModerationPanel() {
       .then((res) => res.json())
       .then((data: unknown) => {
         const loaded = parseSiteControl(data);
-        if (loaded && !cancelled) setControl(loaded);
+        if (!loaded || cancelled) return;
+        setControl(loaded);
+        setControlKnown((data as { known?: unknown }).known === true);
       })
       .catch(() => undefined);
     return () => {
@@ -95,6 +99,9 @@ export function OwnerModerationPanel() {
     run(async () => {
       await signed("site-control", undefined, siteControlDetail(next));
       setControl(next);
+      setControlKnown(true);
+      // Puts the change into the copy all servers share. The extra part gets past the CDN.
+      await fetch("/api/site-status?changed=" + Date.now(), { cache: "no-store" }).catch(() => undefined);
       setMessage("Saved. Open pages follow within about a minute.");
     });
 
@@ -142,7 +149,7 @@ export function OwnerModerationPanel() {
           Pause buying
         </label>
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" disabled={busy || !wallet.account} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void saveControl(control)}>
+          <button type="button" disabled={busy || !wallet.account || !controlKnown} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void saveControl(control)}>
             Save (sign)
           </button>
           <button
@@ -154,6 +161,12 @@ export function OwnerModerationPanel() {
             Pause launching and buying now (sign)
           </button>
         </div>
+        {controlKnown ? null : (
+          <p className="mt-2 text-mute">The current settings couldn&apos;t be loaded, so Save is off. Pausing works. Reload the page to try again.</p>
+        )}
+        <p className="mt-2 text-xs text-mute">
+          A pause set with OKPAD_SITE_CONTROL in Vercel stays on until you remove that variable there and redeploy.
+        </p>
       </section>
 
       <section className="border-t border-white/[0.06] pt-3">

@@ -8,6 +8,8 @@ import {
   getArtworkStore,
   MAX_UPLOAD_BYTES,
   processArtwork,
+  SHARED_GLOBAL_HOURLY_LIMIT,
+  SHARED_IP_DAILY_LIMIT,
   sharedUploadLimitAllows,
   storeArtwork,
 } from "@/lib/artwork";
@@ -17,8 +19,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const uploadLimiter = new SlidingWindowIpRateLimiter(10, 10 * 60_000, 2_000);
-const dailyLimiter = new SlidingWindowIpRateLimiter(40, 24 * 60 * 60_000, 5_000);
-const globalLimiter = new SlidingWindowIpRateLimiter(300, 60 * 60_000, 10);
+const dailyLimiter = new SlidingWindowIpRateLimiter(SHARED_IP_DAILY_LIMIT, 24 * 60 * 60_000, 5_000);
+const globalLimiter = new SlidingWindowIpRateLimiter(SHARED_GLOBAL_HOURLY_LIMIT, 60 * 60_000, 10);
 
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 

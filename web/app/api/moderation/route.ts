@@ -3,7 +3,8 @@ import { hiddenTokensChanged, readHiddenTokensShared } from "@/lib/hiddenListCac
 import { getModerationStore, ModerationError, verifyOwnerRequest } from "@/lib/moderation";
 import { ArtworkError, blockArtwork, getArtworkStore } from "@/lib/artwork";
 import { removeStoredComment } from "@/lib/comments";
-import { isOfficialToken } from "@/lib/impersonation";
+import { withDeadline } from "@/lib/deadline";
+import { isOfficialToken, officialTokenKnown } from "@/lib/impersonation";
 import { parseSiteControl } from "@/lib/siteControl";
 import { saveSiteControl } from "@/lib/siteControlStore";
 import { readCachedLaunchSnapshotFull } from "@/lib/snapshotCache";
@@ -29,6 +30,8 @@ function parseDetail(detail: string): object {
 
 /** Public: which tokens the owner hid, and whether storage is configured. */
 export async function GET() {
+  // Reading the token list first tells a new server which token is the official one, so it is never in this list.
+  if (!officialTokenKnown()) await withDeadline(readCachedLaunchSnapshotFull("mainnet"), 3_000).catch(() => null);
   const hidden = [...(await readHiddenTokensShared())];
   return NextResponse.json({ hidden, storageConfigured: getModerationStore() !== null }, {
     headers: { ...HEADERS, "Cache-Control": "public, max-age=0, s-maxage=10" },
@@ -46,7 +49,7 @@ export async function POST(request: NextRequest) {
   const store = getModerationStore();
   if (!store) {
     return NextResponse.json(
-      { error: "Moderation storage is not set up, so hidden tokens and reports cannot be saved." },
+      { error: "Moderation storage is not set up, so nothing can be saved here. In Vercel, set OKPAD_SITE_CONTROL instead and redeploy." },
       { status: 503, headers: HEADERS },
     );
   }

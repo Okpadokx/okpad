@@ -1,6 +1,6 @@
 import { revalidateTag, unstable_cache } from "next/cache.js";
 import type { Address } from "viem";
-import { isOfficialToken } from "./impersonation.ts";
+import { isOfficialToken, noteOfficialToken, officialTokenKnown } from "./impersonation.ts";
 import { clearOwnerHiddenCache, getModerationStore, readOwnerHiddenTokens } from "./moderation.ts";
 import { parseEnvControl } from "./siteControl.ts";
 
@@ -64,4 +64,28 @@ export async function readHiddenTokensShared(): Promise<Set<string>> {
 export function hiddenTokensChanged(): void {
   revalidateTag(TAG);
   clearOwnerHiddenCache();
+}
+
+let officialRead = "";
+const sharedOfficial = unstable_cache(
+  async () => {
+    if (!officialRead) throw new Error("No official token was read yet");
+    return officialRead;
+  },
+  ["official-token-last-good"],
+  { revalidate: 5 * 60 },
+);
+
+/**
+ * Called with the fee router's mainToken after every list read. When that one read fails on a new server, the
+ * token other servers read before is used, so the official token is not taken for a fake of itself.
+ */
+export async function rememberOfficialToken(mainToken: string | null | undefined): Promise<void> {
+  noteOfficialToken(mainToken);
+  if (mainToken && isOfficialToken(mainToken)) {
+    officialRead = mainToken;
+    void sharedOfficial().catch(() => undefined);
+  } else if (!officialTokenKnown()) {
+    noteOfficialToken(await sharedOfficial().catch(() => ""));
+  }
 }

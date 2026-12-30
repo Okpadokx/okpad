@@ -68,7 +68,7 @@ export function parseEnvControl(raw: string | undefined): EnvControl | null {
   } catch {
     // Not JSON: plain words, handled below.
   }
-  const pause = /pause/i.test(text);
+  const pause = /(?<!un[\s-]?)pause/i.test(text);
   const looksLikeCode = /[{}[\]"]/.test(text) || hide.length > 0;
   return { notice: pause || looksLikeCode ? "" : cleanNotice(text), pauseLaunch: pause, pauseBuy: pause, updatedAt: 0, hide };
 }

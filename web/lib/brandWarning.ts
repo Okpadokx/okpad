@@ -66,14 +66,14 @@ function foldKeepingWords(raw: string): string {
   return out;
 }
 
-/** Letters before "okpad" that make another word: tokpad, wokpad, stokpad. Cookpad and bookpad have a double o. */
-const OTHER_START = /^(?:t|w|y|b|r|br|st|sm|bl|gr|tikt)$/;
+/** Letters before "okpad" that make another word: tokpad, wokpad, bangkokpad. Cookpad and bookpad have a double o. */
+const OTHER_START = /^(?:t|w|y|b|r|n|br|st|sm|bl|gr|tikt|bangk|reeb|springb|kap|am|vladivost|bialyst)$/;
 // Ordinary words that only start with the same letters: OK paddle, paddy, padre, padlock, padding, padel, pad thai.
 // Kept narrow, because "OKPadDex" and "OKPadDividend" use the name.
 const OTHER_WORD = /^(?:dl|dy|di(?:ng|es?$)|de[nr]s?$|dock|res?$|els?$|lock|awan|ma$|thai)/;
 const SINGLE_WORD = /^(.*?)(o+)k+p+a+d(.*)$/;
-/** Swapped letters, and other letters that look the same: Q for O, "cl" for d. */
-const SWAPPED = new Set(["kopad", "opkad", "okapd", "okpda", "qkpad", "okpacl", "okpaci"]);
+/** Swapped letters, other letters that look the same (Q for O, "cl" for d), and the name written backwards. */
+const SWAPPED = new Set(["dapko", "kopad", "opkad", "okapd", "okpda", "qkpad", "okpacl", "okpaci"]);
 
 function wordUsesBrand(word: string): boolean {
   if (SWAPPED.has(word)) return true;
@@ -108,7 +108,8 @@ function foldedUsesBrand(folded: string): boolean {
       joined += words[end];
       if (joined === BRAND) {
         if (!OTHER_WORD.test(words[end + 1] ?? "") || end === start) return true;
-      } else if (joined.length > BRAND.length && joined.startsWith(BRAND) && wordUsesBrand(joined)) return true;
+      } else if (joined.length > BRAND.length && joined.startsWith(BRAND) && /^o?k?pad/.test(words[end]!) && wordUsesBrand(joined)) return true;
+      // The last word must hold all of "pad": "OK Pa Dude" only happens to spell it.
     }
   }
   return false;

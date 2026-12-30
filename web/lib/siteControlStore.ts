@@ -64,6 +64,8 @@ export async function saveSiteControl(control: SiteControl): Promise<boolean> {
   if (current && current.updatedAt >= control.updatedAt) return false;
   await store.writeDoc(DOC, JSON.stringify(control));
   revalidateTag(TAG);
-  memory = { control, until: Date.now() + MEMORY_MS };
+  // Expired on purpose: the next status request then writes the shared copy again, so other servers have the
+  // change even if storage fails right after it.
+  memory = { control, until: 0 };
   return true;
 }

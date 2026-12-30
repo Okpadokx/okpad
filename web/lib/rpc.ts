@@ -11,6 +11,7 @@ import {
 import { CHAINS, rpcUrlsFor, type ChainKey, type XLayerChain } from "./chains";
 import { MULTICALL3, contractsReady, FEE_ROUTER_ADDRESS, POOL_FEE } from "./config";
 import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi } from "./abi";
+import { noteOfficialToken } from "./impersonation";
 import { quoteByAddress , QUOTE_ASSETS} from "./quotes";
 import { ALL_SUITES, CURRENT_SUITE, LEGACY_SUITES, type ProtocolSuite } from "./suites";
 
@@ -745,6 +746,8 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
   const launchFee = read<bigint>(1, launchpadAbi, "launchFeeOKB") ?? DEFAULT_LAUNCH_FEE;
   const mainToken = (read<Address>(2, feeRouterAbi, "mainToken") ?? "0x0000000000000000000000000000000000000000") as Address;
   const hasMainToken = mainToken !== "0x0000000000000000000000000000000000000000";
+  // Also reached in the browser when the site's own list is unavailable.
+  if (!suite.legacy) noteOfficialToken(mainToken);
 
   const infos = await discoverTokens(client, launchpad, cacheKey, count);
   const due = tokensToRead(infos);
