@@ -9,7 +9,7 @@ import { marketCapText } from "@/components/home/TokenCard";
 import { TradePanel } from "@/components/token/TradePanel";
 import type { ChainKey } from "@/lib/chains";
 import { DEFAULT_FEED, selectFeed } from "@/lib/homeFeed";
-import { formatUsdPrice } from "@/lib/format";
+import { tokenPriceText } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import type { TradeSide } from "@/lib/tradeChecks";
@@ -70,7 +70,7 @@ export function TradeTab({
             </h1>
             <p className="truncate text-[13px] text-mute">
               <span className="tabular text-ink">{marketCapText(token)}</span> market cap,{" "}
-              <span className="tabular">{formatUsdPrice(token.priceUsd)}</span> each
+              <span className="tabular">{tokenPriceText(token)}</span> each
             </p>
           </div>
           <button

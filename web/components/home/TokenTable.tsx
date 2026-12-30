@@ -5,7 +5,7 @@ import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
-import { formatPoolQuoteLiquidity, formatUsdPrice, formatUsdVolume } from "@/lib/format";
+import { formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
@@ -71,11 +71,11 @@ export function TokenTable({
                     <PriceChange value={token.priceChange24hPct} />
                   </span>
                 </td>
-                <td className={cell + " hidden md:table-cell"}>{formatUsdPrice(token.priceUsd)}</td>
+                <td className={cell + " hidden md:table-cell"}>{tokenPriceText(token)}</td>
                 <td className={cell + " hidden sm:table-cell"}>
                   <PriceChange value={token.priceChange24hPct} />
                 </td>
-                <td className={cell + " hidden sm:table-cell"}>{formatUsdVolume(token.volume24hUsd)}</td>
+                <td className={cell + " hidden sm:table-cell"}>{volumeText(token.volume24hUsd, token.txns24h.buys + token.txns24h.sells)}</td>
                 <td className={cell + " hidden lg:table-cell"}>{tradeCount(token)}</td>
                 <td className={cell + " hidden lg:table-cell"} data-testid="token-liquidity">
                   {liquidity.value}

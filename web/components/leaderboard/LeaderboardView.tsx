@@ -9,7 +9,7 @@ import { TokenArtwork } from "@/components/TokenArtwork";
 import { useWalletSession } from "@/components/WalletSession";
 import { CHAINS } from "@/lib/chains";
 import { CREATOR_BPS, POOL_FEE, visibleExploreTokens } from "@/lib/config";
-import { formatUsdVolume, pillAddr } from "@/lib/format";
+import { formatUsdVolume, pillAddr, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
 import { busiestTokens, creatorEarned, rankCreators, rankTokens, rankTraders, type BoardSort, type BoardTrade, type TraderRow } from "@/lib/leaderboard";
 import { parseMetadata } from "@/lib/metadata";
@@ -212,13 +212,13 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
                 </td>
                 <td className={cell + " hidden md:table-cell" + strong("mcap")}>{marketCapText(token)}</td>
                 <td className={cell + " font-semibold text-ink md:hidden"}>
-                  {sort === "mcap" ? marketCapText(token) : sort === "trades" ? tradeCount(token) : sort === "change" ? <Change value={token.priceChange24hPct} /> : formatUsdVolume(token.volume24hUsd)}
+                  {sort === "mcap" ? marketCapText(token) : sort === "trades" ? tradeCount(token) : sort === "change" ? <Change value={token.priceChange24hPct} /> : volumeText(token.volume24hUsd, tradeCount(token))}
                   <span className="mt-0.5 block truncate text-xs font-normal text-mute">
                     {sort === "mcap" ? <Change value={token.priceChange24hPct} /> : <>{marketCapText(token)} cap</>}
                   </span>
                 </td>
                 <td className={cell + " hidden md:table-cell"}><Change value={token.priceChange24hPct} /></td>
-                <td className={cell + " hidden md:table-cell" + strong("volume")}>{formatUsdVolume(token.volume24hUsd)}</td>
+                <td className={cell + " hidden md:table-cell" + strong("volume")}>{volumeText(token.volume24hUsd, tradeCount(token))}</td>
                 <td className={cell + " hidden lg:table-cell" + strong("trades")}>{tradeCount(token)}</td>
                 <td className={cell + " hidden text-ink/80 md:table-cell"}>
                   {toHolders ? <span className="font-sans text-mute">Goes to holders</span> : earned > 0 ? "~" + formatUsdVolume(earned) : formatUsdVolume(0)}

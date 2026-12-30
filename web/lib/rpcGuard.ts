@@ -1,7 +1,8 @@
 export const MAX_RPC_BODY_BYTES = 100_000;
 export const MAX_GET_LOGS_BLOCK_SPAN = 100n;
 export const MAX_RPC_CACHE_ENTRIES = 500;
-export const RPC_RATE_LIMIT_MAX_REQUESTS = 120;
+/** Per internet address. People on one phone network or Wi-Fi share an address, so this fits several busy visitors. */
+export const RPC_RATE_LIMIT_MAX_REQUESTS = 400;
 export const RPC_RATE_LIMIT_WINDOW_MS = 60_000;
 export const MAX_RATE_LIMIT_IPS = 2_000;
 

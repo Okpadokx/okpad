@@ -46,6 +46,20 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
+type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string };
+
+/** Price of one token in dollars, or in the pair's own asset when no dollar price is known. A live token never costs $0. */
+export function tokenPriceText(token: Priced): string {
+  if (token.priceUsd > 0) return formatUsdPrice(token.priceUsd);
+  if (token.price <= 0n) return "No price yet";
+  return `${formatDexNumber(Number(token.price) / 10 ** token.quoteDecimals, 4)} ${token.quoteSymbol}`;
+}
+
+/** Dollars traded. With trades but no dollar price the amount is unknown, which is not the same as zero. */
+export function volumeText(volumeUsd: number, trades: number): string {
+  return volumeUsd > 0 || trades === 0 ? formatUsdVolume(volumeUsd) : "Unknown";
+}
+
 export function formatUsdVolume(value?: number | null): string {
   if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "$0";
   const abs = Math.abs(value);

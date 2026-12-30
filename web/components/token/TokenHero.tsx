@@ -7,7 +7,7 @@ import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
-import { formatUsdPrice } from "@/lib/format";
+import { tokenPriceText } from "@/lib/format";
 import { isTelegramLink, isXLink, type TokenMeta } from "@/lib/metadata";
 import { linkLabel } from "@/lib/outsideLink";
 import type { TokenRow } from "@/lib/rpc";
@@ -106,7 +106,7 @@ export function TokenHero({
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm md:justify-end">
           <PriceChange value={change24h} className="font-semibold" />
           {change24h !== null ? <span className="text-mute">in 24 hours</span> : null}
-          <span className="tabular text-ink">{formatUsdPrice(token.priceUsd)}</span>
+          <span className="tabular text-ink">{tokenPriceText(token)}</span>
           <span className="text-mute">per token</span>
         </p>
         <div className="mt-3.5 hidden gap-2 md:flex md:justify-end">

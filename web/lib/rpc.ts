@@ -13,6 +13,7 @@ import { MULTICALL3, contractsReady, FEE_ROUTER_ADDRESS, POOL_FEE } from "./conf
 import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi } from "./abi";
 import { noteOfficialToken } from "./impersonation";
 import { quoteByAddress , QUOTE_ASSETS} from "./quotes";
+import { restWhenBusy } from "./rpcRest";
 import { ALL_SUITES, CURRENT_SUITE, LEGACY_SUITES, type ProtocolSuite } from "./suites";
 
 export type Telemetry = {
@@ -156,7 +157,7 @@ const clientCache = new Map<string, PublicClient>();
 
 function clientTransports(chain: XLayerChain) {
   const urls = typeof window !== "undefined" ? [rpcEndpoint(chain), ...rpcUrlsFor(chain)] : rpcUrlsFor(chain);
-  return [...new Set(urls)].map((url) => http(url, { timeout: RPC_TIMEOUT_MS, retryCount: 0 }));
+  return [...new Set(urls)].map((url) => http(url, { timeout: RPC_TIMEOUT_MS, retryCount: 0, ...(url.includes("/api/rpc?") ? restWhenBusy() : {}) }));
 }
 
 function clientFor(chain: XLayerChain): PublicClient {

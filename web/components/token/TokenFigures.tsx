@@ -1,5 +1,5 @@
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
-import { formatUsdVolume } from "@/lib/format";
+import { formatUsdVolume, volumeText } from "@/lib/format";
 import type { PoolReserves } from "@/lib/poolReserves";
 import { creatorFeeOnVolume } from "@/lib/tradeFlow";
 
@@ -22,10 +22,11 @@ export function TokenFigures({
   pool: PoolReserves | null;
 }) {
   const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee, estimated from volume`;
+  const trades = txns24h.buys + txns24h.sells;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4" data-testid="token-figures">
-      <Figure term="24h volume" value={formatUsdVolume(volume24hUsd)} />
-      <Figure term="24h trades" value={String(txns24h.buys + txns24h.sells)} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
+      <Figure term="24h volume" value={volumeText(volume24hUsd, trades)} />
+      <Figure term="24h trades" value={String(trades)} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
       <Figure
         term="Holders"
         value={holderCount === null ? "Unknown" : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}
@@ -33,7 +34,7 @@ export function TokenFigures({
       />
       <Figure
         term={paysHolders ? "Fees for holders, 24h" : "Creator earned, 24h"}
-        value={"~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS))}
+        value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : "Unknown"}
         note={share}
       />
       {pool ? (

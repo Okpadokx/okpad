@@ -30,10 +30,12 @@ const nextConfig: NextConfig = {
           { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
         ],
       },
-      ...["/api/:path*", "/i/:path*", "/_next/static/:path*", "/_next/image", "/site-version"].map((source) => ({
+      ...["/api/:path*", "/_next/static/:path*", "/_next/image", "/site-version"].map((source) => ({
         source,
         headers: [{ key: "Content-Security-Policy", value: NOT_A_PAGE_CSP }],
       })),
+      // Uploaded pictures: opened on their own, they may not run or load anything.
+      { source: "/i/:path*", headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; sandbox" }] },
       {
         source: "/(okpad-logo\.svg|og\.jpg|favicon\.ico)",
         headers: [{ key: "Cache-Control", value: STATIC_ASSET_CACHE }],
