@@ -46,7 +46,7 @@ const ALL = [
 
 function blank(type: AbiParameter): unknown {
   if (type.type.endsWith("[]")) return [];
-  if (type.type === "tuple") return Object.fromEntries((type as { components: AbiParameter[] }).components.map((row) => [row.name, blank(row)]));
+  if (type.type === "tuple") return Object.fromEntries((type as unknown as { components: AbiParameter[] }).components.map((row) => [row.name, blank(row)]));
   if (type.type === "address") return ZERO;
   if (type.type === "bool") return false;
   if (type.type === "string") return "";
@@ -64,6 +64,8 @@ export class GuardChain {
   /** Changes what OKPad's server answers, to play a hacked one. */
   siteLies: ((rpc: Rpc, honest: unknown) => unknown) | null = null;
   contractsId: unknown = null;
+  /** Factories answer with zeros for a token they do not know, in place of refusing. */
+  blankInfo = false;
   code = new Map<string, Hex>();
   chainId = 196;
   accounts: Address[] = [ME];
@@ -103,6 +105,7 @@ export class GuardChain {
     const named = typeof args[0] === "string" ? this.tokens.find((row) => row.address.toLowerCase() === (args[0] as string).toLowerCase()) : undefined;
     switch (functionName) {
       case "getTokenInfo": {
+        if (this.blankInfo) return give(blank(item.outputs[0]!));
         if (!named || named.suite.factory.toLowerCase() !== at) throw new Revert();
         return give({
           token: named.address, creator: ME, feeRecipient: named.dividendPool ?? ME, name: named.symbol + " coin", symbol: named.symbol, metadataURI: "{}", createdAt: 1_790_000_000n, pool: named.pool, positionId: 1n,
