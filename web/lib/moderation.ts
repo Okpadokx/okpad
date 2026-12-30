@@ -144,9 +144,10 @@ export interface BlobSdkLike {
   list(options: {
     prefix?: string;
     limit?: number;
+    cursor?: string;
     token: string;
     abortSignal?: AbortSignal;
-  }): Promise<{ blobs: Array<{ url: string; pathname: string }> }>;
+  }): Promise<{ blobs: Array<{ url: string; pathname: string }>; cursor?: string; hasMore?: boolean }>;
   del(urlOrPathname: string | string[], options: { token: string; abortSignal?: AbortSignal }): Promise<void>;
 }
 
@@ -184,6 +185,34 @@ export class VercelBlobModerationStore implements ModerationStore {
       token: this.token,
       abortSignal: storageSignal(),
     });
+    await this.pruneReports(sdk);
+  }
+
+  /**
+   * Blob has no atomic list-and-trim operation. After each successful write, retain the
+   * first MAX_REPORTS_STORED entries in the lexicographic report order (newest first,
+   * encoded by the inverted timestamp in the pathname), then delete every older entry.
+   * Cursor through all pages and sort locally because the SDK does not promise ordering.
+   */
+  private async pruneReports(sdk: BlobSdkLike): Promise<void> {
+    let cursor: string | undefined;
+    const pathnames: string[] = [];
+    do {
+      const page = await sdk.list({
+        prefix: BLOB_REPORTS_PREFIX,
+        limit: MAX_REPORTS_STORED,
+        ...(cursor ? { cursor } : {}),
+        token: this.token,
+        abortSignal: storageSignal(),
+      });
+      pathnames.push(...page.blobs.map((blob) => blob.pathname));
+      cursor = page.hasMore ? page.cursor : undefined;
+      if (page.hasMore && !cursor) throw new Error("Blob report listing did not provide a cursor");
+    } while (cursor);
+    const expired = pathnames.sort().slice(MAX_REPORTS_STORED);
+    if (expired.length > 0) {
+      await sdk.del(expired, { token: this.token, abortSignal: storageSignal() });
+    }
   }
 
   async listReports(limit: number): Promise<TokenReport[]> {

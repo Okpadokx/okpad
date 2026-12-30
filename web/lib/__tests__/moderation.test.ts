@@ -82,13 +82,15 @@ test("VercelBlobModerationStore stores reports, hidden tokens and nonces private
       if (val === undefined) return null;
       return { stream: new Response(val).body! };
     },
-    async list({ prefix = "", limit = 1000 }) {
-      const blobs = [...objects.keys()]
-        .filter((k) => k.startsWith(prefix))
-        .sort()
-        .slice(0, limit)
+    async list({ prefix = "", limit = 1000, cursor }) {
+      const all = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort();
+      const offset = cursor ? Number(cursor) : 0;
+      const blobs = all
+        .slice(offset, offset + limit)
         .map((pathname) => ({ url: "https://private.blob.local/" + pathname, pathname }));
-      return { blobs };
+      const nextOffset = offset + blobs.length;
+      const hasMore = nextOffset < all.length;
+      return { blobs, hasMore, cursor: hasMore ? String(nextOffset) : undefined };
     },
     async del(pathOrList) {
       const paths = Array.isArray(pathOrList) ? pathOrList : [pathOrList];
@@ -115,6 +117,58 @@ test("VercelBlobModerationStore stores reports, hidden tokens and nonces private
   assert.equal(await store.consumeNonce("nonce-blob-1", 60_000), true);
   assert.equal(await store.consumeNonce("nonce-blob-1", 60_000), false);
   assert.ok(accessSeen.length > 0 && accessSeen.every((a) => a === "private"));
+});
+
+test("VercelBlobModerationStore prunes private reports above the durable retention cap", async () => {
+  const objects = new Map<string, string>();
+  const fakeSdk: BlobSdkLike = {
+    async put(pathname, body, opts) {
+      if (!opts.allowOverwrite && objects.has(pathname)) throw new Error("Blob already exists");
+      objects.set(pathname, body);
+      return { url: "https://private.blob.local/" + pathname, pathname };
+    },
+    async get(pathname) {
+      const value = objects.get(pathname);
+      return value === undefined ? null : { stream: new Response(value).body! };
+    },
+    async list({ prefix = "", limit = 1000, cursor }) {
+      const all = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort();
+      const offset = cursor ? Number(cursor) : 0;
+      const pathnames = all.slice(offset, offset + limit);
+      const nextOffset = offset + pathnames.length;
+      const hasMore = nextOffset < all.length;
+      return {
+        blobs: pathnames.map((pathname) => ({ url: "https://private.blob.local/" + pathname, pathname })),
+        hasMore,
+        cursor: hasMore ? String(nextOffset) : undefined,
+      };
+    },
+    async del(pathOrList) {
+      for (const pathname of Array.isArray(pathOrList) ? pathOrList : [pathOrList]) objects.delete(pathname);
+    },
+  };
+
+  const oldReports = 1_002;
+  for (let i = 1; i <= oldReports; i++) {
+    const report = buildReport({ tokenAddress: TOKEN, reason: "spam", details: "old-" + i }, i);
+    const invertedTimestamp = String(9_999_999_999_999 - i).padStart(13, "0");
+    objects.set(
+      `moderation/reports/${invertedTimestamp}-${report.id}.json`,
+      JSON.stringify(report),
+    );
+  }
+
+  const store = new VercelBlobModerationStore("test-token", fakeSdk);
+  const newest = buildReport({ tokenAddress: TOKEN, reason: "scam", details: "newest" }, 9_999_999_999_998);
+  await store.addReport(newest);
+
+  const reportPaths = [...objects.keys()].filter((path) => path.startsWith("moderation/reports/"));
+  assert.equal(reportPaths.length, 1_000);
+  assert.ok(reportPaths.some((path) => path.endsWith("-" + newest.id + ".json")));
+  const retained = await store.listReports(1_000);
+  assert.equal(retained.length, 1_000);
+  assert.ok(retained.some((report) => report.details === "newest"));
+  assert.ok(!retained.some((report) => report.details === "old-1"));
 });
 
 test("filterModeratedTokens hides owner-moderated tokens case-insensitively during fallback", () => {
