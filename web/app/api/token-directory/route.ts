@@ -1,0 +1,39 @@
+import { NextRequest, NextResponse } from "next/server";
+import { hashDirectoryArtwork } from "@/lib/directoryHashes";
+import { readCachedLaunchSnapshotFull } from "@/lib/snapshotCache";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * Names, tickers, artwork references and content hashes of every OKPad launch, including
+ * hidden test tokens, used only to warn about copycat launches. Returns no market data.
+ */
+export async function GET(request: NextRequest) {
+  const chain = request.nextUrl.searchParams.get("chain") || "mainnet";
+  if (chain !== "mainnet" && chain !== "testnet") {
+    return NextResponse.json({ error: "Unknown chain" }, { status: 400 });
+  }
+  try {
+    const snapshot = await readCachedLaunchSnapshotFull(chain);
+    const items = snapshot.tokens;
+    const hashes = await hashDirectoryArtwork(items.map((t) => t.metadataURI));
+    return NextResponse.json(
+      {
+        tokens: items.map((t, i) => ({
+          address: t.address,
+          name: t.name,
+          symbol: t.symbol,
+          metadataURI: t.metadataURI,
+          imageHash: hashes[i] ?? undefined,
+          // Position in the factory's launch list (launch order), so only later copies are flagged.
+          launchIndex: i,
+          createdAt: t.createdAt,
+        })),
+      },
+      { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" } },
+    );
+  } catch {
+    return NextResponse.json({ error: "Directory unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+}
