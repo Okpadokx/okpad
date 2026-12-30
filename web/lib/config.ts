@@ -1,4 +1,7 @@
 import type { ChainKey } from "./chains";
+import { isImpersonationToken, type ImpersonationCandidate } from "./impersonation.ts";
+
+export { isImpersonationToken, KNOWN_IMPERSONATION_TOKENS } from "./impersonation.ts";
 
 export const APP_NAME = "OKPad";
 export const APP_DOMAIN = "okpad.family";
@@ -119,7 +122,7 @@ export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
  * aggregates and are returned unchanged.
  */
 export function publicLaunchSnapshot<T extends { tokens: readonly { address: string }[] }>(snapshot: T): T {
-  const tokens = visibleExploreTokens(snapshot.tokens);
+  const tokens = aggregateExploreTokens(snapshot.tokens);
   return tokens.length === snapshot.tokens.length ? snapshot : ({ ...snapshot, tokens } as T);
 }
 
@@ -128,14 +131,48 @@ export function isHiddenExploreToken(address: string | null | undefined): boolea
   return typeof address === "string" && HIDDEN_EXPLORE_TOKENS.has(address.trim().toLowerCase());
 }
 
-/** Returns the tokens shown in the default public feeds (Explore, Trade picker, Leaderboard). */
-export function visibleExploreTokens<T extends { address: string }>(tokens: readonly T[]): T[] {
+type ListableToken = ImpersonationCandidate;
+
+/**
+ * True when a token is kept out of public lists: an internal verification token
+ * (HIDDEN_EXPLORE_TOKENS) or a token that impersonates OKPad (see lib/impersonation.ts).
+ * Pass the token row when available so the impersonation rule can read its name, ticker and links;
+ * with only an address, recorded impersonation tokens are still matched.
+ */
+export function isHiddenFromPublicLists(token: ListableToken | string | null | undefined): boolean {
+  if (!token) return false;
+  if (typeof token === "string") return isHiddenExploreToken(token) || isImpersonationToken({ address: token });
+  return isHiddenExploreToken(token.address) || isImpersonationToken(token);
+}
+
+/**
+ * Tokens whose activity counts toward public aggregate stats (homepage totals, token counts).
+ * Internal verification tokens are excluded; impersonation tokens stay counted even though they
+ * are hidden from lists.
+ */
+export function aggregateExploreTokens<T extends { address: string }>(tokens: readonly T[]): T[] {
   return tokens.filter((token) => !isHiddenExploreToken(token.address));
 }
 
-/** Returns the tape rows (trades) that belong to tokens shown in the public feeds. */
-export function visibleExploreTape<T extends { token: string }>(tape: readonly T[]): T[] {
-  return tape.filter((item) => !isHiddenExploreToken(item.token));
+/** Returns the tokens shown in the default public feeds (Explore, Trade picker, Leaderboard). */
+export function visibleExploreTokens<T extends ListableToken>(tokens: readonly T[]): T[] {
+  return tokens.filter((token) => !isHiddenFromPublicLists(token));
+}
+
+/**
+ * Returns the tape rows (trades) that belong to tokens shown in the public feeds.
+ * `tokens` lets the impersonation rule classify tape rows by the traded token's name, ticker and links.
+ */
+export function visibleExploreTape<T extends { token: string }>(
+  tape: readonly T[],
+  tokens: readonly ListableToken[] = [],
+): T[] {
+  const impersonating = new Set(
+    tokens.filter((token) => isImpersonationToken(token)).map((token) => token.address.toLowerCase()),
+  );
+  return tape.filter(
+    (item) => !isHiddenFromPublicLists(item.token) && !impersonating.has(item.token.toLowerCase()),
+  );
 }
 
 /**
@@ -143,7 +180,7 @@ export function visibleExploreTape<T extends { token: string }>(tape: readonly T
  * otherwise the first publicly listed token. Hidden verification tokens are never
  * selected by default. Returns null when no public token exists.
  */
-export function defaultPublicTradeToken<T extends { address: string }>(
+export function defaultPublicTradeToken<T extends ListableToken>(
   tokens: readonly T[],
   selected: string | null | undefined,
 ): T | null {
@@ -168,7 +205,7 @@ export function publicPendingBuybackOkb(
   pendingBuybackOKB: bigint | null | undefined,
   tokens: readonly { address: string }[],
 ): bigint {
-  if (visibleExploreTokens(tokens).length === 0) return 0n;
+  if (aggregateExploreTokens(tokens).length === 0) return 0n;
   return pendingBuybackOKB ?? 0n;
 }
 
