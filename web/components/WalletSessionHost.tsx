@@ -9,6 +9,7 @@ import {
 } from "@/components/WalletSession";
 import { DEFAULT_CHAIN } from "@/lib/chains";
 import { PRIVY_APP_ID } from "@/lib/config";
+import { setGuardSession } from "@/lib/guardSession";
 import { hasSavedSignIn } from "@/lib/walletRestore";
 
 const USES_PRIVY = PRIVY_APP_ID.length > 0;
@@ -121,6 +122,9 @@ export function WalletSessionHost({ children }: { children: ReactNode }) {
       warmUp,
     };
   }, [session, loadError, loginWanted, openLogin, warmUp]);
+
+  // The transaction guard stops a request made for an account that is no longer the one on screen.
+  useEffect(() => setGuardSession(value.account), [value.account]);
 
   return (
     <WalletSessionContext.Provider value={value}>

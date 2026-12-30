@@ -1,20 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatUnits, type Address, type WalletClient } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
 import { plainActionError } from "@/lib/formErrors";
-import { holderDividendPoolAbi } from "@/lib/abi";
 import { ZERO_ADDRESS } from "@/lib/config";
 import { formatTokens } from "@/lib/format";
 import { quoteByAddress } from "@/lib/quotes";
-import { getPublicClient, type TokenRow } from "@/lib/rpc";
+import type { TokenRow } from "@/lib/rpc";
 import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
-import { bufferedContractGas } from "@/lib/gasBuffer";
-import { preflightContract } from "@/lib/preflight";
-import { waitForSuccessfulReceipt } from "@/lib/receipts";
-import { viemChainFor } from "@/lib/chains";
+import { claimWalletDividends } from "@/lib/earningsReads";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
 /** Plain text label (no badge or dot styling). */
@@ -83,6 +79,8 @@ export function HolderDividendsPanel({
   const wallet = useWalletSession();
   const [liveState, setLiveState] = useState<DividendPoolState | null>(mockState ?? null);
   const [busy, setBusy] = useState(false);
+  /** State updates land after a second click can, so the lock is a ref. */
+  const lock = useRef(false);
   const [note, setNote] = useState<ActionNote>(null);
 
   const account = mockAccount !== undefined ? mockAccount : wallet.account;
@@ -118,7 +116,8 @@ export function HolderDividendsPanel({
       setNote({ tone: "error", message: "Connect a wallet to claim or sync holder dividends." });
       return;
     }
-    if (busy) return;
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     setNote({ tone: "info", message: label });
     try {
@@ -129,36 +128,18 @@ export function HolderDividendsPanel({
     } catch (err) {
       setNote({ tone: "error", message: plainActionError(err, "The holder dividends transaction failed. Try again.") });
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
+
+  const showSummary = (message: string) => (detail: string) => setNote({ tone: "info", message, detail });
 
   async function claimNow() {
     if (!state?.pool) return;
     const pool = state.pool;
     await run("Confirm Claim now in your wallet.", async (walletClient, activeAccount) => {
-      const client = getPublicClient(wallet.chainKey);
-      await preflightContract(client, {
-        account: activeAccount,
-        address: pool,
-        abi: holderDividendPoolAbi,
-        functionName: "claim",
-      });
-      const gas = await bufferedContractGas(client, {
-        account: activeAccount,
-        address: pool,
-        abi: holderDividendPoolAbi,
-        functionName: "claim",
-      });
-      const hash = await walletClient.writeContract({
-        account: activeAccount,
-        chain: viemChainFor(wallet.chainKey),
-        address: pool,
-        abi: holderDividendPoolAbi,
-        functionName: "claim",
-        gas,
-      });
-      await waitForSuccessfulReceipt(client, hash, "Claim");
+      await claimWalletDividends({ chainKey: wallet.chainKey, walletClient, account: activeAccount, pool, onConfirm: showSummary("Confirm Claim now in your wallet.") });
     });
   }
 
@@ -171,6 +152,7 @@ export function HolderDividendsPanel({
         walletClient,
         account: activeAccount,
         pool,
+        onConfirm: showSummary("Confirm Sync fees in your wallet."),
       });
       return res.message;
     });

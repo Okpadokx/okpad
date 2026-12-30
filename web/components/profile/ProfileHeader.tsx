@@ -5,6 +5,7 @@ import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 import { holdingsUsd } from "@/lib/earnings";
 import { formatOkb, formatUsdVolume, pillAddr, quoteUnits } from "@/lib/format";
 import { socialUrl } from "@/lib/metadata";
+import { linkLabel } from "@/lib/outsideLink";
 import type { LocalProfile } from "@/lib/profile";
 import type { TokenRow } from "@/lib/rpc";
 import { creatorFeeOnVolume } from "@/lib/tradeFlow";
@@ -69,7 +70,7 @@ export function ProfileHeader({
             {own ? <span>Your profile{owned ? ", ownership verified" : ""}</span> : <span>Wallet on X Layer</span>}
             {links.map((l) => (
               <a key={l.label} className="text-cobalt hover:underline" href={l.href} target="_blank" rel="noopener noreferrer nofollow">
-                {l.label}
+                {linkLabel(l.href)}
               </a>
             ))}
           </p>

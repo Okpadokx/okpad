@@ -31,7 +31,8 @@ function pickWallet(wallets: ConnectedWallet[], preferred?: string | null): Conn
     const match = ethereum.find((wallet) => wallet.address.toLowerCase() === preferred.toLowerCase());
     if (match) return match;
   }
-  return ethereum[0];
+  // Before any other installed wallet, the one this person signed in with.
+  return ethereum.find((wallet) => wallet.linked) ?? ethereum[0];
 }
 
 /** Reports the Privy wallet to WalletSessionHost and draws nothing. */

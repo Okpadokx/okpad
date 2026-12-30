@@ -10,6 +10,7 @@ import { quoteByAddress } from "./quotes";
 import { waitForSuccessfulReceipt } from "./receipts";
 import { getPublicClient, mapWithConcurrency, multicall, type TokenRow } from "./rpc";
 import { findSuite } from "./suites";
+import { guarded } from "./txGuard";
 
 const MAX_UINT128 = (1n << 128n) - 1n;
 
@@ -90,10 +91,9 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
   const factories = tokens.map((t) => findSuite(t.factory)?.dividendFactory || ZERO_ADDRESS);
   const found = await readAll(chainKey, [
     ...tokens.map((t, i) => ({ target: factories[i], abi: holderDividendFactoryAbi as Abi, functionName: "poolOf", args: [t.address] })),
-    ...tokens.map((t) => ({ target: t.feeRecipient, abi: holderDividendPoolAbi as Abi, functionName: "launchToken" })),
   ]);
   const pools = tokens.flatMap((token, i) => {
-    const pool = dividendPoolFor(token, found[i] as string | null, found[tokens.length + i] as string | null);
+    const pool = dividendPoolFor(token, found[i] as string | null);
     return pool ? [{ token, pool }] : [];
   });
   const FIELDS = 3;
@@ -130,12 +130,12 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
 }
 
 /** Sends a holder's own dividends to their wallet. Same checks as Claim now on the token page. */
-export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClient: WalletClient; account: Address; pool: Address }): Promise<void> {
+export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClient: WalletClient; account: Address; pool: Address; onConfirm?: (summary: string) => void }): Promise<void> {
   const client = getPublicClient(ctx.chainKey);
   const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
   await preflightContract(client, request);
   const gas = await bufferedContractGas(client, request);
-  const hash = await ctx.walletClient.writeContract({
+  const hash = await guarded(ctx, { kind: "claim-dividends" }).writeContract({
     ...request,
     chain: viemChainFor(ctx.chainKey),
     gas,

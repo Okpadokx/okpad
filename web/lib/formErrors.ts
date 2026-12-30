@@ -156,8 +156,15 @@ export function countLaunchErrors(errors: LaunchFieldErrors): number {
   return LAUNCH_FIELD_ORDER.filter((field) => Boolean(errors[field])).length;
 }
 
+/** True when lib/txGuard.ts stopped a request before the wallet opened. */
+export function isGuardRefusal(err: unknown): err is Error {
+  return err instanceof Error && err.name === "TxGuardError";
+}
+
 /** Turns raw wallet, RPC and contract errors into one plain sentence that says what to do. */
 export function plainActionError(err: unknown, fallback: string, quoteSymbol = ""): string {
+  // The transaction guard already says what happened in plain words (lib/txGuard.ts).
+  if (isGuardRefusal(err)) return err.message;
   const code = typeof err === "object" && err && "code" in err ? Number((err as { code?: number }).code) : undefined;
   const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
   const details =

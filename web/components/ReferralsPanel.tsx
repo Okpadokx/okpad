@@ -36,6 +36,7 @@ import {
   type OnChainReferralState,
   type ReferralAssetBalance,
 } from "@/lib/referrals";
+import { guarded, signOkpadMessage } from "@/lib/txGuard";
 import { getPublicClient } from "@/lib/rpc";
 import { walletErrorMessage } from "@/lib/wallet";
 
@@ -183,10 +184,7 @@ export function ReferralsPanel() {
     if (!wallet.walletClient) return null;
     try {
       const issuedAt = Date.now();
-      const signature = await wallet.walletClient.signMessage({
-        account,
-        message: buildReferralCodeSignMessage({ address: account, code, issuedAt }),
-      });
+      const signature = await signOkpadMessage(wallet.walletClient, account, buildReferralCodeSignMessage({ address: account, code, issuedAt }));
       const result = await registerReferralCode({ address: account, code, signature, issuedAt });
       if (result.ok) return null;
       if (result.status === 409) return { kind: "error", text: result.error };
@@ -319,7 +317,7 @@ export function ReferralsPanel() {
   }
 
   async function handleBindReferrer() {
-    if (!REFERRAL_VAULT_ADDRESS || !wallet.account || !wallet.walletClient || !storedReferrer) return;
+    if (!REFERRAL_VAULT_ADDRESS || !wallet.account || !wallet.walletClient || !storedReferrer || busyAction) return;
     setBusyAction("bind");
     setError("");
     setTxStatus("Confirm in your wallet...");
@@ -332,7 +330,7 @@ export function ReferralsPanel() {
         functionName: "bindReferrer",
         args: [storedReferrer],
       });
-      const hash = await wallet.walletClient.writeContract({
+      const hash = await guarded({ walletClient: wallet.walletClient, account: wallet.account }, { kind: "bind-referrer", referrer: storedReferrer }).writeContract({
         address: REFERRAL_VAULT_ADDRESS,
         abi: referralVaultAbi,
         functionName: "bindReferrer",
@@ -355,7 +353,7 @@ export function ReferralsPanel() {
 
   async function handleClaim(asset: ReferralAssetBalance) {
     if (!REFERRAL_VAULT_ADDRESS || !wallet.account || !wallet.walletClient) return;
-    if (asset.claimable <= 0n) return;
+    if (asset.claimable <= 0n || busyAction) return;
     const actionKey = asset.isNative ? "claim-native" : `claim-${asset.token}`;
     setBusyAction(actionKey);
     setError("");
@@ -377,7 +375,7 @@ export function ReferralsPanel() {
             args: [asset.token],
           });
       const hash = asset.isNative
-        ? await wallet.walletClient.writeContract({
+        ? await guarded({ walletClient: wallet.walletClient, account: wallet.account }, { kind: "claim-referral", asset: null }).writeContract({
             address: REFERRAL_VAULT_ADDRESS,
             abi: referralVaultAbi,
             functionName: "claimNative",
@@ -385,7 +383,7 @@ export function ReferralsPanel() {
             chain: viemChainFor(wallet.chainKey),
             gas,
           })
-        : await wallet.walletClient.writeContract({
+        : await guarded({ walletClient: wallet.walletClient, account: wallet.account }, { kind: "claim-referral", asset: asset.token }).writeContract({
             address: REFERRAL_VAULT_ADDRESS,
             abi: referralVaultAbi,
             functionName: "claim",

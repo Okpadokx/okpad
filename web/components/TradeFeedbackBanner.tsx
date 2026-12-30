@@ -5,6 +5,8 @@ import type { Hex } from "viem";
 export type TradeFeedback = {
   tone: "info" | "success" | "error";
   message: string;
+  /** Second line: what the wallet is about to be asked. */
+  detail?: string;
   txHash?: Hex;
   needsWalletInstall?: boolean;
 };
@@ -23,6 +25,11 @@ export function TradeFeedbackBanner({ feedback, explorer }: { feedback: TradeFee
       className={`mt-3 text-sm leading-relaxed ${tone}`}
     >
       <p>{feedback.message}</p>
+      {feedback.detail ? (
+        <p className="mt-1 text-[13px] text-mute" data-testid="signing-summary">
+          {feedback.detail}
+        </p>
+      ) : null}
       {feedback.txHash ? (
         <a
           href={`${explorer}/tx/${feedback.txHash}`}

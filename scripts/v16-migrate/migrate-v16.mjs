@@ -53,6 +53,8 @@ const HISTORICAL = [
   /^deployments\/xlayer-196-live-tests\.json$/,
   // Permanent record of earlier suites: V1.5 tokens keep trading and paying out through it.
   /^web\/lib\/suites\.ts$/,
+  // Code hashes belong to the address they were read from. Rerun scripts/pin-code-hashes.mjs after migrating.
+  /^web\/lib\/codeHashes\.ts$/,
   /^web\/lib\/__tests__\/suites(Single)?\.test\.ts$/,
 ];
 const SKIP_DIRS = new Set(["node_modules", ".git", "out", "cache", "dist", ".next", ".test-dist", "broadcast", "coverage"]);

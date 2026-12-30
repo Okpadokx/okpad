@@ -1,5 +1,6 @@
 import { CHAINS, type ChainKey } from "./chains";
 import { isAddress } from "viem";
+import { cleanDisplayText } from "./tokenText";
 
 export type EthereumProvider = {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -162,14 +163,6 @@ export function walletErrorMessage(err: unknown, fallback: string, kind: WalletE
   return message || fallback;
 }
 
-export async function connectWallet(prefer: "okx" | "injected"): Promise<{ address: `0x${string}`; provider: EthereumProvider }> {
-  const provider = prefer === "okx" ? getOkxProvider() || getInjectedProvider() : getInjectedProvider() || getOkxProvider();
-  if (!provider) {
-    throw new Error(prefer === "okx" ? "OKX Wallet is not installed." : "No injected EVM wallet found.");
-  }
-  return connectProvider(provider);
-}
-
 export async function readAccounts(provider: EthereumProvider): Promise<string[]> {
   const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
   return Array.isArray(accounts) ? accounts : [];
@@ -213,6 +206,7 @@ export function providerStorageId(provider: EthereumProvider, detected: Detected
   return "injected";
 }
 
+/** Only the wallet the person picked last time. Never another one that happens to be installed. */
 export function pickRestoreProvider(detected: DetectedProvider[]): EthereumProvider | null {
   const remembered = rememberedWalletProvider();
   if (remembered) {
@@ -221,7 +215,7 @@ export function pickRestoreProvider(detected: DetectedProvider[]): EthereumProvi
     if (remembered === "okx" && getOkxProvider()) return getOkxProvider();
     if (remembered === "injected" && getInjectedProvider()) return getInjectedProvider();
   }
-  return detected[0]?.provider ?? getOkxProvider() ?? getInjectedProvider();
+  return null;
 }
 
 export function subscribeProvider(
@@ -248,26 +242,35 @@ export function subscribeProvider(
   };
 }
 
-export async function personalSign(provider: EthereumProvider, address: string, message: string): Promise<string> {
-  const signature = (await provider.request({
-    method: "personal_sign",
-    params: [message, address],
-  })) as string;
-  if (!signature || typeof signature !== "string") throw new Error("Wallet did not return a signature.");
-  return signature;
-}
+/** The names wallets register under EIP-6963. */
+const WALLET_RDNS: Record<WalletId, readonly string[]> = {
+  okx: ["com.okex.wallet"],
+  metamask: ["io.metamask"],
+  rabby: ["io.rabby"],
+  coinbase: ["com.coinbase.wallet"],
+  phantom: ["app.phantom"],
+  bitget: ["com.bitget.web3"],
+  trust: ["com.trustwallet.app"],
+};
 
+/**
+ * Which listed wallet this is. A wallet that announced itself is known by its registered id only, since
+ * any extension can call itself "OKX Wallet" or set isOkxWallet. Older wallets have nothing but flags.
+ */
 export function matchWalletId(detected: DetectedProvider): WalletId | null {
-  const rdns = detected.rdns.toLowerCase();
-  const name = detected.name.toLowerCase();
+  const rdns = detected.rdns.trim().toLowerCase();
+  if (rdns) {
+    const ids = Object.keys(WALLET_RDNS) as WalletId[];
+    return ids.find((id) => WALLET_RDNS[id].some((known) => rdns === known || rdns.startsWith(known + "."))) ?? null;
+  }
   const provider = detected.provider;
-  if (provider.isOkxWallet || rdns.includes("okx") || name.includes("okx")) return "okx";
-  if (provider.isRabby || rdns.includes("rabby") || name.includes("rabby")) return "rabby";
-  if (provider.isCoinbaseWallet || rdns.includes("coinbase") || name.includes("coinbase")) return "coinbase";
-  if (provider.isPhantom || rdns.includes("phantom") || name.includes("phantom")) return "phantom";
-  if (provider.isBitgetWallet || rdns.includes("bitget") || rdns.includes("bitkeep") || name.includes("bitget")) return "bitget";
-  if (provider.isTrust || rdns.includes("trust") || name.includes("trust")) return "trust";
-  if (provider.isMetaMask || rdns.includes("metamask") || name.includes("metamask")) return "metamask";
+  if (provider.isOkxWallet) return "okx";
+  if (provider.isRabby) return "rabby";
+  if (provider.isCoinbaseWallet) return "coinbase";
+  if (provider.isPhantom) return "phantom";
+  if (provider.isBitgetWallet) return "bitget";
+  if (provider.isTrust) return "trust";
+  if (provider.isMetaMask) return "metamask";
   return null;
 }
 
@@ -278,9 +281,11 @@ export function listenForEip6963(onChange: (rows: DetectedProvider[]) => void): 
   const onAnnounce = (event: Event) => {
     const detail = (event as CustomEvent<{ info?: { uuid?: string; name?: string; rdns?: string }; provider?: EthereumProvider }>).detail;
     if (!detail?.provider || !detail.info?.uuid) return;
+    // An id that was already announced can't be taken over by another provider.
+    if (found.has(detail.info.uuid)) return;
     found.set(detail.info.uuid, {
       uuid: detail.info.uuid,
-      name: detail.info.name || "Browser wallet",
+      name: cleanDisplayText(detail.info.name, 40) || "Browser wallet",
       rdns: detail.info.rdns || "",
       provider: detail.provider,
     });

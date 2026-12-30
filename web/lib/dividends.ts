@@ -23,6 +23,7 @@ import { waitForSuccessfulReceipt } from "./receipts";
 import { getPublicClient } from "./rpc";
 import type { TokenRow } from "./rpc";
 import { findSuite } from "./suites";
+import { guarded } from "./txGuard";
 
 export const DIVIDEND_NATIVE_ASSET = ZERO_ADDRESS;
 
@@ -234,18 +235,6 @@ export async function predictLaunchDividendPool(
   return { token, pool };
 }
 
-async function poolLaunchToken(client: PublicClient, pool: Address): Promise<Address | null> {
-  try {
-    return (await client.readContract({
-      address: pool,
-      abi: holderDividendPoolAbi,
-      functionName: "launchToken",
-    })) as Address;
-  } catch {
-    return null;
-  }
-}
-
 export async function resolveDividendPool(
   chainKey: ChainKey,
   token: Pick<TokenRow, "address" | "feeRecipient" | "factory">,
@@ -281,18 +270,11 @@ export async function resolveDividendPool(
   const matchesFactory =
     (mapped && mapped !== ZERO_ADDRESS && sameAddress(feeRecipient, mapped)) ||
     (predicted && sameAddress(feeRecipient, predicted));
-  let matchesPool = false;
-  if (!matchesFactory) {
-    const code = await client.getBytecode({ address: feeRecipient });
-    if (code && code !== "0x") {
-      const launchToken = await poolLaunchToken(client, feeRecipient);
-      matchesPool = sameAddress(launchToken, token.address);
-    }
-  }
-  if (!matchesFactory && !matchesPool) return { enabled: false, pool: null, deployed: false };
+  // Only a pool made by our own factory counts. A creator can set any contract as fee recipient, and a
+  // contract that merely claims this token as its own could show made-up rewards.
+  if (!matchesFactory) return { enabled: false, pool: null, deployed: false };
 
-  // A pool matched by its own launchToken() is the fee recipient, not this factory's prediction.
-  const pool = (matchesPool ? feeRecipient : mapped && mapped !== ZERO_ADDRESS ? mapped : predicted || feeRecipient) as Address;
+  const pool = (mapped && mapped !== ZERO_ADDRESS ? mapped : predicted || feeRecipient) as Address;
   const code = await client.getBytecode({ address: pool });
   return { enabled: true, pool, deployed: Boolean(code && code !== "0x") };
 }
@@ -575,11 +557,13 @@ export async function syncDividendPoolRewards({
   walletClient,
   account,
   pool,
+  onConfirm,
 }: {
   chainKey: ChainKey;
   walletClient: WalletClient;
   account: Address;
   pool: Address;
+  onConfirm?: (summary: string) => void;
 }): Promise<SyncDividendResult> {
   const client = getPublicClient(chainKey);
   const before = await (
@@ -625,7 +609,7 @@ export async function syncDividendPoolRewards({
     gas = SYNC_REWARDS_MIN_GAS;
   }
 
-  const hash = await walletClient.writeContract({
+  const hash = await guarded({ walletClient, account, onConfirm }, { kind: "sync-dividends" }).writeContract({
     account,
     chain: viemChainFor(chainKey),
     address: pool,

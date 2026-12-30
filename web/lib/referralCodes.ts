@@ -1,5 +1,5 @@
 import { getAddress, isAddress, type Address } from "viem";
-import { ZERO_ADDRESS } from "./config";
+import { APP_DOMAIN, ZERO_ADDRESS } from "./config";
 
 /**
  * Custom referral codes.
@@ -220,6 +220,7 @@ export function buildReferralCodeSignMessage(params: {
 }): string {
   return [
     "OKPad referral code",
+    `Domain: ${APP_DOMAIN}`,
     `Wallet: ${getAddress(params.address)}`,
     `Code: ${params.code ? normalizeReferralCode(params.code) : "(default)"}`,
     `Issued at: ${params.issuedAt}`,

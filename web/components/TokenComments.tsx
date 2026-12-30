@@ -4,7 +4,7 @@ import { plainActionError } from "@/lib/formErrors";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { toHex, type Address } from "viem";
+import type { Address } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import {
   MAX_COMMENT_LENGTH,
@@ -12,6 +12,7 @@ import {
   type TokenComment,
 } from "@/lib/comments";
 import { shortAddr } from "@/lib/format";
+import { signOkpadMessage } from "@/lib/txGuard";
 
 function randomNonce(): string {
   const bytes = new Uint8Array(16);
@@ -90,20 +91,8 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
         nonce,
       });
 
-      let signature: string;
-      if (wallet.walletClient) {
-        signature = await wallet.walletClient.signMessage({
-          account: wallet.account,
-          message,
-        });
-      } else if (wallet.provider) {
-        signature = (await wallet.provider.request({
-          method: "personal_sign",
-          params: [toHex(message), wallet.account],
-        })) as string;
-      } else {
-        throw new Error("No wallet signer available. Reconnect your wallet.");
-      }
+      if (!wallet.walletClient) throw new Error("No wallet signer available. Reconnect your wallet.");
+      const signature = await signOkpadMessage(wallet.walletClient, wallet.account, message);
 
       const res = await fetch("/api/comments", {
         method: "POST",

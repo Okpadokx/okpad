@@ -52,7 +52,7 @@ test("all user writeContract calls pass a buffered gas limit", () => {
     "../creatorClaims.ts",
     "../earningsReads.ts",
     "../../components/ReferralsPanel.tsx",
-    "../../components/HolderDividendsPanel.tsx",
+    "../dividends.ts",
   ];
   for (const file of files) {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");

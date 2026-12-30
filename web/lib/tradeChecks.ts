@@ -1,5 +1,5 @@
 import { parseTradeAmount } from "./format.ts";
-import { SENT_NOT_CONFIRMED_MESSAGE, isRevertError, plainActionError } from "./formErrors.ts";
+import { SENT_NOT_CONFIRMED_MESSAGE, isGuardRefusal, isRevertError, plainActionError } from "./formErrors.ts";
 
 /** What a trade is waiting for. "sent" means the transaction is out and can no longer be taken back. */
 export type TradeStage = "check" | "switch" | "approve" | "approving" | "sign" | "sent";
@@ -146,6 +146,7 @@ export function tradeErrorMessage(
 ): string {
   const { side, symbol, stage } = ctx;
   const nothing = side === "buy" ? "Nothing was bought." : "Nothing was sold.";
+  if (isGuardRefusal(err)) return err.message;
   const { codes, text } = errorText(err);
 
   if (text.includes(REPLACED_CODE)) return `The transaction was cancelled or replaced in your wallet. ${nothing}`;

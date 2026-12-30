@@ -1,5 +1,6 @@
 import { AddressLink } from "@/components/AddressLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
+import { OutsideLink } from "@/components/OutsideLink";
 import { PriceChange } from "@/components/PriceChange";
 import { ReportTokenButton } from "@/components/ReportTokenButton";
 import { TokenArtwork } from "@/components/TokenArtwork";
@@ -8,6 +9,7 @@ import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
 import { formatUsdPrice } from "@/lib/format";
 import { isTelegramLink, isXLink, type TokenMeta } from "@/lib/metadata";
+import { linkLabel } from "@/lib/outsideLink";
 import type { TokenRow } from "@/lib/rpc";
 
 const action =
@@ -41,7 +43,6 @@ export function TokenHero({
   const links = [
     { label: "X", href: isXLink(meta?.twitter) ? meta?.twitter : undefined },
     { label: "Telegram", href: isTelegramLink(meta?.telegram) ? meta?.telegram : undefined },
-    { label: "Website", href: meta?.website },
   ].filter((l): l is { label: string; href: string } => Boolean(l.href));
   const actions = (
       <>
@@ -57,10 +58,11 @@ export function TokenHero({
         </div>
         <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center sm:mt-2.5 sm:[&>a]:min-h-0">
           {links.map((link) => (
-            <a key={link.label} className="text-cobalt hover:underline" href={link.href} target="_blank" rel="noopener noreferrer">
-              {link.label}
+            <a key={link.label} aria-label={`${link.label}: ${linkLabel(link.href)}`} className="text-cobalt hover:underline" href={link.href} target="_blank" rel="noopener noreferrer nofollow ugc">
+              {linkLabel(link.href)}
             </a>
           ))}
+          {meta?.website ? <OutsideLink href={meta.website} className="min-h-10 text-cobalt hover:underline sm:min-h-0" /> : null}
           <a className="text-cobalt hover:underline" href={explorerAddressUrl(chainKey, token.address)} target="_blank" rel="noopener noreferrer">
             OKX Explorer
           </a>

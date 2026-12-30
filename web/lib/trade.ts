@@ -1,14 +1,16 @@
-import { encodeFunctionData, encodePacked, type Abi, type Address, type Hex, type TransactionReceipt, type WalletClient } from "viem";
+import { encodeFunctionData, type Abi, type Address, type Hex, type PublicClient, type TransactionReceipt, type WalletClient } from "viem";
 import { CHAINS, viemChainFor, type ChainKey } from "./chains";
 import { POOL_FEE } from "./config";
 import { erc20Abi, poolAbi, quoterAbi, quoterPathAbi, swapRouterAbi, taxRouterAbi } from "./abi";
 import { getPublicClient, quoteSwap } from "./rpc";
+import { hopPath } from "./hopPath";
 import { quoteByAddress } from "./quotes";
 import { findSuite, suiteForToken } from "./suites";
 import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { READ_TIMEOUT_MS, withTimeout } from "./formErrors";
 import { waitForSuccessfulReceipt } from "./receipts";
+import { guarded, independentClient, type TradeIntent } from "./txGuard";
 import { NO_GAS_MESSAGE, POOL_EMPTY_CODE, type TradeStage } from "./tradeChecks";
 import {
   applyBuyTaxToInput,
@@ -38,30 +40,10 @@ export {
   MIN_SLIPPAGE_PCT,
   parseSlippageBps,
   taxedHopBlockedMessage,
+  hopPath,
 };
 
 const ADDRESS_THIS = "0x0000000000000000000000000000000000000002" as const;
-
-export function hopPath(quote: Address, token: Address, buy: boolean): `0x${string}` | null {
-  const asset = quoteByAddress(quote);
-  const wokb = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
-  if (!asset || asset.kind === "okb") return null;
-  if (asset.kind === "usdc") {
-    return buy
-      ? encodePacked(["address", "uint24", "address", "uint24", "address"], [wokb, 500, quote, POOL_FEE, token])
-      : encodePacked(["address", "uint24", "address", "uint24", "address"], [token, POOL_FEE, quote, 500, wokb]);
-  }
-  if (!asset.hop) return null;
-  return buy
-    ? encodePacked(
-        ["address", "uint24", "address", "uint24", "address", "uint24", "address"],
-        [wokb, asset.hop.feeIn, asset.hop.token, asset.hop.feeOut, quote, POOL_FEE, token],
-      )
-    : encodePacked(
-        ["address", "uint24", "address", "uint24", "address", "uint24", "address"],
-        [token, POOL_FEE, quote, asset.hop.feeOut, asset.hop.token, asset.hop.feeIn, wokb],
-      );
-}
 
 const v3FactoryAbi = [
   {
@@ -156,8 +138,11 @@ export async function quoteTrade(opts: {
   side: "buy" | "sell";
   payWithOkb: boolean;
   amountIn: bigint;
+  /** Reads the price here instead of through OKPad's server. */
+  client?: PublicClient;
 }): Promise<bigint> {
   const chain = CHAINS[opts.chainKey];
+  const client = opts.client ?? getPublicClient(opts.chainKey);
   if (!chain.quoterV2 || opts.amountIn <= 0n) return 0n;
   const asset = quoteByAddress(opts.quote);
   const extraTaxBps = opts.extraTaxBps ?? 0;
@@ -181,9 +166,16 @@ export async function quoteTrade(opts: {
     if (opts.side === "buy") {
       const { swapIn } = taxed ? applyBuyTaxToInput(opts.amountIn, extraTaxBps) : { swapIn: opts.amountIn };
       if (swapIn <= 0n) return 0n;
-      return quoteSwap(opts.chainKey, tokenIn, tokenOut, swapIn);
+      if (!opts.client) return quoteSwap(opts.chainKey, tokenIn, tokenOut, swapIn);
+      const { result: bought } = await client.simulateContract({
+        address: chain.quoterV2,
+        abi: quoterAbi,
+        functionName: "quoteExactInputSingle",
+        args: [{ tokenIn, tokenOut, amountIn: swapIn, fee: POOL_FEE, sqrtPriceLimitX96: 0n }],
+      });
+      return bought[0];
     }
-    const { result: sold } = await getPublicClient(opts.chainKey).simulateContract({
+    const { result: sold } = await client.simulateContract({
       address: chain.quoterV2,
       abi: quoterAbi,
       functionName: "quoteExactInputSingle",
@@ -196,7 +188,6 @@ export async function quoteTrade(opts: {
   }
   const path = hopPath(opts.quote, opts.token, opts.side === "buy");
   if (!path) return 0n;
-  const client = getPublicClient(opts.chainKey);
   const { result } = await client.simulateContract({
     address: chain.quoterV2,
     abi: quoterPathAbi,
@@ -307,18 +298,45 @@ export function tradeCall(opts: TradeRoute): { call: ContractCall; spends: Addre
   return { call: { ...router, functionName: "exactInputSingle", args: [single(token, opts.quote, account)] }, spends: token };
 }
 
-export type TradeStep = { stage: TradeStage; message: string; txHash?: Hex };
+/** `detail` is what the wallet is about to be asked: what leaves, the least that comes back, which contract. */
+export type TradeStep = { stage: TradeStage; message: string; txHash?: Hex; detail?: string };
 
 /** Approves when needed, checks the trade against the chain, asks the wallet, and waits for X Layer to confirm. */
 export async function executeTrade(
-  opts: TradeRoute & { walletClient: WalletClient; symbol?: string; onStep?: (step: TradeStep) => void },
+  opts: TradeRoute & {
+    walletClient: WalletClient;
+    /** Used again on a price read past OKPad's server, right before the wallet opens. */
+    slippageBps: number;
+    symbol?: string;
+    quoteDecimals?: number;
+    onStep?: (step: TradeStep) => void;
+  },
 ): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
   const client = getPublicClient(opts.chainKey);
-  const { call, spends } = tradeCall(opts);
-  const step = (stage: TradeStage, message: string, txHash?: Hex) => opts.onStep?.({ stage, message, txHash });
-  const approved = spends ? await ensureAllowance({ ...opts, symbol: opts.symbol ?? "the token", onStep: step }, spends, call.address, opts.amountIn) : false;
+  const { call: planned, spends } = tradeCall(opts);
+  const step = (stage: TradeStage, message: string, txHash?: Hex, detail?: string) => opts.onStep?.({ stage, message, txHash, detail });
+  const intent: TradeIntent = {
+    kind: "trade",
+    side: opts.side,
+    token: opts.token,
+    symbol: opts.symbol,
+    quote: opts.quote,
+    quoteDecimals: opts.quoteDecimals,
+    extraTaxBps: opts.extraTaxBps,
+    payWithOkb: opts.payWithOkb,
+    amountIn: opts.amountIn,
+    minOut: opts.minOut,
+    quotedAt: Date.now(),
+  };
+  const approved = spends ? await ensureAllowance({ ...opts, symbol: opts.symbol ?? "the token", onStep: step }, intent, spends, planned.address, opts.amountIn) : false;
 
   step("check", "Checking the trade…");
+  // Approving can take minutes, and the first price came through OKPad's server. The least this trade
+  // accepts can only go up from what the page showed, never down.
+  const quotedAt = Date.now();
+  const direct = await withTimeout(quoteTrade({ ...opts, client: independentClient(opts.walletClient) }), READ_TIMEOUT_MS);
+  const minOut = raisedMinOut(opts.minOut, direct, opts.slippageBps);
+  const { call } = tradeCall({ ...opts, minOut });
   const request = { account: opts.account, ...call };
   for (let tries = approved ? 4 : 1; ; ) {
     try {
@@ -341,16 +359,29 @@ export async function executeTrade(
   );
   if (okb !== null && gas !== undefined && okb < (call.value ?? 0n) + gas * gasPrice) throw new Error(NO_GAS_MESSAGE);
 
-  step("sign", `${approved ? "Step 2 of 2: confirm" : "Confirm"} the ${opts.side} in your wallet.`);
-  const hash = await opts.walletClient.writeContract({
+  const hash = await guarded(
+    {
+      walletClient: opts.walletClient,
+      account: opts.account,
+      onConfirm: (summary) => step("sign", `${approved ? "Step 2 of 2: confirm" : "Confirm"} the ${opts.side} in your wallet.`, undefined, summary),
+    },
+    { ...intent, minOut, quotedAt },
+  ).writeContract({
     ...call,
     account: opts.account,
     chain: viemChainFor(opts.chainKey),
     gas,
-  } as never);
+  });
   step("sent", "Sent. Waiting for X Layer to confirm.", hash);
   const receipt = await waitForSuccessfulReceipt(client, hash, "Trade");
   return { hash: receipt.transactionHash ?? hash, receipt };
+}
+
+/** The higher of the amount already promised on the page and what the current price allows after slippage. */
+export function raisedMinOut(shown: bigint, quote: bigint, slippageBps: number): bigint {
+  if (quote <= 0n) throw new Error("Live quote unavailable. Cannot submit trade without slippage protection.");
+  const now = computeMinAmountOut(quote, slippageBps);
+  return now > shown ? now : shown;
 }
 
 /** Returns true when the wallet had to approve something first. The approval covers this amount only. */
@@ -362,8 +393,9 @@ async function ensureAllowance(
     side: "buy" | "sell";
     symbol: string;
     quote: Address;
-    onStep: (stage: TradeStage, message: string, txHash?: Hex) => void;
+    onStep: (stage: TradeStage, message: string, txHash?: Hex, detail?: string) => void;
   },
+  intent: TradeIntent,
   token: Address,
   spender: Address,
   amount: bigint,
@@ -378,12 +410,15 @@ async function ensureAllowance(
   const approve = async (value: bigint, ask: string, label: string) => {
     const request = { account: opts.account, address: token, abi: erc20Abi, functionName: "approve", args: [spender, value] } as const;
     const gas = await withTimeout(bufferedContractGas(client, request), READ_TIMEOUT_MS);
-    opts.onStep("approve", ask);
-    const hash = await opts.walletClient.writeContract({
+    const hash = await guarded(
+      { walletClient: opts.walletClient, account: opts.account, onConfirm: (summary) => opts.onStep("approve", ask, undefined, summary) },
+      // The amount and target are what is checked here; the price is read again before the trade itself.
+      { kind: "approve", amount: value, for: intent },
+    ).writeContract({
       ...request,
       chain: viemChainFor(opts.chainKey),
       gas,
-    } as never);
+    });
     opts.onStep("approving", "Approval sent. Waiting for X Layer to confirm.", hash);
     await waitForSuccessfulReceipt(client, hash, label);
   };

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { toHex } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { buildModerationMessage, MODERATION_OWNER, type ModerationAction } from "@/lib/moderation";
+import { signOkpadMessage } from "@/lib/txGuard";
 
 type Report = { id: string; tokenAddress: string; reason: string; details: string; reporter: string | null; createdAt: number };
 
@@ -28,14 +28,8 @@ export function OwnerModerationPanel() {
     const timestamp = Date.now();
     const n = nonce();
     const msg = buildModerationMessage({ action, tokenAddress: tokenAddress ?? "", timestamp, nonce: n });
-    let signature: string;
-    if (wallet.walletClient) {
-      signature = await wallet.walletClient.signMessage({ account: wallet.account, message: msg });
-    } else if (wallet.provider) {
-      signature = (await wallet.provider.request({ method: "personal_sign", params: [toHex(msg), wallet.account] })) as string;
-    } else {
-      throw new Error("No wallet signer available.");
-    }
+    if (!wallet.walletClient) throw new Error("No wallet signer available.");
+    const signature = await signOkpadMessage(wallet.walletClient, wallet.account, msg);
     const res = await fetch("/api/moderation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

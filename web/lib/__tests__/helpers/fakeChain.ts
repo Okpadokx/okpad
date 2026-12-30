@@ -41,6 +41,8 @@ export class FakeChain {
   hang = new Set<string>();
   /** Every eth_call target, unpacked from multicalls. */
   targets: string[] = [];
+  /** Lowercase addresses that have code besides the factories and fee routers. */
+  contracts = new Set<string>(["0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca"]);
   requests: { method: string; params: unknown[] }[] = [];
   logs: { address: Address; topics: Hex[]; data: Hex }[] = [];
 
@@ -170,7 +172,11 @@ export class FakeChain {
     if (method === "eth_chainId") return ok("0xc4");
     if (method === "eth_gasPrice") return ok("0x1");
     if (method === "eth_blockNumber") return ok(`0x${this.blockNumber.toString(16)}`);
-    if (method === "eth_getCode") return ok("0x");
+    // Our contracts have code. Wallets, tokens and everything else here do not.
+    if (method === "eth_getCode") {
+      const at = String(params[0]).toLowerCase();
+      return ok(this.contracts.has(at) || this.suites.some((suite) => suite.factory.toLowerCase() === at || suite.feeRouter.toLowerCase() === at) ? "0x6001" : "0x");
+    }
     if (method === "eth_getLogs") {
       const { address, topics, toBlock } = params[0] as { address: string | string[]; topics: (Hex | null)[]; toBlock: Hex };
       const wanted = [address].flat().map((a) => a.toLowerCase());
