@@ -1,3 +1,4 @@
+import { effectiveStartBlock } from "./suites.js";
 /**
  * Static configuration for the OKPad X Layer Mainnet (chain 196) event indexer.
  * Addresses mirror indexer/config.yaml and deployments/xlayer-196.json.
@@ -82,7 +83,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (chunkSize < MIN_CHUNK_SIZE) throw new Error("INDEXER_CHUNK_SIZE must be >= 1");
   return {
     chainId: CHAIN_ID,
-    startBlock: parseBigInt(env.INDEXER_START_BLOCK, START_BLOCK, "INDEXER_START_BLOCK"),
+    // Without an explicit start block, begin at the earliest known suite so launches on an earlier
+    // suite are still indexed after the current suite changes.
+    startBlock:
+      env.INDEXER_START_BLOCK === undefined || env.INDEXER_START_BLOCK === ""
+        ? effectiveStartBlock(START_BLOCK)
+        : parseBigInt(env.INDEXER_START_BLOCK, START_BLOCK, "INDEXER_START_BLOCK"),
     rpcUrls,
     chunkSize,
     confirmations: parseBigInt(env.INDEXER_CONFIRMATIONS, DEFAULT_CONFIRMATIONS, "INDEXER_CONFIRMATIONS"),

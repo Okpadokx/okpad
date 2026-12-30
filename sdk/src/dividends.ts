@@ -7,6 +7,7 @@ import {
   type PublicClient,
 } from "viem";
 import { XLAYER_MAINNET_ADDRESSES, ZERO_ADDRESS } from "./addresses.js";
+import { suiteForToken } from "./suites.js";
 import { feeRouterAbi } from "./abis.js";
 import { createOkpadPublicClient } from "./client.js";
 
@@ -814,10 +815,12 @@ export async function getDividendPoolForToken(
   options?: DividendReadOptions,
 ): Promise<DividendPoolLookup> {
   const normalizedToken = normalizeAddress(token, "token");
+  const client = resolveClient(options);
+  // Without an override, use the dividend factory of the suite that launched the token, so pools of
+  // tokens launched on an earlier suite are still found after the current suite changes.
   const factory = options?.factoryAddress
     ? normalizeAddress(options.factoryAddress, "factoryAddress")
-    : XLAYER_MAINNET_ADDRESSES.HolderDividendFactory;
-  const client = resolveClient(options);
+    : (await suiteForToken(normalizedToken, client)).dividendFactory;
 
   const [deployedAddr, predictedAddr] = await Promise.all([
     client.readContract({

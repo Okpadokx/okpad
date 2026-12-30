@@ -22,6 +22,10 @@ import {
   quoteBySymbol,
   quoteCategory,
   validateV2LaunchConfig,
+  findTokenSuite,
+  suiteForToken,
+  legacySuites,
+  type ProtocolSuite,
   type Address,
   type ParkedReleaseStream,
   type V2LaunchConfig,
@@ -186,24 +190,25 @@ interface TokenInfoStruct {
   quoteDecimals: number;
 }
 
-async function readTokenDetail(session: RpcSession, token: Address) {
+async function readTokenDetail(session: RpcSession, token: Address, suite?: ProtocolSuite) {
   const { client } = session;
+  const tokenSuite = suite ?? (await suiteForToken(token, client));
   const info = (await client.readContract({
-    address: A.DirectLaunchFactory,
+    address: tokenSuite.factory,
     abi: directLaunchFactoryAbi,
     functionName: "getTokenInfo",
     args: [token],
   })) as TokenInfoStruct;
   const [lockerPositionId, predictedPool, deployedPool] = await Promise.all([
-    client.readContract({ address: A.LpLocker, abi: lpLockerAbi, functionName: "positionOf", args: [token] }),
+    client.readContract({ address: tokenSuite.lpLocker, abi: lpLockerAbi, functionName: "positionOf", args: [token] }),
     client.readContract({
-      address: A.HolderDividendFactory,
+      address: tokenSuite.dividendFactory,
       abi: holderDividendFactoryAbi,
       functionName: "predictPool",
       args: [token],
     }),
     client.readContract({
-      address: A.HolderDividendFactory,
+      address: tokenSuite.dividendFactory,
       abi: holderDividendFactoryAbi,
       functionName: "poolOf",
       args: [token],
@@ -219,10 +224,11 @@ async function readTokenDetail(session: RpcSession, token: Address) {
           args: [info.positionId],
         });
   const lpLocked =
-    info.positionId !== 0n && lockerPositionId === info.positionId && same(lpNftOwner, A.LpLocker);
+    info.positionId !== 0n && lockerPositionId === info.positionId && same(lpNftOwner, tokenSuite.lpLocker);
   const quote = quoteByAddress(info.quote);
   const dividendsEnabled = same(info.feeRecipient, predictedPool);
   return {
+    suite: tokenSuite,
     info,
     lockerPositionId,
     lpNftOwner,
@@ -238,23 +244,42 @@ export async function cmdTokens(flags: Flags, opts: GlobalOptions): Promise<Comm
   const limit = flags.limit === undefined ? undefined : parseIntFlag(flags.limit, "--limit");
   const session = await connectReadOnly(opts.rpc);
   const { client } = session;
-  const total = await client.readContract({
-    address: A.DirectLaunchFactory,
-    abi: directLaunchFactoryAbi,
-    functionName: "tokenCount",
-  });
-  const n = Number(total);
-  const take = limit === undefined ? n : Math.min(limit, n);
-  // Newest first.
-  const indices = Array.from({ length: take }, (_, k) => n - 1 - k);
-  const addresses = await Promise.all(
-    indices.map((i) =>
-      client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "tokenAt", args: [BigInt(i)] }),
-    ),
+  // Current suite first, then earlier suites, so tokens launched before a suite switch stay listed.
+  const suites: ProtocolSuite[] = [
+    {
+      label: "current",
+      legacy: false,
+      factory: A.DirectLaunchFactory,
+      feeRouter: A.FeeRouter,
+      lpLocker: A.LpLocker,
+      taxRouter: A.TaxRouter,
+      dividendFactory: A.HolderDividendFactory,
+      deployBlock: A.deployBlock,
+    },
+    ...legacySuites(),
+  ];
+  const perSuite = await Promise.all(
+    suites.map(async (suite) => {
+      const count = await client.readContract({ address: suite.factory, abi: directLaunchFactoryAbi, functionName: "tokenCount" });
+      const n = Number(count);
+      // Newest first within the suite.
+      const indices = Array.from({ length: n }, (_, k) => n - 1 - k);
+      const addresses = await Promise.all(
+        indices.map((i) =>
+          client.readContract({ address: suite.factory, abi: directLaunchFactoryAbi, functionName: "tokenAt", args: [BigInt(i)] }),
+        ),
+      );
+      const details = await Promise.all(addresses.map((t) => readTokenDetail(session, t, suite)));
+      return { suite, count, rows: details.map((d, k) => ({ index: indices[k]!, d })) };
+    }),
   );
-  const details = await Promise.all(addresses.map((t) => readTokenDetail(session, t)));
-  const tokens = details.map((d, k) => ({
-    index: indices[k],
+  const total = perSuite.reduce((sum, s) => sum + s.count, 0n);
+  const ordered = perSuite.flatMap((s) => s.rows);
+  const shown = limit === undefined ? ordered : ordered.slice(0, limit);
+  const details = shown.map((row) => row.d);
+  const tokens = shown.map(({ index, d }) => ({
+    index,
+    suite: d.suite.label,
     token: d.info.token,
     name: d.info.name,
     symbol: d.info.symbol,
@@ -304,12 +329,8 @@ export async function cmdTokens(flags: Flags, opts: GlobalOptions): Promise<Comm
 export async function cmdToken(positional: string | undefined, opts: GlobalOptions): Promise<CommandResult> {
   const token = requireAddress(positional, "token address");
   const session = await connectReadOnly(opts.rpc);
-  const isLaunch = await session.client.readContract({
-    address: A.DirectLaunchFactory,
-    abi: directLaunchFactoryAbi,
-    functionName: "isLaunchToken",
-    args: [token],
-  });
+  const launchSuite = await findTokenSuite(token, session.client);
+  const isLaunch = launchSuite !== null;
   if (!isLaunch) {
     return {
       data: { chainId: XLAYER_MAINNET_CHAIN_ID, rpcUrl: session.rpcUrl, blockNumber: session.blockNumber, token, isLaunchToken: false },
@@ -317,7 +338,7 @@ export async function cmdToken(positional: string | undefined, opts: GlobalOptio
       exitCode: 1,
     };
   }
-  const d = await readTokenDetail(session, token);
+  const d = await readTokenDetail(session, token, launchSuite ?? undefined);
   const i = d.info;
   const data = {
     chainId: XLAYER_MAINNET_CHAIN_ID,
@@ -337,8 +358,10 @@ export async function cmdToken(positional: string | undefined, opts: GlobalOptio
       tokenIsToken0: i.tokenIsToken0,
       positionId: i.positionId,
     },
+    suite: d.suite.label,
+    launchFactory: d.suite.factory,
     lpLock: {
-      locker: A.LpLocker,
+      locker: d.suite.lpLocker,
       lockerPositionId: d.lockerPositionId,
       lpNftOwner: d.lpNftOwner,
       locked: d.lpLocked,
@@ -375,7 +398,7 @@ export async function cmdToken(positional: string | undefined, opts: GlobalOptio
       ["Metadata URI", i.metadataURI || "(none)"],
       ["Pool", `${i.pool} (token is token${i.tokenIsToken0 ? "0" : "1"})`],
       ["LP NFT id", i.positionId.toString()],
-      ["LP locked", `${d.lpLocked ? "yes" : "no"} (LpLocker ${A.LpLocker} holds position ${d.lockerPositionId}; NFT owner ${d.lpNftOwner ?? "n/a"})`],
+      ["LP locked", `${d.lpLocked ? "yes" : "no"} (LpLocker ${d.suite.lpLocker} holds position ${d.lockerPositionId}; NFT owner ${d.lpNftOwner ?? "n/a"})`],
       ["Quote", `${d.quote?.symbol ?? "(unknown)"} ${i.quote} (${i.quoteDecimals} decimals)`],
       ["Extra tax", `${i.extraTaxBps} bps (${i.extraTaxBps / 100}%) on buys and sells`],
       ["Starting MC", `${fmtUnits(i.startingMc, i.quoteDecimals)} ${d.quote?.symbol ?? "quote"}`],
@@ -536,15 +559,18 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
   const token = requireAddress(positional, "token address");
   const session = await connectReadOnly(opts.rpc);
   const { client } = session;
-  const hdf = A.HolderDividendFactory;
+  // Pools of tokens from an earlier suite live on that suite's dividend factory and FeeRouter.
+  const tokenSuite = await suiteForToken(token, client);
+  const hdf = tokenSuite.dividendFactory;
+  const suiteFeeRouter = tokenSuite.feeRouter;
   const [isLaunch, predictedPool, deployedPool, poolCount] = await Promise.all([
-    client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "isLaunchToken", args: [token] }),
+    client.readContract({ address: tokenSuite.factory, abi: directLaunchFactoryAbi, functionName: "isLaunchToken", args: [token] }),
     client.readContract({ address: hdf, abi: holderDividendFactoryAbi, functionName: "predictPool", args: [token] }),
     client.readContract({ address: hdf, abi: holderDividendFactoryAbi, functionName: "poolOf", args: [token] }),
     client.readContract({ address: hdf, abi: holderDividendFactoryAbi, functionName: "poolCount" }),
   ]);
   const feeRecipient = isLaunch
-    ? await client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "feeRecipientOf", args: [token] })
+    ? await client.readContract({ address: tokenSuite.factory, abi: directLaunchFactoryAbi, functionName: "feeRecipientOf", args: [token] })
     : null;
   const deployed = !same(deployedPool, ZERO_ADDRESS);
   let poolState: {
@@ -580,9 +606,9 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
         .catch(() => 0n),
     ]);
     const uncollectedFeeRouter = await (rewardAsset === ZERO_ADDRESS
-      ? client.readContract({ address: A.FeeRouter, abi: feeRouterAbi, functionName: "creatorFees", args: [deployedPool] })
+      ? client.readContract({ address: suiteFeeRouter, abi: feeRouterAbi, functionName: "creatorFees", args: [deployedPool] })
       : client.readContract({
-          address: A.FeeRouter,
+          address: suiteFeeRouter,
           abi: feeRouterAbi,
           functionName: "creatorFeesQuote",
           args: [deployedPool, rewardAsset],
