@@ -4,6 +4,7 @@ import type { TokenRow } from "@/lib/rpc";
 export type FeedView = "grid" | "list";
 
 const SORTS: { id: FeedSort; label: string }[] = [
+  { id: "hot", label: "Hot" },
   { id: "mcap", label: "Market cap" },
   { id: "volume", label: "Volume" },
   { id: "new", label: "New" },
@@ -49,7 +50,7 @@ export function FeedToolbar({
                 type="button"
                 aria-pressed={on}
                 onClick={() => onOptions({ ...options, sort: sort.id })}
-                className={`-mb-px border-b-2 pb-2.5 pt-1.5 text-sm font-medium transition-colors ${on ? "border-emerald text-ink" : "border-transparent text-mute hover:text-ink"}`}
+                className={`-mb-px border-b-2 pb-2 pt-1 font-display text-sm font-semibold transition-colors ${on ? "border-chrome text-ink" : "border-transparent text-mute hover:text-ink"}`}
               >
                 {sort.label}
               </button>

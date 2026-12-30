@@ -15,8 +15,6 @@ import { formatUsdVolume } from "@/lib/format";
 import { DEFAULT_FEED, selectFeed, trendingTokens, type FeedOptions } from "@/lib/homeFeed";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 
-/** Below this many tokens the launch steps stay under the feed, so a short list does not look unfinished. */
-const SHORT_FEED = 8;
 const EAGER_CARDS = 5;
 
 export function HomeView({
@@ -71,11 +69,11 @@ export function HomeView({
   const showsSteps = tokens.length === 0 && ready && online;
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 sm:gap-7">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5 sm:gap-6">
       <HomeIntro chainKey={chainKey} launchFee={launchFee} onLaunch={showsSteps ? null : onLaunch} />
       {tokens.length > 0 ? (
         <>
-          <TrendingRow tokens={trending} />
+          <TrendingRow tokens={trending} sparks={sparks} />
           <section aria-label="Tokens" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
             <FeedToolbar
               tokens={tokens}
@@ -111,8 +109,10 @@ export function HomeView({
               Anyone can launch a token here. OKPad does not review them.
             </p>
           </section>
-          <LatestTrades trades={tape} tokens={tokens} explorer={explorer} />
-          {tokens.length < SHORT_FEED ? <LaunchSteps empty={false} launchFee={launchFee} onLaunch={onLaunch} /> : null}
+          <div className="grid min-w-0 gap-6 pt-2">
+            <LatestTrades trades={tape} tokens={tokens} explorer={explorer} />
+            <LaunchSteps empty={false} launchFee={launchFee} onLaunch={onLaunch} />
+          </div>
         </>
       ) : !ready ? (
         <CardSkeletons />

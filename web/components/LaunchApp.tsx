@@ -14,6 +14,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
 import { SiteFooter } from "@/components/SiteFooter";
+import { KairoAnchor } from "@/components/TraderEasterEgg";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { HomeView } from "@/components/home/HomeView";
 import { LaunchWizard } from "@/components/launch/LaunchWizard";
@@ -331,7 +332,7 @@ export default function LaunchApp({
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "bg-cta font-semibold text-cta-ink hover:bg-cta-hover" : "text-mute hover:bg-white/[0.04] hover:text-ink"}`}
+                className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-medium text-mute hover:text-ink"}`}
               >
                 {item.label}
               </button>
@@ -480,6 +481,7 @@ export default function LaunchApp({
             onDone={refresh}
           />
         )}
+        <KairoAnchor onNavigateTab={(next) => setTab(next)} />
       </main>
       <SiteFooter padded />
 
@@ -489,7 +491,7 @@ export default function LaunchApp({
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-[#00E38A]" : "text-mute"}`}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-mute"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
               {item.label}
