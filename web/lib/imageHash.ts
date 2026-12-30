@@ -9,7 +9,10 @@
  */
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import https from "node:https";
+import { isIP, type LookupFunction } from "node:net";
+import { Readable } from "node:stream";
+import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
 const TIMEOUT_MS = 4_000;
@@ -32,10 +35,35 @@ function ipv4ToInt(ip: string): number | null {
   return out >>> 0;
 }
 
+/** Expands an IPv6 literal (including dotted IPv4 tails) into 8 hextets, or null. */
+function expandIpv6(ip: string): number[] | null {
+  let s = ip.split("%")[0]!;
+  const dotted = s.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted) {
+    const v4 = ipv4ToInt(dotted[1]!);
+    if (v4 === null) return null;
+    s = s.slice(0, -dotted[1]!.length) + ((v4 >>> 16) & 0xffff).toString(16) + ":" + (v4 & 0xffff).toString(16);
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const parse = (part: string) => (part === "" ? [] : part.split(":").map((h) => (/^[0-9a-f]{1,4}$/.test(h) ? parseInt(h, 16) : NaN)));
+  const head = parse(halves[0]!);
+  const tail = halves.length === 2 ? parse(halves[1]!) : [];
+  if ([...head, ...tail].some((n) => Number.isNaN(n))) return null;
+  if (halves.length === 1) return head.length === 8 ? head : null;
+  const fill = 8 - head.length - tail.length;
+  if (fill < 1) return null;
+  return [...head, ...new Array<number>(fill).fill(0), ...tail];
+}
+
+function hextetsToIpv4(hi: number, lo: number): string {
+  return `${(hi >>> 8) & 0xff}.${hi & 0xff}.${(lo >>> 8) & 0xff}.${lo & 0xff}`;
+}
+
 /** True when an IPv4 or IPv6 address is loopback, private, link-local, metadata, or reserved. */
 export function isBlockedIp(raw: string): boolean {
   const ip = raw.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  const kind = isIP(ip);
+  const kind = isIP(ip.split("%")[0]!);
   if (kind === 4) {
     const n = ipv4ToInt(ip);
     if (n === null) return true;
@@ -52,19 +80,24 @@ export function isBlockedIp(raw: string): boolean {
     return false;
   }
   if (kind === 6) {
-    if (ip === "::" || ip === "::1") return true;
-    if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // fc00::/7 ULA
-    if (ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb")) return true; // fe80::/10
-    if (ip.startsWith("ff")) return true; // multicast
-    const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isBlockedIp(mapped[1]!);
-    // Hex-encoded IPv4-mapped IPv6 (e.g. ::ffff:7f00:1)
-    const mappedHex = ip.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-    if (mappedHex) {
-      const hi = parseInt(mappedHex[1]!, 16);
-      const lo = parseInt(mappedHex[2]!, 16);
-      return isBlockedIp(`${(hi >>> 8) & 0xff}.${hi & 0xff}.${(lo >>> 8) & 0xff}.${lo & 0xff}`);
-    }
+    const h = expandIpv6(ip);
+    if (!h) return true;
+    if (h.every((x) => x === 0)) return true; // ::
+    if (h.slice(0, 7).every((x) => x === 0) && h[7] === 1) return true; // ::1 loopback
+    if ((h[0]! & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
+    if ((h[0]! & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((h[0]! & 0xffc0) === 0xfec0) return true; // fec0::/10 deprecated site-local
+    if ((h[0]! & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    // IPv4-mapped ::ffff:0:0/96, in any textual form (e.g. 0:0:0:0:0:ffff:7f00:1).
+    if (h.slice(0, 5).every((x) => x === 0) && h[5] === 0xffff) return isBlockedIp(hextetsToIpv4(h[6]!, h[7]!));
+    // IPv4-translated ::ffff:0:0:0/96 (e.g. ::ffff:0:7f00:1).
+    if (h.slice(0, 4).every((x) => x === 0) && h[4] === 0xffff && h[5] === 0) return isBlockedIp(hextetsToIpv4(h[6]!, h[7]!));
+    // Deprecated IPv4-compatible ::/96 (e.g. ::127.0.0.1).
+    if (h.slice(0, 6).every((x) => x === 0)) return isBlockedIp(hextetsToIpv4(h[6]!, h[7]!));
+    // NAT64 well-known prefix 64:ff9b::/96 embeds an IPv4 address.
+    if (h[0] === 0x64 && h[1] === 0xff9b && h.slice(2, 6).every((x) => x === 0)) return isBlockedIp(hextetsToIpv4(h[6]!, h[7]!));
+    // 6to4 2002::/16 embeds an IPv4 address in the next 32 bits.
+    if (h[0] === 0x2002) return isBlockedIp(hextetsToIpv4(h[1]!, h[2]!));
     return false;
   }
   return true;
@@ -124,8 +157,104 @@ function looksLikeImage(contentType: string | null, bytes: Uint8Array): boolean 
 
 export interface ImageHashDeps {
   lookupFn?: (hostname: string) => Promise<Array<{ address: string }>>;
+  /** Test seam. When set, replaces the pinned HTTPS transport below. */
   fetchFn?: (url: string, init: RequestInit) => Promise<Response>;
   skipCache?: boolean;
+}
+
+export interface PinnedAddress {
+  address: string;
+  family: 4 | 6;
+}
+
+/**
+ * DNS lookup hook for the outbound socket that never consults DNS: it always
+ * returns the address that was validated just before the request. A hostname
+ * whose DNS answer changes after validation (DNS rebinding) therefore cannot
+ * move the connection to a different address.
+ */
+export function createPinnedLookup(pinned: PinnedAddress): LookupFunction {
+  const fn = (_hostname: string, options: unknown, callback?: unknown) => {
+    const cb = (typeof options === "function" ? options : callback) as (
+      err: NodeJS.ErrnoException | null,
+      address: string | Array<{ address: string; family: number }>,
+      family?: number,
+    ) => void;
+    const all = typeof options === "object" && options !== null && (options as { all?: boolean }).all === true;
+    // Answer asynchronously, like dns.lookup.
+    queueMicrotask(() => {
+      if (all) cb(null, [{ address: pinned.address, family: pinned.family }]);
+      else cb(null, pinned.address, pinned.family);
+    });
+  };
+  return fn as unknown as LookupFunction;
+}
+
+/** Picks the address the connection is pinned to: the first validated public record. */
+export function pickPinnedAddress(records: Array<{ address: string }>): PinnedAddress | null {
+  for (const r of records) {
+    const address = r.address.trim().replace(/^\[|\]$/g, "").split("%")[0]!;
+    const family = isIP(address);
+    if ((family === 4 || family === 6) && !isBlockedIp(address)) return { address, family };
+  }
+  return null;
+}
+
+export interface PinnedRequestOptions {
+  signal?: AbortSignal;
+  /** Defaults to 443. Only tests use another port; URL checks still allow only 443. */
+  port?: number;
+  /** Extra trusted CA certificates, used by tests with a local certificate. */
+  ca?: string | Buffer;
+}
+
+/**
+ * HTTPS GET that connects only to `pinned`, while TLS still uses the URL hostname
+ * for SNI and certificate verification (an IP-literal URL is verified as that IP).
+ */
+export function pinnedHttpsGet(url: URL, pinned: PinnedAddress, opts: PinnedRequestOptions = {}): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const req = https.request(
+      {
+        host,
+        port: opts.port ?? 443,
+        path: url.pathname + url.search,
+        method: "GET",
+        headers: { Accept: "image/*,*/*;q=0.1", "Accept-Encoding": "identity" },
+        lookup: createPinnedLookup(pinned),
+        servername: isIP(host) ? undefined : host,
+        rejectUnauthorized: true,
+        ...(opts.ca ? { ca: opts.ca } : {}),
+        signal: opts.signal,
+      },
+      (res) => {
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (v === undefined) continue;
+          if (Array.isArray(v)) for (const item of v) headers.append(k, item);
+          else headers.set(k, String(v));
+        }
+        // fetch() used to decode compressed bodies; do the same so the hash is of the image bytes.
+        const encoding = String(res.headers["content-encoding"] ?? "").toLowerCase().trim();
+        let stream: Readable = res;
+        if (encoding === "gzip" || encoding === "x-gzip") stream = res.pipe(createGunzip());
+        else if (encoding === "deflate") stream = res.pipe(createInflate());
+        else if (encoding === "br") stream = res.pipe(createBrotliDecompress());
+        stream.on("error", () => res.destroy());
+        if (encoding && encoding !== "identity") {
+          headers.delete("content-encoding");
+          headers.delete("content-length");
+        }
+        const status = res.statusCode ?? 502;
+        const noBody = status === 204 || status === 205 || status === 304 || status < 200;
+        const body = noBody ? null : (Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>);
+        resolve(new Response(body, { status, headers }));
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 function cacheSet(key: string, hash: string | null) {
@@ -150,7 +279,6 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
   }
 
   const lookupFn = deps.lookupFn ?? ((host) => lookup(host, { all: true }));
-  const fetchFn = deps.fetchFn ?? ((u, init) => fetch(u, init));
 
   let current: URL = initial;
   const ctrl = new AbortController();
@@ -167,12 +295,22 @@ export async function fetchImageContentHash(rawUrl: string | null | undefined, d
         return null;
       }
 
-      const res = await fetchFn(current.toString(), {
-        method: "GET",
-        redirect: "manual",
-        signal: ctrl.signal,
-        headers: { Accept: "image/*,*/*;q=0.1" },
-      });
+      const pinned = pickPinnedAddress(records);
+      if (!pinned) {
+        if (!deps.skipCache) cacheSet(cacheKey, null);
+        return null;
+      }
+
+      // Default transport connects to the validated address only (no second DNS lookup).
+      // Redirects are returned as-is and re-validated on the next loop iteration.
+      const res = deps.fetchFn
+        ? await deps.fetchFn(current.toString(), {
+            method: "GET",
+            redirect: "manual",
+            signal: ctrl.signal,
+            headers: { Accept: "image/*,*/*;q=0.1" },
+          })
+        : await pinnedHttpsGet(current, pinned, { signal: ctrl.signal });
 
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("location");
