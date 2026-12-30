@@ -41,7 +41,7 @@ export function SiteHeader({
   const pathname = usePathname();
   const wrongNetwork = Boolean(wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196);
   const current = (href: string) => (pathname === href ? ("page" as const) : undefined);
-  const tone = (href: string) => (pathname === href ? "font-medium text-ink" : "text-mute hover:text-ink");
+  const tone = (href: string) => (pathname === href ? "font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-semibold text-[#C9CED6] hover:text-ink");
   const onDocs = pathname === "/docs";
   // The docs open in their own tab so a launch in progress is not lost. On the docs page the link stays here.
   const docsTab = onDocs ? {} : { target: "_blank", rel: "noopener noreferrer" };
@@ -62,7 +62,7 @@ export function SiteHeader({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded-lg px-2.5 py-1.5 text-sm text-mute transition-colors hover:bg-white/[0.04] hover:text-ink md:px-3 ${focus}`}
+                className={`rounded-lg px-2.5 py-1.5 text-sm font-semibold text-[#C9CED6] transition-colors hover:bg-white/[0.04] hover:text-ink md:px-3 ${focus}`}
               >
                 {item.label}
               </Link>
@@ -102,7 +102,7 @@ export function SiteHeader({
           </div>
         ) : null}
         <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs sm:px-3 lg:hidden" aria-label="Quick links">
-          <Link href="/?tab=burn" className={`rounded px-2 py-1.5 text-mute hover:text-ink md:hidden ${focus}`}>
+          <Link href="/?tab=burn" className={`rounded px-2 py-1.5 font-semibold text-[#C9CED6] hover:text-ink md:hidden ${focus}`}>
             Burn
           </Link>
           {MORE_NAV.map((item) => (

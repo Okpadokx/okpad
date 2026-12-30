@@ -222,7 +222,7 @@ export function ArtworkField({
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="block text-sm text-ink">{busy ? "Uploading image…" : "Click to upload or drag an image here"}</span>
+            <span className="block text-sm text-ink">{busy ? "Uploading image…" : "Choose an image, or drag one here"}</span>
             <span id="launch-image-help" className="mt-0.5 block text-xs text-mute">PNG, JPG, WebP or GIF. It's resized for you.</span>
           </span>
         </button>

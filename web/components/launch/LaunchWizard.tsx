@@ -92,7 +92,7 @@ export function LaunchWizard({
   return (
     <div className="grid gap-6 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
       <section className="min-w-0 rounded-2xl border border-line bg-card p-4 sm:p-6">
-        <h2 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h2>
+        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
         <p className="mt-1 text-sm text-mute">1 billion supply, liquidity locked for good, {LAUNCH_FEE_OKB} OKB to launch.</p>
 
         <nav aria-label="Launch steps" className="mt-5">
