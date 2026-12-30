@@ -4,8 +4,8 @@
   "factory": "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
   "holders": {
     "0x1c3bc7a3557321b1a1b154ac811610e21cb86be1": {
-      "lastBlock": "79882109",
-      "lastBlockHash": "0x690965e98036a9fc9c2dc3ccc4d9b9d1771b9c06c77db340cffc2680cb837a78",
+      "lastBlock": "79884527",
+      "lastBlockHash": "0xa15c4285f10ccb0354cfd45d1cad52ea3855c3f780932daa4f109497cf8e7653",
       "balances": {
         "0x55f7cec584f95d80ada305828b2d08eabeba0559": "999999999999999999999994810"
       },
@@ -23,8 +23,8 @@
       "deploymentBlock": "79809566"
     },
     "0xf87c26940d4586cb428b309cad3889073f04fd57": {
-      "lastBlock": "79882109",
-      "lastBlockHash": "0x690965e98036a9fc9c2dc3ccc4d9b9d1771b9c06c77db340cffc2680cb837a78",
+      "lastBlock": "79884527",
+      "lastBlockHash": "0xa15c4285f10ccb0354cfd45d1cad52ea3855c3f780932daa4f109497cf8e7653",
       "balances": {
         "0x775626b912fde10dd5784b57720a64f27f3327a6": "999999999999999999999994834"
       },
@@ -37,8 +37,8 @@
       "deploymentBlock": "79821071"
     },
     "0x8041fa07a8aa5f2d8f45daacf7bad5c31c812f6a": {
-      "lastBlock": "79882109",
-      "lastBlockHash": "0x690965e98036a9fc9c2dc3ccc4d9b9d1771b9c06c77db340cffc2680cb837a78",
+      "lastBlock": "79884527",
+      "lastBlockHash": "0xa15c4285f10ccb0354cfd45d1cad52ea3855c3f780932daa4f109497cf8e7653",
       "balances": {
         "0x8bdba3cee0ce8fcdb0e05a4bae4a7225bf8220bc": "999999999999999999999994810"
       },
@@ -53,26 +53,26 @@
   },
   "failedPayouts": {
     "0x5937681f60e17ced9cae80b2b3029fcb17749dcf": {
-      "lastBlock": "79882109",
-      "lastBlockHash": "0x690965e98036a9fc9c2dc3ccc4d9b9d1771b9c06c77db340cffc2680cb837a78",
+      "lastBlock": "79884527",
+      "lastBlockHash": "0xa15c4285f10ccb0354cfd45d1cad52ea3855c3f780932daa4f109497cf8e7653",
       "users": {},
       "deploymentBlock": "79809566"
     },
     "0xbc22fd62762583f1d24954796f93be7f6f159454": {
-      "lastBlock": "79882109",
-      "lastBlockHash": "0x690965e98036a9fc9c2dc3ccc4d9b9d1771b9c06c77db340cffc2680cb837a78",
+      "lastBlock": "79884527",
+      "lastBlockHash": "0xa15c4285f10ccb0354cfd45d1cad52ea3855c3f780932daa4f109497cf8e7653",
       "users": {},
       "deploymentBlock": "79821071"
     },
     "0x6726e4388f92d0a6e36d5a4dd81d9ee71b0804c8": {
-      "lastBlock": "79882109",
-      "lastBlockHash": "0x690965e98036a9fc9c2dc3ccc4d9b9d1771b9c06c77db340cffc2680cb837a78",
+      "lastBlock": "79884527",
+      "lastBlockHash": "0xa15c4285f10ccb0354cfd45d1cad52ea3855c3f780932daa4f109497cf8e7653",
       "users": {},
       "deploymentBlock": "79875800"
     }
   },
   "tokenBackoff": {},
   "buybackBackoff": {},
-  "lastRunAt": "2026-12-30T17:20:16.655Z",
-  "runs": 23
+  "lastRunAt": "2026-12-30T18:00:17.787Z",
+  "runs": 24
 }
