@@ -165,7 +165,10 @@ test("VercelBlobModerationStore prunes private reports above the durable retenti
   const reportPaths = [...objects.keys()].filter((path) => path.startsWith("moderation/reports/"));
   assert.equal(reportPaths.length, 1_000);
   assert.ok(reportPaths.some((path) => path.endsWith("-" + newest.id + ".json")));
-  assert.ok(!reportPaths.some((path) => path.includes("old-1")));
+  const retained = await store.listReports(1_000);
+  assert.equal(retained.length, 1_000);
+  assert.ok(retained.some((report) => report.details === "newest"));
+  assert.ok(!retained.some((report) => report.details === "old-1"));
 });
 
 test("filterModeratedTokens hides owner-moderated tokens case-insensitively during fallback", () => {
