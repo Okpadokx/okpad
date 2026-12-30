@@ -7,7 +7,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { pillAddr } from "@/lib/format";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
-import { isHiddenExploreToken } from "@/lib/config";
+import { isHiddenFromPublicLists } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 
 export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
@@ -51,13 +51,14 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
     const rows: { href: string; label: string; detail: string }[] = [];
     if (needle && isAddress(needle)) {
       // Internal pre-launch verification tokens have no public token page, so an exact address paste does not offer one.
-      const token = isHiddenExploreToken(needle) ? undefined : tokens.find((item) => item.address.toLowerCase() === needle);
+      const match = tokens.find((item) => item.address.toLowerCase() === needle);
+      const token = isHiddenFromPublicLists(needle) || (match && isHiddenFromPublicLists(match)) ? undefined : match;
       if (token) rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: "Token page" });
       rows.push({ href: `/profile/${needle}`, label: pillAddr(needle), detail: "Profile" });
     }
     for (const token of tokens) {
       // Internal pre-launch verification tokens never appear in search results.
-      if (isHiddenExploreToken(token.address)) continue;
+      if (isHiddenFromPublicLists(token)) continue;
       if (!needle || token.name.toLowerCase().includes(needle) || token.symbol.toLowerCase().includes(needle) || token.address.toLowerCase().includes(needle)) {
         rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: pillAddr(token.address) });
       }

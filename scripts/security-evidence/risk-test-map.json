@@ -1,7 +1,7 @@
 {
   "schema": "okpad.risk-test-map/1",
   "title": "OKPad V1.5 risk-to-test map (internal verification)",
-  "source": "docs/THREAT_MODEL.md",
+  "source": "docs/security/threat-model.md",
   "scope": "OKPad V1.5 contracts in this repository (X Layer Mainnet, chain id 196). V2 is out of scope.",
   "coverageLevels": {
     "covered": "Existing tests exercise the mitigation or guarantee described for this item.",
