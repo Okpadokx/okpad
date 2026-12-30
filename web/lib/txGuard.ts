@@ -393,12 +393,15 @@ const clients = new WeakMap<object, PublicClient>();
 
 type RpcArgs = { method: string; params?: unknown };
 
-/** A contract saying no is an answer. Anything else means the next source should be asked. */
+/**
+ * A contract saying no is an answer. Anything else means the next source should be asked.
+ */
 export function isRevert(error: unknown): boolean {
   let at: unknown = error;
   for (let depth = 0; at && depth < 8; depth += 1) {
-    const { name, code, message } = at as { name?: string; code?: unknown; message?: string };
-    if (name === "ContractFunctionRevertedError" || code === 3 || /execution reverted/i.test(message ?? "")) return true;
+    const { name, code, message, data } = at as { name?: string; code?: unknown; message?: string; data?: { code?: unknown; message?: string } };
+    if (name === "TxGuardError") return false;
+    if (name === "ContractFunctionRevertedError" || code === 3 || data?.code === 3 || /execution reverted/i.test(`${message ?? ""} ${data?.message ?? ""}`)) return true;
     at = (at as { cause?: unknown }).cause;
   }
   return false;
@@ -408,7 +411,6 @@ export function isRevert(error: unknown): boolean {
 function inTurn(sources: ((args: RpcArgs) => Promise<unknown>)[]) {
   let first = 0;
   return async (args: RpcArgs): Promise<unknown> => {
-    let failed: unknown;
     const start = first;
     for (let i = 0; i < sources.length; i += 1) {
       const at = (start + i) % sources.length;
@@ -421,10 +423,11 @@ function inTurn(sources: ((args: RpcArgs) => Promise<unknown>)[]) {
           first = at;
           throw error;
         }
-        failed = error;
       }
     }
-    throw failed;
+    // Never the last source's own error: wallets report an outage as -32603, which viem would turn into
+    // "the contract said no". That told sellers their token was not ours and kept the way out closed.
+    return refuse("unread", UNREAD);
   };
 }
 

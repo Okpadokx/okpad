@@ -203,7 +203,8 @@ export class GuardChain {
       if (method === "eth_chainId") return `0x${this.chainId.toString(16)}`;
       if (method === "eth_accounts") return this.accounts;
       if (method === "eth_sendTransaction") return this.confirm(params![0] as Record<string, unknown>);
-      if (this.down.wallet) throw new Error("wallet node offline");
+      // MetaMask and others report their own outage this way, and viem takes it for a contract saying no.
+      if (this.down.wallet) throw Object.assign(new Error("Internal JSON-RPC error."), { code: -32603, data: { cause: "Failed to fetch" } });
       this.reads.wallet += 1;
       return this.answer({ method, params });
     };
