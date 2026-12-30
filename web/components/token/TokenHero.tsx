@@ -83,7 +83,7 @@ export function TokenHero({
           {/* IMPERSONATOR WARNING SLOT. Pass the text from the detection function as `warning` in TokenView. */}
           {warning ? (
             <p className="mt-1.5 text-sm font-medium leading-snug text-sell" role="note" data-testid="impersonator-warning">
-              {warning}
+              {tx(warning)}
             </p>
           ) : null}
           <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-mute">

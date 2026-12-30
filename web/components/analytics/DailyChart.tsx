@@ -142,7 +142,7 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
               height={HEIGHT}
               tabIndex={0}
               role="img"
-              aria-label={`${about.label} per day. Use the left and right arrow keys to read each day.`}
+              aria-label={tx(`${about.label} per day. Use the left and right arrow keys to read each day.`)}
               className={`block select-none rounded ${focus}`}
               onKeyDown={onKey}
               onBlur={() => setActive(null)}

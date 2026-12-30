@@ -214,10 +214,10 @@ export function HolderDividendsPanel({
                 note={
                   [
                     uncollectedTotal > 0n
-                      ? "Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected"
+                      ? tx("Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected")
                       : null,
                     round.minRoundReward > 0n
-                      ? "Min round payout " + formatReward(round.minRoundReward, reward.decimals) + " " + reward.symbol
+                      ? tx("Min round payout " + formatReward(round.minRoundReward, reward.decimals) + " " + reward.symbol)
                       : null,
                   ]
                     .filter(Boolean)
@@ -242,13 +242,10 @@ export function HolderDividendsPanel({
                   note={
                     [
                       state.parkedStream.remaining > 0n
-                        ? formatStreamRemaining(state.parkedStream.secondsRemaining) + " left in the current stream"
+                        ? tx(formatStreamRemaining(state.parkedStream.secondsRemaining)) + tx(" left in the current stream")
                         : null,
                       state.parkedStream.pendingNotification > 0n
-                        ? formatReward(state.parkedStream.pendingNotification, reward.decimals) +
-                          " " +
-                          reward.symbol +
-                          " starts streaming at the next fee sync"
+                        ? tx(formatReward(state.parkedStream.pendingNotification, reward.decimals) + " " + reward.symbol + " starts streaming at the next fee sync")
                         : null,
                       en.HolderDividendsPanel.releasedParkedFeesArePaid,
                     ]

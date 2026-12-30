@@ -154,7 +154,7 @@ export function ArtworkField({
           onChange={(e) => onChange(e.target.value)}
           disabled={mode === "checking"}
         />
-        {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{shownError}</span> : null}
+        {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{tx(shownError)}</span> : null}
       </label>
     );
   }
@@ -226,7 +226,7 @@ export function ArtworkField({
           </span>
         </button>
       )}
-      {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{shownError}</span> : null}
+      {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{tx(shownError)}</span> : null}
     </div>
   );
 }

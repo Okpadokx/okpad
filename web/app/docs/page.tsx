@@ -145,10 +145,11 @@ function Sub({ title, children }: { title: string; children: ReactNode }) {
 const P = ({ children }: { children: ReactNode }) => <p className="max-w-prose text-mute">{children}</p>;
 
 function List({ items }: { items: ReactNode[] }) {
+  const { tx } = serverText();
   return (
     <ul className="max-w-prose list-disc space-y-2 pl-5 text-mute marker:text-mute/60">
       {items.map((item, i) => (
-        <li key={i}>{item}</li>
+        <li key={i}>{typeof item === "string" ? tx(item) : item}</li>
       ))}
     </ul>
   );
@@ -215,7 +216,7 @@ export default function DocsPage() {
                     <span aria-hidden="true" className="w-5 shrink-0 font-display text-xl font-semibold leading-7 text-emerald">{i + 1}</span>
                     <div className="min-w-0">
                       <h3 className="font-semibold text-ink">{tx(step.title)}</h3>
-                      <p className="max-w-prose text-mute">{step.body}</p>
+                      <p className="max-w-prose text-mute">{typeof step.body === "string" ? tx(step.body) : step.body}</p>
                     </div>
                   </li>
                 ))}
@@ -317,7 +318,7 @@ export default function DocsPage() {
               <P><T k="docs_page.thePoolFeeAndAny" vars={{ v0: poolFee }} /></P>
               <Facts
                 rows={[
-                  { term: pct(CREATOR_BPS) + " creator side", children: en.docs_page.toTheWalletChosenAt },
+                  { term: tx(pct(CREATOR_BPS) + " creator side"), children: en.docs_page.toTheWalletChosenAt },
                   {
                     term: pct(BUYBACK_BPS) + " buybacks",
                     children: mainTokenUnset(MAIN_TOKEN_ADDRESS)

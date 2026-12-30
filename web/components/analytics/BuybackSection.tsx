@@ -18,7 +18,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
     <section className="mt-10 border-t border-line pt-7" aria-labelledby="buybacks">
       <h2 id="buybacks" className="font-display text-lg font-semibold tracking-tight text-ink"><T k="analytics_BuybackSection.buybacks" /></h2>
       {!buyback.active ? (
-        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute" data-testid="buyback-waiting"><T k="analytics_BuybackSection.notRunningYetOkpadHas" vars={{ v0: waiting ? `${waiting} is waiting in the fee contract.` : tx(en.analytics_BuybackSection.theBuybackShareOfFuture) }} /></p>
+        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute" data-testid="buyback-waiting"><T k="analytics_BuybackSection.notRunningYetOkpadHas" vars={{ v0: waiting ? tx(`${waiting} is waiting in the fee contract.`) : tx(en.analytics_BuybackSection.theBuybackShareOfFuture) }} /></p>
       ) : (
         <>
           <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute"><T k="analytics_BuybackSection.theBuybackShareOfThe" vars={{ v0: buyback.mainToken ? (

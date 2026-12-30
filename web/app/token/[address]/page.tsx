@@ -1,4 +1,5 @@
-import { localizedPath } from "@/lib/i18n/server";
+import { translateText } from "@/lib/i18n/messages";
+import { localizedPath, requestLocale } from "@/lib/i18n/server";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -53,10 +54,11 @@ function cleanNumber(text: string): string {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ address: string }> }): Promise<Metadata> {
+  const locale = await requestLocale();
   const { address } = await params;
   const wanted = addressFromPath(address);
   // The page itself answers with a 404 for these.
-  if (!wanted) return { title: `Token not found | ${APP_NAME}` };
+  if (!wanted) return { title: translateText(locale, `Token not found | ${APP_NAME}`) };
   const raw = getAddress(wanted);
   const url = `/token/${raw}`;
   const meta = await loadTokenMeta(raw);
@@ -65,20 +67,20 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   let description: string;
   if (meta) {
     const symbol = `$${meta.symbol}`;
-    title = `${meta.name} (${symbol}) · Trade on ${APP_NAME}`;
+    title = translateText(locale, `${meta.name} (${symbol}) · Trade on ${APP_NAME}`);
     const parts: string[] = [];
     if (Number.isFinite(meta.priceUsd) && meta.priceUsd > 0) {
-      parts.push(`Live price ${cleanNumber(formatUsdPrice(meta.priceUsd))}`);
+      parts.push(translateText(locale, `Live price ${cleanNumber(formatUsdPrice(meta.priceUsd))}`));
     }
     if (Number.isFinite(meta.marketCapUsd) && meta.marketCapUsd > 0) {
-      parts.push(`Market cap ${cleanNumber(formatUsdCompact(meta.marketCapUsd))}`);
+      parts.push(translateText(locale, `Market cap ${cleanNumber(formatUsdCompact(meta.marketCapUsd))}`));
     }
-    parts.push(`Trade ${symbol} on ${APP_NAME}.`);
-    description = parts.join(" · ");
+    parts.push(translateText(locale, `Trade ${symbol} on ${APP_NAME}.`));
+    description = translateText(locale, parts.join(" · "));
   } else {
     const label = pillAddr(raw);
-    title = `${label} · Trade on ${APP_NAME}`;
-    description = `Trade ${label} on ${APP_NAME}.`;
+    title = translateText(locale, `${label} · Trade on ${APP_NAME}`);
+    description = translateText(locale, `Trade ${label} on ${APP_NAME}.`);
   }
 
   return {

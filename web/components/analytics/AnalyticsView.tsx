@@ -81,6 +81,7 @@ export function AnalyticsView() {
 }
 
 function Filled({ data }: { data: MetricsResponse }) {
+  const { tx } = useLocale();
   const { totals, last24h } = data;
   const partial = data.coverage && !data.coverage.complete ? data.coverage : null;
   const paid = sumUsd(totals.creatorUsd, totals.holderUsd);
@@ -97,8 +98,8 @@ function Filled({ data }: { data: MetricsResponse }) {
           </dd>
           <dd className="mt-2 text-[13px] text-mute">{day(last24h.volumeUsd)}</dd>
         </div>
-        <Figure term="Trades" value={formatCount(totals.trades)} note={`${formatCount(last24h.trades)} in the last 24 hours`} />
-        <Figure term="Tokens launched" value={formatCount(totals.launches)} note={`${formatCount(last24h.launches)} in the last 24 hours`} />
+        <Figure term="Trades" value={formatCount(totals.trades)} note={tx(`${formatCount(last24h.trades)} in the last 24 hours`)} />
+        <Figure term="Tokens launched" value={formatCount(totals.launches)} note={tx(`${formatCount(last24h.launches)} in the last 24 hours`)} />
         <Figure
           term="Earned by creators and holders"
           value={formatUsdMetric(paid, true)}

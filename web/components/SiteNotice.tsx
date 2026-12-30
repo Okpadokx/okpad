@@ -17,7 +17,7 @@ export function SiteNotice() {
         {notice ? <p className="break-words font-medium">{notice}</p> : null}
         {paused ? (
           <p className={notice ? "mt-0.5 text-mute" : ""}>
-            {paused} {PAUSE_SCOPE_TEXT}
+            {paused} {tx(PAUSE_SCOPE_TEXT)}
           </p>
         ) : null}
       </div>

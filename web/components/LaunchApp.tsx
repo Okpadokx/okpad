@@ -383,7 +383,7 @@ export default function LaunchApp({
         ) : null}
         {bannerStatus ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">
-            {bannerStatus}
+            {tx(bannerStatus)}
           </p>
         ) : null}
 

@@ -65,7 +65,7 @@ export function WalletControls() {
         </button>
         {wallet.connectError && !wallet.connectModalOpen ? (
           <span role="alert" className="absolute right-0 top-full z-40 mt-2 block w-64 rounded-lg border border-line bg-card p-3 text-left text-[13px] leading-relaxed text-ink shadow-lg">
-            {wallet.connectError}
+            {tx(wallet.connectError)}
             <button type="button" className="mt-1 block text-cobalt underline underline-offset-4" onClick={wallet.clearConnectError}><T k="CommandJump.close" /></button>
           </span>
         ) : null}

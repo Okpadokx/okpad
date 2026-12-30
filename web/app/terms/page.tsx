@@ -1,13 +1,16 @@
+import { translateText } from "@/lib/i18n/messages";
+import { requestLocale } from "@/lib/i18n/server";
 import { localizedPath, serverText } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { LegalPage, type LegalSection } from "@/components/LegalPage";
 import { en } from "@/messages/en";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const locale = await requestLocale();
   return {
   alternates: { canonical: await localizedPath("/terms") },
-  title: "Terms of Use · OKPad",
-  description: "Terms for using OKPad, a non-custodial token launchpad interface on X Layer.",
+  title: translateText(locale, "Terms of Use · OKPad"),
+  description: translateText(locale, "Terms for using OKPad, a non-custodial token launchpad interface on X Layer."),
   };
 }
 

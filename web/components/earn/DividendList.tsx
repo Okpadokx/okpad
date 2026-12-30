@@ -83,7 +83,7 @@ export function DividendList({
                       className={ghostButton}
                       disabled={busy !== ""}
                       aria-busy={busy === row.token.address}
-                      aria-label={`Claim ${row.token.symbol} dividends`}
+                      aria-label={tx(`Claim ${row.token.symbol} dividends`)}
                       onClick={() => void claim(row)}
                     >
                       {busy === row.token.address ? tx(en.earn_DividendList.claiming) : tx(en.ReferralsPanel.claim)}

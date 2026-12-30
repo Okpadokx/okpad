@@ -353,7 +353,7 @@ export function TokenView({
                     <HolderDividendsPanel token={token} onStatus={setStatus} />
                     {status ? (
                       <p className="mt-2 text-sm text-mute" role="status">
-                        {status}
+                        {tx(status)}
                       </p>
                     ) : null}
                   </div>
@@ -393,12 +393,12 @@ export function TokenView({
                     <li className="inline-flex items-center gap-1.5 text-ink">
                       <ShieldIcon />
                       {(token.lpNftTokenId ?? token.positionId) > 0n
-                        ? `LP Locked Forever, LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`
+                        ? tx(`LP Locked Forever, LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`)
                         : tx(en.TokenView.lpLockedForever)}
                     </li>
                     <li><T k="TokenView.noMint" /></li>
                     <li><T k="TokenView.noPause" /></li>
-                    <li>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax on each buy and sell` : tx(en.TokenView.noTax)}</li>
+                    <li>{token.extraTaxBps > 0 ? tx(`${token.extraTaxBps / 100}% tax on each buy and sell`) : tx(en.TokenView.noTax)}</li>
                     <li>
                       <a
                         className="text-cobalt hover:underline"

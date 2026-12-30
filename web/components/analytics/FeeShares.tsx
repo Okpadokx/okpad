@@ -21,7 +21,7 @@ export function FeeShares({ totals, split }: { totals: MetricsTotals | null; spl
       <h2 id="fee-shares" className="font-display text-lg font-semibold tracking-tight text-ink"><T k="analytics_FeeShares.whereThePoolFeeGoes" vars={{ v0: formatBpsPercent(split.feeBps) }} /></h2>
       <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">
         {totals
-          ? `${formatUsdMetric(totals.feesUsd)} collected from the pools so far, including any token tax. Fees count here once they are collected, so they can be behind the trading volume.`
+          ? tx(`${formatUsdMetric(totals.feesUsd)} collected from the pools so far, including any token tax. Fees count here once they are collected, so they can be behind the trading volume.`)
           : tx(en.analytics_FeeShares.everyTradePaysItAnd)}
       </p>
       <dl className="mt-4 max-w-3xl divide-y divide-white/[0.06] border-y border-white/[0.06]">
@@ -44,7 +44,7 @@ export function FeeShares({ totals, split }: { totals: MetricsTotals | null; spl
         ))}
       </dl>
       <p className="mt-3 text-sm text-mute">
-        {totals ? `OKPad also received ${formatUsdMetric(totals.launchFeesUsd)} in launch fees. ` : null}
+        {totals ? tx(`OKPad also received ${formatUsdMetric(totals.launchFeesUsd)} in launch fees. `) : null}
         <Link href="/docs#fee-structure" className="rounded underline decoration-white/20 underline-offset-4 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-cta"><T k="analytics_FeeShares.readHowFeesWork" /></Link>
       </p>
     </section>

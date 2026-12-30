@@ -17,21 +17,23 @@ import { en } from "@/messages/en";
 import { useLocale } from "@/components/LocaleProvider";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  const { tx } = useLocale();
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-white/[0.08] py-2.5 text-sm last:border-b-0">
-      <dt className="shrink-0 text-mute">{label}</dt>
+      <dt className="shrink-0 text-mute">{tx(label)}</dt>
       <dd className="min-w-0 text-right text-ink [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
 
 function Section({ title, onEdit, children }: { title: string; onEdit?: () => void; children: React.ReactNode }) {
+  const { tx } = useLocale();
   return (
     <section>
       <div className="flex items-baseline justify-between gap-3">
-        <h4 className="text-sm font-medium text-ink">{title}</h4>
+        <h4 className="text-sm font-medium text-ink">{tx(title)}</h4>
         {onEdit ? (
-          <button type="button" className={linkButton} onClick={onEdit}><T k="launch_StepReview.edit" vars={{ v0: title.toLowerCase() }} parts={{ t0: <span className="sr-only">{title.toLowerCase()}</span> }} /></button>
+          <button type="button" className={linkButton} onClick={onEdit}><T k="launch_StepReview.edit" vars={{ v0: title.toLowerCase() }} parts={{ t0: <span className="sr-only">{tx(title).toLowerCase()}</span> }} /></button>
         ) : null}
       </div>
       {children}

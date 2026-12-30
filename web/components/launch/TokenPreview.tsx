@@ -43,8 +43,8 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
         {shownLinks.length > 0 ? <p className="mt-3 text-sm text-cobalt">{shownLinks.join(", ")}</p> : null}
         <dl className="mt-4 border-t border-white/[0.08] text-sm">
           {rows.map(([label, value]) => (
-            <div key={label} className="flex items-baseline justify-between gap-3 border-b border-white/[0.08] py-2">
-              <dt className="text-mute">{label}</dt>
+            <div key={tx(label)} className="flex items-baseline justify-between gap-3 border-b border-white/[0.08] py-2">
+              <dt className="text-mute">{tx(label)}</dt>
               <dd className="tabular min-w-0 text-right text-ink">{value}</dd>
             </div>
           ))}

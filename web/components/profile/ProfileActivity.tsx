@@ -50,7 +50,7 @@ export function ProfileActivity({
                   {formatQuote(trade.okb, token.quoteDecimals)} {token.quoteSymbol}
                 </div>
                 <a className="tabular text-xs text-mute hover:text-ink hover:underline" href={`${explorer}/tx/${trade.txHash}`} target="_blank" rel="noopener noreferrer">
-                  {trade.timestamp ? formatRelativeTime(trade.timestamp) : tx(en.analytics_BuybackSection.transaction)}
+                  {trade.timestamp ? tx(formatRelativeTime(trade.timestamp)) : tx(en.analytics_BuybackSection.transaction)}
                 </a>
               </div>
             </li>

@@ -20,7 +20,7 @@ export function TradeFlowBar({ trades }: { trades: readonly FlowTrade[] }) {
       <div
         className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-sm"
         role="img"
-        aria-label={`${Math.round(flow.boughtPct)}% of the value traded was bought and ${100 - Math.round(flow.boughtPct)}% was sold`}
+        aria-label={tx(`${Math.round(flow.boughtPct)}% of the value traded was bought and ${100 - Math.round(flow.boughtPct)}% was sold`)}
       >
         <span className="bg-emerald" style={{ width: flow.boughtPct + "%" }} />
         <span className="flex-1 bg-sell" />

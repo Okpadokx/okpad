@@ -59,8 +59,8 @@ export function PairPicker({ value, usdPrices, onChange }: { value: string; usdP
           </div>
           <div className="max-h-80 overflow-y-auto overscroll-contain p-2">
             {groups.map((group) => (
-              <div key={group.id} role="group" aria-label={group.label} className="mb-3 last:mb-0">
-                <div className="mb-1.5 px-1 text-xs text-mute">{group.label}</div>
+              <div key={group.id} role="group" aria-label={tx(group.label)} className="mb-3 last:mb-0">
+                <div className="mb-1.5 px-1 text-xs text-mute">{tx(group.label)}</div>
                 <div className="grid gap-1.5 sm:grid-cols-2">{group.items.map(option)}</div>
               </div>
             ))}
@@ -79,7 +79,7 @@ export function PairPicker({ value, usdPrices, onChange }: { value: string; usdP
           setQuery("");
         }}
       >
-        {open ? tx(en.launch_PairPicker.showFewerPairs) : "Search all " + QUOTE_ASSETS.length + " pairs, including stocks"}
+        {open ? tx(en.launch_PairPicker.showFewerPairs) : tx("Search all " + QUOTE_ASSETS.length + " pairs, including stocks")}
       </button>
     </ChoiceGroup>
   );

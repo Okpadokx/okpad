@@ -68,7 +68,7 @@ export function CopyButton({
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={ariaLabel || "Copy " + label}
+      aria-label={ariaLabel ? tx(ariaLabel) : tx("Copy " + label)}
       data-copy-btn="true"
       className={[
         "inline-flex shrink-0 items-center justify-center rounded-sm py-1 text-xs font-medium transition-colors",
@@ -79,7 +79,7 @@ export function CopyButton({
           : "text-mute decoration-white/20 hover:text-ink hover:decoration-white/60",
       ].join(" ")}
     >
-      {copied ? tx(en.docs_DocsComponents.copied) : label}
+      {copied ? tx(en.docs_DocsComponents.copied) : tx(label)}
     </button>
   );
 }
@@ -148,7 +148,7 @@ export function Facts({ rows }: { rows: { term: ReactNode; children: ReactNode }
       {rows.map((row, i) => (
         <div key={i} className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
           <dt className="font-medium text-ink">{typeof row.term === "string" ? tx(row.term) : row.term}</dt>
-          <dd className="text-mute">{row.children}</dd>
+          <dd className="text-mute">{typeof row.children === "string" ? tx(row.children) : row.children}</dd>
         </div>
       ))}
     </dl>

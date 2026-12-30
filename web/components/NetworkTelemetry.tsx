@@ -108,7 +108,7 @@ export function NetworkTelemetry({ className }: { className?: string }) {
       <span aria-hidden="true">·</span>
       <span>{block}</span>
       <span aria-hidden="true">·</span>
-      <span>{formatGweiLabel(reading.gasPrice)}</span>
+      <span>{tx(formatGweiLabel(reading.gasPrice))}</span>
       <span aria-hidden="true">·</span>
       <span>{okb}</span>
       {!reading.ok && reading.blockNumber === null ? (

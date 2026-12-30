@@ -759,8 +759,8 @@ export function ReferralsPanel() {
           </div>
         )}
 
-        {txStatus ? <p className="mt-3 font-mono text-xs text-emerald">{txStatus}</p> : null}
-        {error ? <p className="mt-3 font-mono text-xs text-sell">{error}</p> : null}
+        {txStatus ? <p className="mt-3 font-mono text-xs text-emerald">{tx(txStatus)}</p> : null}
+        {error ? <p className="mt-3 font-mono text-xs text-sell">{tx(error)}</p> : null}
       </section>
 
       <section className="border-t border-line pt-6" data-testid="how-it-works-card">

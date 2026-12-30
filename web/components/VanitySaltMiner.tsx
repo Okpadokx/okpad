@@ -293,7 +293,7 @@ export function VanitySaltMiner({
             </div>
           ) : null}
 
-          {error ? <p className="text-xs text-sell">{error}</p> : null}
+          {error ? <p className="text-xs text-sell">{tx(error)}</p> : null}
 
           <p className="text-[11px] text-mute"><T k="VanitySaltMiner.upToHexCharacters0" vars={{ v0: MAX_VANITY_HEX_LENGTH }} /></p>
         </div>

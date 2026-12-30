@@ -3,6 +3,7 @@
 import type { LaunchFieldErrors } from "@/lib/formErrors";
 import { Field, inputClass } from "./fields";
 import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const LINKS = [
   { field: "twitter", label: en.launch_LinkFields.xLink, placeholder: en.launch_LinkFields.yournameOrXComYourname },
@@ -24,10 +25,11 @@ export function LinkFields({
   onChange: (patch: Partial<Record<LinkName, string>>) => void;
   onBlur: (field: LinkName) => void;
 }) {
+  const { tx } = useLocale();
   return (
     <div className="grid gap-4">
       {LINKS.map(({ field, label, placeholder }) => (
-        <Field key={field} id={"launch-" + field} label={label} error={errors[field]}>
+        <Field key={field} id={"launch-" + field} label={tx(label)} error={errors[field]}>
           {(props) => (
             <input
               {...props}
@@ -36,7 +38,7 @@ export function LinkFields({
               autoCapitalize="none"
               spellCheck={false}
               autoComplete="off"
-              placeholder={placeholder}
+              placeholder={tx(placeholder)}
               className={inputClass(Boolean(errors[field]))}
               value={values[field]}
               onChange={(event) => onChange({ [field]: event.target.value })}

@@ -1,4 +1,5 @@
-import { localizedPath } from "@/lib/i18n/server";
+import { translateText } from "@/lib/i18n/messages";
+import { localizedPath, requestLocale } from "@/lib/i18n/server";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
@@ -26,10 +27,11 @@ const serif = Instrument_Serif({
 const defaultDescription = "Launch your own token on X Layer, or trade the ones other people made. Liquidity is locked from the first block.";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const locale = await requestLocale();
   return {
   metadataBase: new URL(APP_SITE_URL),
-  title: `${APP_NAME} on X Layer`,
-  description: defaultDescription,
+  title: translateText(locale, `${APP_NAME} on X Layer`),
+  description: translateText(locale, defaultDescription),
   alternates: { canonical: await localizedPath("/") },
   icons: {
     icon: [
@@ -40,19 +42,19 @@ export async function generateMetadata(): Promise<Metadata> {
     apple: "/apple-icon.png",
   },
   openGraph: {
-    title: `${APP_NAME} on X Layer`,
-    description: defaultDescription,
+    title: translateText(locale, `${APP_NAME} on X Layer`),
+    description: translateText(locale, defaultDescription),
     url: APP_SITE_URL,
     siteName: APP_NAME,
     type: "website",
-    images: [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: `${APP_NAME} on X Layer` }],
+    images: [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: translateText(locale, `${APP_NAME} on X Layer`) }],
   },
   twitter: {
     card: "summary_large_image",
     site: "@okpadfamily",
     creator: "@okpadfamily",
-    title: `${APP_NAME} on X Layer`,
-    description: defaultDescription,
+    title: translateText(locale, `${APP_NAME} on X Layer`),
+    description: translateText(locale, defaultDescription),
     images: ["/og.jpg?v=151"],
   },
   };

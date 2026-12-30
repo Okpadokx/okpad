@@ -173,7 +173,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
             OKPad can&apos;t store comments for good yet, so a comment can disappear after a while.
           </p>
         )}
-        {error ? <p className="text-xs text-sell" role="alert">{error}</p> : null}
+        {error ? <p className="text-xs text-sell" role="alert">{tx(error)}</p> : null}
       </form>
 
       {loading ? (
@@ -193,7 +193,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
                 >
                   {shortAddr(item.author)}
                 </Link>
-                <span className="tabular text-mute">{formatCommentTime(item.timestamp)}</span>
+                <span className="tabular text-mute">{tx(formatCommentTime(item.timestamp))}</span>
               </div>
               <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.body}</p>
             </article>

@@ -62,7 +62,7 @@ export function TokenTrades({
                     rel="noopener noreferrer"
                     title={"Transaction " + shortAddr(t.txHash)}
                   >
-                    {t.timestamp > 0 ? formatRelativeTime(t.timestamp) : shortAddr(t.txHash)}
+                    {t.timestamp > 0 ? tx(formatRelativeTime(t.timestamp)) : shortAddr(t.txHash)}
                   </a>
                 </td>
               </tr>

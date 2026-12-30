@@ -90,7 +90,7 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
         </div>
         {wallet.connectError ? (
           <p className="mt-3 rounded border border-sell/40 bg-raised px-3 py-2 text-sm text-sell" role="alert">
-            {wallet.connectError}
+            {tx(wallet.connectError)}
           </p>
         ) : null}
         <div className="mt-3 grid gap-2">

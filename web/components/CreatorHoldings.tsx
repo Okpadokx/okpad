@@ -96,15 +96,15 @@ export function CreatorHoldings({
         <p className="mt-2 text-sm text-mute"><T k="CreatorHoldings.couldnTReadThisFrom" /></p>
       ) : (
         <dl className="mt-1.5 divide-y divide-white/[0.06] text-[13px]" aria-busy={!data}>
-          <Row term="Creator holds now">
+          <Row term={tx("Creator holds now")}>
             {data ? (
               <span data-testid="creator-holds-now"><T k="CreatorHoldings.ofSupply" vars={{ v0: fmtTokens(data.currentBalance), v1: symbol, v2: fmtShare(data.currentShareBps) }} parts={{ t0: <span className="tabular text-ink">{fmtTokens(data.currentBalance)} {symbol}</span> }} /></span>
             ) : (
               tx(en.LaunchApp.loading)
             )}
-            {change ? <span className="mt-0.5 block text-mute">{change}</span> : null}
+            {change ? <span className="mt-0.5 block text-mute">{tx(change)}</span> : null}
           </Row>
-          <Row term="Creator bought at launch">
+          <Row term={tx("Creator bought at launch")}>
             {data ? (
               <span data-testid="creator-launch-buy">
                 {data.boughtAtLaunch ? (
@@ -127,7 +127,7 @@ export function CreatorHoldings({
             )}
           </Row>
           {early ? (
-            <Row term={`Others who bought in the first ${early.blocks} blocks`}>
+            <Row term={tx(`Others who bought in the first ${early.blocks} blocks`)}>
               <span data-testid="early-buyers">
                 {early.wallets === 0 ? (
                   <span className="text-ink"><T k="CreatorHoldings.nobody" /></span>

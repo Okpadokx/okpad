@@ -50,13 +50,13 @@ export function TradePanel({
   const slippageInvalid = slippageBps === null;
   const name = (buying ? tx(en.token_TradePanel.buy) : tx(en.token_TradePanel.sell)) + token.symbol;
   const label = stage
-    ? busyLabel(stage)
+    ? tx(busyLabel(stage))
     : session.loginPending
       ? tx(en.token_TradePanel.openingSignIn)
       : !connected
-        ? "Connect wallet to " + side
+        ? tx("Connect wallet to " + side)
         : wrongNetwork
-          ? "Switch network and " + side
+          ? tx("Switch network and " + side)
           : name;
 
   function pickSide(next: TradeSide) {
@@ -190,7 +190,7 @@ export function TradePanel({
       </dl>
       {trade.quoteError ? (
         <p className="mt-2 text-[13px] leading-relaxed text-sell" role="alert" data-testid="quote-error">
-          {trade.quoteError}
+          {tx(trade.quoteError)}
         </p>
       ) : null}
       {impact !== null && impact > HIGH_PRICE_IMPACT_BPS ? (
@@ -253,7 +253,7 @@ export function TradePanel({
         <TradeFeedbackBanner feedback={trade.feedback} explorer={CHAINS[chainKey].explorer} />
         {!trade.feedback && !connected && session.connectError ? (
           <p className="mt-2.5 text-[13px] leading-relaxed text-sell" role="alert">
-            {session.connectError}
+            {tx(session.connectError)}
           </p>
         ) : null}
         {stage && trade.slow ? (

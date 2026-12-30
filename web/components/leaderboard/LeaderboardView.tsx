@@ -141,20 +141,20 @@ export function LeaderboardView() {
             <PeopleBoard
               id="top-creators"
               title={tx(en.leaderboard_LeaderboardView.topCreators)}
-              note={`By ${share} on their tokens, estimated from volume.`}
+              note={tx(`By ${share} on their tokens, estimated from volume.`)}
               empty={tx(en.leaderboard_LeaderboardView.noCreatorsYet)}
               rows={creators.map((c) => ({
                 address: c.address,
-                detail: c.tokens === 1 ? tx(en.leaderboard_LeaderboardView.n1Token) : `${c.tokens} tokens`,
+                detail: c.tokens === 1 ? tx(en.leaderboard_LeaderboardView.n1Token) : tx(`${c.tokens} tokens`),
                 value: c.earnedUsd > 0 ? "~" + formatUsdVolume(c.earnedUsd) : formatUsdVolume(0),
               }))}
             />
             <PeopleBoard
               id="top-traders"
               title={tx(en.leaderboard_LeaderboardView.topTraders)}
-              note={`By value bought, from the latest trades of the ${TRADER_TOKENS} busiest tokens.`}
+              note={tx(`By value bought, from the latest trades of the ${TRADER_TOKENS} busiest tokens.`)}
               empty={tx(en.leaderboard_LeaderboardView.nobodyHasBoughtAnythingIn)}
-              rows={traders?.map((t) => ({ address: t.address, detail: t.buys === 1 ? tx(en.leaderboard_LeaderboardView.n1Buy) : `${t.buys} buys`, value: formatUsdVolume(t.boughtUsd) })) ?? null}
+              rows={traders?.map((t) => ({ address: t.address, detail: t.buys === 1 ? tx(en.leaderboard_LeaderboardView.n1Buy) : tx(`${t.buys} buys`), value: formatUsdVolume(t.boughtUsd) })) ?? null}
             />
           </div>
         </>
@@ -167,6 +167,7 @@ const cell = "px-3 py-3 text-right tabular";
 const head = "px-3 py-2 text-right font-normal";
 
 function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: BoardSort; paysHolders: ReadonlySet<string> }) {
+  const { tx } = useLocale();
   const strong = (id: BoardSort) => (sort === id ? " font-semibold text-ink" : " text-ink/80");
   return (
     <div className="mt-4 overflow-hidden rounded-xl border border-line bg-card">
@@ -179,7 +180,7 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
             </th>
             <th scope="col" className="px-2 py-2 text-left font-normal"><T k="ReferralsPanel.token" /></th>
             <th scope="col" className={head + " hidden md:table-cell"}><T k="token_address_opengraphimage.marketCap" /></th>
-            <th scope="col" className={head + " w-[34%] md:hidden"}>{SORTS.find((s) => s.id === sort)!.label}</th>
+            <th scope="col" className={head + " w-[34%] md:hidden"}>{tx(SORTS.find((s) => s.id === sort)!.label)}</th>
             <th scope="col" className={head + " hidden md:table-cell"}>24h</th>
             <th scope="col" className={head + " hidden md:table-cell"}><T k="home_TokenTable.n24hVolume" /></th>
             <th scope="col" className={head + " hidden lg:table-cell"}><T k="home_TokenTable.n24hTrades" /></th>

@@ -38,7 +38,7 @@ export function FeeTokenList({
             const yours = token.feeRecipient.toLowerCase() === account.toLowerCase();
             return (
               <li key={token.address} className="flex items-center justify-between gap-4 py-3">
-                <TokenLabel token={token}><T k="earn_FeeTokenList.pair" vars={{ v0: token.quoteSymbol, v1: token.volume24hUsd > 0 ? `, ${formatUsdVolume(token.volume24hUsd)} traded in 24h` : "" }} /></TokenLabel>
+                <TokenLabel token={token}><T k="earn_FeeTokenList.pair" vars={{ v0: token.quoteSymbol, v1: token.volume24hUsd > 0 ? `, ${tx(`${formatUsdVolume(token.volume24hUsd)} traded in 24h`)}` : "" }} /></TokenLabel>
                 <div className="shrink-0 text-right text-sm">
                   {yours ? (
                     <Waiting token={token} fees={fees ? (fees.get(key) ?? null) : undefined} />
@@ -59,6 +59,7 @@ export function FeeTokenList({
 
 /** Undefined while loading, null when the pool could not be read. */
 function Waiting({ token, fees }: { token: TokenRow; fees: PoolFees | null | undefined }) {
+  const { tx } = useLocale();
   if (fees === undefined) return <span className="text-mute"><T k="earn_FeeTokenList.checking" /></span>;
   if (fees === null) return <span className="text-mute"><T k="earn_FeeTokenList.couldNotBeRead" /></span>;
   if (fees.quote === 0n && fees.tokens === 0n) return <span className="text-mute"><T k="earn_FeeTokenList.allCollected" /></span>;
@@ -72,7 +73,7 @@ function Waiting({ token, fees }: { token: TokenRow; fees: PoolFees | null | und
         </div>
       ) : null}
       {fees.tokens > 0n ? (
-        <div className="tabular mt-0.5 text-xs text-mute" title={`Sold for ${token.quoteSymbol} when you collect`}>
+        <div className="tabular mt-0.5 text-xs text-mute" title={tx(`Sold for ${token.quoteSymbol} when you collect`)}>
           {fees.quote > 0n ? "and " : ""}
           {formatDexNumber(quoteUnits(fees.tokens, token.tokenDecimals), 0)} {token.symbol}
         </div>

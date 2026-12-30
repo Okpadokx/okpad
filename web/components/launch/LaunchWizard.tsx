@@ -113,7 +113,7 @@ export function LaunchWizard({
                   }
                 >
                   <span className="tabular mr-1">{index + 1}</span>{" "}
-                  {item.label}
+                  {tx(item.label)}
                 </button>
               </li>
             ))}
@@ -133,7 +133,7 @@ export function LaunchWizard({
           }}
         >
           <h3 id={LAUNCH_HEADING_ID} tabIndex={-1} className="mb-5 mt-6 font-display text-lg font-semibold text-white outline-none">
-            {LAUNCH_STEPS[current]!.title}
+            {tx(LAUNCH_STEPS[current]!.title)}
             <span className="sr-only"><T k="launch_LaunchWizard.stepOf" vars={{ v0: current + 1, v1: LAUNCH_STEPS.length }} /></span>
           </h3>
           {/* Every step stays mounted, so moving back and forth never loses what was typed. */}

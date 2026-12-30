@@ -1,3 +1,5 @@
+import { requestLocale } from "@/lib/i18n/server";
+import { translateText } from "@/lib/i18n/messages";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/SiteHeader";
 import { OwnerModerationPanel } from "@/components/OwnerModerationPanel";
@@ -5,10 +7,13 @@ import { T } from "@/components/T";
 import { en } from "@/messages/en";
 import { serverText } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Moderation · OKPad",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await requestLocale();
+  return {
+    title: translateText(locale, "Moderation · OKPad"),
+    robots: { index: false, follow: false },
+  };
+}
 
 export default function ModeratePage() {
   const { tx } = serverText();

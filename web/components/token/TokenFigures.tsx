@@ -34,17 +34,17 @@ export function TokenFigures({
   const trades = txns24h.buys + txns24h.sells;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4" data-testid="token-figures">
-      <Figure term="24h volume" value={volumeText(volume24hUsd, trades) + (partial24h && volume24hUsd > 0 ? "+" : "")} note={partial24h ? "Found so far" : undefined} />
-      <Figure term="24h trades" value={String(trades) + (partial24h ? "+" : "")} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
+      <Figure term="24h volume" value={tx(volumeText(volume24hUsd, trades)) + (partial24h && volume24hUsd > 0 ? "+" : "")} note={partial24h ? "Found so far" : undefined} />
+      <Figure term="24h trades" value={String(trades) + (partial24h ? "+" : "")} note={tx(`${txns24h.buys} buys, ${txns24h.sells} sells`)} />
       <Figure
         term="Holders"
         value={holderCount === null ? tx(en.token_TokenFigures.unknown) : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}
-        note={holderCount === null ? undefined : holderCountComplete ? `Top 10 hold ${top10Pct}%` : `Found so far. Top 10 hold ${top10Pct}%`}
+        note={holderCount === null ? undefined : holderCountComplete ? tx(`Top 10 hold ${top10Pct}%`) : tx(`Found so far. Top 10 hold ${top10Pct}%`)}
       />
       <Figure
         term={paysHolders ? tx(en.token_TokenFigures.feesForHolders24h) : tx(en.leaderboard_LeaderboardView.creatorEarned24h)}
         value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : tx(en.token_TokenFigures.unknown)}
-        note={share}
+        note={tx(share)}
       />
       {pool ? (
         <div className="col-span-full border-t border-white/[0.06] pt-4" data-testid="pool-reserves">
@@ -57,11 +57,12 @@ export function TokenFigures({
 }
 
 function Figure({ term, value, note }: { term: string; value: string; note?: string }) {
+  const { tx } = useLocale();
   return (
     <div className="min-w-0">
-      <dt className="text-[13px] text-mute">{term}</dt>
+      <dt className="text-[13px] text-mute">{tx(term)}</dt>
       <dd className="tabular mt-0.5 truncate text-lg font-semibold text-ink">{value}</dd>
-      {note ? <dd className="mt-0.5 text-xs leading-snug text-mute">{note}</dd> : null}
+      {note ? <dd className="mt-0.5 text-xs leading-snug text-mute">{typeof note === "string" ? tx(note) : note}</dd> : null}
     </div>
   );
 }

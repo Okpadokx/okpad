@@ -50,7 +50,7 @@ export function LatestTrades({ trades, tokens, explorer }: { trades: TradeTapeIt
               target="_blank"
               rel="noopener noreferrer"
             >
-              {trade.timestamp ? formatRelativeTime(trade.timestamp) : shortAddr(trade.txHash)}
+              {trade.timestamp ? tx(formatRelativeTime(trade.timestamp)) : shortAddr(trade.txHash)}
             </a>
           </li>
         ))}

@@ -318,7 +318,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
       <main className="mx-auto min-w-0 max-w-6xl px-3 pb-10 pt-5 sm:px-4 sm:pt-7">
         {banner ? (
           <p className="mb-5 rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink" role="status">
-            {banner}
+            {tx(banner)}
           </p>
         ) : null}
 

@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "@/components/LocaleLink";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
@@ -7,6 +9,7 @@ import { formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format"
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Market cap in dollars, or in the pair's own asset when no dollar price is known. */
 export function marketCapText(token: TokenRow): string {
@@ -16,11 +19,12 @@ export function marketCapText(token: TokenRow): string {
 }
 
 export function TokenAge({ createdAt }: { createdAt: bigint }) {
+  const { tx } = useLocale();
   const seconds = Number(createdAt);
   if (!(seconds > 0)) return null;
   return (
     <time dateTime={new Date(seconds * 1000).toISOString()} suppressHydrationWarning>
-      {formatRelativeTime(seconds)}
+      {tx(formatRelativeTime(seconds))}
     </time>
   );
 }
