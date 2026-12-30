@@ -51,6 +51,7 @@ import {
   mergeCollectTokens,
   ownsFeeToken,
   publicPendingBuybackOkb,
+  aggregateExploreTokens,
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
@@ -338,13 +339,18 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
 
   // Internal pre-launch verification tokens stay out of the Explore feed (see HIDDEN_EXPLORE_TOKENS).
   const exploreTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
-  const exploreTape = useMemo(() => visibleExploreTape(tape), [tape]);
+  const exploreTape = useMemo(() => visibleExploreTape(tape, tokens), [tape, tokens]);
   // The same verification tokens stay out of the Trade picker, its default selection and its recent trades.
   const tradeTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
   const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected), [tokens, selected]);
   const exploreStats = useMemo(
-    () => ({ ...stats, tokensLaunched: exploreTokens.length }),
-    [stats, exploreTokens],
+    () => ({
+      ...stats,
+      tokensLaunched: aggregateExploreTokens(tokens).length,
+      // Volume counts impersonation tokens too, even though they are hidden from the list.
+      volume24hUsdTotal: aggregateExploreTokens(tokens).reduce((sum, t) => sum + (Number(t.volume24hUsd) || 0), 0),
+    }),
+    [stats, tokens],
   );
 
   const filtered = useMemo(() => {
@@ -713,7 +719,7 @@ function ExploreView({
   filter: Filter;
   setFilter: (v: Filter) => void;
   tape: TradeTapeItem[];
-  stats: ProtocolStats;
+  stats: ProtocolStats & { volume24hUsdTotal?: number };
   watchlist: string[];
   dividendsChecked: boolean;
   onToggleWatch: (addr: string) => void;
@@ -998,7 +1004,7 @@ function ExploreView({
       </div>
       <p className="tabular px-1 text-[11px] text-zinc-500" data-testid="explore-stats-strip" aria-label="Protocol stats">
         {ready
-          ? `${stats.tokensLaunched} Tokens · ${formatUsdVolume(tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0))} 24h Vol`
+          ? `${stats.tokensLaunched} Tokens · ${formatUsdVolume(stats.volume24hUsdTotal ?? tokens.reduce((sum, t) => sum + (Number(t.volume24hUsd) || 0), 0))} 24h Vol`
           : "Loading live stats…"}
       </p>
     </div>

@@ -61,11 +61,13 @@ export async function fetchTokenSnapshot(chainKey: ChainKey, address: string): P
   deployed: boolean;
   feeRouter: FeeRouterState | null;
   token: TokenRow | null;
+  impersonation: boolean;
 }> {
   const payload = await readJson<TokenSnapshot>(`/api/token/${address}?chain=${chainKey}`);
   return {
     deployed: payload.deployed,
     feeRouter: feeFromJson(payload.feeRouter),
     token: payload.token ? tokenFromJson(payload.token) : null,
+    impersonation: payload.impersonation === true,
   };
 }

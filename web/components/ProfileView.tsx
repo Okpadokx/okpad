@@ -123,7 +123,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         if (cancelled) return;
         setFeeShares(shares);
         setClaimable(fees);
-        setTape(visibleExploreTape(trades.filter((item) => item.trader.toLowerCase() === address.toLowerCase())));
+        setTape(visibleExploreTape(trades.filter((item) => item.trader.toLowerCase() === address.toLowerCase()), state.tokens));
       } catch {
         if (!cancelled) {
           setReady(true);

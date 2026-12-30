@@ -16,7 +16,7 @@ import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { plainActionError } from "@/lib/formErrors";
-import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, isHiddenExploreToken } from "@/lib/config";
+import { APP_SITE_URL, LAUNCHPAD_ADDRESS, LP_LOCKER_ADDRESS, isHiddenExploreToken, isImpersonationToken } from "@/lib/config";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { formatDexNumber, formatOkb, formatPctChange, formatQuote, formatRelativeTime, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount, pillAddr, shortAddr } from "@/lib/format";
 import { quoteKind } from "@/lib/quotes";
@@ -67,6 +67,7 @@ export function TokenView({
   const [token, setToken] = useState<TokenRow | null>(bootToken);
   const [loaded, setLoaded] = useState(Boolean(initialSnapshot) || !valid);
   const [deployed, setDeployed] = useState(initialSnapshot?.deployed ?? false);
+  const [impersonation, setImpersonation] = useState(initialSnapshot?.impersonation === true);
   const [holders, setHolders] = useState<{ address: Address; balance: bigint }[]>([]);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [payWithOkb, setPayWithOkb] = useState(true);
@@ -102,19 +103,25 @@ export function TokenView({
       try {
         let found: TokenRow | null = null;
         let deployedNow = false;
+        let impersonationNow = false;
         try {
           const snapshot = await fetchTokenSnapshot(wallet.chainKey, rawAddress);
           found = snapshot.token;
           deployedNow = snapshot.deployed;
+          impersonationNow = snapshot.impersonation;
         } catch {
           const state = await readLaunchpadState(wallet.chainKey);
           deployedNow = state.deployed;
           const priced = await attachUsdPrices(wallet.chainKey, state.tokens);
-          found = isHiddenExploreToken(rawAddress)
+          const match = isHiddenExploreToken(rawAddress)
             ? null
             : priced.find((row) => row.address.toLowerCase() === rawAddress.toLowerCase()) || null;
+          // Tokens that impersonate OKPad show the unofficial-token notice instead of the trading view.
+          impersonationNow = match !== null && isImpersonationToken(match);
+          found = impersonationNow ? null : match;
         }
         if (cancelled) return;
+        setImpersonation(impersonationNow);
         setDeployed(deployedNow);
         setToken(found);
         setLoaded(true);
@@ -506,6 +513,20 @@ export function TokenView({
           </section>
         ) : !loaded ? (
           <p className="text-sm text-mute">Reading token.</p>
+        ) : impersonation ? (
+          <section className="panel rounded-2xl p-4" data-testid="impersonation-notice">
+            <h1 className="font-display text-lg font-semibold">Unofficial token</h1>
+            <p className="mt-2 text-sm text-mute">
+              This token is a fake, unofficial token. It is not created or endorsed by OKPad, and OKPad has no official token.
+            </p>
+            <p className="mt-2 text-sm text-mute">
+              It is hidden from OKPad lists and search. Its address is{" "}
+              <a className="text-cobalt hover:underline" href={explorerAddressUrl(wallet.chainKey, rawAddress)} target="_blank" rel="noopener noreferrer">
+                {rawAddress}
+              </a>
+              .
+            </p>
+          </section>
         ) : !token ? (
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">Token not found</h1>

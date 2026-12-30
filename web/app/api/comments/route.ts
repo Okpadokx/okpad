@@ -7,7 +7,20 @@ import {
   type CommentSubmission,
 } from "@/lib/comments";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
-import { isHiddenExploreToken } from "@/lib/config";
+import { isHiddenExploreToken, isImpersonationToken } from "@/lib/config";
+import { getLaunchSnapshot } from "@/lib/snapshotCache";
+
+/** Impersonation tokens have no public token page, so they take no comments. Unknown tokens are left to the usual checks. */
+async function isImpersonationAddress(address: string): Promise<boolean> {
+  if (isImpersonationToken({ address })) return true;
+  try {
+    const snapshot = await getLaunchSnapshot("mainnet");
+    const row = snapshot.tokens.find((token) => token.address.toLowerCase() === address.toLowerCase());
+    return row ? isImpersonationToken(row) : false;
+  } catch {
+    return false;
+  }
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +47,7 @@ export async function GET(request: NextRequest) {
   const limitParam = Number(request.nextUrl.searchParams.get("limit") ?? "50");
   const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(Math.floor(limitParam), 100)) : 50;
   const tokenAddress = getAddress(tokenParam);
-  if (isHiddenExploreToken(tokenAddress)) {
+  if (isHiddenExploreToken(tokenAddress) || (await isImpersonationAddress(tokenAddress))) {
     return NextResponse.json({ error: "Token not found" }, { status: 404, headers: SECURITY_HEADERS });
   }
 
@@ -105,7 +118,10 @@ export async function POST(request: NextRequest) {
   }
   const payload = parsed as CommentSubmission;
   // Internal pre-launch verification tokens have no public token page, so they take no comments.
-  if (typeof payload.tokenAddress === "string" && isHiddenExploreToken(payload.tokenAddress)) {
+  if (
+    typeof payload.tokenAddress === "string" &&
+    (isHiddenExploreToken(payload.tokenAddress) || (await isImpersonationAddress(payload.tokenAddress)))
+  ) {
     return NextResponse.json({ error: "Token not found" }, { status: 404, headers: SECURITY_HEADERS });
   }
 
