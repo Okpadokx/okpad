@@ -40,6 +40,8 @@ import { guarded, signOkpadMessage } from "@/lib/txGuard";
 import { getPublicClient } from "@/lib/rpc";
 import { walletErrorMessage } from "@/lib/wallet";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 type Feedback = { kind: "ok" | "error"; text: string } | null;
 
@@ -55,6 +57,7 @@ function shortAddress(address: string): string {
 }
 
 export function ReferralsPanel() {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const vaultReady = referralVaultReady();
 
@@ -160,7 +163,7 @@ export function ReferralsPanel() {
     if (!referralLink) return;
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
-        await navigator.share({ title: "Join me on OKPad", url: referralLink });
+        await navigator.share({ title: en.ReferralsPanel.joinMeOnOkpad, url: referralLink });
         return;
       } catch {
         // Share sheet dismissed; fall back to copying.
@@ -248,19 +251,19 @@ export function ReferralsPanel() {
     setCustomCode(null);
     setEditingCode(false);
     setCodeDraft("");
-    setCodeFeedback({ kind: "ok", text: "Reset to your default referral code (your wallet address)." });
+    setCodeFeedback({ kind: "ok", text: en.ReferralsPanel.resetToYourDefaultReferral });
     setSavingCode(false);
   }
 
   async function handleApplyReferrer() {
     const raw = referrerInput.trim();
     if (!raw) {
-      setReferrerFeedback({ kind: "error", text: "Enter a referral code or paste an invite link." });
+      setReferrerFeedback({ kind: "error", text: en.ReferralsPanel.enterAReferralCodeOr });
       return;
     }
     const value = extractReferralInput(raw);
     if (!value) {
-      setReferrerFeedback({ kind: "error", text: "That link doesn't contain a referral code (?ref=...)." });
+      setReferrerFeedback({ kind: "error", text: en.ReferralsPanel.thatLinkDoesnTContain });
       return;
     }
 
@@ -274,12 +277,12 @@ export function ReferralsPanel() {
         if (!checked.ok) {
           setReferrerFeedback({
             kind: "error",
-            text: "That doesn't look like a referral code. Paste the code or the full invite link.",
+            text: en.ReferralsPanel.thatDoesnTLookLike,
           });
           return;
         }
         if (customCode && checked.code === customCode) {
-          setReferrerFeedback({ kind: "error", text: "That's your own referral code. Enter the code of the person who invited you." });
+          setReferrerFeedback({ kind: "error", text: en.ReferralsPanel.thatSYourOwnReferral });
           return;
         }
         candidate = await lookupReferralCode(checked.code);
@@ -291,13 +294,13 @@ export function ReferralsPanel() {
       }
 
       if (wallet.account && candidate.toLowerCase() === wallet.account.toLowerCase()) {
-        setReferrerFeedback({ kind: "error", text: "That's your own referral code. Enter the code of the person who invited you." });
+        setReferrerFeedback({ kind: "error", text: en.ReferralsPanel.thatSYourOwnReferral });
         return;
       }
 
       const saved = storeReferrer(candidate, { overwrite: true, selfAddress: wallet.account, label });
       if (!saved) {
-        setReferrerFeedback({ kind: "error", text: "Couldn't save that referral code. Please try again." });
+        setReferrerFeedback({ kind: "error", text: en.ReferralsPanel.couldnTSaveThatReferral });
         return;
       }
       refreshStoredReferrer();
@@ -317,7 +320,7 @@ export function ReferralsPanel() {
     refreshStoredReferrer();
     setChangingReferrer(false);
     setReferrerInput("");
-    setReferrerFeedback({ kind: "ok", text: "Removed. You can enter a different referral code." });
+    setReferrerFeedback({ kind: "ok", text: en.ReferralsPanel.removedYouCanEnterA });
   }
 
   async function handleBindReferrer() {
@@ -425,8 +428,8 @@ export function ReferralsPanel() {
             <h2 className="font-display text-base font-semibold text-ink"><T k="ReferralsPanel.yourCodeAndLink" /></h2>
             <p className="mt-1 max-w-prose text-sm leading-relaxed text-mute">
               {vaultReady
-                ? "Share this link. Anyone who joins through it, or enters your code, counts as invited by you."
-                : "Your link opens OKPad and remembers in that browser who sent it. It does nothing else until referrals start."}
+                ? tx(en.ReferralsPanel.shareThisLinkAnyoneWho)
+                : tx(en.ReferralsPanel.yourLinkOpensOkpadAnd)}
             </p>
           </div>
           {!wallet.account ? (
@@ -448,7 +451,7 @@ export function ReferralsPanel() {
                     {displayedCode}
                   </p>
                   <p className="mt-0.5 text-xs text-mute">
-                    {customCode ? "Custom code" : "Default code (your wallet address)"}
+                    {customCode ? tx(en.ReferralsPanel.customCode) : tx(en.ReferralsPanel.defaultCodeYourWalletAddress)}
                   </p>
                 </div>
                 {!editingCode ? (
@@ -459,7 +462,7 @@ export function ReferralsPanel() {
                       data-testid="change-code"
                       className={SECONDARY_BUTTON}
                     >
-                      {customCode ? "Change code" : "Customize"}
+                      {customCode ? tx(en.ReferralsPanel.changeCode) : tx(en.ReferralsPanel.customize)}
                     </button>
                     {customCode ? (
                       <button
@@ -489,8 +492,8 @@ export function ReferralsPanel() {
                       setCodeDraft(e.target.value);
                       setCodeFeedback(null);
                     }}
-                    placeholder="e.g. dev-okpad"
-                    aria-label="New referral code"
+                    placeholder={tx(en.ReferralsPanel.eGDevOkpad)}
+                    aria-label={tx(en.ReferralsPanel.newReferralCode)}
                     maxLength={40}
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -500,7 +503,7 @@ export function ReferralsPanel() {
                   />
                   <div className="flex gap-2">
                     <button type="submit" disabled={savingCode} data-testid="save-code" className={CTA_BUTTON}>
-                      {savingCode ? "Saving..." : "Save"}
+                      {savingCode ? tx(en.ReferralsPanel.saving) : tx(en.ReferralsPanel.save)}
                     </button>
                     <button
                       type="button"
@@ -521,7 +524,7 @@ export function ReferralsPanel() {
                   data-testid="code-feedback"
                   className={`mt-2 text-xs ${codeFeedback.kind === "error" ? "text-sell" : "text-ink"}`}
                 >
-                  {codeFeedback.text}
+                  {tx(codeFeedback.text)}
                 </p>
               ) : null}
             </div>
@@ -530,7 +533,7 @@ export function ReferralsPanel() {
               <input
                 type="text"
                 readOnly
-                aria-label="Your referral link"
+                aria-label={tx(en.ReferralsPanel.yourReferralLink)}
                 data-testid="referral-link"
                 value={referralLink}
                 className="w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:outline-none"
@@ -542,7 +545,7 @@ export function ReferralsPanel() {
                   data-testid="copy-link"
                   className={SECONDARY_BUTTON}
                 >
-                  {copied ? "Copied" : "Copy link"}
+                  {copied ? tx(en.ReferralsPanel.copied) : tx(en.ReferralsPanel.copyLink)}
                 </button>
                 <button
                   type="button"
@@ -619,8 +622,8 @@ export function ReferralsPanel() {
                   setReferrerInput(e.target.value);
                   setReferrerFeedback(null);
                 }}
-                placeholder="Enter referral code or ?ref= link"
-                aria-label="Enter referral code"
+                placeholder={tx(en.ReferralsPanel.enterReferralCodeOrRef)}
+                aria-label={tx(en.ReferralsPanel.enterReferralCode)}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -634,7 +637,7 @@ export function ReferralsPanel() {
                   data-testid="apply-referrer"
                   className={CTA_BUTTON}
                 >
-                  {applyingReferrer ? "Applying..." : "Apply"}
+                  {applyingReferrer ? tx(en.ReferralsPanel.applying) : tx(en.ReferralsPanel.apply)}
                 </button>
                 {changingReferrer ? (
                   <button
@@ -657,7 +660,7 @@ export function ReferralsPanel() {
               data-testid="referrer-feedback"
               className={`text-xs ${referrerFeedback.kind === "error" ? "text-sell" : "text-ink"}`}
             >
-              {referrerFeedback.text}
+              {tx(referrerFeedback.text)}
             </p>
           ) : null}
 
@@ -668,7 +671,7 @@ export function ReferralsPanel() {
               onClick={() => void handleBindReferrer()}
               className={SECONDARY_BUTTON}
             >
-              {busyAction === "bind" ? "Saving..." : "Confirm invite"}
+              {busyAction === "bind" ? tx(en.ReferralsPanel.saving) : tx(en.ReferralsPanel.confirmInvite)}
             </button>
           ) : null}
         </div>
@@ -684,7 +687,7 @@ export function ReferralsPanel() {
               disabled={loading}
               className="rounded-lg border border-line bg-raised px-3 py-1.5 font-mono text-xs text-ink hover:border-ink/40 disabled:opacity-50"
             >
-              {loading ? "Refreshing..." : "Refresh"}
+              {loading ? tx(en.ReferralsPanel.refreshing) : tx(en.ReferralsPanel.refresh)}
             </button>
           ) : null}
         </div>
@@ -744,7 +747,7 @@ export function ReferralsPanel() {
                             onClick={() => void handleClaim(asset)}
                             className="rounded-lg border border-line bg-raised px-2.5 py-1 text-xs text-ink hover:border-ink/40 disabled:opacity-40"
                           >
-                            {busyAction === actionKey ? "Claiming..." : "Claim"}
+                            {busyAction === actionKey ? tx(en.ReferralsPanel.claiming) : tx(en.ReferralsPanel.claim)}
                           </button>
                         </td>
                       </tr>

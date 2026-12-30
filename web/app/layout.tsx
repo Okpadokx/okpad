@@ -5,6 +5,7 @@ import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
 import { APP_NAME, APP_SITE_URL } from "@/lib/config";
 import { LocaleProvider } from "@/components/LocaleProvider";
+import { rememberRequestLocale } from "@/lib/i18n/server";
 import { LOCALE_HEADER, PATH_HEADER, isLocale, stripLocalePrefix, localizeHref, type Locale } from "@/lib/i18n/locale";
 import "./globals.css";
 
@@ -70,6 +71,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
   const localeHeader = requestHeaders.get(LOCALE_HEADER);
   const locale: Locale = isLocale(localeHeader) ? localeHeader : "en";
+  rememberRequestLocale(locale);
   // The address as the visitor sees it, before middleware rewrote /zh away.
   const shownPath = requestHeaders.get(PATH_HEADER) ?? "/";
   const basePath = stripLocalePrefix(shownPath.split("?")[0] || "/");

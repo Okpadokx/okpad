@@ -1,3 +1,5 @@
+"use client";
+
 import { TokenLabel } from "@/components/earn/TokenLabel";
 import { sectionTitle } from "@/components/earn/styles";
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
@@ -6,9 +8,12 @@ import { quoteKind } from "@/lib/quotes";
 import type { TokenRow } from "@/lib/rpc";
 import { creatorFeeOnVolume } from "@/lib/tradeFlow";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Tokens that pay their creator fees to this wallet, busiest first. */
 export function FeeTokens({ tokens }: { tokens: TokenRow[] }) {
+  const { tx } = useLocale();
   const rows = [...tokens].sort((a, b) => (b.volume24hUsd || 0) - (a.volume24hUsd || 0));
   return (
     <section aria-labelledby="profile-fees" data-testid="profile-fees">
@@ -16,7 +21,7 @@ export function FeeTokens({ tokens }: { tokens: TokenRow[] }) {
       <ul className="mt-2 grid gap-x-14 border-t border-line lg:grid-cols-2">
         {rows.map((token) => (
           <li key={token.address} className="flex items-center justify-between gap-4 border-b border-white/[0.06] py-3">
-            <TokenLabel token={token}><T k="profile_FeeTokens.paidIn" vars={{ v0: quoteKind(token.quote) !== "okb" ? token.quoteSymbol || "the pair asset" : "OKB" }} /></TokenLabel>
+            <TokenLabel token={token}><T k="profile_FeeTokens.paidIn" vars={{ v0: quoteKind(token.quote) !== "okb" ? token.quoteSymbol || tx(en.profile_FeeTokens.thePairAsset) : tx(en.HolderDividendsPanel.okb) }} /></TokenLabel>
             <div className="shrink-0 text-right">
               {token.volume24hUsd > 0 ? (
                 <>

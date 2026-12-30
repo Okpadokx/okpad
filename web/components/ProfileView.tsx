@@ -55,10 +55,13 @@ import { fetchWalletSnapshot } from "@/lib/snapshotClient";
 import { signOkpadMessage } from "@/lib/txGuard";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 import { CHAINS } from "@/lib/chains";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
 
 export function ProfileView({ rawAddress }: { rawAddress?: string }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const target = rawAddress ?? wallet.account ?? "";
   const valid = Boolean(target && isAddress(target));
@@ -172,7 +175,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
       setEditing(false);
       setStatus("Profile saved on this device.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Could not save profile.");
+      setStatus(err instanceof Error ? err.message : tx(en.ProfileView.couldNotSaveProfile));
     }
   }
 
@@ -305,13 +308,13 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   // "Connected 0x…" repeats the wallet button.
   const banner = status || (/^Connected\b/i.test(wallet.status.trim()) ? "" : wallet.status);
   const claimRows = [
-    ...(claimable.total > 0n ? [{ symbol: "OKB", decimals: 18, amount: claimable.total }] : []),
+    ...(claimable.total > 0n ? [{ symbol: en.HolderDividendsPanel.okb, decimals: 18, amount: claimable.total }] : []),
     ...claimableQuotes,
   ];
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <SiteHeader title="Profile" />
+      <SiteHeader title={tx(en.LaunchApp.profile)} />
       <main className="mx-auto min-w-0 max-w-6xl px-3 pb-10 pt-5 sm:px-4 sm:pt-7">
         {banner ? (
           <p className="mb-5 rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink" role="status">
@@ -343,7 +346,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
             </div>
 
             {own && (feeTokens.length > 0 || claimRows.length > 0 || claimable.failed || quotesRead === "failed") ? (
-              <section aria-label="Creator fees" className="grid gap-x-10 gap-y-4 rounded-xl border border-line bg-card p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <section aria-label={tx(en.ProfileView.creatorFees)} className="grid gap-x-10 gap-y-4 rounded-xl border border-line bg-card p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                 <ClaimSummary
                   compact
                   rows={claimRows}
@@ -360,7 +363,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                   aria-busy={claimBusy}
                   data-testid="profile-claim"
                 >
-                  {claimBusy ? "Collecting and claiming…" : "Collect and claim"}
+                  {claimBusy ? tx(en.ProfileView.collectingAndClaiming) : tx(en.ProfileView.collectAndClaim)}
                 </button>
                 <div className="md:col-span-2 empty:hidden">{claimNote ? <ActionFeedback note={claimNote} testId="profile-claim-feedback" /> : null}</div>
               </section>

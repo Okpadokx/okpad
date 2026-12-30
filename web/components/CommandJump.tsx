@@ -11,8 +11,10 @@ import { isHiddenFromPublicLists } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 import { useLocale } from "@/components/LocaleProvider";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
 
 export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
+  const { tx } = useLocale();
   const router = useRouter();
   const wallet = useWalletSession();
   const [open, setOpen] = useState(false);
@@ -79,8 +81,8 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
       // Internal pre-launch verification tokens have no public token page, so an exact address paste does not offer one.
       const match = tokens.find((item) => item.address.toLowerCase() === needle);
       const token = isHiddenFromPublicLists(needle) || (match && isHiddenFromPublicLists(match)) ? undefined : match;
-      if (token) rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: "Token page" });
-      rows.push({ href: `/profile/${needle}`, label: pillAddr(needle), detail: "Profile" });
+      if (token) rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: en.CommandJump.tokenPage });
+      rows.push({ href: `/profile/${needle}`, label: pillAddr(needle), detail: en.LaunchApp.profile });
     }
     for (const token of tokens) {
       // Internal pre-launch verification tokens never appear in search results.
@@ -116,7 +118,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
       {trigger ? (
       <button
         type="button"
-        aria-label="Search"
+        aria-label={tx(en.CommandJump.search2)}
         className="rounded border border-line px-2 py-1.5 text-xs text-mute sm:text-sm"
         onClick={() => setOpen(true)}
       >
@@ -130,12 +132,12 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
       </button>
       ) : null}
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-16" role="dialog" aria-label="Jump search">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-16" role="dialog" aria-label={tx(en.CommandJump.jumpSearch)}>
           <div className="w-full max-w-lg rounded border border-line bg-card p-3">
             <input
               autoFocus
               className="w-full rounded border border-line px-3 py-2 text-sm"
-              placeholder="Search token, ticker, or 0x address"
+              placeholder={tx(en.CommandJump.searchTokenTickerOr0x)}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -150,7 +152,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
                   <li key={`${row.href}-${row.label}`}>
                     <button className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-raised" onClick={() => go(row.href)}>
                       <span>{row.label}</span>
-                      <span className="text-xs text-mute">{row.detail}</span>
+                      <span className="text-xs text-mute">{tx(row.detail)}</span>
                     </button>
                   </li>
                 ))

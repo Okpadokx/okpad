@@ -4,18 +4,21 @@ import { CHAINS } from "@/lib/chains";
 import type { BuybackMetrics } from "./types";
 import { formatPercent, formatTimestamp, formatTokenAmount, formatUsdMetric, shortenHash } from "./formatters";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const link = "tabular rounded text-ink underline decoration-white/20 underline-offset-4 hover:decoration-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cta";
 
 /** One plain sentence until OKPad has a token to buy back, figures and transactions after that. */
 export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
+  const { tx } = useLocale();
   const explorer = CHAINS.mainnet.explorer;
   const waiting = (buyback.reserveUsd ?? 0) > 0 ? formatUsdMetric(buyback.reserveUsd) : null;
   return (
     <section className="mt-10 border-t border-line pt-7" aria-labelledby="buybacks">
       <h2 id="buybacks" className="font-display text-lg font-semibold tracking-tight text-ink"><T k="analytics_BuybackSection.buybacks" /></h2>
       {!buyback.active ? (
-        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute" data-testid="buyback-waiting"><T k="analytics_BuybackSection.notRunningYetOkpadHas" vars={{ v0: waiting ? `${waiting} is waiting in the fee contract.` : "The buyback share of future fees waits in the fee contract until there is one." }} /></p>
+        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute" data-testid="buyback-waiting"><T k="analytics_BuybackSection.notRunningYetOkpadHas" vars={{ v0: waiting ? `${waiting} is waiting in the fee contract.` : tx(en.analytics_BuybackSection.theBuybackShareOfFuture) }} /></p>
       ) : (
         <>
           <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute"><T k="analytics_BuybackSection.theBuybackShareOfThe" vars={{ v0: buyback.mainToken ? (
@@ -64,9 +67,10 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
 }
 
 function Figure({ term, value }: { term: string; value: string }) {
+  const { tx } = useLocale();
   return (
     <div className="min-w-0">
-      <dt className="text-[13px] text-mute">{term}</dt>
+      <dt className="text-[13px] text-mute">{tx(term)}</dt>
       <dd className="mt-0.5 text-lg font-semibold text-ink">{value}</dd>
     </div>
   );

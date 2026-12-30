@@ -7,11 +7,14 @@ import { formatOkb, pillAddr } from "@/lib/format";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { useWalletSession } from "@/components/WalletSession";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Only used without Privy, which brings its own window. */
 const ConnectModal = dynamic(() => import("@/components/ConnectModal"), { ssr: false });
 
 export function WalletControls() {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [popover, setPopover] = useState(false);
   const { setConnectModalOpen } = wallet;
@@ -58,7 +61,7 @@ export function WalletControls() {
           onFocus={wallet.warmUp}
           disabled={wallet.loginPending}
         >
-          {wallet.loginPending ? "Opening…" : "Connect"}
+          {wallet.loginPending ? tx(en.WalletControls.opening) : tx(en.docs_page.connect)}
         </button>
         {wallet.connectError && !wallet.connectModalOpen ? (
           <span role="alert" className="absolute right-0 top-full z-40 mt-2 block w-64 rounded-lg border border-line bg-card p-3 text-left text-[13px] leading-relaxed text-ink shadow-lg">
@@ -73,6 +76,7 @@ export function WalletControls() {
 }
 
 function AccountPopover({ onClose }: { onClose: () => void }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [copied, setCopied] = useState(false);
   const address = wallet.account;
@@ -102,13 +106,13 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
       tabIndex={-1}
       className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-line bg-card p-3 shadow-lg outline-none"
       role="dialog"
-      aria-label="Account"
+      aria-label={tx(en.WalletControls.account)}
     >
       <div className="text-xs text-mute"><T k="WalletControls.connectedAccount" /></div>
       <div className="mt-1 tabular text-sm">{pillAddr(address)}</div>
       <div className="mt-1 text-xs tabular text-mute"><T k="WalletControls.okb2" vars={{ v0: formatOkb(wallet.balance) }} /></div>
       {wallet.walletKind ? (
-        <div className="mt-1 text-xs text-mute">{wallet.walletKind === "embedded" ? "Wallet made by OKPad sign-in" : "Your own wallet"}</div>
+        <div className="mt-1 text-xs text-mute">{wallet.walletKind === "embedded" ? tx(en.WalletControls.walletMadeByOkpadSign) : tx(en.WalletControls.yourOwnWallet)}</div>
       ) : null}
       <div className="mt-3 grid gap-1.5">
         <Link href="/profile" className="tap flex items-center rounded-lg border border-line px-2.5 text-sm hover:border-white/25" onClick={onClose}><T k="LaunchApp.profile" /></Link>
@@ -123,7 +127,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
             }
           }}
         >
-          {copied ? "Copied" : "Copy address"}
+          {copied ? tx(en.ReferralsPanel.copied) : tx(en.WalletControls.copyAddress)}
         </button>
         <a
           className="tap flex items-center rounded-lg border border-line px-2.5 text-sm hover:border-white/25"

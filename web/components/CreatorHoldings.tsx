@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 type Holdings = {
   boughtAtLaunch: boolean | null;
@@ -22,7 +24,7 @@ export function creatorChange(data: Pick<Holdings, "boughtAtLaunch" | "launchBuy
   const now = BigInt(data.currentBalance);
   if (now >= bought) return "Still holds everything bought at launch.";
   const pct = Number(((bought - now) * 1000n) / bought) / 10;
-  return `Has sold or moved ${now === 0n ? "all" : `${pct < 0.1 ? "less than 0.1" : pct}%`} of the launch buy.`;
+  return `Has sold or moved ${now === 0n ? "all" : `${pct < 0.1 ? en.CreatorHoldings.lessThan01 : pct}%`} of the launch buy.`;
 }
 
 function fmtTokens(value: string): string {
@@ -61,6 +63,7 @@ export function CreatorHoldings({
   chainKey?: string;
   symbol?: string;
 }) {
+  const { tx } = useLocale();
   const [data, setData] = useState<Holdings | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -97,7 +100,7 @@ export function CreatorHoldings({
             {data ? (
               <span data-testid="creator-holds-now"><T k="CreatorHoldings.ofSupply" vars={{ v0: fmtTokens(data.currentBalance), v1: symbol, v2: fmtShare(data.currentShareBps) }} parts={{ t0: <span className="tabular text-ink">{fmtTokens(data.currentBalance)} {symbol}</span> }} /></span>
             ) : (
-              "Loading…"
+              tx(en.LaunchApp.loading)
             )}
             {change ? <span className="mt-0.5 block text-mute">{change}</span> : null}
           </Row>
@@ -114,13 +117,13 @@ export function CreatorHoldings({
                       </>
                     ) : null }} parts={{ t0: <span className="tabular text-ink">{fmtTokens(data.launchBuyTokens)} {symbol}</span> }} /></>
                 ) : data.boughtAtLaunch === null ? (
-                  "Unknown. The launch transaction could not be read."
+                  tx(en.CreatorHoldings.unknownTheLaunchTransactionCould)
                 ) : (
                   <span className="text-ink"><T k="CreatorHoldings.nothing" /></span>
                 )}
               </span>
             ) : (
-              "Loading…"
+              tx(en.LaunchApp.loading)
             )}
           </Row>
           {early ? (
@@ -141,9 +144,10 @@ export function CreatorHoldings({
 }
 
 function Row({ term, children }: { term: string; children: React.ReactNode }) {
+  const { tx } = useLocale();
   return (
     <div className="grid gap-x-6 gap-y-0.5 py-2 sm:grid-cols-[210px_minmax(0,1fr)]">
-      <dt className="text-mute">{term}</dt>
+      <dt className="text-mute">{tx(term)}</dt>
       <dd className="text-mute">{children}</dd>
     </div>
   );

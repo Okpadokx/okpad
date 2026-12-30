@@ -12,6 +12,8 @@ import { plainActionError } from "@/lib/formErrors";
 import { formatQuote, formatTokens, formatUsdVolume } from "@/lib/format";
 import { assertSelectedChain } from "@/lib/wallet";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Holder dividends of the connected wallet, one claim per token because each token has its own pool. */
 export function DividendList({
@@ -25,6 +27,7 @@ export function DividendList({
   usdPrices: Record<string, number>;
   onClaimed: () => void;
 }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [note, setNote] = useState<ActionNote>(null);
   const [busy, setBusy] = useState("");
@@ -36,7 +39,7 @@ export function DividendList({
   async function claim(row: DividendRow) {
     if (!wallet.walletClient || !wallet.account || !wallet.provider) {
       wallet.openLogin();
-      setNote({ tone: "error", message: "Connect a wallet to claim holder dividends." });
+      setNote({ tone: "error", message: en.earn_DividendList.connectAWalletToClaim });
       return;
     }
     if (lock.current) return;
@@ -62,7 +65,7 @@ export function DividendList({
       <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-mute"><T k="earn_DividendList.someTokensShareTheirTrading" /></p>
       {rows.length === 0 ? (
         <p className="mt-3 text-sm text-ink">
-          {data === null ? "Checking the tokens you hold…" : data.failed ? "Your dividends could not be read. Try again in a moment." : "You don't hold a token that pays its holders."}
+          {data === null ? tx(en.earn_DividendList.checkingTheTokensYouHold) : data.failed ? tx(en.earn_DividendList.yourDividendsCouldNotBe) : tx(en.earn_DividendList.youDonTHoldA)}
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-white/[0.06] border-t border-line">
@@ -83,7 +86,7 @@ export function DividendList({
                       aria-label={`Claim ${row.token.symbol} dividends`}
                       onClick={() => void claim(row)}
                     >
-                      {busy === row.token.address ? "Claiming…" : "Claim"}
+                      {busy === row.token.address ? tx(en.earn_DividendList.claiming) : tx(en.ReferralsPanel.claim)}
                     </button>
                   </>
                 ) : (

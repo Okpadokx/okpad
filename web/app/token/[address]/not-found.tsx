@@ -1,9 +1,12 @@
 import { NotFoundPage } from "@/components/NotFoundPage";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { serverText } from "@/lib/i18n/server";
 
 export default function TokenNotFound() {
+  const { tx } = serverText();
   return (
-    <NotFoundPage title="No OKPad token at this address">
+    <NotFoundPage title={tx(en.token_address_notfound.noOkpadTokenAtThis)}>
       <p><T k="token_address_notfound.checkThatTheWholeAddress" /></p>
       <p className="mt-3"><T k="token_address_notfound.justLaunchedItWaitA" /></p>
     </NotFoundPage>

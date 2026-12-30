@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 export type TocItem = {
   id: string;
@@ -26,6 +28,7 @@ export function CopyButton({
   ariaLabel?: string;
   compact?: boolean;
 }) {
+  const { tx } = useLocale();
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
@@ -76,7 +79,7 @@ export function CopyButton({
           : "text-mute decoration-white/20 hover:text-ink hover:decoration-white/60",
       ].join(" ")}
     >
-      {copied ? "Copied!" : label}
+      {copied ? tx(en.docs_DocsComponents.copied) : label}
     </button>
   );
 }
@@ -90,14 +93,15 @@ export function CodeBlock({
   language?: string;
   code: string;
 }) {
+  const { tx } = useLocale();
   return (
     <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-card">
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3.5 py-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <span className="text-xs font-medium text-ink">{title}</span>
+          <span className="text-xs font-medium text-ink">{tx(title)}</span>
           {language ? <span className="font-mono text-[11px] text-mute">{language}</span> : null}
         </div>
-        <CopyButton value={code} label="Copy" ariaLabel={"Copy " + title} compact />
+        <CopyButton value={code} label={tx(en.docs_DocsComponents.copy)} ariaLabel={"Copy " + title} compact />
       </div>
       <pre className="max-w-full overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-ink/95">
         <code>{code}</code>
@@ -117,6 +121,7 @@ export function SectionCard({
   subtitle?: string;
   children: ReactNode;
 }) {
+  const { tx } = useLocale();
   return (
     <section
       id={id}
@@ -124,10 +129,10 @@ export function SectionCard({
     >
       <div className="mb-5">
         <h2 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-          {title}
+          {tx(title)}
         </h2>
         {subtitle ? (
-          <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-mute">{subtitle}</p>
+          <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-mute">{tx(subtitle)}</p>
         ) : null}
       </div>
       <div className="space-y-5 text-[15px] leading-7 text-ink/90">{children}</div>
@@ -137,11 +142,12 @@ export function SectionCard({
 
 /** Two-column list: a short term and what it means. */
 export function Facts({ rows }: { rows: { term: ReactNode; children: ReactNode }[] }) {
+  const { tx } = useLocale();
   return (
     <dl className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
       {rows.map((row, i) => (
         <div key={i} className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
-          <dt className="font-medium text-ink">{row.term}</dt>
+          <dt className="font-medium text-ink">{typeof row.term === "string" ? tx(row.term) : row.term}</dt>
           <dd className="text-mute">{row.children}</dd>
         </div>
       ))}
@@ -153,6 +159,7 @@ const explorerLink =
   "inline-flex items-center whitespace-nowrap text-xs text-mute underline decoration-white/20 underline-offset-4 transition-colors hover:text-ink hover:decoration-white/60";
 
 export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContract[] }) {
+  const { tx } = useLocale();
   return (
     <div>
       <div className="hidden border-y border-white/[0.08] md:block">
@@ -181,7 +188,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <CopyButton
                       value={c.address}
-                      label="Copy"
+                      label={tx(en.docs_DocsComponents.copy)}
                       ariaLabel={"Copy " + c.name + " address"}
                       compact
                     />
@@ -215,7 +222,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
               </div>
               <CopyButton
                 value={c.address}
-                label="Copy"
+                label={tx(en.docs_DocsComponents.copy)}
                 ariaLabel={"Copy " + c.name + " address"}
                 compact
               />
@@ -251,10 +258,11 @@ export function AddressTile({
   value: string;
   href?: string;
 }) {
+  const { tx } = useLocale();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3 [&:not(:last-child)]:border-b [&:not(:last-child)]:border-white/[0.06]">
       <div className="grid min-w-0 gap-0.5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-baseline sm:gap-3">
-        <div className="text-sm text-mute [overflow-wrap:anywhere]">{label}</div>
+        <div className="text-sm text-mute [overflow-wrap:anywhere]">{tx(label)}</div>
         {href ? (
           <a
             href={href}
@@ -268,12 +276,13 @@ export function AddressTile({
           <div className="tabular break-all text-xs text-ink">{value}</div>
         )}
       </div>
-      <CopyButton value={value} label="Copy" ariaLabel={"Copy " + label} compact />
+      <CopyButton value={value} label={tx(en.docs_DocsComponents.copy)} ariaLabel={"Copy " + label} compact />
     </div>
   );
 }
 
 export function MobileToc({ items }: { items: TocItem[] }) {
+  const { tx } = useLocale();
   const [open, setOpen] = useState(false);
 
   return (
@@ -290,13 +299,13 @@ export function MobileToc({ items }: { items: TocItem[] }) {
           <span className="text-xs text-mute"><T k="docs_DocsComponents.sections" vars={{ v0: items.length }} /></span>
         </span>
         <span className="text-xs text-mute">
-          {open ? "Hide" : "Show"}
+          {open ? tx(en.OwnerModerationPanel.hide) : tx(en.docs_DocsComponents.show)}
         </span>
       </button>
       {open ? (
         <nav
           id="mobile-docs-toc"
-          aria-label="Mobile documentation table of contents"
+          aria-label={tx(en.docs_DocsComponents.mobileDocumentationTableOfContents)}
           className="grid grid-cols-1 gap-1 border-t border-white/[0.06] py-3 sm:grid-cols-2"
         >
           {items.map((item) => (
@@ -306,7 +315,7 @@ export function MobileToc({ items }: { items: TocItem[] }) {
               onClick={() => setOpen(false)}
               className="py-2 text-sm text-mute transition-colors hover:text-ink"
             >
-              {item.label}
+              {tx(item.label)}
             </a>
           ))}
         </nav>
@@ -326,6 +335,7 @@ export function DesktopToc({
   xHandle: string;
   githubUrl: string;
 }) {
+  const { tx } = useLocale();
   const [activeId, setActiveId] = useState<string>(items[0]?.id || "");
 
   useEffect(() => {
@@ -359,7 +369,7 @@ export function DesktopToc({
     <aside className="hidden min-w-0 lg:sticky lg:top-28 lg:block lg:self-start">
       <div className="mb-4 text-sm font-semibold text-ink"><T k="docs_DocsComponents.onThisPage" /></div>
 
-      <nav aria-label="Documentation table of contents" className="space-y-4">
+      <nav aria-label={tx(en.docs_DocsComponents.documentationTableOfContents)} className="space-y-4">
         <div>
           <div className="mb-2 text-xs font-medium text-ink"><T k="docs_DocsComponents.guide" /></div>
           <ul className="space-y-0.5 border-l border-white/[0.08]">
@@ -377,7 +387,7 @@ export function DesktopToc({
                         : "border-transparent text-mute hover:text-ink",
                     ].join(" ")}
                   >
-                    {item.label}
+                    {tx(item.label)}
                   </a>
                 </li>
               );
@@ -402,7 +412,7 @@ export function DesktopToc({
                         : "border-transparent text-mute hover:text-ink",
                     ].join(" ")}
                   >
-                    {item.label}
+                    {tx(item.label)}
                   </a>
                 </li>
               );

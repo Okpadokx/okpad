@@ -11,6 +11,8 @@ import { FeeShares } from "./FeeShares";
 import { formatCount, formatTimestamp, formatUsdMetric, hasActivity, sumUsd } from "./formatters";
 import { parseMetricsResponse, type MetricsResponse } from "./types";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 const quietButton = `h-9 rounded-lg border border-line px-3 text-sm text-ink transition-colors hover:border-white/25 disabled:opacity-50 ${focus}`;
@@ -18,9 +20,10 @@ const textLink = `rounded underline decoration-white/20 underline-offset-4 hover
 
 /** The numbers cover one set of contracts, so the page names it. */
 const CONTRACTS_NAME =
-  CURRENT_SUITE.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase() ? "OKPad's V1.5 contracts" : "OKPad's current contracts";
+  CURRENT_SUITE.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase() ? en.analytics_AnalyticsView.okpadSV15Contracts : en.analytics_AnalyticsView.okpadSCurrentContracts;
 
 export function AnalyticsView() {
+  const { tx } = useLocale();
   const [data, setData] = useState<MetricsResponse | null>(null);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -53,7 +56,7 @@ export function AnalyticsView() {
         <div className="flex items-center gap-3">
           {data?.updatedAt ? <span className="text-xs text-mute"><T k="analytics_AnalyticsView.updated" vars={{ v0: formatTimestamp(data.updatedAt) }} /></span> : null}
           <button type="button" onClick={() => void load()} disabled={busy} className={quietButton}>
-            {busy ? "Loading" : "Refresh"}
+            {busy ? tx(en.analytics_AnalyticsView.loading) : tx(en.ReferralsPanel.refresh)}
           </button>
         </div>
       </div>
@@ -61,7 +64,7 @@ export function AnalyticsView() {
       {!data && busy ? (
         <Loading />
       ) : !data ? (
-        <Notice title="The numbers didn't load">
+        <Notice title={tx(en.analytics_AnalyticsView.theNumbersDidnTLoad)}>
           <p role="alert"><T k="analytics_AnalyticsView.okpadCouldnTReadThem" /></p>
           <button type="button" onClick={() => void load()} className={quietButton + " mt-4"}><T k="analytics_AnalyticsView.tryAgain" /></button>
         </Notice>
@@ -111,29 +114,31 @@ function Filled({ data }: { data: MetricsResponse }) {
 }
 
 function day(value: number | null): string {
-  return value === null ? "Last 24 hours: no price" : `${formatUsdMetric(value, true)} in the last 24 hours`;
+  return value === null ? en.analytics_AnalyticsView.last24HoursNoPrice : `${formatUsdMetric(value, true)} in the last 24 hours`;
 }
 
 function Figure({ term, value, note }: { term: string; value: string; note: string }) {
+  const { tx } = useLocale();
   return (
     <div className="min-w-0 last:col-span-2 lg:last:col-span-1">
-      <dt className="text-[13px] text-mute">{term}</dt>
+      <dt className="text-[13px] text-mute">{tx(term)}</dt>
       <dd className="mt-1 text-2xl font-semibold text-ink">{value}</dd>
-      <dd className="mt-1 text-[13px] text-mute">{note}</dd>
+      <dd className="mt-1 text-[13px] text-mute">{tx(note)}</dd>
     </div>
   );
 }
 
 /** Nothing has happened yet: say it once, and explain what will be counted. */
 function Quiet({ data }: { data: MetricsResponse }) {
+  const { tx } = useLocale();
   const partial = data.coverage && !data.coverage.complete ? data.coverage : null;
   return (
     <>
-      <Notice title={partial ? "Nothing found so far" : "No launches or trades yet"}>
+      <Notice title={partial ? tx(en.analytics_AnalyticsView.nothingFoundSoFar) : tx(en.analytics_AnalyticsView.noLaunchesOrTradesYet)}>
         <p>
           {partial
             ? `OKPad is still reading old blocks (${partial.percentScanned.toFixed(0)}% done). Totals and a daily chart appear here when it finds a launch or a trade.`
-            : "Nobody has launched a token on these contracts yet. Totals and a daily chart appear here after the first launch."}
+            : tx(en.analytics_AnalyticsView.nobodyHasLaunchedAToken)}
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
           <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}><T k="NotFoundPage.launchAToken" /></Link>
@@ -147,9 +152,10 @@ function Quiet({ data }: { data: MetricsResponse }) {
 }
 
 function Notice({ title, children }: { title: string; children: ReactNode }) {
+  const { tx } = useLocale();
   return (
     <section className="mt-7 rounded-xl border border-line bg-card p-5 sm:p-7" data-testid="analytics-notice">
-      <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>
+      <h2 className="font-display text-lg font-semibold text-ink">{tx(title)}</h2>
       <div className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">{children}</div>
     </section>
   );

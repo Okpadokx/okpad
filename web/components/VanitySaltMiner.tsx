@@ -14,6 +14,8 @@ import {
   normalizeVanityHex,
 } from "@/lib/vanity";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const TOKEN_DEPLOYER_ABI = [
   {
@@ -54,6 +56,7 @@ export function VanitySaltMiner({
   currentSalt: Hex | "";
   onSaltMined: (salt: Hex | "") => void;
 }) {
+  const { tx } = useLocale();
   const [open, setOpen] = useState(false);
   const [suffix, setSuffix] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -85,7 +88,7 @@ export function VanitySaltMiner({
       cleanName = sanitizeLaunchText(tokenName, 32);
       cleanSymbol = sanitizeLaunchText(tokenSymbol, 12);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid token name or symbol.");
+      setError(err instanceof Error ? err.message : tx(en.VanitySaltMiner.invalidTokenNameOrSymbol));
       return;
     }
     if (!creator) {
@@ -109,7 +112,7 @@ export function VanitySaltMiner({
         return;
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Use only hex characters (0–9, a–f).");
+      setError(err instanceof Error ? err.message : tx(en.VanitySaltMiner.useOnlyHexCharacters0));
       return;
     }
 
@@ -191,7 +194,7 @@ export function VanitySaltMiner({
       }
     } catch (err) {
       if (!cancelledRef.current) {
-        setError(err instanceof Error ? err.message : "Could not generate a custom address.");
+        setError(err instanceof Error ? err.message : tx(en.VanitySaltMiner.couldNotGenerateACustom));
       }
     } finally {
       setMining(false);
@@ -206,7 +209,7 @@ export function VanitySaltMiner({
         className="flex w-full items-center justify-between text-left text-xs font-medium text-ink"
       >
         <span><T k="VanitySaltMiner.customTokenAddressOptional" /></span>
-        <span className="tabular text-mute">{open ? "Hide" : currentSalt ? "Custom ending set" : "Configure"}</span>
+        <span className="tabular text-mute">{open ? tx(en.OwnerModerationPanel.hide) : currentSalt ? tx(en.VanitySaltMiner.customEndingSet) : tx(en.VanitySaltMiner.configure)}</span>
       </button>
 
       {open ? (
@@ -217,8 +220,8 @@ export function VanitySaltMiner({
               value={suffix}
               onChange={(e) => setSuffix(e.target.value.replace(/^0x/i, "").slice(0, MAX_VANITY_HEX_LENGTH))}
               disabled={mining}
-              placeholder="Address ending (e.g. 0cad, beef)"
-              aria-label="Custom address ending"
+              placeholder={tx(en.VanitySaltMiner.addressEndingEG0cad)}
+              aria-label={tx(en.VanitySaltMiner.customAddressEnding)}
               className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
             />
             {mining ? (
@@ -267,7 +270,7 @@ export function VanitySaltMiner({
 
           {mining || attempts > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute tabular">
-              <span>{mining ? "Searching locally in your browser…" : "Search complete"}</span>
+              <span>{mining ? tx(en.VanitySaltMiner.searchingLocallyInYourBrowser) : tx(en.VanitySaltMiner.searchComplete)}</span>
               <span><T k="VanitySaltMiner.triesSec" vars={{ v0: attempts.toLocaleString(), v1: ratePerSec.toLocaleString() }} /></span>
             </div>
           ) : null}

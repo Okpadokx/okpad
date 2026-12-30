@@ -9,11 +9,13 @@ import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { LinkFields } from "./LinkFields";
 import type { LaunchFormState } from "./useLaunchForm";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const TARGETS: { id: FeeTarget; title: string; text: string }[] = [
-  { id: "self", title: "My wallet", text: "Fees build up for the wallet you launch with. Claim them on the Earn tab." },
-  { id: "other", title: "Another wallet", text: "A team, treasury or friend earns and claims them instead." },
-  { id: "holders", title: "Token holders", text: "Everyone holding the token gets paid automatically, in rounds. No staking." },
+  { id: "self", title: en.launch_StepFees.myWallet, text: en.launch_StepFees.feesBuildUpForThe },
+  { id: "other", title: en.launch_StepFees.anotherWallet, text: en.launch_StepFees.aTeamTreasuryOrFriend },
+  { id: "holders", title: en.launch_StepFees.tokenHolders, text: en.launch_StepFees.everyoneHoldingTheTokenGets },
 ];
 
 export function StepFees({
@@ -31,24 +33,25 @@ export function StepFees({
   onCustomSalt: (salt: `0x${string}` | "") => void;
   customSaltCleared: boolean;
 }) {
+  const { tx } = useLocale();
   const { form, errors, update, check } = launch;
   const targets = holderDividendFactoryReady() ? TARGETS : TARGETS.filter((item) => item.id !== "holders");
 
   return (
     <div className="grid gap-7">
-      <ChoiceGroup legend="Who earns the creator fees?" hint="Every trade pays a 1% pool fee, and the creator side gets 70% of it. You can't change who earns it after launch.">
+      <ChoiceGroup legend={tx(en.launch_StepFees.whoEarnsTheCreatorFees)} hint={tx(en.launch_StepFees.everyTradePaysA1)}>
         <div className="grid gap-2">
           {targets.map((item) => (
             <label key={item.id} className={tileClass(form.feeTarget === item.id) + " px-3.5 py-3"}>
               <input type="radio" name="launch-fee-target" className="sr-only" checked={form.feeTarget === item.id} onChange={() => update({ feeTarget: item.id })} />
-              <span className="block text-sm font-medium text-ink">{item.title}</span>
-              <span className="mt-0.5 block text-sm leading-snug text-mute">{item.text}</span>
+              <span className="block text-sm font-medium text-ink">{tx(item.title)}</span>
+              <span className="mt-0.5 block text-sm leading-snug text-mute">{tx(item.text)}</span>
             </label>
           ))}
         </div>
         {form.feeTarget === "other" ? (
           <div className="mt-3">
-            <Field id="launch-fee-recipient" label="Wallet address" error={errors.feeRecipient} hint="An X Layer wallet you know can claim. Exchange deposit addresses can't.">
+            <Field id="launch-fee-recipient" label={tx(en.launch_StepFees.walletAddress)} error={errors.feeRecipient} hint={tx(en.launch_StepFees.anXLayerWalletYou)}>
               {(props) => (
                 <input
                   {...props}
@@ -69,7 +72,7 @@ export function StepFees({
       </ChoiceGroup>
 
       <ChoiceGroup
-        legend="Extra tax on trades"
+        legend={tx(en.launch_StepFees.extraTaxOnTrades)}
         hint={
           <><T k="launch_StepFees.addedOnTopOfThe" parts={{ t0: <span data-testid="tax-scope-note">Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.</span> }} /></>
         }
@@ -78,13 +81,13 @@ export function StepFees({
           {TAX_PRESETS.map((item) => (
             <label key={item.bps} className={tileClass(form.taxBps === item.bps) + " tabular py-2.5 text-center text-sm text-ink"}>
               <input type="radio" name="launch-tax" aria-label={"Tax " + item.label} className="sr-only" checked={form.taxBps === item.bps} onChange={() => update({ taxBps: item.bps })} />
-              {item.label}
+              {tx(item.label)}
             </label>
           ))}
         </div>
       </ChoiceGroup>
 
-      <ChoiceGroup legend="Links" hint="All optional, but they can't be added or changed later.">
+      <ChoiceGroup legend={tx(en.launch_StepFees.links)} hint={tx(en.launch_StepFees.allOptionalButTheyCan)}>
         <LinkFields values={form} errors={errors} onChange={update} onBlur={check} />
       </ChoiceGroup>
 

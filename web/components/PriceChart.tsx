@@ -15,6 +15,8 @@ import { formatDexNumber, formatUsdPrice, formatUsdVolume } from "@/lib/format";
 import type { OhlcvCandle, Timeframe } from "@/lib/marketData";
 import type { SwapPoint } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const TIMEFRAMES: { id: Timeframe; label: string }[] = [
   { id: "1m", label: "1m" },
@@ -111,6 +113,7 @@ export function PriceChart({
   /** Coin the points are priced in when there are no dollar candles. */
   quoteSymbol?: string;
 }) {
+  const { tx } = useLocale();
   const [mode, setMode] = useState<"candles" | "line">("candles");
   const [hover, setHover] = useState<Readout | null>(null);
   const [chartReady, setChartReady] = useState(false);
@@ -376,7 +379,7 @@ export function PriceChart({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="font-display text-sm font-medium"><T k="PriceChart.priceChart" /></div>
-          <div className="flex rounded-lg border border-line p-0.5 text-[11px]" role="group" aria-label="Chart mode">
+          <div className="flex rounded-lg border border-line p-0.5 text-[11px]" role="group" aria-label={tx(en.PriceChart.chartMode)}>
             <button
               type="button"
               className={modeButton(effectiveMode === "candles")}
@@ -392,7 +395,7 @@ export function PriceChart({
             ><T k="PriceChart.line" /></button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chart timeframe">
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={tx(en.PriceChart.chartTimeframe)}>
           {TIMEFRAMES.map((item) => (
             <button
               key={item.id}
@@ -403,7 +406,7 @@ export function PriceChart({
               }`}
               onClick={() => onTimeframeChange?.(item.id)}
             >
-              {item.label}
+              {tx(item.label)}
             </button>
           ))}
           <button
@@ -411,7 +414,7 @@ export function PriceChart({
             className="min-h-10 rounded-lg border border-line px-2.5 text-[11px] text-mute hover:text-ink disabled:opacity-45 sm:min-h-0 sm:px-2 sm:py-0.5"
             onClick={resetView}
             disabled={!hasData}
-            title="Reset chart view"
+            title={tx(en.PriceChart.resetChartView)}
           ><T k="PriceChart.reset" /></button>
         </div>
       </div>
@@ -447,7 +450,7 @@ export function PriceChart({
           ref={containerRef}
           className={PLOT + " relative overflow-hidden rounded-lg"}
           role="img"
-          aria-label="Interactive token price chart. Drag to pan, scroll or pinch to zoom."
+          aria-label={tx(en.PriceChart.interactiveTokenPriceChartDrag)}
           data-testid="price-chart-canvas"
         />
       )}

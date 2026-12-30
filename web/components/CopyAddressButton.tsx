@@ -2,6 +2,8 @@
 
 import { pillAddr } from "@/lib/format";
 import { copyText, useToast } from "@/components/ToastProvider";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /**
  * One-click copy for a token contract address, pool address, or any 0x value.
@@ -25,6 +27,7 @@ export function CopyAddressButton({
   /** Render the shortened address inside the button (clicking the address copies it). */
   showAddress?: boolean;
 }) {
+  const { tx } = useLocale();
   const { toast } = useToast();
   const short = pillAddr(address);
 
@@ -52,7 +55,7 @@ export function CopyAddressButton({
       }
     >
       {showAddress ? <span className="tabular">{short}</span> : null}
-      <span>{label ?? "Copy"}</span>
+      <span>{label ?? tx(en.docs_DocsComponents.copy)}</span>
     </button>
   );
 }

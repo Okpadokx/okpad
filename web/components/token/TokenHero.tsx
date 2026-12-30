@@ -1,3 +1,5 @@
+"use client";
+
 import { AddressLink } from "@/components/AddressLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import { OutsideLink } from "@/components/OutsideLink";
@@ -12,6 +14,8 @@ import { isTelegramLink, isXLink, type TokenMeta } from "@/lib/metadata";
 import { linkLabel } from "@/lib/outsideLink";
 import type { TokenRow } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const action =
   "tap inline-flex items-center rounded-lg border border-line px-3 text-xs sm:min-h-8 font-medium text-ink transition-colors hover:border-white/25";
@@ -41,14 +45,15 @@ export function TokenHero({
   /** One plain sentence when this token may be posing as OKPad. Null shows nothing. */
   warning?: string | null;
 }) {
+  const { tx } = useLocale();
   const links = [
     { label: "X", href: isXLink(meta?.twitter) ? meta?.twitter : undefined },
-    { label: "Telegram", href: isTelegramLink(meta?.telegram) ? meta?.telegram : undefined },
+    { label: en.profile_ProfileEditor.telegram, href: isTelegramLink(meta?.telegram) ? meta?.telegram : undefined },
   ].filter((l): l is { label: string; href: string } => Boolean(l.href));
   const actions = (
       <>
         <div className="flex flex-wrap items-center gap-2">
-          <CopyAddressButton address={token.address} label="Copy address" showAddress className={action + " gap-2"} />
+          <CopyAddressButton address={token.address} label={tx(en.WalletControls.copyAddress)} showAddress className={action + " gap-2"} />
           <button type="button" className={action} onClick={onShare}><T k="ReferralsPanel.share" /></button>
           <a className={action} href={xShareUrl} target="_blank" rel="noopener noreferrer"><T k="token_TokenHero.postOnX" /></a>
           <ReportTokenButton tokenAddress={token.address} />

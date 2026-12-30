@@ -2,11 +2,12 @@
 
 import type { LaunchFieldErrors } from "@/lib/formErrors";
 import { Field, inputClass } from "./fields";
+import { en } from "@/messages/en";
 
 const LINKS = [
-  { field: "twitter", label: "X link", placeholder: "@yourname or x.com/yourname" },
-  { field: "telegram", label: "Telegram", placeholder: "@yourname or t.me/yourname" },
-  { field: "website", label: "Website", placeholder: "example.com" },
+  { field: "twitter", label: en.launch_LinkFields.xLink, placeholder: en.launch_LinkFields.yournameOrXComYourname },
+  { field: "telegram", label: en.profile_ProfileEditor.telegram, placeholder: en.launch_LinkFields.yournameOrTMeYourname },
+  { field: "website", label: en.launch_LinkFields.website, placeholder: "example.com" },
 ] as const;
 
 type LinkName = (typeof LINKS)[number]["field"];

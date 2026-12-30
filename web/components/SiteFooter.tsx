@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "@/components/LocaleLink";
 import { LocaleAnchor } from "@/components/LocaleAnchor";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
@@ -5,6 +7,8 @@ import { BrandMark } from "@/components/BrandMark";
 import { GithubMark } from "@/components/GithubStarButton";
 import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const SECURITY_URL = `${APP_GITHUB_URL}/blob/main/SECURITY.md`;
 
@@ -12,29 +16,29 @@ type FooterLink = { label: string; href: string; external?: boolean };
 
 const GROUPS: { title: string; links: FooterLink[] }[] = [
   {
-    title: "OKPad",
+    title: en.SiteFooter.okpad,
     links: [
-      { label: "Explore tokens", href: "/?tab=explore" },
-      { label: "Launch a token", href: "/?tab=launch" },
-      { label: "Analytics", href: "/analytics" },
-      { label: "Leaderboard", href: "/leaderboard" },
-      { label: "Referrals (not active yet)", href: "/referrals" },
+      { label: en.profile_Holdings.exploreTokens, href: "/?tab=explore" },
+      { label: en.NotFoundPage.launchAToken, href: "/?tab=launch" },
+      { label: en.LaunchApp.analytics, href: "/analytics" },
+      { label: en.LaunchApp.leaderboard, href: "/leaderboard" },
+      { label: en.SiteFooter.referralsNotActiveYet, href: "/referrals" },
     ],
   },
   {
-    title: "Learn",
+    title: en.SiteFooter.learn,
     links: [
-      { label: "Docs", href: "/docs" },
-      { label: "Contract addresses", href: "/docs#mainnet-contracts" },
-      { label: "Source code", href: APP_GITHUB_URL, external: true },
-      { label: "Report a security bug", href: SECURITY_URL, external: true },
+      { label: en.docs_page.docs, href: "/docs" },
+      { label: en.docs_page.contractAddresses, href: "/docs#mainnet-contracts" },
+      { label: en.SiteFooter.sourceCode, href: APP_GITHUB_URL, external: true },
+      { label: en.SiteFooter.reportASecurityBug, href: SECURITY_URL, external: true },
     ],
   },
   {
-    title: "Legal",
+    title: en.SiteFooter.legal,
     links: [
-      { label: "Terms", href: "/terms" },
-      { label: "Privacy", href: "/privacy" },
+      { label: en.SiteFooter.terms, href: "/terms" },
+      { label: en.SiteFooter.privacy, href: "/privacy" },
     ],
   },
 ];
@@ -62,6 +66,7 @@ const rowLink = `group inline-flex items-center rounded py-1.5 text-sm text-mute
 const iconButton = `inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-mute transition-colors hover:border-cta hover:text-cta ${focus}`;
 
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
+  const { tx } = useLocale();
   return (
     <footer
       className={`mt-12 border-t border-line bg-[#0D0E11] ${padded ? "pb-28 md:pb-0" : ""}`}
@@ -90,8 +95,8 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
                 href={APP_GITHUB_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="OKPad on GitHub"
-                title="OKPad on GitHub"
+                aria-label={tx(en.SiteFooter.okpadOnGithub)}
+                title={tx(en.SiteFooter.okpadOnGithub)}
                 className={iconButton}
               >
                 <GithubMark size={16} />
@@ -100,24 +105,24 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
           </div>
 
           {GROUPS.map((group) => (
-            <nav key={group.title} aria-label={group.title} className="min-w-0">
-              <p className="text-sm font-semibold text-ink">{group.title}</p>
+            <nav key={tx(group.title)} aria-label={tx(group.title)} className="min-w-0">
+              <p className="text-sm font-semibold text-ink">{tx(group.title)}</p>
               <ul className="mt-2 flex flex-col">
                 {group.links.map((item) => (
-                  <li key={item.label}>
+                  <li key={tx(item.label)}>
                     {item.external ? (
                       <a href={item.href} target="_blank" rel="noopener noreferrer" className={rowLink}>
-                        {item.label}
+                        {tx(item.label)}
                         <ExternalArrow />
                       </a>
                     ) : item.href.startsWith("/?") ? (
                       // A full page load: on the home page itself, a client link would not switch the tab.
                       <LocaleAnchor href={item.href} className={rowLink}>
-                        {item.label}
+                        {tx(item.label)}
                       </LocaleAnchor>
                     ) : (
                       <Link href={item.href} className={rowLink}>
-                        {item.label}
+                        {tx(item.label)}
                       </Link>
                     )}
                   </li>

@@ -1,3 +1,5 @@
+"use client";
+
 import { AddressLink } from "@/components/AddressLink";
 import { TokenLabel } from "@/components/earn/TokenLabel";
 import { sectionTitle } from "@/components/earn/styles";
@@ -5,6 +7,8 @@ import type { PoolFees } from "@/lib/earningsReads";
 import { formatDexNumber, formatPoolQuoteLiquidity, formatUsdVolume, quoteUnits } from "@/lib/format";
 import type { TokenRow } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Tokens this wallet launched or is paid for, with the fees that still sit in each pool. */
 export function FeeTokenList({
@@ -21,11 +25,12 @@ export function FeeTokenList({
   paying: Set<string> | null;
   ready: boolean;
 }) {
+  const { tx } = useLocale();
   return (
     <section aria-labelledby="earn-tokens" data-testid="earn-tokens">
       <h2 id="earn-tokens" className={sectionTitle + " flex flex-wrap items-baseline justify-between gap-x-3"}><T k="earn_FeeTokenList.yourTokens" vars={{ v0: tokens.length > 0 ? <span className="font-sans text-xs font-normal text-mute">Your share still in the pool</span> : null }} /></h2>
       {tokens.length === 0 ? (
-        <p className="mt-2 text-sm text-mute">{ready ? "No tokens pay fees to this wallet yet." : "Loading your tokens…"}</p>
+        <p className="mt-2 text-sm text-mute">{ready ? tx(en.earn_FeeTokenList.noTokensPayFeesTo) : tx(en.earn_FeeTokenList.loadingYourTokens)}</p>
       ) : (
         <ul className="mt-2 divide-y divide-white/[0.06] border-t border-line">
           {tokens.map((token) => {

@@ -1,3 +1,5 @@
+"use client";
+
 import { AddressLink } from "@/components/AddressLink";
 import { ghostButton, pageTitle, sectionTitle } from "@/components/earn/styles";
 import { explorerAddressUrl, CHAINS, type ChainKey } from "@/lib/chains";
@@ -6,6 +8,8 @@ import { buybackStage } from "@/lib/earnings";
 import { formatOkb, formatTokens, formatUsdVolume, quoteUnits, shortAddr } from "@/lib/format";
 import type { BurnTapeItem, FeeRouterState } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** What the buyback is, and only the numbers that already exist. */
 export function BurnView({
@@ -23,15 +27,16 @@ export function BurnView({
   chainKey: ChainKey;
   ready: boolean;
 }) {
+  const { tx } = useLocale();
   const stage = buybackStage(feeRouter);
   const share = `${BUYBACK_BPS / 100}%`;
   const spent = feeRouter?.totalOkbSpentOnBuybacks ?? 0n;
   const burned = feeRouter?.totalMainTokenBurned ?? 0n;
   const okb = (amount: bigint) => ({ value: `${formatOkb(amount)} OKB`, note: okbUsd > 0 ? formatUsdVolume(quoteUnits(amount) * okbUsd) : undefined });
   const figures = [
-    ...(burned > 0n ? [{ term: "Tokens burned", value: formatTokens(burned, 0), note: "Gone for good" }] : []),
-    ...(spent > 0n ? [{ term: "Spent on buybacks", ...okb(spent) }] : []),
-    ...(publicPendingBuyback > 0n ? [{ term: stage === "running" ? "Waiting for the next buyback" : "Saved so far", ...okb(publicPendingBuyback) }] : []),
+    ...(burned > 0n ? [{ term: en.burn_BurnView.tokensBurned, value: formatTokens(burned, 0), note: en.burn_BurnView.goneForGood }] : []),
+    ...(spent > 0n ? [{ term: en.burn_BurnView.spentOnBuybacks, ...okb(spent) }] : []),
+    ...(publicPendingBuyback > 0n ? [{ term: stage === "running" ? tx(en.burn_BurnView.waitingForTheNextBuyback) : tx(en.burn_BurnView.savedSoFar), ...okb(publicPendingBuyback) }] : []),
   ];
 
   return (
@@ -52,10 +57,10 @@ export function BurnView({
         {figures.length > 0 ? (
           <dl className="mt-7 flex flex-wrap gap-x-12 gap-y-5" data-testid="burn-figures">
             {figures.map((f) => (
-              <div key={f.term} className="min-w-0">
-                <dt className="text-[13px] text-mute">{f.term}</dt>
+              <div key={tx(f.term)} className="min-w-0">
+                <dt className="text-[13px] text-mute">{tx(f.term)}</dt>
                 <dd className="tabular mt-0.5 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[36px]">{f.value}</dd>
-                {f.note ? <dd className="mt-0.5 text-[13px] text-mute">{f.note}</dd> : null}
+                {f.note ? <dd className="mt-0.5 text-[13px] text-mute">{tx(f.note)}</dd> : null}
               </div>
             ))}
           </dl>
@@ -101,9 +106,10 @@ export function BurnView({
 }
 
 function Share({ term, bps }: { term: string; bps: number }) {
+  const { tx } = useLocale();
   return (
     <div className="min-w-0">
-      <dt className="text-mute">{term}</dt>
+      <dt className="text-mute">{tx(term)}</dt>
       <dd className="tabular font-semibold text-ink">{bps / 100}%</dd>
     </div>
   );

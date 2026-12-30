@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "@/components/LocaleLink";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenLabel } from "@/components/earn/TokenLabel";
@@ -5,8 +7,11 @@ import { sectionTitle } from "@/components/earn/styles";
 import { formatDexNumber, formatUsdVolume, quoteUnits } from "@/lib/format";
 import type { TokenRow } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function Holdings({ rows, partial, own }: { rows: { token: TokenRow; balance: bigint }[] | null; partial: boolean; own: boolean }) {
+  const { tx } = useLocale();
   const value = (row: { token: TokenRow; balance: bigint }) => quoteUnits(row.balance, row.token.tokenDecimals) * row.token.priceUsd;
   const sorted = [...(rows ?? [])].sort((a, b) => value(b) - value(a));
   return (
@@ -16,7 +21,7 @@ export function Holdings({ rows, partial, own }: { rows: { token: TokenRow; bala
         <p className="mt-2 text-sm text-mute"><T k="profile_Holdings.checkingBalances" /></p>
       ) : sorted.length === 0 && !partial ? (
         <p className="mt-2 text-sm text-mute">
-          {own ? "You don't hold any OKPad tokens. " : "This wallet holds no OKPad tokens. "}
+          {own ? tx(en.profile_Holdings.youDonTHoldAny) : tx(en.profile_Holdings.thisWalletHoldsNoOkpad)}
           {own ? <Link href="/" className="text-cobalt hover:underline"><T k="profile_Holdings.exploreTokens" /></Link> : null}
         </p>
       ) : (

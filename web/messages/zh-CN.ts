@@ -23,7 +23,12 @@ export const zhCN: Messages = {
     guide: "Guide",
     reference: "Reference",
     resources: "Resources",
-    githubRepository: "GitHub Repository ↗"
+    githubRepository: "GitHub Repository ↗",
+    copied: "Copied!",
+    copy: "Copy",
+    show: "Show",
+    mobileDocumentationTableOfContents: "Mobile documentation table of contents",
+    documentationTableOfContents: "Documentation table of contents"
   },
   docs_page: {
     howWorks: "How {v0} works",
@@ -55,17 +60,117 @@ export const zhCN: Messages = {
     contractsCanTBeEdited: "Contracts can't be edited after they are deployed, so a token stays on the version that launched it. Older tokens keep trading, their liquidity stays locked, and their fees and payouts can still be claimed here. OKPad picks the right contracts for each token.",
     networkUniswapAndTreasuryAddresses: "Network, Uniswap and treasury addresses",
     allCoinsYouCanPair: "All {v0} coins you can pair with",
-    fullGuidesIntegrateContractsAnd: "Full guides: <t0>Integrate</t0>, <t1>Contracts</t1> and <t2>Holder dividends</t2>."
+    fullGuidesIntegrateContractsAnd: "Full guides: <t0>Integrate</t0>, <t1>Contracts</t1> and <t2>Holder dividends</t2>.",
+    checkYouReOnThe: "Check you're on the real site",
+    whatItCosts: "What it costs",
+    howCreatorsEarn: "How creators earn",
+    theOptionalTax: "The optional tax",
+    payingHolders: "Paying holders",
+    whatLpLockedMeans: "What LP locked means",
+    buyingAndSelling: "Buying and selling",
+    risks: "Risks",
+    whereFeesGo: "Where fees go",
+    contractVersions: "Contract versions",
+    contractAddresses: "Contract addresses",
+    forDevelopers: "For developers",
+    directlaunchfactory: "DirectLaunchFactory",
+    createsEachTokenAndIts: "Creates each token and its Uniswap pool.",
+    launchpadtokendeployer: "LaunchpadTokenDeployer",
+    deploysTheTokenContractFor: "Deploys the token contract for the factory.",
+    lplocker: "LpLocker",
+    holdsEveryPoolPositionAnd: "Holds every pool position and collects its fees.",
+    feerouter: "FeeRouter",
+    splitsTheFeesCreatorsClaim: "Splits the fees. Creators claim from here.",
+    taxrouter: "TaxRouter",
+    takesATokenSTax: "Takes a token's tax on trades made through OKPad.",
+    holderdividendfactory: "HolderDividendFactory",
+    createsAPayoutContractFor: "Creates a payout contract for tokens that pay holders.",
+    holderdividendpool: "HolderDividendPool",
+    theTemplateEachPayoutContract: "The template each payout contract is copied from.",
+    getAWalletWithSome: "Get a wallet with some OKB",
+    connect: "Connect",
+    pressConnectAtTheTop: "Press Connect at the top. If your wallet is on another network, OKPad asks it to switch to X Layer (chain 196).",
+    describeTheToken: "Describe the token",
+    addANameATicker: "Add a name, a ticker and artwork. A description and links are optional.",
+    pickThePairAndStarting: "Pick the pair and starting price",
+    chooseWhoEarnsTheFees: "Choose who earns the fees",
+    yourWalletAnotherWalletOr: "Your wallet, another wallet, or everyone who holds the token. You can also add a tax. Both are fixed forever.",
+    checkAndConfirm: "Check and confirm",
+    yourWalletShowsOneTransaction: "Your wallet shows one transaction for the launch. If your first buy uses a coin other than OKB, you approve that coin first. Trading opens as soon as the launch confirms.",
+    docs: "Docs",
+    webAddress: "Web address",
+    xAccount: "X account",
+    contracts: "Contracts",
+    seedPhrase: "Seed phrase",
+    weNeverAskForYour: "We never ask for your seed phrase. Anyone who does is trying to rob you.",
+    messages: "Messages",
+    weNeverMessageYouFirst: "We never message you first.",
+    whatCanNeverChangeAfter: "What can never change after launch",
+    gas: "Gas",
+    paidInOkbToThe: "Paid in OKB to the X Layer network on every transaction, including launches, trades and claims.",
+    nothingThePoolOpensWith: "Nothing. The pool opens with the token supply only, so you don't put in any OKB.",
+    yourFirstBuy: "Your first buy",
+    optionalAnyAmountYouLike: "Optional. Any amount you like, on top of the launch fee.",
+    trading: "Trading",
+    gettingPaid: "Getting paid",
+    howAPayoutIsWorked: "How a payout is worked out",
+    limitsToKnowAbout: "Limits to know about",
+    noTradesMeansNoFees: "No trades means no fees, and no fees means no payouts. Nothing is promised.",
+    ifYouSellOrMove: "If you sell or move all your tokens before a round closes, you lose that round. If you sell part, you keep the time you already built up.",
+    theBotCanBeLate: "The bot can be late or stop. You can still claim yourself from the token page, and anyone can close a round that is ready.",
+    ifAPayoutToYour: "If a payout to your wallet fails, you have 90 days to claim it. After that it can go back to the other holders.",
+    theTokenSOwnPool: "The token's own pool, OKPad's contracts and burn addresses don't earn. Any other contract that holds tokens does.",
+    whatItDoesNotMean: "What it does not mean",
+    itDoesNotMeanThe: "It does not mean the price holds. People can still sell, and that takes coins out of the pool.",
+    itDoesNotStopThe: "It does not stop the creator from selling tokens they bought. The token page shows what the creator holds.",
+    thePoolStartsWithOnly: "The pool starts with only the token in it. The coins on the other side come from buyers, so a new pool can hold very little OKB.",
+    paying: "Paying",
+    okbPairsTakeOkbStraight: "OKB pairs take OKB straight from your wallet. Other pairs take the paired coin, or OKB if the token has no tax. Taxed tokens need the paired coin.",
+    approvals: "Approvals",
+    buyingWithOkbNeedsNo: "Buying with OKB needs no approval. Selling a token for the first time asks you to approve it, then to sell.",
+    thePriceCanMoveBefore: "The price can move before your trade confirms. Slippage is the most you accept. Past that, the trade fails and you only pay gas.",
+    inASmallPoolA: "In a small pool, a big trade moves the price against you. OKPad shows this before you confirm.",
+    anyoneCanLaunchAToken: "Anyone can launch a token, and OKPad does not review them. Copies of well-known names are common, so check the address.",
+    mostNewTokensLoseMost: "Most new tokens lose most of their value. Don't put in more than you can lose.",
+    transactionsCanTBeUndone: "Transactions can't be undone. Read what your wallet shows before you sign.",
+    toTheWalletChosenAt: "To the wallet chosen at launch, or to holders if the creator picked that.",
+    meantForBuyingBackAnd: "Meant for buying back and burning an official OKPad token. There isn't one yet, so this share waits in the FeeRouter contract and no buyback can run.",
+    buysOkpadSOfficialToken: "Buys OKPad's official token and sends it to an address nobody controls. Anyone can trigger a buyback.",
+    toOkpadSTreasuryWallet: "To OKPad's treasury wallet, along with the launch fee.",
+    officialOkpadToken: "Official OKPad token",
+    newTokensLaunchOnOkpad: "New tokens launch on OKPad's V1.5 contracts. When a newer version goes live, new launches will use that one.",
+    newTokensLaunchOnOkpad2: "New tokens launch on OKPad's current contracts, listed below. Tokens launched earlier may be on V1.5.",
+    v15Directlaunchfactory: "V1.5 DirectLaunchFactory",
+    v15Lplocker: "V1.5 LpLocker",
+    v15Feerouter: "V1.5 FeeRouter",
+    theContractsNewLaunchesUse: "The contracts new launches use on X Layer. The source code of each one is published on Sourcify, so anyone can compare it with what is deployed.",
+    chainId: "Chain ID",
+    rpc: "RPC",
+    backupRpc: "Backup RPC",
+    okpadTreasury: "OKPad treasury",
+    wrappedOkb: "Wrapped OKB",
+    uniswapv3factory: "UniswapV3Factory",
+    positionmanager: "PositionManager",
+    swaprouter02: "SwapRouter02",
+    quoterv2: "QuoterV2",
+    multicall3: "Multicall3",
+    anSdkACommandLine: "An SDK, a command line tool and an MCP server for AI agents. None of them are on npm, so build them from the repository.",
+    sdk: "SDK",
+    commandLine: "Command line",
+    mcpServer: "MCP server"
   },
   moderate_page: {
     tokenModeration: "Token moderation",
-    onlyTheOkpadOwnerWallet: "Only the OKPad owner wallet can load reports, hide tokens, show a site notice or pause launching and buying on this website."
+    onlyTheOkpadOwnerWallet: "Only the OKPad owner wallet can load reports, hide tokens, show a site notice or pause launching and buying on this website.",
+    moderation: "Moderation"
   },
   notfound: {
-    theLinkMayBeOld: "The link may be old or mistyped. To open a token or a wallet, search for its address from the home page."
+    theLinkMayBeOld: "The link may be old or mistyped. To open a token or a wallet, search for its address from the home page.",
+    thisPageDoesnTExist: "This page doesn't exist"
   },
   profile_address_notfound: {
-    profileLinksEndWithA: "Profile links end with a full wallet address: 0x followed by 40 letters and numbers. Copy the address again and make sure nothing is cut off."
+    profileLinksEndWithA: "Profile links end with a full wallet address: 0x followed by 40 letters and numbers. Copy the address again and make sure nothing is cut off.",
+    thisIsnTAWallet: "This isn't a wallet address"
   },
   referrals_page: {
     referrals: "Referrals",
@@ -73,10 +178,12 @@ export const zhCN: Messages = {
   },
   token_address_notfound: {
     checkThatTheWholeAddress: "Check that the whole address was copied. It starts with 0x and has 42 characters. If someone sent you this link to buy a token, that token isn't listed on OKPad.",
-    justLaunchedItWaitA: "Just launched it? Wait a few seconds and reload this page."
+    justLaunchedItWaitA: "Just launched it? Wait a few seconds and reload this page.",
+    noOkpadTokenAtThis: "No OKPad token at this address"
   },
   token_address_opengraphimage: {
-    marketCap: "Market cap"
+    marketCap: "Market cap",
+    tokenOnOkpad: "Token on OKPad",
   },
   ArtworkField: {
     imageLink: "Image link",
@@ -85,12 +192,21 @@ export const zhCN: Messages = {
     imageAdded: "Image added",
     change: "Change",
     remove: "Remove",
-    pngJpgWebpOrGif: "PNG, JPG, WebP or GIF. It's resized for you."
+    pngJpgWebpOrGif: "PNG, JPG, WebP or GIF. It's resized for you.",
+    post: "POST",
+    theImageCouldnTBe: "The image couldn't be uploaded. Try again.",
+    tokenImagePreview: "Token image preview",
+    uploadingImage: "Uploading image…",
+    chooseAnImageOrDrag: "Choose an image, or drag one here"
   },
   CommandJump: {
     search: "Search<t0>/</t0>",
     noMatchingTokenOrAddress: "No matching token or address.",
-    close: "Close"
+    close: "Close",
+    tokenPage: "Token page",
+    search2: "Search",
+    jumpSearch: "Jump search",
+    searchTokenTickerOr0x: "Search token, ticker, or 0x address"
   },
   ConnectModal: {
     connectWallet: "Connect Wallet",
@@ -108,11 +224,14 @@ export const zhCN: Messages = {
     for: "<t0>{v0} {v1}</t0> ({v2}) for {v3} {v4}{v5}",
     nothing: "Nothing",
     nobody: "Nobody",
-    ofSupplyBuyingThisFast: "<t0>{v0} {v1}</t0>, {v2} of supply. Buying this fast is often done by bots."
+    ofSupplyBuyingThisFast: "<t0>{v0} {v1}</t0>, {v2} of supply. Buying this fast is often done by bots.",
+    lessThan01: "less than 0.1",
+    unknownTheLaunchTransactionCould: "Unknown. The launch transaction could not be read."
   },
   GithubStarButton: {
     star: "Star",
-    github: "<t0></t0>GitHub"
+    github: "<t0></t0>GitHub",
+    starOnGithub: "Star on GitHub"
   },
   HolderDividendsPanel: {
     holderFeeSharingOn: "Holder fee sharing on",
@@ -124,7 +243,23 @@ export const zhCN: Messages = {
     thisWalletIsExcludedFrom: "This wallet is excluded from dividends (the token pool, protocol contracts and burn addresses do not earn).",
     claimNow: "Claim now",
     syncFees: "Sync fees",
-    theKeeperPaysDividendsAutomatically: "The keeper pays dividends automatically every 15 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool."
+    theKeeperPaysDividendsAutomatically: "The keeper pays dividends automatically every 15 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool.",
+    okb: "OKB",
+    connectAWalletToClaim: "Connect a wallet to claim or sync holder dividends.",
+    holderDividendsUpdated: "Holder dividends updated.",
+    feeSharing: "Fee sharing",
+    roundsPaid: "Rounds paid",
+    unavailable: "Unavailable",
+    yourBalance: "Your balance",
+    pendingDividends: "Pending dividends",
+    lastRoundPaid: "Last round paid",
+    paidToHoldersSoFar: "Paid to holders so far",
+    waitingForTheNextRound: "Waiting for the next round",
+    receivedByThePool: "Received by the pool",
+    streamingToHoldersOver24h: "Streaming to holders over 24h",
+    releasedParkedFeesArePaid: "Released parked fees are paid out gradually instead of all at once",
+    yourCurrentRoundShare: "Your current round share",
+    underAMinute: "under a minute"
   },
   LaunchApp: {
     profile: "Profile",
@@ -137,13 +272,38 @@ export const zhCN: Messages = {
     docs2: "Docs <t0>↗</t0>",
     readingLiveMarkets: "Reading live markets.",
     awaitingDeploymentCountersStayAt: "Awaiting deployment. Counters stay at 0.",
-    switchBackToXLayer: "Switch back to X Layer 196.<t0>Switch to 196</t0>"
+    switchBackToXLayer: "Switch back to X Layer 196.<t0>Switch to 196</t0>",
+    explore: "Explore",
+    launch: "Launch",
+    earn: "Earn",
+    appSections: "App sections",
+    docsOpensInANew: "Docs (opens in a new tab)",
+    quickLinks: "Quick links",
+    aLaunchIsAlreadyOpen: "A launch is already open in your wallet. Confirm or reject it there first.",
+    checkingWhetherYourEarlierLaunch: "Checking whether your earlier launch was confirmed…",
+    yourEarlierLaunchFailedOn: "Your earlier launch failed on X Layer, so no token was created. You can launch again.",
+    waitForTheImageTo: "Wait for the image to finish uploading, then launch.",
+    launchingIsPausedUntilThe: "Launching is paused until the network is ready. Try again in a moment.",
+    connectAWalletToLaunch: "Connect a wallet to launch your token.",
+    checkingYourWalletAndBalance: "Checking your wallet and balance…",
+    stillWaitingForYourWallet: "Still waiting for your wallet to confirm the approval. Don't start the launch again.",
+    theApprovalWasSentStill: "The approval was sent. Still waiting for X Layer to confirm it…",
+    checkingTheLaunchWithThe: "Checking the launch with the network…",
+    confirmTheLaunchInYour: "Confirm the launch in your wallet.",
+    stillWaitingForYourWallet2: "Still waiting for your wallet. Confirm or reject the launch there. Don't start it again.",
+    launchSentWaitingForX: "Launch sent. Waiting for X Layer to confirm it…",
+    launchSentXLayerIs: "Launch sent. X Layer is taking longer than usual to confirm it. Don't launch again."
   },
   LegalPage: {
     lastUpdated: "Last updated {v0}"
   },
   NetworkTelemetry: {
-    rpcUnavailable: "RPC unavailable"
+    rpcUnavailable: "RPC unavailable",
+    xLayer: "X Layer",
+    xLayerTestnet: "X Layer Testnet",
+    blockNA: "Block n/a",
+    okbNA: "OKB $n/a",
+    networkTelemetry: "Network telemetry"
   },
   NotFoundPage: {
     browseTokens: "Browse tokens",
@@ -178,7 +338,14 @@ export const zhCN: Messages = {
     reportedTokens: "Reported tokens",
     noReports: "No reports.",
     report: "{v0} report{v1}{v2}",
-    hiddenByOwner: "Hidden by owner"
+    hiddenByOwner: "Hidden by owner",
+    requestFailed: "Request failed",
+    tokenShownAgain: "Token shown again.",
+    token0x: "Token 0x…",
+    tokenOfTheComment: "Token of the comment",
+    commentId: "Comment id",
+    imageIdThe12Characters: "Image id: the 12 characters after /i/",
+    imageId: "Image id"
   },
   PriceChart: {
     priceChart: "Price chart",
@@ -190,7 +357,11 @@ export const zhCN: Messages = {
     priceQuote: "Price <t0>{v0} {v1}</t0>",
     loadingTheChart: "Loading the chart…",
     noRecentTrades: "No recent trades",
-    theChartFillsInWhen: "The chart fills in when someone trades this token."
+    theChartFillsInWhen: "The chart fills in when someone trades this token.",
+    chartMode: "Chart mode",
+    chartTimeframe: "Chart timeframe",
+    resetChartView: "Reset chart view",
+    interactiveTokenPriceChartDrag: "Interactive token price chart. Drag to pan, scroll or pinch to zoom."
   },
   ReferralsPanel: {
     yourCodeAndLink: "Your code and link",
@@ -219,20 +390,69 @@ export const zhCN: Messages = {
     howItWorks: "How it works",
     shareYourReferralLinkOr: "Share your referral link or custom code.",
     referralsAreComingSoonAnd2: "Referrals are coming soon and not active yet, so invites do not earn anything right now.",
-    selfReferralsArenTAllowed: "Self-referrals aren't allowed, and once someone joins through your link they stay linked to you."
+    selfReferralsArenTAllowed: "Self-referrals aren't allowed, and once someone joins through your link they stay linked to you.",
+    joinMeOnOkpad: "Join me on OKPad",
+    resetToYourDefaultReferral: "Reset to your default referral code (your wallet address).",
+    enterAReferralCodeOr: "Enter a referral code or paste an invite link.",
+    thatLinkDoesnTContain: "That link doesn't contain a referral code (?ref=...).",
+    thatDoesnTLookLike: "That doesn't look like a referral code. Paste the code or the full invite link.",
+    thatSYourOwnReferral: "That's your own referral code. Enter the code of the person who invited you.",
+    couldnTSaveThatReferral: "Couldn't save that referral code. Please try again.",
+    removedYouCanEnterA: "Removed. You can enter a different referral code.",
+    shareThisLinkAnyoneWho: "Share this link. Anyone who joins through it, or enters your code, counts as invited by you.",
+    yourLinkOpensOkpadAnd: "Your link opens OKPad and remembers in that browser who sent it. It does nothing else until referrals start.",
+    customCode: "Custom code",
+    defaultCodeYourWalletAddress: "Default code (your wallet address)",
+    changeCode: "Change code",
+    customize: "Customize",
+    eGDevOkpad: "e.g. dev-okpad",
+    newReferralCode: "New referral code",
+    saving: "Saving...",
+    save: "Save",
+    yourReferralLink: "Your referral link",
+    copied: "Copied",
+    copyLink: "Copy link",
+    enterReferralCodeOrRef: "Enter referral code or ?ref= link",
+    enterReferralCode: "Enter referral code",
+    applying: "Applying...",
+    apply: "Apply",
+    confirmInvite: "Confirm invite",
+    refreshing: "Refreshing...",
+    refresh: "Refresh",
+    claiming: "Claiming...",
+    claim: "Claim"
   },
   ReportTokenButton: {
     reason: "Reason",
     detailsOptional: "Details (optional)",
     report: "Report",
-    reportThisToken: "Report this token"
+    reportThisToken: "Report this token",
+    scamOrRug: "Scam or rug",
+    copiesAnotherTokenOrBrand: "Copies another token or brand",
+    offensiveNameOrArtwork: "Offensive name or artwork",
+    spam: "Spam",
+    other: "Other",
+    couldNotSendTheReport: "Could not send the report.",
+    thanksYourReportWasSaved: "Thanks. Your report was saved for review.",
+    couldNotSendTheReport2: "Could not send the report. Check your connection and try again.",
+    sending: "Sending…",
+    sendReport: "Send report"
   },
   SiteFooter: {
     launchAndTradeTokensOn: "Launch and trade tokens on X Layer.",
-    n2026OkpadOkpadNeverHolds: "© 2026 OKPad. OKPad never holds your funds or signs for you, and nothing here is financial, legal or tax advice. Anyone can launch a token, OKPad does not review them, and you can lose everything you put in."
+    n2026OkpadOkpadNeverHolds: "© 2026 OKPad. OKPad never holds your funds or signs for you, and nothing here is financial, legal or tax advice. Anyone can launch a token, OKPad does not review them, and you can lose everything you put in.",
+    okpad: "OKPad",
+    referralsNotActiveYet: "Referrals (not active yet)",
+    learn: "Learn",
+    sourceCode: "Source code",
+    reportASecurityBug: "Report a security bug",
+    legal: "Legal",
+    terms: "Terms",
+    privacy: "Privacy",
+    okpadOnGithub: "OKPad on GitHub"
   },
   SiteHeader: {
-    docs: "Docs {v0}"
+    docs: "Docs {v0}",
   },
   StaleTabNotice: {
     okpadWasUpdatedAfterYou: "OKPad was updated after you opened this page. Reload before you trade or launch.",
@@ -243,7 +463,15 @@ export const zhCN: Messages = {
     eip191WalletSigned: "{v0} / {v1} · EIP-191 wallet signed",
     connectWalletToPost: "Connect wallet to post",
     loadingComments: "Loading comments...",
-    noCommentsYetConnectYour: "No comments yet — connect your wallet to post the first thesis."
+    noCommentsYetConnectYour: "No comments yet — connect your wallet to post the first thesis.",
+    failedToPostSignedComment: "Failed to post signed comment.",
+    tokenCommentsAndTheses: "Token comments and theses",
+    signedPost: "signed post",
+    signedPosts: "signed posts",
+    shareAThesisOrNote: "Share a thesis or note (signed with your wallet, plain text only)...",
+    connectYourWalletToSign: "Connect your wallet to sign and post a thesis...",
+    signing: "Signing...",
+    signPost: "Sign & Post"
   },
   TokenView: {
     loadingTheTradePanel: "Loading the trade panel…",
@@ -263,7 +491,16 @@ export const zhCN: Messages = {
     pool: "Pool <t0>{v0}</t0><t1></t1>",
     taxOnlyAppliesToTrades: "Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.",
     notAReviewOfThis: "Not a review of this token.",
-    backToExplore: "Back to Explore"
+    backToExplore: "Back to Explore",
+    linkCopied: "Link copied",
+    shareFailedCopyThePage: "Share failed. Copy the page URL from the address bar.",
+    tokenUnavailableRightNow: "Token unavailable right now",
+    tokenNotFound: "Token not found",
+    weCouldnTReachX: "We couldn't reach X Layer to check this token. This page tries again by itself, or you can reload it.",
+    noTokenWithThisAddress: "No token with this address was launched on OKPad. Check the address, or look for it on Explore.",
+    okpadCouldNotBeRead: "OKPad could not be read right now. Reload the page in a moment.",
+    lpLockedForever: "LP Locked Forever",
+    noTax: "No tax"
   },
   TradeFeedbackBanner: {
     seeTheTransaction: "See the transaction",
@@ -277,7 +514,16 @@ export const zhCN: Messages = {
     findAddress: "Find address",
     triesSec: "{v0} tries · {v1}/sec",
     yourCustomTokenAddress: "Your custom token address",
-    upToHexCharacters0: "Up to {v0} hex characters (0–9, a–f). Runs locally in your browser."
+    upToHexCharacters0: "Up to {v0} hex characters (0–9, a–f). Runs locally in your browser.",
+    invalidTokenNameOrSymbol: "Invalid token name or symbol.",
+    useOnlyHexCharacters0: "Use only hex characters (0–9, a–f).",
+    couldNotGenerateACustom: "Could not generate a custom address.",
+    customEndingSet: "Custom ending set",
+    configure: "Configure",
+    addressEndingEG0cad: "Address ending (e.g. 0cad, beef)",
+    customAddressEnding: "Custom address ending",
+    searchingLocallyInYourBrowser: "Searching locally in your browser…",
+    searchComplete: "Search complete"
   },
   WalletControls: {
     okb: "{v0} OKB · {v1}",
@@ -287,7 +533,12 @@ export const zhCN: Messages = {
     exportWallet: "Export wallet",
     switchToXLayer: "Switch to X Layer",
     useAnotherWallet: "Use another wallet",
-    disconnect: "Disconnect"
+    disconnect: "Disconnect",
+    opening: "Opening…",
+    account: "Account",
+    walletMadeByOkpadSign: "Wallet made by OKPad sign-in",
+    yourOwnWallet: "Your own wallet",
+    copyAddress: "Copy address"
   },
   analytics_AnalyticsView: {
     everythingLaunchedAndTradedOn: "Everything launched and traded on <t0>{v0}</t0> since they went live at block {v1}. Read from X Layer. OKPad's own test tokens are left out.",
@@ -298,7 +549,15 @@ export const zhCN: Messages = {
     stillCountingOfTheBlocks: "Still counting: {v0}% of the blocks are read, so the real totals can be higher.",
     tradedInTotal: "Traded in total",
     howTheFeesWork: "How the fees work",
-    loadingTheNumbers: "Loading the numbers"
+    loadingTheNumbers: "Loading the numbers",
+    okpadSV15Contracts: "OKPad's V1.5 contracts",
+    okpadSCurrentContracts: "OKPad's current contracts",
+    loading: "Loading",
+    theNumbersDidnTLoad: "The numbers didn't load",
+    last24HoursNoPrice: "Last 24 hours: no price",
+    nothingFoundSoFar: "Nothing found so far",
+    noLaunchesOrTradesYet: "No launches or trades yet",
+    nobodyHasLaunchedAToken: "Nobody has launched a token on these contracts yet. Totals and a daily chart appear here after the first launch."
   },
   analytics_AssetBreakdown: {
     feesByPair: "Fees by pair",
@@ -306,7 +565,8 @@ export const zhCN: Messages = {
     pairedWith: "Paired with",
     feesCollected: "Fees collected",
     waitingForBuybacks: "Waiting for buybacks",
-    inDollars: "In dollars"
+    inDollars: "In dollars",
+    noPrice: "No price"
   },
   analytics_BuybackSection: {
     buybacks: "Buybacks",
@@ -316,7 +576,8 @@ export const zhCN: Messages = {
     spent: "Spent",
     burned: "Burned",
     transaction: "Transaction",
-    noBuybackHasRunYet: "No buyback has run yet."
+    noBuybackHasRunYet: "No buyback has run yet.",
+    theBuybackShareOfFuture: "The buyback share of future fees waits in the fee contract until there is one."
   },
   analytics_DailyChart: {
     dayByDay: "Day by day",
@@ -324,11 +585,30 @@ export const zhCN: Messages = {
     thereIsNoDollarPrice: "There is no dollar price for these days, so there is nothing to draw. Launches still works.",
     nothingInThisPeriod: "Nothing in this period.",
     showAsATable: "Show as a table",
-    day: "Day"
+    day: "Day",
+    volume: "Volume",
+    valueOfAllTradesThat: "Value of all trades that day",
+    poolFeesAndTokenTaxes: "Pool fees and token taxes collected that day",
+    okpadSShare: "OKPad's share",
+    buybackAndTreasurySharesOf: "Buyback and treasury shares of the fees, plus launch fees",
+    launches: "Launches",
+    newTokensThatDay: "New tokens that day",
+    n7Days: "7 days",
+    n30Days: "30 days",
+    n90Days: "90 days",
+    all: "All",
+    whatToShow: "What to show",
+    daysToShow: "Days to show"
   },
   analytics_FeeShares: {
     whereThePoolFeeGoes: "Where the {v0} pool fee goes",
-    readHowFeesWork: "Read how fees work"
+    readHowFeesWork: "Read how fees work",
+    creatorsOrHoldersIfThe: "Creators, or holders if the creator chose that",
+    toCreators: "to creators",
+    toHolders: "to holders",
+    buyingBackAndBurningOkpad: "Buying back and burning OKPad's own token",
+    setAside: "set aside",
+    everyTradePaysItAnd: "Every trade pays it, and the contract splits it the same way each time."
   },
   burn_BurnView: {
     buybackAndBurn: "Buyback and burn",
@@ -340,7 +620,12 @@ export const zhCN: Messages = {
     whereATradingFeeGoes: "Where a {v0}% trading fee goes",
     latestBurns: "Latest burns",
     tokensBurnedForOkb: "<t0>{v0}</t0> tokens burned for <t1>{v1} OKB</t1>",
-    seeTheFeeContractOn: "See the fee contract on OKX Explorer"
+    seeTheFeeContractOn: "See the fee contract on OKX Explorer",
+    tokensBurned: "Tokens burned",
+    goneForGood: "Gone for good",
+    spentOnBuybacks: "Spent on buybacks",
+    waitingForTheNextBuyback: "Waiting for the next buyback",
+    savedSoFar: "Saved so far"
   },
   earn_ClaimSummary: {
     yourEarnings: "Your earnings",
@@ -352,7 +637,12 @@ export const zhCN: Messages = {
     someTokensShareTheirTrading: "Some tokens share their trading fees with everyone who holds them. Payouts are sent to you automatically, or claim them here first.",
     youHold: "You hold {v0}",
     nothingToClaimYet: "Nothing to claim yet",
-    someTokensCouldNotBe: "Some tokens could not be read, so there may be more."
+    someTokensCouldNotBe: "Some tokens could not be read, so there may be more.",
+    connectAWalletToClaim: "Connect a wallet to claim holder dividends.",
+    checkingTheTokensYouHold: "Checking the tokens you hold…",
+    yourDividendsCouldNotBe: "Your dividends could not be read. Try again in a moment.",
+    youDonTHoldA: "You don't hold a token that pays its holders.",
+    claiming: "Claiming…"
   },
   earn_EarnIntro: {
     getPaidWhenYourToken: "Get paid when your token trades",
@@ -363,7 +653,11 @@ export const zhCN: Messages = {
     someCreatorsGiveTheirFees: "Some creators give their fees to holders. You earn just by holding, with no staking. Selling everything before a payout round ends gives up that round."
   },
   earn_EarnView: {
-    newFeesWaitInEach: "New fees wait in each token's pool. Collect moves them here, then Claim sends them to your wallet."
+    newFeesWaitInEach: "New fees wait in each token's pool. Collect moves them here, then Claim sends them to your wallet.",
+    poolFeesCollected: "Pool fees collected.",
+    claimToWallet: "Claim to wallet",
+    collecting: "Collecting…",
+    collectFromPools: "Collect from pools"
   },
   earn_FeeTokenList: {
     yourTokens: "Your tokens{v0}",
@@ -372,10 +666,28 @@ export const zhCN: Messages = {
     paidTo: "Paid to <t0></t0>",
     checking: "Checking…",
     couldNotBeRead: "Could not be read",
-    allCollected: "All collected"
+    allCollected: "All collected",
+    noTokensPayFeesTo: "No tokens pay fees to this wallet yet.",
+    loadingYourTokens: "Loading your tokens…",
+    noTradesIn24h: "no trades in 24h"
   },
   home_FeedToolbar: {
-    allPairs: "All pairs"
+    allPairs: "All pairs",
+    hot: "Hot",
+    allTokens: "All tokens",
+    watchlist: "Watchlist",
+    paysHolders: "Pays holders",
+    hasATax: "Has a tax",
+    sortTokensBy: "Sort tokens by",
+    filterByPair: "Filter by pair",
+    families: "Families",
+    pairsInUse: "Pairs in use",
+    searchTokens: "Search tokens",
+    nameTickerOrAddress: "Name, ticker or address",
+    clearSearch: "Clear search",
+    layout: "Layout",
+    gridView: "Grid view",
+    listView: "List view"
   },
   home_HomeIntro: {
     dropItTradeIt: "Drop it. <t0>Trade it.</t0>",
@@ -390,7 +702,8 @@ export const zhCN: Messages = {
     pairs2: "<t0>{v0}</t0> pairs",
     launchFee: "Launch fee",
     okbLaunch: "<t0>{v0} OKB</t0> launch",
-    launchAToken: "Launch a token →"
+    launchAToken: "Launch a token →",
+    aboutOkpad: "About OKPad"
   },
   home_HomeView: {
     checkingWhichTokensPayHolders: "Checking which tokens pay holders…",
@@ -399,7 +712,13 @@ export const zhCN: Messages = {
     canTReachXLayer: "Can't reach X Layer right now",
     theTokenListCouldNot: "The token list could not be loaded. Tokens and balances are not affected. This page tries again every few seconds.",
     tryAgainNow: "Try again now",
-    showAllTokens: "Show all tokens"
+    showAllTokens: "Show all tokens",
+    tokens: "Tokens",
+    yourWatchlistIsEmpty: "Your watchlist is empty",
+    noTokensMatch: "No tokens match",
+    useTheStarOnA: "Use the star on a token to keep it here.",
+    tryAnotherNameTickerOr: "Try another name, ticker or address, or clear the filters.",
+    loadingTokensFromXLayer: "Loading tokens from X Layer"
   },
   home_LatestTrades: {
     latestTrades: "Latest trades",
@@ -420,7 +739,9 @@ export const zhCN: Messages = {
   },
   home_TrendingRow: {
     topMoversBy24hActivity: "Top movers <t0>by 24h activity</t0>",
-    n0Pair: "#0{v0} · {v1} PAIR"
+    n0Pair: "#0{v0} · {v1} PAIR",
+    lpLocked: "LP locked",
+    n0Tax: "0% tax"
   },
   launch_LaunchSuccess: {
     isLive: "{v0} is live",
@@ -428,7 +749,9 @@ export const zhCN: Messages = {
     openTokenPage: "Open token page",
     shareOnX: "Share on X",
     viewTransaction: "View transaction",
-    launchAnotherToken: "Launch another token"
+    launchAnotherToken: "Launch another token",
+    anyoneCanTradeItNow: "Anyone can trade it now. Share the address below so people buy the right token.",
+    xLayerConfirmedTheLaunch: "X Layer confirmed the launch. Your token will show up on Explore in a moment."
   },
   launch_LaunchWizard: {
     n1BillionSupplyLiquidityLocked: "1 billion supply, liquidity locked for good, {v0} OKB to launch.",
@@ -437,17 +760,48 @@ export const zhCN: Messages = {
     back: "Back",
     continue: "Continue",
     aLaunchYouSentEarlier: "A launch you sent earlier hasn't been confirmed yet. <t0>View transaction</t0>{v0}",
-    launchingIsPausedUntilThe: "Launching is paused until the network is ready."
+    launchingIsPausedUntilThe: "Launching is paused until the network is ready.",
+    checkMyEarlierLaunch: "Check my earlier launch",
+    launchToken: "Launch token",
+    connectWalletToLaunch: "Connect wallet to launch",
+    waitingForXLayer: "Waiting for X Layer…",
+    launching: "Launching…",
+    launchSteps: "Launch steps"
   },
   launch_PairPicker: {
-    noPairMatchesThatTry: "No pair matches that. Try a ticker like NVDA."
+    noPairMatchesThatTry: "No pair matches that. Try a ticker like NVDA.",
+    usdt0: "USDT0",
+    pair: "Pair",
+    whatPeoplePayWithTo: "What people pay with to buy your token, and what your fees are paid in.",
+    searchPairs: "Search pairs",
+    searchForExampleNvidiaOr: "Search, for example Nvidia or USDC",
+    pairFound: " pair found",
+    pairsFound: " pairs found",
+    showFewerPairs: "Show fewer pairs"
   },
   launch_StepFees: {
     addedOnTopOfThe: "Added on top of the 1% pool fee and split the same way. Fixed forever at launch. <t0>Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.</t0>",
-    theNameTickerOrWallet: "The name, ticker or wallet changed, so your custom address no longer applies. Find a new one if you still want it."
+    theNameTickerOrWallet: "The name, ticker or wallet changed, so your custom address no longer applies. Find a new one if you still want it.",
+    myWallet: "My wallet",
+    feesBuildUpForThe: "Fees build up for the wallet you launch with. Claim them on the Earn tab.",
+    anotherWallet: "Another wallet",
+    aTeamTreasuryOrFriend: "A team, treasury or friend earns and claims them instead.",
+    tokenHolders: "Token holders",
+    everyoneHoldingTheTokenGets: "Everyone holding the token gets paid automatically, in rounds. No staking.",
+    whoEarnsTheCreatorFees: "Who earns the creator fees?",
+    everyTradePaysA1: "Every trade pays a 1% pool fee, and the creator side gets 70% of it. You can't change who earns it after launch.",
+    walletAddress: "Wallet address",
+    anXLayerWalletYou: "An X Layer wallet you know can claim. Exchange deposit addresses can't.",
+    extraTaxOnTrades: "Extra tax on trades",
+    links: "Links",
+    allOptionalButTheyCan: "All optional, but they can't be added or changed later."
   },
   launch_StepMarket: {
-    getsYouOfTheSupply: "Gets you {v0} of the supply. It happens inside the launch, before anyone else can buy."
+    getsYouOfTheSupply: "Gets you {v0} of the supply. It happens inside the launch, before anyone else can buy.",
+    startingMarketCap: "Starting market cap",
+    theValueOfAll1: "The value of all 1 billion tokens at the opening price. A higher start means each buyer gets fewer tokens.",
+    thatPlusTheLaunchFee: "That plus the launch fee is more OKB than this wallet holds.",
+    buySomeOfYourOwn: "Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip."
   },
   launch_StepReview: {
     edit: "Edit<t0>{v0}</t0>",
@@ -457,11 +811,29 @@ export const zhCN: Messages = {
     yourWalletWillAskYou: "Your wallet will ask you to approve {v0} first, then to confirm the launch.",
     customEnding: "Custom ending",
     thisIsPermanent: "This is permanent",
-    nobodyIncludingOkpadCanEdit: "Nobody, including OKPad, can edit anything above once the token is live. The supply stays at 1 billion, the liquidity can never be withdrawn, and the launch fee isn't refunded."
+    nobodyIncludingOkpadCanEdit: "Nobody, including OKPad, can edit anything above once the token is live. The supply stays at 1 billion, the liquidity can never be withdrawn, and the launch fee isn't refunded.",
+    whatYouPay: "What you pay",
+    networkGas: "Network gas",
+    shownInYourWallet: "Shown in your wallet",
+    totalBeforeGas: "Total before gas",
+    ticker: "Ticker",
+    artwork: "Artwork",
+    added: "Added",
+    noneABadgeWithYour: "None. A badge with your ticker is shown.",
+    description: "Description",
+    none: "None",
+    market: "Market",
+    feesAndLinks: "Fees and links",
+    theWalletYouConnect: "The wallet you connect",
+    extraTax: "Extra tax"
   },
   launch_TokenPreview: {
     preview: "Preview",
-    liquidityLockedFromTheFirst: "<t0></t0>Liquidity locked from the first block"
+    liquidityLockedFromTheFirst: "<t0></t0>Liquidity locked from the first block",
+    tax: "Tax",
+    previewOfYourToken: "Preview of your token",
+    tokenName: "Token name",
+    ticker: "TICKER"
   },
   leaderboard_LeaderboardView: {
     theBusiestTokensCreatorsAnd: "The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.",
@@ -478,28 +850,46 @@ export const zhCN: Messages = {
     cap: "{v0} cap",
     goesToHolders: "Goes to holders",
     new: "New",
-    loadingTrades: "Loading trades."
+    loadingTrades: "Loading trades.",
+    priceChange: "Price change",
+    trades: "Trades",
+    theRankingsDidnTLoad: "The rankings didn't load",
+    nobodyIsOnTheBoard: "Nobody is on the board yet",
+    rankTokensBy: "Rank tokens by",
+    topCreators: "Top creators",
+    noCreatorsYet: "No creators yet.",
+    n1Token: "1 token",
+    topTraders: "Top traders",
+    nobodyHasBoughtAnythingIn: "Nobody has bought anything in the last 24 hours.",
+    n1Buy: "1 buy"
   },
   profile_CreatedTokens: {
     tokensLaunched: "Tokens launched",
-    showAllTokens: "Show all {v0} tokens"
+    showAllTokens: "Show all {v0} tokens",
+    youHaveNotLaunchedA: "You have not launched a token yet.",
+    thisWalletHasNotLaunched: "This wallet has not launched a token on OKPad."
   },
   profile_FeeTokens: {
     feesEarnedByTokenLast: "Fees earned by token<t0>Last 24 hours, estimated from volume</t0>",
     paidIn: "Paid in {v0}",
     traded: "{v0} traded",
-    noTrades: "No trades"
+    noTrades: "No trades",
+    thePairAsset: "the pair asset"
   },
   profile_Holdings: {
     holdings: "Holdings",
     checkingBalances: "Checking balances…",
     exploreTokens: "Explore tokens",
     noPriceYet: "No price yet",
-    someBalancesCouldNotBe: "Some balances could not be read, so there may be more."
+    someBalancesCouldNotBe: "Some balances could not be read, so there may be more.",
+    youDonTHoldAny: "You don't hold any OKPad tokens. ",
+    thisWalletHoldsNoOkpad: "This wallet holds no OKPad tokens. "
   },
   profile_ProfileActivity: {
     recentActivity: "Recent activity",
-    launchedWith: "Launched with {v0}"
+    launchedWith: "Launched with {v0}",
+    nothingInTheLastFew: "Nothing in the last few minutes. New trades and launches show up here.",
+    loadingActivity: "Loading activity…"
   },
   profile_ProfileEditor: {
     name: "Name",
@@ -511,15 +901,25 @@ export const zhCN: Messages = {
   profile_ProfileHeader: {
     yourProfile: "Your profile{v0}",
     walletOnXLayer: "Wallet on X Layer",
-    verifyOwnership: "Verify ownership"
+    verifyOwnership: "Verify ownership",
+    creatorFees24h: "Creator fees, 24h",
+    estimatedFromVolume: "Estimated from volume",
+    okpadTokensHeld: "OKPad tokens held",
+    okbInWallet: "OKB in wallet",
+    ownershipVerified: ", ownership verified",
+    closeEditor: "Close editor",
+    editProfile: "Edit profile"
   },
   token_PhoneBar: {
     buy: "Buy",
-    sell: "Sell"
+    sell: "Sell",
+    tradeThisToken: "Trade this token"
   },
   token_TokenFigures: {
     inThePool: "In the pool",
-    and: "<t0>{v0}</t0> and <t1>{v1}</t1>{v2}"
+    and: "<t0>{v0}</t0> and <t1>{v1}</t1>{v2}",
+    unknown: "Unknown",
+    feesForHolders24h: "Fees for holders, 24h"
   },
   token_TokenHero: {
     postOnX: "Post on X",
@@ -533,16 +933,21 @@ export const zhCN: Messages = {
     recentTrades: "Recent trades",
     value: "Value",
     trader: "Trader",
-    timeAndTransaction: "Time and transaction"
+    timeAndTransaction: "Time and transaction",
+    loadingTrades: "Loading trades…",
+    noRecentTrades: "No recent trades."
   },
   token_TopHolders: {
-    topHoldersTop10Hold: "Top holders<t0>Top 10 hold {v0}%, without the pool</t0>"
+    topHoldersTop10Hold: "Top holders<t0>Top 10 hold {v0}%, without the pool</t0>",
+    loadingHolders: "Loading holders…",
+    noHolderBalancesFound: "No holder balances found."
   },
   token_TradeFlowBar: {
     boughtAndSold: "Bought and sold<t0>{v0}{v1}</t0>",
     bought: "Bought",
     in: "in {v0}",
-    sold: "Sold"
+    sold: "Sold",
+    theLastTrade: "The last trade"
   },
   token_TradePanel: {
     youHave: "You have {v0}",
@@ -557,7 +962,22 @@ export const zhCN: Messages = {
     customSlippagePercent: "Custom slippage percent",
     slippageMustBeBetweenAnd: "Slippage must be between {v0}% and {v1}%.",
     atYouCouldGetMuch: "At {v0}% you could get much less than shown.",
-    stopWaiting: "Stop waiting"
+    stopWaiting: "Stop waiting",
+    buy: "Buy ",
+    sell: "Sell ",
+    openingSignIn: "Opening sign-in…",
+    buyOrSell: "Buy or sell",
+    payWith: "Pay with",
+    getPaidIn: "Get paid in",
+    payWithOkb: "Pay with OKB",
+    getOkb: "Get OKB",
+    payWith2: "Pay with ",
+    get: "Get ",
+    youPay: "You pay",
+    youSell: "You sell",
+    quickAmounts: "Quick amounts",
+    thisIsTakingLongerThan: "This is taking longer than usual.",
+    nothingHappensUntilYouAnswer: "Nothing happens until you answer in your wallet. Can't see the request? Open the wallet app or extension."
   },
   token_TradeTab: {
     marketCapEach: "<t0>{v0}</t0> market cap, <t1>{v1}</t1> each",
@@ -567,6 +987,126 @@ export const zhCN: Messages = {
     thereIsNothingToTrade: "There is nothing to trade yet",
     everyTokenLaunchedOnOkpad: "Every token launched on OKPad can be bought and sold here within seconds. No one has launched one yet, so yours would be the first on this page.",
     tokensCanTBeLoaded: "Tokens can't be loaded right now",
-    xLayerIsnTAnswering: "X Layer isn't answering. This page keeps trying, or you can try again now."
+    xLayerIsnTAnswering: "X Layer isn't answering. This page keeps trying, or you can try again now.",
+    searchTokensToTrade: "Search tokens to trade"
+  },
+  layout: {
+  },
+  privacy_page: {
+    summary: "Summary",
+    okpadDoesNotRequireAn: "OKPad does not require an account to browse, and it does not ask for your name, government ID, or payment card. Most information OKPad works with is either public on-chain data or settings stored only in your own browser.",
+    whenYouConnectAWallet: "When you connect a wallet, the interface reads your public wallet address to show balances and prepare transactions. Launches, trades, claims, and transfers are recorded publicly on X Layer and can be seen by anyone. OKPad cannot delete or change on-chain data.",
+    walletAndSignInProviders: "Wallet and sign-in providers",
+    okpadUsesPrivyToOffer: "OKPad uses Privy to offer sign-in with a browser wallet, email, a passkey, or X, and to create an embedded wallet for users who sign in without one. If you choose one of these options, Privy processes the related sign-in information under its own privacy policy. OKPad never receives your private keys.",
+    informationStoredInYourBrowser: "Information stored in your browser",
+    okpadSavesAFewPreferences: "OKPad saves a few preferences in your browser's local storage so the interface remembers them:",
+    yourWatchlistOfTokens: "Your watchlist of tokens.",
+    yourWalletConnectionPreferenceSuch: "Your wallet connection preference, such as the wallet you last used.",
+    aReferrerAddressIfYou: "A referrer address, if you arrived through a referral link, and your own referral code if you made one.",
+    aLaunchYouStartedBut: "A launch you started but did not finish, so you can pick it up again.",
+    profileDetailsYouChooseTo: "Profile details you choose to save, such as a display name, bio, and social handles.",
+    thisInformationStaysOnYour: "This information stays on your device. You can remove it at any time by clearing site data for okpad.family in your browser.",
+    comments: "Comments",
+    ifYouPostAComment: "If you post a comment on a token page, you sign it with your wallet. The comment text, your public wallet address, and the token address are stored so other visitors can read the thread. Do not include personal information in comments.",
+    imagesReportsAndReferralCodes: "Images, reports and referral codes",
+    ifYouUploadArtworkFor: "If you upload artwork for a token, the image is stored and anyone can see it. OKPad re-saves it and gives it a new address.",
+    ifYouReportAToken: "If you report a token, the report is stored with a scrambled code made from your IP address, used only to limit repeat reports. The IP address itself is not saved with the report.",
+    ifYouChooseACustom: "If you choose a custom referral code, the code and your public wallet address are stored so the code can be looked up. Referrals are not active yet.",
+    technicalData: "Technical data",
+    likeMostWebsitesTheHosting: "Like most websites, the hosting and network providers that serve OKPad may process technical data such as IP address, browser type, and request times to deliver the site and protect it from abuse. When the interface reads balances or prices, your browser or the OKPad servers send requests to X Layer RPC providers, which receive those requests.",
+    thirdPartyLinks: "Third-party links",
+    sharing: "Sharing",
+    okpadDoesNotSellPersonal: "OKPad does not sell personal information. Information is shared only with the service providers needed to run the interface, as described above, or when required by law.",
+    changesAndContact: "Changes and contact",
+    thisPolicyMayBeUpdated: "This policy may be updated from time to time. The date at the top shows the latest version. Questions can be sent to OKPad on X at @okpadfamily.",
+    privacyPolicy: "Privacy Policy",
+    december292026: "December 29, 2026",
+    thisPolicyExplainsWhatInformation: "This policy explains what information OKPad handles when you use okpad.family, and what stays on your device.",
+    termsOfUse: "Terms of Use"
+  },
+  terms_page: {
+    theInterface: "The interface",
+    okpadOkpadFamilyIsA: "OKPad (okpad.family) is a software interface for interacting with smart contracts deployed on X Layer. It lets you launch tokens into locked Uniswap V3 liquidity and trade them from your own wallet.",
+    okpadIsNonCustodialIt: "OKPad is non-custodial. It does not hold your funds or private keys, and it never signs or sends a transaction for you. Every launch, trade, and claim is prepared in your browser and must be reviewed and approved in your wallet.",
+    whoCanUseOkpad: "Who can use OKPad",
+    risk: "Risk",
+    tokensShownOnOkpadAre: "Tokens shown on OKPad are created by third parties. OKPad does not review, endorse, or guarantee any token, and a listing is not a recommendation.",
+    tokensCanBeVolatileAnd: "Tokens can be volatile and can lose all of their value.",
+    blockchainTransactionsAreIrreversibleA: "Blockchain transactions are irreversible. A transaction that is confirmed on X Layer cannot be cancelled or refunded by OKPad.",
+    smartContractsCanContainBugs: "Smart contracts can contain bugs or behave unexpectedly, even after testing and review.",
+    noAdvice: "No advice",
+    nothingOnOkpadIsFinancial: "Nothing on OKPad is financial, investment, legal, or tax advice. Market data, charts, and rankings are shown for information only and may be delayed or incomplete. Make your own decisions and do your own research.",
+    fees: "Fees",
+    launchesAndTradesCanInclude: "Launches and trades can include network gas fees paid to X Layer, Uniswap V3 pool fees, a launch fee, and protocol fees set by the smart contracts. The interface shows estimated amounts before you sign. The final amounts are whatever the contracts and network settle on-chain.",
+    yourWallet: "Your wallet",
+    youAreResponsibleForKeeping: "You are responsible for keeping your wallet, keys, and sign-in methods secure. OKPad cannot recover a lost wallet, reverse a transfer, or restore access to funds.",
+    userContent: "User content",
+    tokenNamesImagesDescriptionsLinks: "Token names, images, descriptions, links, and comments are submitted by users. You are responsible for what you post. Do not post unlawful, misleading, infringing, or abusive content. OKPad may hide or remove content from the interface, but content recorded on-chain cannot be changed.",
+    acceptableUse: "Acceptable use",
+    doNotUseOkpadTo: "Do not use OKPad to break the law, launder money, or evade sanctions.",
+    doNotInterfereWithThe: "Do not interfere with the interface, its servers, or the smart contracts, or try to access them in ways that are not intended.",
+    doNotImpersonateOthersOr: "Do not impersonate others or use OKPad to deceive or defraud anyone.",
+    availability: "Availability",
+    theInterfaceIsProvidedAs: "The interface is provided \"as is\" and \"as available\". It may be unavailable, slow, or show outdated information. The smart contracts on X Layer remain the source of truth, and you can interact with them directly without this interface.",
+    limitationOfLiability: "Limitation of liability",
+    toTheFullestExtentPermitted: "To the fullest extent permitted by law, OKPad and its contributors are not liable for any loss arising from your use of the interface, including lost funds, lost tokens, failed or mispriced transactions, or reliance on information shown on the site.",
+    openSource: "Open source",
+    theOkpadCodeIsPublished: "The OKPad code is published on GitHub under the MIT License. The license covers the code. The OKPad name and logo may not be used in a way that suggests endorsement.",
+    theseTermsMayBeUpdated: "These terms may be updated from time to time. The date at the top shows the latest version. Continued use of OKPad after a change means you accept the updated terms. Questions can be sent to OKPad on X at @okpadfamily.",
+    theseTermsApplyWhenYou: "These terms apply when you use the OKPad website and interface. Please read them before launching or trading a token."
+  },
+  CopycatWarning: {
+    thisLooksLikeACopy: "This looks like a copy of another token",
+    possibleCopycatToken: "Possible copycat token"
+  },
+  PrivyBridge: {
+    connectToOkpad: "Connect to OKPad"
+  },
+  ProfileView: {
+    couldNotSaveProfile: "Could not save profile.",
+    creatorFees: "Creator fees",
+    collectingAndClaiming: "Collecting and claiming…",
+    collectAndClaim: "Collect and claim"
+  },
+  SiteNotice: {
+    launchingAndBuyingArePaused: "Launching and buying are paused.",
+    launchingIsPaused: "Launching is paused.",
+    buyingIsPaused: "Buying is paused."
+  },
+  TokenAvatar: {
+    tkn: "TKN",
+    n02px10pxRgba0: "0 2px 10px rgba(0,0,0,0.45)",
+    n01px2pxRgba0: "0 1px 2px rgba(0,0,0,0.65)"
+  },
+  WatchButton: {
+    remove: "Remove ",
+    add: "Add ",
+    fromWatchlist: " from watchlist",
+    toWatchlist: " to watchlist"
+  },
+  home_LaunchSteps: {
+    connectAWallet: "Connect a wallet",
+    okxWalletMetamaskOrAny: "OKX Wallet, MetaMask, or any EVM wallet with OKB on X Layer.",
+    pickArtworkAndPair: "Pick artwork and pair",
+    pairWithOkbAStablecoin: "Pair with OKB, a stablecoin, or a wrapped stock. Turn on holder rewards if you want.",
+    confirmLaunch: "Confirm launch",
+    noTokensYetLaunchThe: "No tokens yet. Launch the first one in three steps.",
+    launchYourOwnInThree: "Launch your own in three steps"
+  },
+  launch_LinkFields: {
+    xLink: "X link",
+    yournameOrXComYourname: "@yourname or x.com/yourname",
+    yournameOrTMeYourname: "@yourname or t.me/yourname",
+    website: "Website"
+  },
+  launch_StepToken: {
+    nightMarket: "Night Market",
+    night: "NIGHT",
+    whatIsItAndWhy: "What is it, and why should someone care?"
+  },
+  profile_NoProfile: {
+    yourProfile: "Your profile",
+    checkThatTheWholeAddress: "Check that the whole address was copied: 0x followed by 40 letters and numbers.",
+    connectYourWalletToSee: "Connect your wallet to see the tokens you launched, what you hold and the fees you can claim."
   }
 };

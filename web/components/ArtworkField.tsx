@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
@@ -54,6 +56,7 @@ export function ArtworkField({
   inputRef?: (el: HTMLElement | null) => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
+  const { tx } = useLocale();
   const [mode, setMode] = useState<Mode>("checking");
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
@@ -105,7 +108,7 @@ export function ArtworkField({
     try {
       const blob = await compressImage(file);
       const res = await fetch("/api/artwork", {
-        method: "POST",
+        method: en.ArtworkField.post,
         headers: { "Content-Type": blob.type || "application/octet-stream" },
         body: blob,
       });
@@ -114,11 +117,11 @@ export function ArtworkField({
         setMode("link");
         throw new Error("Image uploads aren't available right now. Paste an image link instead.");
       }
-      if (!res.ok || !data.url) throw new Error(data.error || "The image couldn't be uploaded. Try again.");
+      if (!res.ok || !data.url) throw new Error(data.error || tx(en.ArtworkField.theImageCouldnTBe));
       setLocalPreview(blob);
       onChange(data.url);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "The image couldn't be uploaded. Try again.");
+      setLocalError(err instanceof Error ? err.message : tx(en.ArtworkField.theImageCouldnTBe));
     } finally {
       setBusyState(false);
       if (fileInput.current) fileInput.current.value = "";
@@ -173,7 +176,7 @@ export function ArtworkField({
       {value ? (
         <div className={"mt-1 flex items-center gap-3 rounded-xl border px-3 py-2 " + border}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shownPreview} alt="Token image preview" className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover" />
+          <img src={shownPreview} alt={tx(en.ArtworkField.tokenImagePreview)} className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover" />
           <div className="min-w-0 flex-1 text-sm text-ink"><T k="ArtworkField.imageAdded" /></div>
           <button
             ref={(el) => inputRef?.(el)}
@@ -218,7 +221,7 @@ export function ArtworkField({
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="block text-sm text-ink">{busy ? "Uploading image…" : "Choose an image, or drag one here"}</span>
+            <span className="block text-sm text-ink">{busy ? tx(en.ArtworkField.uploadingImage) : tx(en.ArtworkField.chooseAnImageOrDrag)}</span>
             <span id="launch-image-help" className="mt-0.5 block text-xs text-mute"><T k="ArtworkField.pngJpgWebpOrGif" /></span>
           </span>
         </button>

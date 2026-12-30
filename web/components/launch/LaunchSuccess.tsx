@@ -9,8 +9,11 @@ import { shareOnXUrl } from "@/lib/launchForm";
 import { linkButton, quietButton } from "./fields";
 import type { LaunchedToken } from "./useLaunchForm";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function LaunchSuccess({ result, explorer, onAgain }: { result: LaunchedToken; explorer: string; onAgain: () => void }) {
+  const { tx } = useLocale();
   const heading = useRef<HTMLHeadingElement | null>(null);
   const { address, hash, name, symbol, image } = result;
 
@@ -24,7 +27,7 @@ export function LaunchSuccess({ result, explorer, onAgain }: { result: LaunchedT
       <TokenAvatar symbol={symbol} address={address ?? undefined} image={image} size={88} />
       <h2 ref={heading} tabIndex={-1} className="mt-5 font-display text-2xl font-semibold tracking-tight text-white outline-none [overflow-wrap:anywhere] sm:text-3xl"><T k="launch_LaunchSuccess.isLive" vars={{ v0: name }} /></h2>
       <p className="mt-2 text-sm leading-relaxed text-mute">
-        {address ? "Anyone can trade it now. Share the address below so people buy the right token." : "X Layer confirmed the launch. Your token will show up on Explore in a moment."}
+        {address ? tx(en.launch_LaunchSuccess.anyoneCanTradeItNow) : tx(en.launch_LaunchSuccess.xLayerConfirmedTheLaunch)}
       </p>
 
       {address ? (
@@ -32,7 +35,7 @@ export function LaunchSuccess({ result, explorer, onAgain }: { result: LaunchedT
           <div className="mt-5 rounded-lg border border-white/[0.12] p-3.5">
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm text-mute"><T k="launch_LaunchSuccess.tokenAddress" /></span>
-              <CopyAddressButton address={address} label="Copy address" className={quietButton + " shrink-0"} />
+              <CopyAddressButton address={address} label={tx(en.WalletControls.copyAddress)} className={quietButton + " shrink-0"} />
             </div>
             <div className="mt-2 break-all font-mono text-sm text-ink" data-testid="launch-token-address">
               {address}

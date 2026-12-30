@@ -5,9 +5,12 @@ import { createPortal } from "react-dom";
 import { useWalletSession } from "@/components/WalletSession";
 import { WALLET_OPTIONS, matchWalletId, type DetectedProvider, type WalletId } from "@/lib/wallet";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Wallet picker for sites that run without Privy. */
 export default function ConnectModal({ onClose }: { onClose: () => void }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const pageUrl = typeof window === "undefined" ? "https://okpad.family" : window.location.origin + window.location.pathname;
   const detectedById = useMemo(() => {
@@ -69,7 +72,7 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
-      aria-label="Connect Wallet"
+      aria-label={tx(en.ConnectModal.connectWallet)}
       onClick={onClose}
     >
       <div

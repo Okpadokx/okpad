@@ -14,6 +14,8 @@ import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import type { TradeSide } from "@/lib/tradeChecks";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const MAX_ROWS = 40;
 const NO_SETS = { watchlist: [], dividends: new Set<string>() };
@@ -41,6 +43,7 @@ export function TradeTab({
   onLaunch: () => void;
   onRetry: () => void;
 }) {
+  const { tx } = useLocale();
   const [side, setSide] = useState<TradeSide>("buy");
   const [query, setQuery] = useState("");
   /** Phones show the list only while someone is choosing. */
@@ -62,7 +65,7 @@ export function TradeTab({
 
   return (
     <div className="mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] items-start gap-6 pt-1 sm:pt-4 md:grid-cols-[minmax(0,1fr)_380px] md:gap-8">
-      <section aria-label="Trade" className="panel min-w-0 rounded-2xl p-4 md:col-start-2 md:row-start-1">
+      <section aria-label={tx(en.home_TokenTable.trade)} className="panel min-w-0 rounded-2xl p-4 md:col-start-2 md:row-start-1">
         <div className="mb-4 flex items-center gap-3">
           <TokenArtwork address={token.address} image={parseMetadata(token.metadataURI).image} eager className="w-12 shrink-0 rounded-lg" />
           <div className="min-w-0 flex-1">
@@ -78,7 +81,7 @@ export function TradeTab({
             className="tap shrink-0 rounded-lg border border-line px-3 text-[13px] text-ink hover:border-white/25 md:hidden"
             onClick={() => setChoosing((open) => !open)}
           >
-            {choosing ? "Close" : "Change"}
+            {choosing ? tx(en.CommandJump.close) : tx(en.ArtworkField.change)}
           </button>
         </div>
         <div id="trade-token-list" className={choosing ? "mb-4 md:hidden" : "hidden"}>
@@ -89,7 +92,7 @@ export function TradeTab({
           <Link href={`/token/${token.address}`} className="text-cobalt hover:underline"><T k="token_TradeTab.chartHoldersAndTradesFor" vars={{ v0: token.symbol }} /></Link>
         </p>
       </section>
-      <section aria-label="Tokens" className="hidden min-w-0 md:col-start-1 md:row-start-1 md:block">
+      <section aria-label={tx(en.home_HomeView.tokens)} className="hidden min-w-0 md:col-start-1 md:row-start-1 md:block">
         <TokenPicker {...picker} />
       </section>
     </div>
@@ -109,14 +112,15 @@ function TokenPicker({
   selected: string;
   onPick: (address: Address) => void;
 }) {
+  const { tx } = useLocale();
   return (
     <>
       <input
         type="search"
-        aria-label="Search tokens to trade"
+        aria-label={tx(en.token_TradeTab.searchTokensToTrade)}
         autoComplete="off"
         spellCheck={false}
-        placeholder="Name, ticker or address"
+        placeholder={tx(en.home_FeedToolbar.nameTickerOrAddress)}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         className="tap w-full rounded-lg border border-white/15 px-3 text-sm text-ink"

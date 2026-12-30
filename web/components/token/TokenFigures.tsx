@@ -1,8 +1,12 @@
+"use client";
+
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 import { formatUsdVolume, volumeText } from "@/lib/format";
 import type { PoolReserves } from "@/lib/poolReserves";
 import { creatorFeeOnVolume } from "@/lib/tradeFlow";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Volume, trades, holders and creator earnings under the chart. */
 export function TokenFigures({
@@ -25,6 +29,7 @@ export function TokenFigures({
   paysHolders: boolean;
   pool: PoolReserves | null;
 }) {
+  const { tx } = useLocale();
   const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee, estimated from volume`;
   const trades = txns24h.buys + txns24h.sells;
   return (
@@ -33,12 +38,12 @@ export function TokenFigures({
       <Figure term="24h trades" value={String(trades) + (partial24h ? "+" : "")} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
       <Figure
         term="Holders"
-        value={holderCount === null ? "Unknown" : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}
+        value={holderCount === null ? tx(en.token_TokenFigures.unknown) : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}
         note={holderCount === null ? undefined : holderCountComplete ? `Top 10 hold ${top10Pct}%` : `Found so far. Top 10 hold ${top10Pct}%`}
       />
       <Figure
-        term={paysHolders ? "Fees for holders, 24h" : "Creator earned, 24h"}
-        value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : "Unknown"}
+        term={paysHolders ? tx(en.token_TokenFigures.feesForHolders24h) : tx(en.leaderboard_LeaderboardView.creatorEarned24h)}
+        value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : tx(en.token_TokenFigures.unknown)}
         note={share}
       />
       {pool ? (

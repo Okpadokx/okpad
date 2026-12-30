@@ -13,6 +13,8 @@ import { readTelemetry } from "@/lib/rpc";
 import { linkButton } from "./fields";
 import type { LaunchFormState } from "./useLaunchForm";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -52,6 +54,7 @@ export function StepReview({
   usdPrices: Record<string, number>;
   hasCustomAddress: boolean;
 }) {
+  const { tx } = useLocale();
   const { form, goTo } = launch;
   const active = launch.step === "review";
   const quote = quoteFor(form);
@@ -82,27 +85,27 @@ export function StepReview({
 
   return (
     <div className="grid gap-7">
-      <Section title="What you pay">
+      <Section title={tx(en.launch_StepReview.whatYouPay)}>
         <dl className="mt-2 rounded-lg border border-white/[0.12] px-3.5" data-testid="launch-cost">
-          <Row label="Launch fee">
+          <Row label={tx(en.home_HomeIntro.launchFee)}>
             <span className="tabular"><T k="WalletControls.okb2" vars={{ v0: formatEther(cost.feeOkb) }} /></span>
           </Row>
           {cost.buyAmount > 0n ? (
-            <Row label="Your first buy">
+            <Row label={tx(en.docs_page.yourFirstBuy)}>
               <span className="tabular">
                 {formatUnits(cost.buyAmount, quote.kind === "okb" ? 18 : quote.decimals)} {quote.symbol}
               </span>
               <span className="block text-mute"><T k="launch_StepReview.ofTheSupply" vars={{ v0: formatShare(firstBuyShare(cost.buyAmount, preset.amount)) }} /></span>
             </Row>
           ) : null}
-          <Row label="Network gas">
+          <Row label={tx(en.launch_StepReview.networkGas)}>
             {gasPrice !== null ? (
               <span className="tabular"><T k="launch_StepReview.upToOkb" vars={{ v0: formatDexNumber(Number(formatEther(gasPrice * LAUNCH_GAS_CAP)), 6) }} /></span>
             ) : (
-              "Shown in your wallet"
+              tx(en.launch_StepReview.shownInYourWallet)
             )}
           </Row>
-          <Row label="Total before gas">
+          <Row label={tx(en.launch_StepReview.totalBeforeGas)}>
             <span className="tabular font-semibold" data-testid="launch-total"><T k="launch_StepReview.okb" vars={{ v0: formatEther(cost.totalOkb), v1: buysWithOther ? " + " + formatUnits(cost.buyAmount, quote.decimals) + " " + quote.symbol : "" }} /></span>
             {buysWithOther ? null : usd(cost.totalOkb, "OKB")}
           </Row>
@@ -110,42 +113,42 @@ export function StepReview({
         {buysWithOther ? <p className="mt-2 text-sm text-mute"><T k="launch_StepReview.yourWalletWillAskYou" vars={{ v0: quote.symbol }} /></p> : null}
       </Section>
 
-      <Section title="Token" onEdit={edit("token")}>
+      <Section title={tx(en.ReferralsPanel.token)} onEdit={edit("token")}>
         <dl className="mt-1">
-          <Row label="Name">{form.name}</Row>
-          <Row label="Ticker">{form.symbol}</Row>
-          <Row label="Artwork">{form.image ? "Added" : "None. A badge with your ticker is shown."}</Row>
-          <Row label="Description">{form.description.trim() || "None"}</Row>
+          <Row label={tx(en.profile_ProfileEditor.name)}>{form.name}</Row>
+          <Row label={tx(en.launch_StepReview.ticker)}>{form.symbol}</Row>
+          <Row label={tx(en.launch_StepReview.artwork)}>{form.image ? tx(en.launch_StepReview.added) : tx(en.launch_StepReview.noneABadgeWithYour)}</Row>
+          <Row label={tx(en.launch_StepReview.description)}>{form.description.trim() || tx(en.launch_StepReview.none)}</Row>
         </dl>
       </Section>
 
-      <Section title="Market" onEdit={edit("market")}>
+      <Section title={tx(en.launch_StepReview.market)} onEdit={edit("market")}>
         <dl className="mt-1">
-          <Row label="Pair">{pairCode(quote) === quote.symbol ? quote.symbol : pairCode(quote) + " (" + quote.symbol + ")"}</Row>
-          <Row label="Starting market cap">
+          <Row label={tx(en.launch_PairPicker.pair)}>{pairCode(quote) === quote.symbol ? quote.symbol : pairCode(quote) + " (" + quote.symbol + ")"}</Row>
+          <Row label={tx(en.launch_StepMarket.startingMarketCap)}>
             <span className="tabular">{startingMcLabel(quote, preset.amount, usdPrices[quote.id] ?? 0)}</span>
           </Row>
         </dl>
       </Section>
 
-      <Section title="Fees and links" onEdit={edit("fees")}>
+      <Section title={tx(en.launch_StepReview.feesAndLinks)} onEdit={edit("fees")}>
         <dl className="mt-1">
-          <Row label="Creator fees">
+          <Row label={tx(en.ProfileView.creatorFees)}>
             {form.feeTarget === "holders" ? (
-              "Token holders"
+              tx(en.launch_StepFees.tokenHolders)
             ) : form.feeTarget === "other" ? (
               <span className="font-mono text-[13px]">{form.feeRecipient}</span>
             ) : account ? (
               "Your wallet, " + pillAddr(account)
             ) : (
-              "The wallet you connect"
+              tx(en.launch_StepReview.theWalletYouConnect)
             )}
           </Row>
-          <Row label="Extra tax">{form.taxBps / 100}%</Row>
-          <Row label="X">{withoutScheme(form.twitter.trim()) || "None"}</Row>
-          <Row label="Telegram">{withoutScheme(form.telegram.trim()) || "None"}</Row>
-          <Row label="Website">{withoutScheme(form.website.trim()) || "None"}</Row>
-          {hasCustomAddress ? <Row label="Token address"><T k="launch_StepReview.customEnding" /></Row> : null}
+          <Row label={tx(en.launch_StepReview.extraTax)}>{form.taxBps / 100}%</Row>
+          <Row label="X">{withoutScheme(form.twitter.trim()) || tx(en.launch_StepReview.none)}</Row>
+          <Row label={tx(en.profile_ProfileEditor.telegram)}>{withoutScheme(form.telegram.trim()) || tx(en.launch_StepReview.none)}</Row>
+          <Row label={tx(en.launch_LinkFields.website)}>{withoutScheme(form.website.trim()) || tx(en.launch_StepReview.none)}</Row>
+          {hasCustomAddress ? <Row label={tx(en.launch_LaunchSuccess.tokenAddress)}><T k="launch_StepReview.customEnding" /></Row> : null}
         </dl>
       </Section>
 

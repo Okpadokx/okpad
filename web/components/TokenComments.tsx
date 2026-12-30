@@ -14,6 +14,8 @@ import {
 import { shortAddr } from "@/lib/format";
 import { signOkpadMessage } from "@/lib/txGuard";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 function randomNonce(): string {
   const bytes = new Uint8Array(16);
@@ -30,6 +32,7 @@ function formatCommentTime(ts: number): string {
 }
 
 export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [comments, setComments] = useState<TokenComment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,7 +100,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       const signature = await signOkpadMessage(wallet.walletClient, wallet.account, message);
 
       const res = await fetch("/api/comments", {
-        method: "POST",
+        method: en.ArtworkField.post,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tokenAddress,
@@ -111,7 +114,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
 
       const data = (await res.json()) as { comment?: TokenComment; error?: string };
       if (!res.ok || !data.comment) {
-        setError(data.error || "Failed to post signed comment.");
+        setError(data.error || tx(en.TokenComments.failedToPostSignedComment));
         return;
       }
 
@@ -125,11 +128,11 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
   }
 
   return (
-    <section className="panel rounded-2xl p-4" aria-label="Token comments and theses">
+    <section className="panel rounded-2xl p-4" aria-label={tx(en.TokenComments.tokenCommentsAndTheses)}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className="font-display text-sm font-semibold text-ink"><T k="TokenComments.commentsAmpTheses" /></h2>
         <span className="tabular text-xs text-mute">
-          {comments.length} {comments.length === 1 ? "signed post" : "signed posts"}
+          {comments.length} {comments.length === 1 ? tx(en.TokenComments.signedPost) : tx(en.TokenComments.signedPosts)}
         </span>
       </div>
 
@@ -142,8 +145,8 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
           disabled={submitting}
           placeholder={
             wallet.account
-              ? "Share a thesis or note (signed with your wallet, plain text only)..."
-              : "Connect your wallet to sign and post a thesis..."
+              ? tx(en.TokenComments.shareAThesisOrNote)
+              : tx(en.TokenComments.connectYourWalletToSign)
           }
           className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
         />
@@ -155,7 +158,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
               disabled={submitting}
               className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? "Signing..." : "Sign & Post"}
+              {submitting ? tx(en.TokenComments.signing) : tx(en.TokenComments.signPost)}
             </button>
           ) : (
             <button

@@ -21,6 +21,8 @@ import { getPublicClient, readCreatorFees, readCreatorQuoteFees, readLaunchpadSt
 import { suiteForToken } from "@/lib/suites";
 import { assertSelectedChain, type EthereumProvider } from "@/lib/wallet";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** With no token on the site there is nothing to check. */
 const NO_DIVIDENDS: DividendRead = { rows: [], paying: new Set(), failed: false };
@@ -51,6 +53,7 @@ export function EarnView({
   onDone: () => void;
   onLaunch: () => void;
 }) {
+  const { tx } = useLocale();
   const session = useWalletSession();
   // Internal pre-launch verification tokens are not listed publicly; claiming and collecting still cover them.
   const listed = useMemo(() => visibleExploreTokens(tokens), [tokens]);
@@ -159,7 +162,7 @@ export function EarnView({
       report(
         parkedCount > 0
           ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) are parked until the 60s pool TWAP window is available (or chunked under TWAP protection)."
-          : syncedEarlyMessage ?? "Pool fees collected.", "success");
+          : syncedEarlyMessage ?? tx(en.earn_EarnView.poolFeesCollected), "success");
       finished();
     } catch (err) {
       report(plainCollectError(err, collected, "Collecting fees failed. Try again."), "error");
@@ -212,7 +215,7 @@ export function EarnView({
   if (!account) return <EarnIntro onConnect={session.openLogin} />;
 
   const claimable = [
-    ...(creatorClaim.total > 0n ? [{ symbol: "OKB", decimals: 18, amount: creatorClaim.total }] : []),
+    ...(creatorClaim.total > 0n ? [{ symbol: en.HolderDividendsPanel.okb, decimals: 18, amount: creatorClaim.total }] : []),
     ...combineQuoteFees(quoteFees?.rows ?? []),
   ];
   const readFailed = creatorClaim.failed || Boolean(quoteFees?.failed);
@@ -237,7 +240,7 @@ export function EarnView({
               className={(nothing ? ghostButton : primaryButton) + " flex-1 sm:flex-none"}
               onClick={() => void claim()}
             >
-              {earnBusy === "claim" ? "Claiming…" : "Claim to wallet"}
+              {earnBusy === "claim" ? tx(en.earn_DividendList.claiming) : tx(en.earn_EarnView.claimToWallet)}
             </button>
           )}
           <button
@@ -248,7 +251,7 @@ export function EarnView({
             className={(nothing && !newcomer ? primaryButton : ghostButton) + " flex-1 sm:flex-none"}
             onClick={() => void collect()}
           >
-            {earnBusy === "collect" ? "Collecting…" : "Collect from pools"}
+            {earnBusy === "collect" ? tx(en.earn_EarnView.collecting) : tx(en.earn_EarnView.collectFromPools)}
           </button>
         </div>
         <div className="md:col-span-2 md:-mt-2">

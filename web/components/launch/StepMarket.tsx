@@ -9,6 +9,8 @@ import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { PairPicker } from "./PairPicker";
 import type { LaunchFormState } from "./useLaunchForm";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const QUICK_OKB = ["0.1", "0.5", "1"];
 
@@ -23,6 +25,7 @@ export function StepMarket({
   account: string | null;
   okbBalance: bigint;
 }) {
+  const { tx } = useLocale();
   const { form, errors, update, check } = launch;
   const quote = quoteFor(form);
   const usd = usdPrices[quote.id] ?? 0;
@@ -40,7 +43,7 @@ export function StepMarket({
         onChange={(quoteId) => update({ quoteId, preset: 0, devBuy: "" })}
       />
 
-      <ChoiceGroup legend="Starting market cap" hint="The value of all 1 billion tokens at the opening price. A higher start means each buyer gets fewer tokens.">
+      <ChoiceGroup legend={tx(en.launch_StepMarket.startingMarketCap)} hint={tx(en.launch_StepMarket.theValueOfAll1)}>
         <div className="grid grid-cols-3 gap-2">
           {quote.presets.map((item) => {
             const label = startingMcLabel(quote, item.amount, usd);
@@ -48,7 +51,7 @@ export function StepMarket({
             return (
               <label key={item.id} data-testid="launch-preset" className={tileClass(form.preset === item.id) + " min-w-0 px-3 py-2.5"}>
                 <input type="radio" name="launch-preset" className="sr-only" checked={form.preset === item.id} onChange={() => update({ preset: item.id })} />
-                <span className="tabular block text-sm font-medium text-ink">{label}</span>
+                <span className="tabular block text-sm font-medium text-ink">{tx(label)}</span>
                 {label !== amount ? <span className="mt-0.5 block text-xs text-mute [overflow-wrap:anywhere]">{amount}</span> : null}
               </label>
             );
@@ -58,17 +61,17 @@ export function StepMarket({
 
       <Field
         id="launch-dev-buy"
-        label="Your first buy"
+        label={tx(en.docs_page.yourFirstBuy)}
         optional
         error={errors.devBuy}
         aside={account && quote.kind === "okb" ? "You have " + formatOkb(okbBalance) + " OKB" : null}
         hint={
           short ? (
-            "That plus the launch fee is more OKB than this wallet holds."
+            tx(en.launch_StepMarket.thatPlusTheLaunchFee)
           ) : share > 0 ? (
             <><T k="launch_StepMarket.getsYouOfTheSupply" vars={{ v0: formatShare(share) }} /></>
           ) : (
-            "Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip."
+            tx(en.launch_StepMarket.buySomeOfYourOwn)
           )
         }
       >

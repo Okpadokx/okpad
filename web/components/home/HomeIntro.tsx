@@ -1,8 +1,12 @@
+"use client";
+
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
 import { CREATOR_BPS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { QUOTE_ASSETS } from "@/lib/quotes";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Short plain-English header above the feed: what the site is, the facts that matter, and a prominent launch button. */
 export function HomeIntro({
@@ -14,9 +18,10 @@ export function HomeIntro({
   launchFee: bigint | null;
   onLaunch: (() => void) | null;
 }) {
+  const { tx } = useLocale();
   return (
     <section
-      aria-label="About OKPad"
+      aria-label={tx(en.home_HomeIntro.aboutOkpad)}
       className="flex items-center justify-between gap-3 border-b border-line pb-3 pt-1 sm:items-end sm:gap-6 sm:pb-6 sm:pt-4"
     >
       <div className="min-w-0">

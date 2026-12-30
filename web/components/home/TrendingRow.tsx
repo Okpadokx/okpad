@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "@/components/LocaleLink";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
@@ -7,6 +9,8 @@ import { formatUsdVolume } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Top movers of the last 24 hours styled as metallic graded collectible slabs. */
 export function TrendingRow({
@@ -16,6 +20,7 @@ export function TrendingRow({
   tokens: TokenRow[];
   sparks?: Record<string, number[]>;
 }) {
+  const { tx } = useLocale();
   if (tokens.length === 0) return null;
   const top = tokens.slice(0, 3);
   return (
@@ -33,7 +38,7 @@ export function TrendingRow({
                 <span className="slab-plate flex items-center justify-between border-b border-paper px-2.5 py-1 font-mono text-[10px] font-bold sm:px-3 sm:py-1.5 sm:text-[11px]">
                   <span className="truncate"><T k="home_TrendingRow.n0Pair" vars={{ v0: idx + 1, v1: token.quoteSymbol }} /></span>
                   <span className="shrink-0 pl-2">
-                    {token.volume24hUsd > 0 ? `${formatUsdVolume(token.volume24hUsd)} vol` : "LP locked"}
+                    {token.volume24hUsd > 0 ? `${formatUsdVolume(token.volume24hUsd)} vol` : tx(en.home_TrendingRow.lpLocked)}
                   </span>
                 </span>
                 <span className="grid grid-cols-[68px_minmax(0,1fr)] items-center gap-2.5 p-2.5 sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-3.5 sm:p-3">
@@ -56,7 +61,7 @@ export function TrendingRow({
                     </span>
                     {spark ? <Sparkline values={spark} className="mt-1.5 h-4 w-full sm:h-5" /> : null}
                     <span className="mt-1.5 hidden justify-between text-[11px] text-mute sm:flex">
-                      <span>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax` : "0% tax"}</span>
+                      <span>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax` : tx(en.home_TrendingRow.n0Tax)}</span>
                       <TokenAge createdAt={token.createdAt} />
                     </span>
                   </span>

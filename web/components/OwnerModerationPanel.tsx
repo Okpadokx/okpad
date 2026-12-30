@@ -8,6 +8,8 @@ import { buildModerationMessage, MODERATION_OWNER, type ModerationAction, type O
 import { MAX_NOTICE_LENGTH, NO_CONTROL, parseSiteControl, siteControlDetail, type SiteControl } from "@/lib/siteControl";
 import { signOkpadMessage } from "@/lib/txGuard";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 type Report = { id: string; tokenAddress: string; reason: string; details: string; reporter: string | null; createdAt: number };
 
@@ -19,6 +21,7 @@ function nonce(): string {
 
 /** Owner-only page: review reports and hide or unhide tokens. Every action is signed by the owner wallet. */
 export function OwnerModerationPanel() {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [reports, setReports] = useState<Report[] | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -41,12 +44,12 @@ export function OwnerModerationPanel() {
     if (!wallet.walletClient) throw new Error("No wallet signer available.");
     const signature = await signOkpadMessage(wallet.walletClient, wallet.account, msg);
     const res = await fetch("/api/moderation", {
-      method: "POST",
+      method: en.ArtworkField.post,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, tokenAddress, timestamp, nonce: n, signature, detail }),
     });
     const data = (await res.json().catch(() => ({}))) as { error?: string; reports?: Report[]; hidden?: string[] };
-    if (!res.ok) throw new Error(data.error || "Request failed");
+    if (!res.ok) throw new Error(data.error || tx(en.OwnerModerationPanel.requestFailed));
     return data;
   }
 
@@ -56,7 +59,7 @@ export function OwnerModerationPanel() {
     try {
       await fn();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Request failed");
+      setMessage(err instanceof Error ? err.message : tx(en.OwnerModerationPanel.requestFailed));
     } finally {
       setBusy(false);
     }
@@ -73,7 +76,7 @@ export function OwnerModerationPanel() {
     run(async () => {
       const data = await signed(action, token.trim());
       setHidden(data.hidden ?? []);
-      setMessage(action === "hide" ? "Token hidden from public lists." : "Token shown again.");
+      setMessage(action === "hide" ? "Token hidden from public lists." : tx(en.OwnerModerationPanel.tokenShownAgain));
     });
 
   useEffect(() => {
@@ -161,7 +164,7 @@ export function OwnerModerationPanel() {
             placeholder="0x…"
             value={manual}
             onChange={(e) => setManual(e.target.value)}
-            aria-label="Token address"
+            aria-label={tx(en.launch_LaunchSuccess.tokenAddress)}
           />
           <button type="button" disabled={busy || !wallet.account || !manual} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void change("hide", manual)}><T k="OwnerModerationPanel.hide" /></button>
           <button type="button" disabled={busy || !wallet.account || !manual} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void change("unhide", manual)}><T k="OwnerModerationPanel.unhide" /></button>
@@ -171,8 +174,8 @@ export function OwnerModerationPanel() {
       <section className="border-t border-white/[0.06] pt-3">
         <h2 className="font-medium text-ink"><T k="OwnerModerationPanel.removeACommentOrAn" /></h2>
         <div className="mt-2 flex flex-wrap gap-2">
-          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Token 0x…" value={commentToken} onChange={(e) => setCommentToken(e.target.value)} aria-label="Token of the comment" />
-          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Comment id" value={commentId} onChange={(e) => setCommentId(e.target.value)} aria-label="Comment id" />
+          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder={tx(en.OwnerModerationPanel.token0x)} value={commentToken} onChange={(e) => setCommentToken(e.target.value)} aria-label={tx(en.OwnerModerationPanel.tokenOfTheComment)} />
+          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder={tx(en.OwnerModerationPanel.commentId)} value={commentId} onChange={(e) => setCommentId(e.target.value)} aria-label={tx(en.OwnerModerationPanel.commentId)} />
           <button
             type="button"
             disabled={busy || !wallet.account || !commentToken || !commentId}
@@ -187,7 +190,7 @@ export function OwnerModerationPanel() {
         </div>
         <p className="mt-1 text-xs text-mute"><T k="OwnerModerationPanel.commentIdsAreListedAt" /></p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Image id: the 12 characters after /i/" value={imageId} onChange={(e) => setImageId(e.target.value)} aria-label="Image id" />
+          <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder={tx(en.OwnerModerationPanel.imageIdThe12Characters)} value={imageId} onChange={(e) => setImageId(e.target.value)} aria-label={tx(en.OwnerModerationPanel.imageId)} />
           <button
             type="button"
             disabled={busy || !wallet.account || !imageId}
@@ -223,7 +226,7 @@ export function OwnerModerationPanel() {
                       className="rounded-lg border border-line px-2 py-1 text-xs text-ink disabled:opacity-50"
                       onClick={() => void change(isHidden ? "unhide" : "hide", token)}
                     >
-                      {isHidden ? "Unhide" : "Hide"}
+                      {isHidden ? tx(en.OwnerModerationPanel.unhide) : tx(en.OwnerModerationPanel.hide)}
                     </button>
                   </div>
                   <ul className="mt-1 text-xs text-mute">
@@ -252,7 +255,7 @@ export function OwnerModerationPanel() {
         </section>
       ) : null}
 
-      {message ? <p role="status" className="text-ink">{message}</p> : null}
+      {message ? <p role="status" className="text-ink">{tx(message)}</p> : null}
     </div>
   );
 }

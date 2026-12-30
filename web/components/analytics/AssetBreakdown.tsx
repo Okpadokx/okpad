@@ -4,11 +4,14 @@ import { useMemo } from "react";
 import type { AssetMetricRow } from "./types";
 import { formatTokenAmount, formatUsdMetric, sortAssetsByFees } from "./formatters";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const cell = "px-3 py-3 text-right";
 
 /** Fees by the coin they were paid in. Coins that never earned a fee are left out. */
 export function AssetBreakdown({ assets }: { assets: AssetMetricRow[] }) {
+  const { tx } = useLocale();
   const rows = useMemo(() => sortAssetsByFees(assets).filter((a) => Number(a.fees) > 0), [assets]);
   if (rows.length === 0) return null;
   return (
@@ -31,7 +34,7 @@ export function AssetBreakdown({ assets }: { assets: AssetMetricRow[] }) {
                 <th scope="row" className="px-3 py-3 text-left font-medium text-ink">{asset.symbol}</th>
                 <td className={cell + " tabular text-ink"}>{formatTokenAmount(asset.fees)}</td>
                 <td className={cell + " tabular hidden text-mute sm:table-cell"}>{formatTokenAmount(asset.buybackReserve)}</td>
-                <td className={cell + " tabular font-semibold text-ink"}>{asset.feesUsd === null ? "No price" : formatUsdMetric(asset.feesUsd)}</td>
+                <td className={cell + " tabular font-semibold text-ink"}>{asset.feesUsd === null ? tx(en.analytics_AssetBreakdown.noPrice) : formatUsdMetric(asset.feesUsd)}</td>
               </tr>
             ))}
           </tbody>

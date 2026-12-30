@@ -2,6 +2,7 @@
 
 import type { Hex } from "viem";
 import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 export type TradeFeedback = {
   tone: "info" | "success" | "error";
@@ -16,6 +17,7 @@ const install = "tap inline-flex items-center rounded-lg border border-line px-3
 
 /** What just happened with a trade, right under its button. */
 export function TradeFeedbackBanner({ feedback, explorer }: { feedback: TradeFeedback | null; explorer: string }) {
+  const { tx } = useLocale();
   if (!feedback) return null;
   const tone = feedback.tone === "error" ? "text-sell" : feedback.tone === "success" ? "text-emerald" : "text-ink";
   return (
@@ -25,10 +27,10 @@ export function TradeFeedbackBanner({ feedback, explorer }: { feedback: TradeFee
       role={feedback.tone === "error" ? "alert" : "status"}
       className={`mt-3 text-sm leading-relaxed ${tone}`}
     >
-      <p>{feedback.message}</p>
+      <p>{tx(feedback.message)}</p>
       {feedback.detail ? (
         <p className="mt-1 text-[13px] text-mute" data-testid="signing-summary">
-          {feedback.detail}
+          {tx(feedback.detail)}
         </p>
       ) : null}
       {feedback.txHash ? (

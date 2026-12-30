@@ -1,9 +1,12 @@
 import { NotFoundPage } from "@/components/NotFoundPage";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { serverText } from "@/lib/i18n/server";
 
 export default function ProfileNotFound() {
+  const { tx } = serverText();
   return (
-    <NotFoundPage title="This isn't a wallet address">
+    <NotFoundPage title={tx(en.profile_address_notfound.thisIsnTAWallet)}>
       <p><T k="profile_address_notfound.profileLinksEndWithA" /></p>
     </NotFoundPage>
   );

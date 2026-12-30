@@ -5,6 +5,8 @@ import { formatGwei } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { CHAINS, type ChainKey } from "@/lib/chains";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 type Reading = {
   chainId: number | null;
@@ -19,7 +21,7 @@ const REFRESH_MS = 12_000;
 async function rpcCall(chainKey: ChainKey, method: "eth_chainId" | "eth_blockNumber" | "eth_gasPrice"): Promise<bigint | null> {
   try {
     const response = await fetch(`/api/rpc?chain=${chainKey}`, {
-      method: "POST",
+      method: en.ArtworkField.post,
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }),
       cache: "no-store",
@@ -56,6 +58,7 @@ function formatGweiLabel(gasPrice: bigint | null): string {
 
 /** Compact monochrome network strip: X Layer 196 · Block #… · 0.02 Gwei · OKB $…. Plain text, no status dots. */
 export function NetworkTelemetry({ className }: { className?: string }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const chainKey = wallet.chainKey;
   const chain = CHAINS[chainKey];
@@ -88,15 +91,15 @@ export function NetworkTelemetry({ className }: { className?: string }) {
     };
   }, [chainKey]);
 
-  const network = chainKey === "mainnet" ? "X Layer" : "X Layer Testnet";
+  const network = chainKey === "mainnet" ? tx(en.NetworkTelemetry.xLayer) : tx(en.NetworkTelemetry.xLayerTestnet);
   const id = reading.chainId ?? chain.id;
-  const block = reading.blockNumber !== null ? `Block #${reading.blockNumber.toLocaleString("en-US")}` : "Block n/a";
-  const okb = reading.okbUsd !== null ? `OKB $${reading.okbUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "OKB $n/a";
+  const block = reading.blockNumber !== null ? `Block #${reading.blockNumber.toLocaleString("en-US")}` : tx(en.NetworkTelemetry.blockNA);
+  const okb = reading.okbUsd !== null ? `OKB $${reading.okbUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : tx(en.NetworkTelemetry.okbNA);
 
   return (
     <div
       className={`tabular flex min-w-0 items-center gap-x-2 overflow-x-auto whitespace-nowrap text-[11px] text-mute [scrollbar-width:none] ${className ?? ""}`}
-      aria-label="Network telemetry"
+      aria-label={tx(en.NetworkTelemetry.networkTelemetry)}
       data-testid="network-telemetry"
     >
       <span className="text-ink">

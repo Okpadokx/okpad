@@ -1,14 +1,19 @@
+"use client";
+
 import Link from "@/components/LocaleLink";
 import { AddressLink } from "@/components/AddressLink";
 import { formatQuote, formatRelativeTime, shortAddr } from "@/lib/format";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 import { isTradingContract } from "@/lib/tradingContracts";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const MAX_ROWS = 6;
 
 /** Swaps from the last few minutes across all tokens. Left out when there are none. */
 export function LatestTrades({ trades, tokens, explorer }: { trades: TradeTapeItem[]; tokens: TokenRow[]; explorer: string }) {
+  const { tx } = useLocale();
   const byAddress = new Map(tokens.map((t) => [t.address.toLowerCase(), t]));
   const rows = trades.flatMap((trade) => {
     const token = byAddress.get(trade.token.toLowerCase());
@@ -26,7 +31,7 @@ export function LatestTrades({ trades, tokens, explorer }: { trades: TradeTapeIt
             className="grid min-w-0 grid-cols-[54px_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 border-b border-line py-2.5 text-[13px] sm:grid-cols-[62px_minmax(0,1fr)_auto_auto]"
           >
             <span className={trade.kind === "buy" ? "font-semibold text-emerald" : "font-semibold text-sell"}>
-              {trade.kind === "buy" ? "Bought" : "Sold"}
+              {trade.kind === "buy" ? tx(en.token_TradeFlowBar.bought) : tx(en.token_TradeFlowBar.sold)}
             </span>
             <span className="min-w-0 truncate">
               <Link href={`/token/${token.address}`} className="font-semibold text-ink hover:underline">

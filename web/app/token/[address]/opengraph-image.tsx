@@ -10,6 +10,8 @@ import type { TokenRow } from "@/lib/rpc";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { serverText } from "@/lib/i18n/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -83,7 +85,8 @@ function Pattern({ address }: { address: string }) {
 }
 
 function Card({ token, art, address }: { token: TokenRow | null; art: string | null; address: string }) {
-  const name = token ? cut(token.name || token.symbol, 34) : "Token on OKPad";
+  const { tx } = serverText();
+  const name = token ? cut(token.name || token.symbol, 34) : tx(en.token_address_opengraphimage.tokenOnOkpad);
   const cap = !token
     ? null
     : token.marketCapUsd > 0

@@ -14,6 +14,8 @@ import { StepToken } from "./StepToken";
 import { TokenPreview } from "./TokenPreview";
 import { LAUNCH_HEADING_ID, type LaunchFormState } from "./useLaunchForm";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function LaunchWizard({
   launch,
@@ -40,6 +42,7 @@ export function LaunchWizard({
   onCustomSalt: (salt: `0x${string}` | "") => void;
   onSubmit: () => void;
 }) {
+  const { tx } = useLocale();
   const { form, step, note } = launch;
   const current = stepIndex(step);
   const [customSaltCleared, setCustomSaltCleared] = useState(false);
@@ -87,8 +90,8 @@ export function LaunchWizard({
     ),
     review: <StepReview launch={launch} chainKey={chainKey} account={account} usdPrices={usdPrices} hasCustomAddress={customSalt !== ""} />,
   };
-  const submitLabel = pendingHash ? "Check my earlier launch" : account ? "Launch token" : "Connect wallet to launch";
-  const busyLabel = pendingHash ? "Waiting for X Layer…" : "Launching…";
+  const submitLabel = pendingHash ? tx(en.launch_LaunchWizard.checkMyEarlierLaunch) : account ? tx(en.launch_LaunchWizard.launchToken) : tx(en.launch_LaunchWizard.connectWalletToLaunch);
+  const busyLabel = pendingHash ? tx(en.launch_LaunchWizard.waitingForXLayer) : tx(en.launch_LaunchWizard.launching);
 
   return (
     <div className="grid gap-6 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
@@ -96,7 +99,7 @@ export function LaunchWizard({
         <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl"><T k="NotFoundPage.launchAToken" /></h1>
         <p className="mt-1 text-sm text-mute"><T k="launch_LaunchWizard.n1BillionSupplyLiquidityLocked" vars={{ v0: LAUNCH_FEE_OKB }} /></p>
 
-        <nav aria-label="Launch steps" className="mt-5">
+        <nav aria-label={tx(en.launch_LaunchWizard.launchSteps)} className="mt-5">
           <ol className="grid grid-cols-4 gap-1.5 sm:gap-2">
             {LAUNCH_STEPS.map((item, index) => (
               <li key={item.id}>

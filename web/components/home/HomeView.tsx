@@ -15,6 +15,8 @@ import { formatUsdVolume } from "@/lib/format";
 import { DEFAULT_FEED, selectFeed, trendingTokens, type FeedOptions } from "@/lib/homeFeed";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const EAGER_CARDS = 5;
 
@@ -50,6 +52,7 @@ export function HomeView({
   onTrade: (address: Address) => void;
   onRetry: () => void;
 }) {
+  const { tx } = useLocale();
   // An empty answer while X Layer cannot be reached is a failed read, so keep showing the last list.
   const lastTokens = useRef<TokenRow[]>(liveTokens);
   if (liveTokens.length > 0 || online) lastTokens.current = liveTokens;
@@ -75,7 +78,7 @@ export function HomeView({
       {tokens.length > 0 ? (
         <>
           <TrendingRow tokens={trending} sparks={sparks} />
-          <section aria-label="Tokens" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          <section aria-label={tx(en.home_HomeView.tokens)} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
             <FeedToolbar
               tokens={tokens}
               options={options}
@@ -128,12 +131,13 @@ export function HomeView({
 }
 
 function NoMatch({ options, query, onReset }: { options: FeedOptions; query: string; onReset: () => void }) {
+  const { tx } = useLocale();
   const plainWatchlist = options.show === "watch" && !query && options.pair === "all";
   return (
     <div className="rounded-xl border border-line px-5 py-10 text-center">
-      <p className="text-sm font-medium text-ink">{plainWatchlist ? "Your watchlist is empty" : "No tokens match"}</p>
+      <p className="text-sm font-medium text-ink">{plainWatchlist ? tx(en.home_HomeView.yourWatchlistIsEmpty) : tx(en.home_HomeView.noTokensMatch)}</p>
       <p className="mt-1 text-sm text-mute">
-        {plainWatchlist ? "Use the star on a token to keep it here." : "Try another name, ticker or address, or clear the filters."}
+        {plainWatchlist ? tx(en.home_HomeView.useTheStarOnA) : tx(en.home_HomeView.tryAnotherNameTickerOr)}
       </p>
       <button type="button" onClick={onReset} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25"><T k="home_HomeView.showAllTokens" /></button>
     </div>
@@ -141,8 +145,9 @@ function NoMatch({ options, query, onReset }: { options: FeedOptions; query: str
 }
 
 function CardSkeletons() {
+  const { tx } = useLocale();
   return (
-    <div role="status" aria-label="Loading tokens from X Layer" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
+    <div role="status" aria-label={tx(en.home_HomeView.loadingTokensFromXLayer)} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} className={`overflow-hidden rounded-xl border border-line bg-card motion-safe:animate-pulse ${i === 4 ? "hidden xl:block" : ""}`}>
           <div className="aspect-square bg-raised" />
