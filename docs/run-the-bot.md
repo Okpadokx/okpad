@@ -39,3 +39,22 @@ The repository includes a scheduled GitHub Actions workflow ([dividend-keeper.ym
 ## Permissionless Fallback
 
 If the bot stops, **holder funds are not stuck**. Any wallet can call `syncRewards()` and `claim()` directly on a token's `HolderDividendPool`, or through the token page on [okpad.family](https://okpad.family).
+
+## Security Watch
+
+[`security-watch.yml`](../.github/workflows/security-watch.yml) runs [`keeper/src/watch.ts`](../keeper/src/watch.ts) every 10 minutes for every live version in `deployments/`. It has no key, sends no transactions, and has read-only access to the repository. It compares the contracts with the last run and alerts through `KEEPER_ALERT_WEBHOOK_URL`:
+
+| Alert | Meaning |
+| --- | --- |
+| `ownership` | A transfer started, was cancelled or finished, on any of the five owned contracts |
+| `main_token`, `admin_setting`, `launches` | The main token was set, any owner setting changed, or launches against a quote went off or on |
+| `treasury_or_keeper` | The treasury or the links between contracts do not match the deployment file |
+| `shortfall` | `FeeRouter`, `LpLocker` or a dividend pool holds less than it owes, or an LP position left the locker |
+| `bytecode` | A contract's code differs from the first run |
+| `fee_movement` | A `FeeRouter` balance moved by at least half and by about $1,000 or more since the last run |
+| `low_balance`, `keeper_spend` | The keeper wallet is low, or spent more than `KEEPER_WATCH_MAX_SPEND_WEI_PER_HOUR` (default 0.01 OKB) |
+| `watch_started`, `watch_gap` | There were no earlier readings, or too many blocks passed between runs. Check the owner by hand |
+
+Serious alerts also turn the run red. Set the repository variable `KEEPER_WATCH_KEEPER_ADDRESS` to the bot's public address. The first run trusts what it finds, so check the owner it reports. To run it yourself: `cd keeper && npm ci && npm run build && npm run watch`.
+
+GitHub can start scheduled runs late, so this is a smoke alarm and not a guard. What to do about an alert: [Incident Response](./incident-response.md).

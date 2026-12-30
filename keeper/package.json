@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test .test-dist/test/*.test.js",
     "once": "npm run build --silent && node dist/cli.js run --once",
+    "watch": "node dist/watch.js",
     "daemon": "npm run build --silent && node dist/cli.js run --daemon"
   },
   "dependencies": {
