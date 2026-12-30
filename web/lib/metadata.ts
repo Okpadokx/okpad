@@ -281,3 +281,11 @@ export function isTelegramLink(value?: string | null): boolean {
   const host = storedHost(value.trim());
   return host !== null && TELEGRAM_HOSTS.has(host);
 }
+
+/** Link for a saved handle or link. Empty when there is none. */
+export function socialUrl(value: string, host: "x" | "telegram"): string {
+  if (!value) return "";
+  if (value.startsWith("https://")) return value;
+  if (!/^[A-Za-z0-9_]+$/.test(value)) return "";
+  return (host === "x" ? "https://x.com/" : "https://t.me/") + value;
+}

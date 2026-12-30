@@ -1,0 +1,105 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
+import { useWalletSession } from "@/components/WalletSession";
+import { TokenLabel } from "@/components/earn/TokenLabel";
+import { ghostButton, sectionTitle } from "@/components/earn/styles";
+import type { ChainKey } from "@/lib/chains";
+import { sumByAsset, totalUsd } from "@/lib/earnings";
+import { claimWalletDividends, type DividendRead, type DividendRow } from "@/lib/earningsReads";
+import { plainActionError } from "@/lib/formErrors";
+import { formatQuote, formatTokens, formatUsdVolume } from "@/lib/format";
+import { assertSelectedChain } from "@/lib/wallet";
+
+/** Holder dividends of the connected wallet, one claim per token because each token has its own pool. */
+export function DividendList({
+  chainKey,
+  data,
+  usdPrices,
+  onClaimed,
+}: {
+  chainKey: ChainKey;
+  data: DividendRead | null;
+  usdPrices: Record<string, number>;
+  onClaimed: () => void;
+}) {
+  const wallet = useWalletSession();
+  const [note, setNote] = useState<ActionNote>(null);
+  const [busy, setBusy] = useState("");
+  const lock = useRef(false);
+  const rows = data?.rows ?? [];
+  const waiting = sumByAsset(rows);
+  const usd = waiting.length > 0 ? totalUsd(waiting, usdPrices) : null;
+
+  async function claim(row: DividendRow) {
+    if (!wallet.walletClient || !wallet.account || !wallet.provider) {
+      wallet.openLogin();
+      setNote({ tone: "error", message: "Connect a wallet to claim holder dividends." });
+      return;
+    }
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(row.token.address);
+    setNote({ tone: "info", message: `Confirm the ${row.token.symbol} claim in your wallet.` });
+    try {
+      await assertSelectedChain(wallet.provider, chainKey);
+      await claimWalletDividends({ chainKey, walletClient: wallet.walletClient, account: wallet.account, pool: row.pool });
+      setNote({ tone: "success", message: `${row.token.symbol} dividends sent to your wallet.` });
+      onClaimed();
+    } catch (err) {
+      setNote({ tone: "error", message: plainActionError(err, "The holder dividends transaction failed. Try again.") });
+    } finally {
+      lock.current = false;
+      setBusy("");
+    }
+  }
+
+  return (
+    <section aria-labelledby="earn-dividends" data-testid="earn-dividends">
+      <h2 id="earn-dividends" className={sectionTitle + " flex flex-wrap items-baseline justify-between gap-x-3"}>
+        Holder dividends
+        {usd !== null && usd > 0 ? <span className="tabular text-xs font-normal text-mute">{formatUsdVolume(usd)} to claim</span> : null}
+      </h2>
+      <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-mute">
+        Some tokens share their trading fees with everyone who holds them. Payouts are sent to you automatically, or claim them here first.
+      </p>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm text-ink">
+          {data === null ? "Checking the tokens you hold…" : data.failed ? "Your dividends could not be read. Try again in a moment." : "You don't hold a token that pays its holders."}
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-white/[0.06] border-t border-line">
+          {rows.map((row) => (
+            <li key={row.token.address} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <TokenLabel token={row.token}>You hold {formatTokens(row.balance, 0)}</TokenLabel>
+              <div className="ml-auto flex items-center gap-4">
+                {row.amount > 0n ? (
+                  <>
+                    <span className="tabular text-right text-sm font-semibold text-ink">
+                      {formatQuote(row.amount, row.decimals)} {row.symbol}
+                    </span>
+                    <button
+                      type="button"
+                      className={ghostButton}
+                      disabled={busy !== ""}
+                      aria-busy={busy === row.token.address}
+                      aria-label={`Claim ${row.token.symbol} dividends`}
+                      onClick={() => void claim(row)}
+                    >
+                      {busy === row.token.address ? "Claiming…" : "Claim"}
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-sm text-mute">Nothing to claim yet</span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data?.failed && rows.length > 0 ? <p className="mt-2 text-[13px] text-sell">Some tokens could not be read, so there may be more.</p> : null}
+      <ActionFeedback note={note} testId="dividends-feedback" />
+    </section>
+  );
+}

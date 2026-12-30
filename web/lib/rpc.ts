@@ -188,7 +188,7 @@ function logCacheKey(args: NonNullable<Parameters<PublicClient["getLogs"]>[0]>):
   });
 }
 
-async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (items.length === 0) return [];
   const results = new Array<R>(items.length);
   let cursor = 0;
@@ -325,7 +325,7 @@ export async function readTelemetry(chainKey: ChainKey): Promise<Telemetry> {
   return task;
 }
 
-async function multicall(
+export async function multicall(
   client: PublicClient,
   calls: { target: Address; callData: `0x${string}` }[],
   blockNumber?: bigint,

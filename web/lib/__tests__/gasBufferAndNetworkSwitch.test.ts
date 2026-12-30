@@ -19,12 +19,12 @@ test("fee gas buffer adds 30 percent, rounding up", () => {
 });
 
 test("collect and claim writes send the buffered gas limit", () => {
-  // LaunchApp and ProfileView both collect and claim through lib/creatorClaims.ts.
+  // EarnView and ProfileView both collect and claim through lib/creatorClaims.ts.
   const src = readFileSync(new URL("../creatorClaims.ts", import.meta.url), "utf8");
   const writes = src.split("writeContract({").slice(1);
   assert.equal(writes.length, 2);
   for (const w of writes) assert.match(w.slice(0, 320), /\n\s+gas,\n/);
-  for (const file of ["../../components/LaunchApp.tsx", "../../components/ProfileView.tsx"]) {
+  for (const file of ["../../components/earn/EarnView.tsx", "../../components/ProfileView.tsx"]) {
     const view = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.match(view, /collectPoolFees\(/, file);
     assert.match(view, /claimCreatorBalances\(/, file);
@@ -50,6 +50,7 @@ test("all user writeContract calls pass a buffered gas limit", () => {
     "../trade.ts",
     "../../components/LaunchApp.tsx",
     "../creatorClaims.ts",
+    "../earningsReads.ts",
     "../../components/ReferralsPanel.tsx",
     "../../components/HolderDividendsPanel.tsx",
   ];

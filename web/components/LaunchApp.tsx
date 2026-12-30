@@ -16,6 +16,8 @@ import { TabIcon, type AppTab } from "@/components/TabIcon";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { HomeView } from "@/components/home/HomeView";
+import { BurnView } from "@/components/burn/BurnView";
+import { EarnView } from "@/components/earn/EarnView";
 import { LaunchWizard } from "@/components/launch/LaunchWizard";
 import { useLaunchForm } from "@/components/launch/useLaunchForm";
 import { CommandJump } from "@/components/CommandJump";
@@ -27,7 +29,7 @@ import {
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
-import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
+import { ActionFeedback } from "@/components/ActionFeedback";
 import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
 import {
@@ -48,15 +50,10 @@ import {
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   holderDividendFactoryReady,
   defaultPublicTradeToken,
-  mergeCollectTokens,
-  ownsFeeToken,
   publicPendingBuybackOkb,
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
-import { claimableNote, claimCreatorBalances, claimResultNote, collectPoolFees, planCreatorClaims, preflightPoolFees } from "@/lib/creatorClaims";
-import { suiteForToken } from "@/lib/suites";
-import { resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
@@ -75,16 +72,15 @@ import {
   readPoolSpotPrice,
   taxedHopBlockedMessage,
 } from "@/lib/trade";
-import { encodeMetadata, parseMetadata, sanitizeLaunchText } from "@/lib/metadata";
+import { encodeMetadata, sanitizeLaunchText } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
-import { erc20Abi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
+import { erc20Abi, launchpadAbi } from "@/lib/abi";
 import {
   getPublicClient,
   quoteSwap,
   readBurnTape,
   readCreatorFees,
-  readCreatorQuoteFees,
   readHolders,
   readLaunchpadState,
   readTelemetry,
@@ -379,7 +375,7 @@ export default function LaunchApp({
       </header>
 
       <main className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
-        {tab === "explore" ? null : !ready ? (
+        {tab === "explore" || tab === "earn" || tab === "burn" ? null : !ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
@@ -460,9 +456,14 @@ export default function LaunchApp({
             chainKey={chainKey}
             creatorClaim={creatorClaim}
             tokens={tokens}
+            usdPrices={quoteUsdPrices}
+            ready={ready}
             deployed={ready ? deployed : true}
-            setStatus={setStatus}
             onDone={refresh}
+            onLaunch={() => {
+              setTab("launch");
+              window.scrollTo({ top: 0 });
+            }}
           />
         )}
         {tab === "burn" && (
@@ -470,14 +471,9 @@ export default function LaunchApp({
             feeRouter={feeRouter}
             burns={burns}
             publicPendingBuyback={publicPendingBuybackOkb(feeRouter?.pendingBuybackOKB, tokens)}
-            walletClient={walletClient}
-            provider={provider}
+            okbUsd={quoteUsdPrices.OKB ?? 0}
             chainKey={chainKey}
-            account={account}
-            explorer={chain.explorer}
-            deployed={ready ? deployed : true}
-            setStatus={setStatus}
-            onDone={refresh}
+            ready={ready}
           />
         )}
       </main>
@@ -1440,390 +1436,6 @@ function TradeView({
           ))
         )}
       </aside>
-    </div>
-  );
-}
-
-function EarnView({
-  account,
-  walletClient,
-  provider,
-  chainKey,
-  creatorClaim,
-  tokens,
-  deployed,
-  setStatus,
-  onDone,
-}: {
-  account: `0x${string}` | null;
-  walletClient: WalletClient | null;
-  provider: EthereumProvider | null;
-  chainKey: ChainKey;
-  creatorClaim: CreatorOkbFees;
-  tokens: TokenRow[];
-  deployed: boolean;
-  setStatus: (v: string) => void;
-  onDone: () => void;
-}) {
-  const mine = tokens.filter((t) => account && (t.creator === account || t.feeRecipient === account));
-  // Internal pre-launch verification tokens are not listed publicly; claiming and collecting still cover them.
-  const listedMine = visibleExploreTokens(mine);
-  const session = useWalletSession();
-  const [earnNote, setEarnNote] = useState<ActionNote>(null);
-  const [earnBusy, setEarnBusy] = useState<"" | "claim" | "collect">("");
-  const earnLock = useRef(false);
-
-  function report(message: string, tone: "info" | "success" | "error" = "info") {
-    setEarnNote({ tone, message });
-  }
-
-  async function collect() {
-    if (!deployed) return report("Fee actions are paused until the network is ready. Try again in a moment.", "error");
-    if (!walletClient || !account || !provider) { session.openLogin(); return report("Connect a wallet to collect fees.", "error"); }
-    if (earnLock.current) return;
-    earnLock.current = true;
-    setEarnBusy("collect");
-    report("Checking your pools for fees to collect…");
-    try {
-      await assertSelectedChain(provider, chainKey);
-      // The public snapshot leaves out internal verification tokens, but collecting still
-      // covers them, so the collect targets come from the launchpad's full token list.
-      // Merge rather than replace: an incomplete chain read (empty or partial list without an
-      // error) must not drop tokens the page already loaded for this wallet.
-      let pool: TokenRow[] = tokens;
-      try {
-        const fullState = await readLaunchpadState(chainKey);
-        pool = mergeCollectTokens(tokens, fullState.tokens);
-      } catch {
-        /* fall back to the tokens already loaded */
-      }
-      // Only this wallet's own tokens (creator or fee recipient). Never fall back to every token on
-      // the launchpad: a wallet with no tokens must not be asked to sign collects for other creators.
-      const targets = pool.filter((t) => account && ownsFeeToken(t, account));
-      if (targets.length === 0) throw new Error("This wallet has no tokens to collect fees for. Launch a token or be set as a fee recipient first.");
-      const client = getPublicClient(chainKey);
-      let collected = 0;
-      let syncedEarlyMessage: string | null = null;
-      let lastRevert = "No pool fees to collect yet.";
-      for (const token of targets) {
-        const div = await resolveDividendPool(chainKey, token).catch(() => ({ enabled: false, pool: null, deployed: false }));
-        if (div.enabled && div.deployed && div.pool) {
-          try {
-            const res = await syncDividendPoolRewards({ chainKey, walletClient, account, pool: div.pool });
-            if (res.txHash) collected += 1;
-            if (res.tooEarly) syncedEarlyMessage = res.message;
-          } catch (err) {
-            lastRevert = err instanceof Error ? err.message : lastRevert;
-          }
-          continue;
-        }
-        try {
-          await preflightPoolFees({ client, account }, token);
-        } catch (err) {
-          lastRevert = err instanceof Error ? err.message : lastRevert;
-          continue;
-        }
-        await collectPoolFees({ chainKey, client, walletClient, account }, token);
-        collected += 1;
-      }
-      if (collected === 0) {
-        if (syncedEarlyMessage) {
-          report(syncedEarlyMessage, "success");
-          onDone();
-          return;
-        }
-        throw new Error(lastRevert);
-      }
-      let parkedCount = 0;
-      for (const token of targets) {
-        try {
-          const parked = (await client.readContract({
-            address: suiteForToken(token).lpLocker,
-            abi: lpLockerAbi,
-            functionName: "pendingTokenFees",
-            args: [token.address],
-          })) as bigint;
-          if (parked > 0n) parkedCount += 1;
-        } catch {}
-      }
-      report(
-        parkedCount > 0
-          ? "Pool fees collected. Token-side fees on " + parkedCount + " pool(s) are parked until the 60s pool TWAP window is available (or chunked under TWAP protection)."
-          : syncedEarlyMessage ?? "Pool fees collected.", "success");
-      onDone();
-    } catch (err) {
-      report(plainActionError(err, "Collecting fees failed. Try again."), "error");
-    } finally {
-      earnLock.current = false;
-      setEarnBusy("");
-    }
-  }
-
-  async function claim() {
-    if (!deployed) return report("Fee actions are paused until the network is ready. Try again in a moment.", "error");
-    if (!walletClient || !account || !provider) { session.openLogin(); return report("Connect a wallet to claim your fees.", "error"); }
-    if (earnLock.current) return;
-    earnLock.current = true;
-    setEarnBusy("claim");
-    report("Checking your claimable fees…");
-    try {
-      await assertSelectedChain(provider, chainKey);
-      const client = getPublicClient(chainKey);
-      const [claimable, quoteFeeResult] = await Promise.all([
-        readCreatorFees(chainKey, account),
-        readCreatorQuoteFees(chainKey, account),
-      ]);
-      const readFailed = claimable.failed || quoteFeeResult.failed;
-      const claims = planCreatorClaims(claimable, quoteFeeResult.rows);
-      if (claims.length === 0) {
-        if (claimable.failed) {
-          report("Some fee balances could not be read. Try claiming again in a moment.", "error");
-          return;
-        }
-        if (quoteFeeResult.failed) {
-          report("Some quote-token fee balances could not be read. Try claiming again in a moment.", "error");
-          return;
-        }
-        throw new Error("No creator fees to claim.");
-      }
-      const outcome = await claimCreatorBalances({ chainKey, client, walletClient, account }, claims, (message) => report(message));
-      const result = claimResultNote(outcome, readFailed);
-      report(result.message, result.tone);
-      onDone();
-    } catch (err) {
-      report(plainActionError(err, "Claiming fees failed. Try again."), "error");
-    } finally {
-      earnLock.current = false;
-      setEarnBusy("");
-    }
-  }
-
-  return (
-    <div className="grid gap-4 pb-8">
-      <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
-        />
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div>
-            <h2 className="font-display text-xl font-semibold tracking-tight text-white">Creator earnings</h2>
-            <p className="mt-1 max-w-xl text-sm text-mute">
-              Creators earn 70% of trading fees from their tokens. Collect accrued pool fees, then claim your OKB balance in one click.
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/[0.08] bg-black/25 px-3.5 py-2.5 sm:min-w-[200px] sm:text-right">
-            <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Claimable creator fees</div>
-            <div className="tabular mt-1 text-2xl font-semibold text-[#00E38A]">{formatOkb(creatorClaim.total)} OKB</div>
-            {claimableNote(creatorClaim) ? (
-              <p className="mt-1 max-w-[260px] text-[11px] leading-relaxed text-mute sm:ml-auto">{claimableNote(creatorClaim)}</p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            data-testid="earn-claim"
-            disabled={earnBusy !== ""}
-            aria-busy={earnBusy === "claim"}
-            className="rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={() => void claim()}
-          >
-            {earnBusy === "claim" ? "Claiming…" : "Claim creator fees"}
-          </button>
-          <button
-            type="button"
-            data-testid="earn-collect"
-            disabled={earnBusy !== ""}
-            aria-busy={earnBusy === "collect"}
-            className="rounded-xl border border-white/[0.1] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-white/25 disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={() => void collect()}
-          >
-            {earnBusy === "collect" ? "Collecting…" : "Collect pool fees"}
-          </button>
-        </div>
-        <ActionFeedback note={earnNote} testId="earn-feedback" />
-
-        <div className="mt-4 grid gap-2.5 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 p-3">
-            <div className="text-xs font-semibold text-white">1. Creator fee claims</div>
-            <p className="mt-1 text-xs leading-relaxed text-mute">
-              Every trade on your token generates pool fees. Tap Collect pool fees to gather them, then Claim creator fees to send OKB to your wallet.
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 p-3">
-            <div className="text-xs font-semibold text-white">2. Holder dividends</div>
-            <p className="mt-1 text-xs leading-relaxed text-mute">
-              Tokens launched with Holder Dividends pay creator fees to holders automatically, just for holding. Rewards are paid in rounds based on how much and how long you hold; selling everything before a round closes forfeits that round. No staking needed.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="panel rounded-2xl p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-base font-semibold text-white">Your fee-earning tokens</h3>
-          {account ? (
-            <span className="tabular rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-mute">
-              {listedMine.length} {listedMine.length === 1 ? "token" : "tokens"}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="mt-3">
-          {!account ? (
-            <div className="rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
-              <div className="font-display text-sm font-semibold text-white">Connect your wallet</div>
-              <p className="mt-1 text-xs text-mute">
-                Connect a wallet to see tokens you launched or receive creator fees for.
-              </p>
-            </div>
-          ) : listedMine.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
-              <div className="font-display text-sm font-semibold text-white">No creator tokens yet</div>
-              <p className="mt-1 text-xs text-mute">
-                Launch a token or be set as a fee recipient to start earning OKB from trading volume.
-              </p>
-            </div>
-          ) : (
-            <ul className="grid gap-2.5 sm:grid-cols-2">
-              {listedMine.map((t) => {
-                const meta = parseMetadata(t.metadataURI);
-                return (
-                  <li
-                    key={t.address}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#101620]/90 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <TokenAvatar symbol={t.symbol} address={t.address} image={meta.image} size={38} />
-                      <div className="min-w-0">
-                        <Link href={`/token/${t.address}`} className="block truncate font-display text-sm font-semibold text-white hover:text-[#00E38A]">
-                          {t.name} <span className="font-normal text-mute">{t.symbol}</span>
-                        </Link>
-                        <div className="tabular text-xs text-mute">
-                          MC {t.marketCapUsd > 0 ? formatUsdCompact(t.marketCapUsd) : `${formatOkb(t.marketCap)} OKB`}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-mute">
-                          Creator <AddressLink address={t.creator} />
-                        </div>
-                      </div>
-                    </div>
-                    <Link
-                      href={`/token/${t.address}`}
-                      className="shrink-0 rounded-lg bg-cta px-3 py-1.5 text-xs font-semibold text-cta-ink hover:bg-cta-hover"
-                    >
-                      Trade
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function BurnView({
-  feeRouter,
-  burns,
-  publicPendingBuyback,
-  explorer,
-  deployed,
-}: {
-  feeRouter: FeeRouterState | null;
-  burns: BurnTapeItem[];
-  publicPendingBuyback: bigint;
-  walletClient?: WalletClient | null;
-  provider?: EthereumProvider | null;
-  chainKey?: ChainKey;
-  account?: `0x${string}` | null;
-  explorer: string;
-  deployed: boolean;
-  setStatus?: (v: string) => void;
-  onDone?: () => void;
-}) {
-  const mainTokenLabel =
-    feeRouter?.mainToken && feeRouter.mainToken !== "0x0000000000000000000000000000000000000000" ? shortAddr(feeRouter.mainToken) : "Unset";
-
-  return (
-    <div className="grid gap-4 pb-8">
-      <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
-        <span
-          aria-hidden="true"
-          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
-        />
-        <h2 className="font-display text-xl font-semibold tracking-tight text-white">Buyback and burn</h2>
-        <p className="mt-1 max-w-2xl text-sm text-mute">
-          20% of protocol fees build up here to automatically buy back and burn the platform token once it launches.
-        </p>
-
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Pending buyback" value={`${formatOkb(publicPendingBuyback)} OKB`} />
-          <Stat label="OKB spent" value={`${formatOkb(feeRouter?.totalOkbSpentOnBuybacks ?? 0n)} OKB`} />
-          <Stat label="Tokens burned" value={formatTokens(feeRouter?.totalMainTokenBurned ?? 0n)} />
-          <Stat label="Platform token" value={mainTokenLabel} />
-          <Stat label="Buyback status" value={feeRouter?.mainTokenLocked ? "Automatic" : "Waiting for launch"} />
-        </div>
-
-        {mainTokenLabel === "Unset" ? (
-          <p className="mt-3 rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2 text-xs text-mute">
-            Main Platform Token: Unset (no official token deployed). Buybacks run automatically once the official platform token is locked on-chain.
-          </p>
-        ) : (
-          <p className="mt-3 text-xs text-mute">
-            Automatic buyback and burn is active for the locked platform token.
-          </p>
-        )}
-
-        {!deployed ? (
-          <p className="mt-2.5 text-xs text-mute">Buyback counters will populate once the network is active.</p>
-        ) : null}
-      </section>
-
-      <section className="panel rounded-2xl p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-base font-semibold text-white">Burn history</h3>
-          <span className="tabular rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-mute">
-            {burns.length} {burns.length === 1 ? "burn" : "burns"}
-          </span>
-        </div>
-
-        {burns.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-white/[0.1] bg-black/20 px-4 py-8 text-center">
-            <div className="font-display text-sm font-semibold text-white">No burns yet</div>
-            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-mute">
-              Once the platform token launches, buybacks run automatically and every burn transaction will appear here.
-            </p>
-          </div>
-        ) : (
-          <ul className="mt-3 divide-y divide-white/[0.06]">
-            {burns.map((b) => (
-              <li key={b.txHash} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                <div className="flex items-center gap-2.5">
-                  <span className="rounded-md border border-[#00E38A]/35 bg-[#00E38A]/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#00E38A]">
-                    Burn
-                  </span>
-                  <span className="tabular text-sm text-ink">
-                    {formatOkb(b.okbSpent)} OKB bought and burned{" "}
-                    <span className="font-semibold text-white">{formatTokens(b.tokensBurned)}</span> tokens
-                  </span>
-                </div>
-                <a
-                  className="tabular text-xs text-cobalt hover:underline"
-                  href={`${explorer}/tx/${b.txHash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {shortAddr(b.txHash)} ↗
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }
