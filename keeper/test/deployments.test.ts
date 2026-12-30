@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { symlinkSync } from "node:fs";
-import { laterStatePath, planKeeperRuns, runSequentially } from "../src/deployments.js";
+import { laterStatePath, planKeeperRuns, runSuitesSequentially, type SuiteOutcome } from "../src/deployments.js";
 
 const keeperRoot = resolve(import.meta.dirname, "..", "..");
 const repoRoot = resolve(keeperRoot, "..");
@@ -116,20 +116,22 @@ test("plan: incomplete previousV1_5 fails loudly instead of silently dropping V1
   assert.throws(() => planKeeperRuns({ KEEPER_DEPLOYMENT_PATH: writeManifest(m) }), /previousV1_5/);
 });
 
-test("sequential: the second deployment starts only after the first has finished, and failures propagate", () => {
+test("sequential: the second deployment starts only after the first has finished, and failures propagate", async () => {
   const events: string[] = [];
   let active = 0;
   const plan = planKeeperRuns({ KEEPER_DEPLOYMENT_PATH: writeManifest(migratedManifest()), KEEPER_STATE_PATH: "keeper-data/state.json" });
-  const code = runSequentially(
+  const outcomes = await runSuitesSequentially(
     plan,
     { BASE: "1" },
-    (run, env) => {
+    async (run, env) => {
       active++;
       assert.equal(active, 1, "runs must never overlap");
       events.push("start " + run.label + " " + env.KEEPER_STATE_PATH + " base=" + env.BASE);
+      await new Promise((r) => setTimeout(r, 5));
       active--;
       events.push("end " + run.label);
-      return run.label === "v1.5" ? 3 : 0;
+      const failed = run.label === "v1.5";
+      return { label: run.label, statePath: run.statePath, status: failed ? "failed" : "ok", exitCode: failed ? 3 : 0, signal: null, durationMs: 5 } satisfies SuiteOutcome;
     },
     () => {},
   );
@@ -139,7 +141,7 @@ test("sequential: the second deployment starts only after the first has finished
     "start v1.6 keeper-data/state-v1.6.json base=1",
     "end v1.6",
   ]);
-  assert.equal(code, 3);
+  assert.deepEqual(outcomes.map((o) => o.status), ["failed", "ok"]);
 });
 
 /**
@@ -209,4 +211,185 @@ test("entrypoint: a failed V1.5 run does not skip V1.6, and the job still exits 
   assert.equal(status, 4);
   assert.equal(lines.length, 4);
   assert.equal(lines[2].state, "keeper-data/state-v1.6.json");
+});
+
+// ---- Always-on host, per-suite timeouts and the shared heartbeat ----
+
+const dockerfile = readFileSync(join(keeperRoot, "Dockerfile"), "utf8");
+
+test("docker: the always-on host starts the same dual-suite runner as the scheduled workflow", () => {
+  const cmd = dockerfile.split("\n").find((l) => l.startsWith("CMD "));
+  assert.ok(cmd, "Dockerfile CMD missing");
+  assert.ok(cmd!.includes("dist/deployments.js"), "Docker host must run dist/deployments.js");
+  assert.ok(cmd!.includes("--daemon"));
+  assert.ok(!cmd!.includes("dist/cli.js"), "Docker host must not start a single-suite daemon");
+  const run = stepBlock("Run keeper (single tick)");
+  assert.ok(run.includes("node dist/deployments.js run --once --execute"));
+});
+
+interface StubOptions {
+  args?: string[];
+  env?: Record<string, string>;
+  stub?: string[];
+}
+
+/** Runs compiled deployments.js with a stub cli.js. */
+function runOrchestrator(manifest: unknown, o: StubOptions = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "keeper-orch-"));
+  mkdirSync(join(dir, "dist"));
+  symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"));
+  copyFileSync(built, join(dir, "dist", "deployments.js"));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(
+    join(dir, "dist", "cli.js"),
+    (
+      o.stub ?? [
+        'import { appendFileSync } from "node:fs";',
+        "const e = process.env;",
+        "const rec = (phase) => appendFileSync(e.STUB_LOG, JSON.stringify({ phase, t: Date.now(), pid: process.pid, args: process.argv.slice(2), factory: e.KEEPER_FACTORY ?? null, state: e.KEEPER_STATE_PATH ?? null, heartbeatUrl: e.KEEPER_HEARTBEAT_URL ?? null }) + \"\\n\");",
+        'rec("start");',
+        "const hang = e.STUB_HANG_FACTORY && e.STUB_HANG_FACTORY === e.KEEPER_FACTORY;",
+        "if (hang && e.STUB_IGNORE_SIGTERM) process.on('SIGTERM', () => {});",
+        "const end = Date.now() + (hang ? 60_000 : 150); while (Date.now() < end) {}",
+        'rec("end");',
+        "process.exit(e.STUB_FAIL_FACTORY && e.STUB_FAIL_FACTORY === e.KEEPER_FACTORY ? 4 : 0);",
+      ]
+    ).join("\n"),
+  );
+  const manifestPath = join(dir, "manifest.json");
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const log = join(dir, "log.txt");
+  const stateDir = join(dir, "data");
+  mkdirSync(stateDir);
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? "",
+    KEEPER_DEPLOYMENT_PATH: manifestPath,
+    KEEPER_STATE_PATH: join(stateDir, "state.json"),
+    STUB_LOG: log,
+    ...(o.env ?? {}),
+  };
+  const r = spawnSync(process.execPath, [join(dir, "dist", "deployments.js"), ...(o.args ?? ["run", "--once"])], {
+    env,
+    encoding: "utf8",
+    timeout: 40_000,
+  });
+  const lines = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const hbPath = join(stateDir, "heartbeat.json");
+  const heartbeat = existsSync(hbPath) ? JSON.parse(readFileSync(hbPath, "utf8")) : null;
+  return { status: r.status, signal: r.signal, lines, stderr: r.stderr, heartbeat, dir };
+}
+
+test("docker command: migrated manifest in daemon mode runs V1.5 and V1.6 as single ticks in every cycle", () => {
+  // 1s interval and a 2.6s max duration: cycle at 0s, sleep 1s, cycle at ~1.2s, sleep, then stop before a third.
+  const { status, lines } = runOrchestrator(migratedManifest(), {
+    args: ["run", "--daemon", "--execute", "--max-duration-seconds", "2.6"],
+    env: { KEEPER_INTERVAL_SECONDS: "1" },
+  });
+  assert.equal(status, 0);
+  const starts = lines.filter((l) => l.phase === "start");
+  assert.ok(starts.length >= 4, "expected at least two cycles of two suites, got " + starts.length);
+  assert.equal(starts.length % 2, 0);
+  for (let i = 0; i < starts.length; i += 2) {
+    assert.equal(starts[i].state.endsWith("state.json"), true, "V1.5 first in cycle");
+    assert.equal(starts[i + 1].state.endsWith("state-v1.6.json"), true, "V1.6 second in cycle");
+  }
+  for (const s of starts) assert.deepEqual(s.args, ["run", "--execute", "--once"], "suites run single ticks, never their own daemon loop");
+  // Never overlapping.
+  const phases = lines.map((l) => l.phase);
+  for (let i = 0; i < phases.length; i += 2) assert.deepEqual(phases.slice(i, i + 2), ["start", "end"]);
+});
+
+test("timeout: a hung V1.5 suite is killed and reported, and V1.6 still runs", () => {
+  const t0 = Date.now();
+  const { status, lines, stderr, heartbeat } = runOrchestrator(migratedManifest(), {
+    env: { STUB_HANG_FACTORY: v15.contracts.DirectLaunchFactory, KEEPER_SUITE_TIMEOUT_MS: "1500" },
+  });
+  assert.ok(Date.now() - t0 < 20_000, "hung suite must not block the job");
+  assert.equal(status, 124);
+  assert.match(stderr, /v1\.5: timeout/);
+  const v16 = lines.filter((l) => l.state && l.state.endsWith("state-v1.6.json"));
+  assert.equal(v16.length, 2, "V1.6 ran after the hung V1.5 suite was killed");
+  assert.equal(heartbeat.failed, true);
+  assert.equal(heartbeat.status, "degraded");
+  assert.equal(heartbeat.suites["v1.5"].status, "timeout");
+  assert.equal(heartbeat.suites["v1.5"].timedOut, true);
+  assert.equal(heartbeat.suites["v1.6"].status, "ok");
+});
+
+test("timeout: a hung suite that ignores SIGTERM is killed with SIGKILL", () => {
+  const t0 = Date.now();
+  const { status, heartbeat } = runOrchestrator(migratedManifest(), {
+    env: { STUB_HANG_FACTORY: v15.contracts.DirectLaunchFactory, STUB_IGNORE_SIGTERM: "1", KEEPER_SUITE_TIMEOUT_MS: "1000" },
+  });
+  assert.ok(Date.now() - t0 < 25_000);
+  assert.equal(status, 124);
+  assert.equal(heartbeat.suites["v1.5"].status, "timeout");
+  assert.equal(heartbeat.suites["v1.6"].status, "ok");
+});
+
+test("heartbeat: failed V1.5 with passing V1.6 is reported as degraded, with each suite listed", () => {
+  const { status, lines, heartbeat } = runOrchestrator(migratedManifest(), {
+    env: { STUB_FAIL_FACTORY: v15.contracts.DirectLaunchFactory, KEEPER_HEARTBEAT_URL: "https://hc.example/uuid" },
+  });
+  assert.equal(status, 4);
+  assert.equal(heartbeat.failed, true);
+  assert.equal(heartbeat.status, "degraded");
+  assert.equal(heartbeat.suites["v1.5"].status, "failed");
+  assert.equal(heartbeat.suites["v1.5"].exitCode, 4);
+  assert.equal(heartbeat.suites["v1.6"].status, "ok");
+  for (const l of lines) assert.equal(l.heartbeatUrl, null, "children must not ping the shared heartbeat themselves");
+});
+
+test("heartbeat: both suites passing is reported as ok", () => {
+  const { status, heartbeat } = runOrchestrator(migratedManifest());
+  assert.equal(status, 0);
+  assert.equal(heartbeat.failed, false);
+  assert.equal(heartbeat.status, "ok");
+  assert.deepEqual(Object.keys(heartbeat.suites), ["v1.5", "v1.6"]);
+});
+
+test("heartbeat: single V1.5 deployment keeps the child heartbeat URL and writes no combined file", () => {
+  const { status, lines, heartbeat } = runOrchestrator(v15, { env: { KEEPER_HEARTBEAT_URL: "https://hc.example/uuid" } });
+  assert.equal(status, 0);
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].heartbeatUrl, "https://hc.example/uuid");
+  assert.equal(heartbeat, null);
+});
+
+test("daemon: SIGTERM stops the orchestrator even when the running suite does not exit on SIGTERM", async () => {
+  const { spawn } = await import("node:child_process");
+  const dir = mkdtempSync(join(tmpdir(), "keeper-sig-"));
+  mkdirSync(join(dir, "dist"));
+  symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"));
+  copyFileSync(built, join(dir, "dist", "deployments.js"));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(
+    join(dir, "dist", "cli.js"),
+    'process.on("SIGTERM", () => {});\nappendFileSyncSafe();\nfunction appendFileSyncSafe() { console.error("stub suite started"); }\nsetInterval(() => {}, 1000);\n',
+  );
+  const manifestPath = join(dir, "manifest.json");
+  writeFileSync(manifestPath, JSON.stringify(migratedManifest()));
+  const child = spawn(process.execPath, [join(dir, "dist", "deployments.js"), "run", "--daemon"], {
+    env: { PATH: process.env.PATH ?? "", KEEPER_DEPLOYMENT_PATH: manifestPath, KEEPER_STATE_PATH: join(dir, "state.json") },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let err = "";
+  child.stderr.on("data", (c) => (err += c));
+  await new Promise((r) => setTimeout(r, 1500));
+  const t0 = Date.now();
+  child.kill("SIGTERM");
+  const code = await new Promise<number | null>((resolve) => {
+    const guard = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve(null);
+    }, 25_000);
+    child.on("exit", (c) => {
+      clearTimeout(guard);
+      resolve(c);
+    });
+  });
+  assert.match(err, /stub suite started/);
+  assert.notEqual(code, null, "orchestrator must exit after SIGTERM");
+  assert.equal(code, 0);
+  assert.ok(Date.now() - t0 < 20_000, "orchestrator should SIGKILL a suite that ignores SIGTERM");
 });
