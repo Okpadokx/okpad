@@ -1,0 +1,2695 @@
+{
+  "startedAt": "2026-12-30T16:51:02.872Z",
+  "rpc": "https://xlayerrpc.okx.com",
+  "dryRun": false,
+  "deployment": {
+    "file": "/workspace/okpad-v16-deploy/deployments/xlayer-196-v1-6.json",
+    "version": "1.6.0",
+    "contracts": {
+      "feeRouter": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "locker": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+      "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "taxRouter": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "divFactory": "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7",
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "tokenDeployerOnchain": "0x04dC30216042379926887F1B29beFF071c891233"
+    },
+    "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+    "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+    "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A"
+  },
+  "chainId": 196,
+  "wallets": {
+    "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+    "user": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+    "keeper": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+    "factoryOwner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+  },
+  "launches": [
+    {
+      "mode": "erc20_usdc_quote",
+      "name": "V16 E2E USDC",
+      "symbol": "V16USD",
+      "token": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "pool": "0x0636b74da10Dbcd97Ee31b079DC2A714bcF41550",
+      "positionId": "101068",
+      "quote": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "extraTaxBps": 0,
+      "dividendPool": "",
+      "launchTx": "0x4c070eb19424c7497644055c28a123ca714e1eb4b92c0982d080ab4d3f11c224",
+      "steps": {
+        "buyTx": "0xd58399a963b91a60e6f1e2a598dd976f7aa3d4534cb50ba7ba366c767e05287a",
+        "tokensBought": "64817478498388944933346",
+        "sellTx": "0x1e03effc9e7dd09cbe81c7ddb5543f6eaf7ebf142c80ddec89b4b503d7b90c9a",
+        "collectTx": "0x49a1657fff9357fb27ecc5a3a260f5127e111fb1205de7167a21685694187e0f",
+        "pendingTokenFeesAfterCollect": "324087392491950392171",
+        "claimTx": "0xd6912f35ac7db023e998e8e5e0b50958e659ed98bcc4a32d1c32b659357bd466"
+      },
+      "observationCardinality": 300,
+      "observationCardinalityNext": 300
+    },
+    {
+      "mode": "holder_dividend_auto_okb",
+      "name": "V16 E2E DIV",
+      "symbol": "V16DIV",
+      "token": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "pool": "0x0A36E620173D339063281608528e4180F897FBf3",
+      "positionId": "101070",
+      "quote": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "extraTaxBps": 0,
+      "dividendPool": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E",
+      "launchTx": "0x0272d680f2b5dde90c7e10389fd01e30e7ac4ae500fa070c797ad86f036d8799",
+      "steps": {
+        "buyTx": "0xd38c0f355cc735c947df7e40e54ca84f909e26b1fc2a715acb04519d1bee9aec",
+        "sellTx": "0xdd6492218e28d14c9470ca81ee6895c2210d1023a8429f51f608c5517788579d",
+        "topUpTx": "0x107d8ce4ca3a1f9bf5d35369120121923787695fca143f3c5f55f9d4aa0a6112",
+        "syncTx": "0x4f472a9f0c26a9dcf2ee8ee37ad848c7de155dc88a04ffd624e5afffcdc870cb",
+        "batchClaimTx": "0xf2a84656b7a0278e60000e04c082ff353ddf0e6082927e57d5639e2771190dbf",
+        "sellRemainingTx": "0xb5e3f7792efaa1de5101ccf3005c23322397535824b8631f033835fe167a6994"
+      },
+      "observationCardinality": 300,
+      "observationCardinalityNext": 300
+    },
+    {
+      "mode": "taxed_okb",
+      "name": "V16 E2E TAX",
+      "symbol": "V16TAX",
+      "token": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "pool": "0x71C0d0D2435C5Faa39687ba25e19060cbde7E0D9",
+      "positionId": "101108",
+      "quote": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "extraTaxBps": 200,
+      "dividendPool": "",
+      "launchTx": "0xfab9bc49fd560291a35186a046f794ee6fec039030df9c6828e839c4547165ab",
+      "steps": {
+        "buyTx": "0xfd77fdbc75482e2e2bff5506637ac860505c7899607bc12cb857e5305e552b3f",
+        "sellTx": "0xed50d0bd33fddf52e94b4534b0f5147d93d41fc0acf51fb52c92dd3980fea0ce",
+        "collectTx": "0xd7b1ea6079094ea89e77135a173827ca928ded9a299aa6d9b5f62d59d3da08fe",
+        "claimTx": "0x95758f89f4ce59e25b287bae619da8c0e5aaef882e2d28267d24e07dd6f5484d"
+      },
+      "observationCardinality": 300,
+      "observationCardinalityNext": 300
+    }
+  ],
+  "transactions": [
+    {
+      "label": "fund ordinary user wallet with 0.045 OKB",
+      "from": "deployer",
+      "fromAddress": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "to": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "function": null,
+      "hash": "0x02416c8653b7f7fa7a0da76e0a8a2d5c072de49742ba99e0831138dd1fa8675e",
+      "status": "success",
+      "at": "2026-12-30T16:51:11.375Z",
+      "gasEstimate": "21000",
+      "gasLimit": "61500",
+      "blockNumber": "79880436",
+      "gasUsed": "21000",
+      "feeWei": "420000021000"
+    },
+    {
+      "label": "fund third-party wallet with 0.0003 OKB",
+      "from": "deployer",
+      "fromAddress": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "to": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "function": null,
+      "hash": "0xe05c8cee5659e21eb6964367471e58d050fb586be9ccbb22243c54d65b48ac48",
+      "status": "success",
+      "at": "2026-12-30T16:51:15.818Z",
+      "gasEstimate": "21000",
+      "gasLimit": "61500",
+      "blockNumber": "79880440",
+      "gasUsed": "21000",
+      "feeWei": "420000021000"
+    },
+    {
+      "label": "wrap OKB -> WOKB",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "function": "deposit",
+      "hash": "0xfef83ffa1713d92fc5ac1263b4ede3c72420b0ecbfbebea57ef599d131671b2d",
+      "status": "success",
+      "at": "2026-12-30T16:51:19.128Z",
+      "gasEstimate": "49442",
+      "gasLimit": "104163",
+      "blockNumber": "79880444",
+      "gasUsed": "49054",
+      "feeWei": "981080049054"
+    },
+    {
+      "label": "approve WOKB to SwapRouter",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "function": "approve",
+      "hash": "0xef4ecf1e6005c0ced5370b4ea2342e8fcbeff047e50365603580d3602d67efef",
+      "status": "success",
+      "at": "2026-12-30T16:51:22.111Z",
+      "gasEstimate": "46467",
+      "gasLimit": "99700",
+      "blockNumber": "79880447",
+      "gasUsed": "46085",
+      "feeWei": "921700046085"
+    },
+    {
+      "label": "swap WOKB -> USDC",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA",
+      "function": "exactInputSingle",
+      "hash": "0xdca3e41852088a1478efd169d8e9123088ea5b735e4b833ee0f32586c8534c3c",
+      "status": "success",
+      "at": "2026-12-30T16:51:25.095Z",
+      "gasEstimate": "141458",
+      "gasLimit": "242187",
+      "blockNumber": "79880450",
+      "gasUsed": "127348",
+      "feeWei": "2546960127348"
+    },
+    {
+      "label": "approve USDC to factory",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "function": "approve",
+      "hash": "0x41a9cfeb387a255117d63da35ef836e7264b730e20475340c7bda25ad01553db",
+      "status": "success",
+      "at": "2026-12-30T16:51:28.264Z",
+      "gasEstimate": "56240",
+      "gasLimit": "114360",
+      "blockNumber": "79880453",
+      "gasUsed": "55437",
+      "feeWei": "1108740055437"
+    },
+    {
+      "label": "launchQuoted USDC V16USD",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "function": "launchQuoted",
+      "hash": "0x4c070eb19424c7497644055c28a123ca714e1eb4b92c0982d080ab4d3f11c224",
+      "status": "success",
+      "at": "2026-12-30T16:51:31.953Z",
+      "gasEstimate": "13507929",
+      "gasLimit": "20291893",
+      "blockNumber": "79880457",
+      "gasUsed": "13338828",
+      "feeWei": "266776573338828"
+    },
+    {
+      "label": "approve USDC to TaxRouter",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "function": "approve",
+      "hash": "0x43a7948329c6e915c4086fa43b1297a5563959f91366fe3143e58ee370df00ab",
+      "status": "success",
+      "at": "2026-12-30T16:51:35.337Z",
+      "gasEstimate": "56228",
+      "gasLimit": "114342",
+      "blockNumber": "79880460",
+      "gasUsed": "55425",
+      "feeWei": "1108500055425"
+    },
+    {
+      "label": "buy V16USD with USDC",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "buyWithQuote",
+      "hash": "0xd58399a963b91a60e6f1e2a598dd976f7aa3d4534cb50ba7ba366c767e05287a",
+      "status": "success",
+      "at": "2026-12-30T16:51:38.254Z",
+      "gasEstimate": "205549",
+      "gasLimit": "338323",
+      "blockNumber": "79880463",
+      "gasUsed": "162302",
+      "feeWei": "3246040162302"
+    },
+    {
+      "label": "approve V16USD to TaxRouter",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "function": "approve",
+      "hash": "0xfb47d9c8307adef10b62b2d866de18226d82659e51bd15615fe40ae85fb75e6f",
+      "status": "success",
+      "at": "2026-12-30T16:51:41.667Z",
+      "gasEstimate": "46387",
+      "gasLimit": "99580",
+      "blockNumber": "79880466",
+      "gasUsed": "46005",
+      "feeWei": "920100046005"
+    },
+    {
+      "label": "sell half V16USD for USDC",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "sellForQuote",
+      "hash": "0x1e03effc9e7dd09cbe81c7ddb5543f6eaf7ebf142c80ddec89b4b503d7b90c9a",
+      "status": "success",
+      "at": "2026-12-30T16:51:43.860Z",
+      "gasEstimate": "242302",
+      "gasLimit": "393453",
+      "blockNumber": "79880468",
+      "gasUsed": "191634",
+      "feeWei": "3832680191634"
+    },
+    {
+      "label": "collectFees V16USD",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+      "function": "collectFees",
+      "hash": "0x49a1657fff9357fb27ecc5a3a260f5127e111fb1205de7167a21685694187e0f",
+      "status": "success",
+      "at": "2026-12-30T16:51:45.972Z",
+      "gasEstimate": "534749",
+      "gasLimit": "832123",
+      "blockNumber": "79880471",
+      "gasUsed": "460845",
+      "feeWei": "9216900460845"
+    },
+    {
+      "label": "claimCreatorFeesQuote USDC",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "function": "claimCreatorFeesQuote",
+      "hash": "0xd6912f35ac7db023e998e8e5e0b50958e659ed98bcc4a32d1c32b659357bd466",
+      "status": "success",
+      "at": "2026-12-30T16:51:49.313Z",
+      "gasEstimate": "63840",
+      "gasLimit": "125760",
+      "blockNumber": "79880474",
+      "gasUsed": "53614",
+      "feeWei": "1072280053614"
+    },
+    {
+      "label": "launch dividend V16DIV",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "function": "launch",
+      "hash": "0x0272d680f2b5dde90c7e10389fd01e30e7ac4ae500fa070c797ad86f036d8799",
+      "status": "success",
+      "at": "2026-12-30T16:51:55.987Z",
+      "gasEstimate": "13968099",
+      "gasLimit": "20982148",
+      "blockNumber": "79880481",
+      "gasUsed": "13795375",
+      "feeWei": "275907513795375"
+    },
+    {
+      "label": "buy V16DIV 0.001 OKB",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "buyWithOkb",
+      "hash": "0xd38c0f355cc735c947df7e40e54ca84f909e26b1fc2a715acb04519d1bee9aec",
+      "status": "success",
+      "at": "2026-12-30T16:52:00.790Z",
+      "gasEstimate": "266338",
+      "gasLimit": "429507",
+      "blockNumber": "79880485",
+      "gasUsed": "217277",
+      "feeWei": "4345540217277"
+    },
+    {
+      "label": "approve V16DIV to TaxRouter",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "function": "approve",
+      "hash": "0xdc39fe3243131a7a44ebd391a37da79ac6c0aac0a92c93fad18cf2d9ce58cdfb",
+      "status": "success",
+      "at": "2026-12-30T16:52:03.030Z",
+      "gasEstimate": "46387",
+      "gasLimit": "99580",
+      "blockNumber": "79880488",
+      "gasUsed": "46005",
+      "feeWei": "920100046005"
+    },
+    {
+      "label": "sell a quarter of V16DIV",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "sellForQuote",
+      "hash": "0xdd6492218e28d14c9470ca81ee6895c2210d1023a8429f51f608c5517788579d",
+      "status": "success",
+      "at": "2026-12-30T16:52:06.051Z",
+      "gasEstimate": "288930",
+      "gasLimit": "463395",
+      "blockNumber": "79880491",
+      "gasUsed": "228848",
+      "feeWei": "4576960228848"
+    },
+    {
+      "label": "direct OKB top-up 0.00816 to dividend pool",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E",
+      "function": null,
+      "hash": "0x107d8ce4ca3a1f9bf5d35369120121923787695fca143f3c5f55f9d4aa0a6112",
+      "status": "success",
+      "at": "2026-12-30T16:52:11.372Z",
+      "gasEstimate": "26219",
+      "gasLimit": "69328",
+      "blockNumber": "79880496",
+      "gasUsed": "25877",
+      "feeWei": "517540025877"
+    },
+    {
+      "label": "syncRewards V16DIV (gas limit 3000000)",
+      "from": "keeper",
+      "fromAddress": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "to": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E",
+      "function": "syncRewards",
+      "hash": "0x4f472a9f0c26a9dcf2ee8ee37ad848c7de155dc88a04ffd624e5afffcdc870cb",
+      "status": "success",
+      "at": "2026-12-30T17:32:03.151Z",
+      "gasEstimate": "1559307",
+      "gasLimit": "3000000",
+      "gasLimitRequested": "3000000",
+      "blockNumber": "79882888",
+      "gasUsed": "896094",
+      "feeWei": "17921880896094"
+    },
+    {
+      "label": "batchClaimFor [holder] from third party",
+      "from": "keeper",
+      "fromAddress": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "to": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E",
+      "function": "batchClaimFor",
+      "hash": "0xf2a84656b7a0278e60000e04c082ff353ddf0e6082927e57d5639e2771190dbf",
+      "status": "success",
+      "at": "2026-12-30T17:32:06.756Z",
+      "gasEstimate": "158216",
+      "gasLimit": "267324",
+      "blockNumber": "79882891",
+      "gasUsed": "135064",
+      "feeWei": "2701280135064"
+    },
+    {
+      "label": "approve remaining V16DIV to TaxRouter",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "function": "approve",
+      "hash": "0xb8054b5885edd50f37d28414b6eef4504e6407c96a733cadc2a7bea50720032e",
+      "status": "success",
+      "at": "2026-12-30T17:32:09.372Z",
+      "gasEstimate": "46387",
+      "gasLimit": "99580",
+      "blockNumber": "79882894",
+      "gasUsed": "46005",
+      "feeWei": "920100046005"
+    },
+    {
+      "label": "sell remaining V16DIV",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "sellForQuote",
+      "hash": "0xb5e3f7792efaa1de5101ccf3005c23322397535824b8631f033835fe167a6994",
+      "status": "success",
+      "at": "2026-12-30T17:32:12.097Z",
+      "gasEstimate": "286533",
+      "gasLimit": "459799",
+      "blockNumber": "79882897",
+      "gasUsed": "226935",
+      "feeWei": "4538700226935"
+    },
+    {
+      "label": "launchQuoted taxed V16TAX",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "function": "launchQuoted",
+      "hash": "0xfab9bc49fd560291a35186a046f794ee6fec039030df9c6828e839c4547165ab",
+      "status": "success",
+      "at": "2026-12-30T17:32:18.638Z",
+      "gasEstimate": "13255109",
+      "gasLimit": "19912663",
+      "blockNumber": "79882903",
+      "gasUsed": "13087999",
+      "feeWei": "261759993087999"
+    },
+    {
+      "label": "taxed buy V16TAX",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "buyWithOkb",
+      "hash": "0xfd77fdbc75482e2e2bff5506637ac860505c7899607bc12cb857e5305e552b3f",
+      "status": "success",
+      "at": "2026-12-30T17:32:21.260Z",
+      "gasEstimate": "267098",
+      "gasLimit": "430647",
+      "blockNumber": "79882906",
+      "gasUsed": "221048",
+      "feeWei": "4420960221048"
+    },
+    {
+      "label": "approve V16TAX to TaxRouter",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "function": "approve",
+      "hash": "0xa7541ecfeee025dabd79bece4f8e6627707f64fb3c243e1afd482cf30ba9a3db",
+      "status": "success",
+      "at": "2026-12-30T17:32:24.425Z",
+      "gasEstimate": "46387",
+      "gasLimit": "99580",
+      "blockNumber": "79882909",
+      "gasUsed": "46005",
+      "feeWei": "920100046005"
+    },
+    {
+      "label": "taxed sell V16TAX",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "sellForQuote",
+      "hash": "0xed50d0bd33fddf52e94b4534b0f5147d93d41fc0acf51fb52c92dd3980fea0ce",
+      "status": "success",
+      "at": "2026-12-30T17:32:27.383Z",
+      "gasEstimate": "316982",
+      "gasLimit": "505473",
+      "blockNumber": "79882912",
+      "gasUsed": "251236",
+      "feeWei": "5024720251236"
+    },
+    {
+      "label": "collectFees V16TAX",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+      "function": "collectFees",
+      "hash": "0xd7b1ea6079094ea89e77135a173827ca928ded9a299aa6d9b5f62d59d3da08fe",
+      "status": "success",
+      "at": "2026-12-30T17:32:30.688Z",
+      "gasEstimate": "437500",
+      "gasLimit": "686250",
+      "blockNumber": "79882915",
+      "gasUsed": "383696",
+      "feeWei": "7673920383696"
+    },
+    {
+      "label": "claimCreatorFees",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "function": "claimCreatorFees",
+      "hash": "0x95758f89f4ce59e25b287bae619da8c0e5aaef882e2d28267d24e07dd6f5484d",
+      "status": "success",
+      "at": "2026-12-30T17:32:32.819Z",
+      "gasEstimate": "42534",
+      "gasLimit": "93801",
+      "blockNumber": "79882917",
+      "gasUsed": "32621",
+      "feeWei": "652420032621"
+    },
+    {
+      "label": "claimTreasuryFees from third party",
+      "from": "keeper",
+      "fromAddress": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "to": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "function": "claimTreasuryFees",
+      "hash": "0x4bab7fca1e02fc06a29f7c7a2664624ae58e3dc5506068d59e01a6341ff3bdbd",
+      "status": "success",
+      "at": "2026-12-30T17:32:38.258Z",
+      "gasEstimate": "46270",
+      "gasLimit": "99405",
+      "blockNumber": "79882923",
+      "gasUsed": "36302",
+      "feeWei": "726040036302"
+    },
+    {
+      "label": "claimTreasuryFeesQuote USDC from third party",
+      "from": "keeper",
+      "fromAddress": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "to": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "function": "claimTreasuryFeesQuote",
+      "hash": "0xff8ebdb99475b4016612aa74e1dd74144162136a03a7570a2ed2e3da2b0869cc",
+      "status": "success",
+      "at": "2026-12-30T17:32:42.810Z",
+      "gasEstimate": "64304",
+      "gasLimit": "126456",
+      "blockNumber": "79882927",
+      "gasUsed": "54072",
+      "feeWei": "1081440054072"
+    },
+    {
+      "label": "sweep: approve V16USD",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "function": "approve",
+      "hash": "0x50ada4c141a7eea8cea0cdb62da2577b2f246ee5aa11fbf7646f5e46dedeb930",
+      "status": "success",
+      "at": "2026-12-30T17:33:01.329Z",
+      "gasEstimate": "26447",
+      "gasLimit": "69670",
+      "blockNumber": "79882946",
+      "gasUsed": "26105",
+      "feeWei": "522100026105"
+    },
+    {
+      "label": "sweep: sell V16USD",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "function": "sellForQuote",
+      "hash": "0x422e18aa5602e7c03d42320e5ef0d50e8f3abc090473f97f6f2f95afb111bb78",
+      "status": "success",
+      "at": "2026-12-30T17:33:03.769Z",
+      "gasEstimate": "239786",
+      "gasLimit": "389679",
+      "blockNumber": "79882948",
+      "gasUsed": "189627",
+      "feeWei": "3792540189627"
+    },
+    {
+      "label": "sweep: approve USDC to SwapRouter",
+      "from": "user",
+      "fromAddress": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "to": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "function": "approve",
+      "hash": "0xb00cbcc91080be018a3619e68a231c95ea4e435b27a6d4de8c4f05a704900422",
+      "status": "success",
+      "at": "2026-12-30T17:33:06.566Z",
+      "gasEstimate": "56240",
+      "gasLimit": "114360",
+      "blockNumber": "79882951",
+      "gasUsed": "55437",
+      "feeWei": "1108740055437"
+    }
+  ],
+  "checks": [
+    {
+      "name": "chain id is 196",
+      "ok": true,
+      "chainId": 196
+    },
+    {
+      "name": "deployer key matches factory owner",
+      "ok": true,
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+    },
+    {
+      "name": "user wallet is not the owner",
+      "ok": true,
+      "user": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+    },
+    {
+      "name": "third-party wallet is distinct from owner and user",
+      "ok": true,
+      "keeper": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7"
+    },
+    {
+      "name": "launch fee is 0.01 OKB",
+      "ok": true,
+      "launchFeeOKB": "0.01"
+    },
+    {
+      "name": "FeeRouter split constants are 7000/1000/2000",
+      "ok": true,
+      "cb": "7000",
+      "tb": "1000",
+      "bb": "2000"
+    },
+    {
+      "name": "factory has 29 allowed quotes",
+      "ok": true,
+      "allowedQuoteCount": 29
+    },
+    {
+      "name": "on-chain quotes match the 29-quote list",
+      "ok": true,
+      "missing": []
+    },
+    {
+      "name": "launch simulation succeeds for all 29 quotes",
+      "ok": true,
+      "passed": 29,
+      "total": 29
+    },
+    {
+      "name": "tokenDeployer is wired back to the factory",
+      "ok": true,
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe"
+    },
+    {
+      "name": "tokenDeployer matches deployment JSON",
+      "ok": true,
+      "onchain": "0x04dC30216042379926887F1B29beFF071c891233",
+      "json": "0x04dC30216042379926887F1B29beFF071c891233"
+    },
+    {
+      "name": "USDC launch: token quote is USDC",
+      "ok": true
+    },
+    {
+      "name": "USDC launch: creator is the ordinary wallet",
+      "ok": true
+    },
+    {
+      "name": "USDC launch: tokenDeployer prediction matches launched token",
+      "ok": true,
+      "token": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "tokenDeployerPredict": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "creatorNonce": "0"
+    },
+    {
+      "name": "USDC launch: factory.tokenDeployer matches deployment JSON",
+      "ok": true,
+      "onchain": "0x04dC30216042379926887F1B29beFF071c891233",
+      "json": "0x04dC30216042379926887F1B29beFF071c891233"
+    },
+    {
+      "name": "USDC launch: factory.predictToken matches launched token",
+      "ok": true,
+      "token": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "factoryPredict": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924"
+    },
+    {
+      "name": "USDC launch: factory.predictToken equals tokenDeployer prediction",
+      "ok": true
+    },
+    {
+      "name": "USDC collect: exact 70/10/20 split",
+      "ok": true,
+      "tx": "0x49a1657fff9357fb27ecc5a3a260f5127e111fb1205de7167a21685694187e0f",
+      "routes": [
+        {
+          "totalFee": "1945",
+          "creator": "1362",
+          "treasury": "194",
+          "buyback": "389",
+          "recipient": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+          "exact": true
+        }
+      ]
+    },
+    {
+      "name": "USDC collect: creator USDC fees accrued",
+      "ok": true,
+      "before": "0",
+      "after": "1362",
+      "parkedTokenFees": "324087392491950392171"
+    },
+    {
+      "name": "USDC claim: creator received accrued USDC fees",
+      "ok": true,
+      "claimed": "1362",
+      "expected": "1362"
+    },
+    {
+      "name": "USDC launch: LP NFT owned by LpLocker",
+      "ok": true,
+      "positionId": "101068",
+      "owner": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64"
+    },
+    {
+      "name": "USDC launch: LP position has liquidity",
+      "ok": true,
+      "liquidity": "1723358097522708349"
+    },
+    {
+      "name": "USDC launch: user cannot safeTransferFrom LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: ERC721: transfer caller is not owner nor approved. | execution reverted 0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000314552433732313a207472616e736665722063616c6c6572206973206e6f74206f776e6572206e6f7220617070726f766564000000000000000000000000000000 [Error(ERC721: transfer caller is not owner nor approved)] (revert data via viem)"
+    },
+    {
+      "name": "USDC launch: user cannot transferFrom LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: ERC721: transfer caller is not owner nor approved. | execution reverted 0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000314552433732313a207472616e736665722063616c6c6572206973206e6f74206f776e6572206e6f7220617070726f766564000000000000000000000000000000 [Error(ERC721: transfer caller is not owner nor approved)] (revert data via viem)"
+    },
+    {
+      "name": "USDC launch: user cannot decreaseLiquidity LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: Not approved. | execution reverted 0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000c4e6f7420617070726f7665640000000000000000000000000000000000000000 [Error(Not approved)] (revert data via viem)"
+    },
+    {
+      "name": "USDC launch: user cannot burn LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: Not approved. | execution reverted 0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000c4e6f7420617070726f7665640000000000000000000000000000000000000000 [Error(Not approved)] (revert data via viem)"
+    },
+    {
+      "name": "USDC launch: LP NFT not approved to user",
+      "ok": true,
+      "approved": "0x0000000000000000000000000000000000000000",
+      "approvedForAll": false
+    },
+    {
+      "name": "USDC launch: user cannot call LpLocker.lockPosition",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x0c6d42ae [OnlyFactory()] (revert data via viem)"
+    },
+    {
+      "name": "dividend launch: tokenDeployer prediction matches launched token",
+      "ok": true,
+      "token": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "tokenDeployerPredict": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "creatorNonce": "1"
+    },
+    {
+      "name": "dividend launch: factory.tokenDeployer matches deployment JSON",
+      "ok": true,
+      "onchain": "0x04dC30216042379926887F1B29beFF071c891233",
+      "json": "0x04dC30216042379926887F1B29beFF071c891233"
+    },
+    {
+      "name": "dividend launch: factory.predictToken matches launched token",
+      "ok": true,
+      "token": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "factoryPredict": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69"
+    },
+    {
+      "name": "dividend launch: factory.predictToken equals tokenDeployer prediction",
+      "ok": true
+    },
+    {
+      "name": "dividend launch: fee recipient is the token's dividend pool",
+      "ok": true,
+      "pool": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E",
+      "predictedPool": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E"
+    },
+    {
+      "name": "dividend: pool pays native OKB",
+      "ok": true,
+      "rewardAsset": "0x0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "dividend: MIN_ROUND_DURATION is 300 s",
+      "ok": true,
+      "MIN_ROUND_DURATION": "300"
+    },
+    {
+      "name": "dividend: minRoundReward is 0.008 OKB",
+      "ok": true,
+      "minRoundRewardOkb": "0.008"
+    },
+    {
+      "name": "dividend: holder is tracked automatically without staking (eligibleBalance = wallet balance > 0)",
+      "ok": true,
+      "walletBalance": "61970680105692957565098",
+      "eligibleBalance": "61970680105692957565098"
+    },
+    {
+      "name": "dividend: holder is not excluded",
+      "ok": true
+    },
+    {
+      "name": "dividend: holder still holds after partial sell",
+      "ok": true,
+      "held": "69714854980416274184534"
+    },
+    {
+      "name": "dividend: direct LpLocker.collectFees by ordinary wallet is rejected",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)",
+      "errorName": "OnlyAuthorizedCollector",
+      "selector": "0x8c2258cb"
+    },
+    {
+      "name": "dividend: direct LpLocker.collectFees by owner/deployer is rejected",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)",
+      "errorName": "OnlyAuthorizedCollector",
+      "selector": "0x8c2258cb"
+    },
+    {
+      "name": "dividend: direct LpLocker.collectFees by third party is rejected",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)",
+      "errorName": "OnlyAuthorizedCollector",
+      "selector": "0x8c2258cb"
+    },
+    {
+      "name": "dividend: direct LpLocker.collectFeesForToken by ordinary wallet is rejected",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)",
+      "errorName": "OnlyAuthorizedCollector",
+      "selector": "0x8c2258cb"
+    },
+    {
+      "name": "dividend: direct LpLocker.collectFeesForToken by owner/deployer is rejected",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)",
+      "errorName": "OnlyAuthorizedCollector",
+      "selector": "0x8c2258cb"
+    },
+    {
+      "name": "dividend: direct LpLocker.collectFeesForToken by third party is rejected",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)",
+      "errorName": "OnlyAuthorizedCollector",
+      "selector": "0x8c2258cb"
+    },
+    {
+      "name": "dividend: direct top-up reached the pool",
+      "ok": true,
+      "before": "0",
+      "after": "8160000000000000",
+      "topUp": "8160000000000000"
+    },
+    {
+      "name": "dividend: syncRewards with 1,000,000 gas is rejected",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0xcccf31ec [InsufficientGasForCollection] (revert data via viem)",
+      "errorName": "InsufficientGasForCollection",
+      "selector": "0xcccf31ec"
+    },
+    {
+      "name": "chain id is 196",
+      "ok": true,
+      "chainId": 196
+    },
+    {
+      "name": "deployer key matches factory owner",
+      "ok": true,
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+    },
+    {
+      "name": "user wallet is not the owner",
+      "ok": true,
+      "user": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A"
+    },
+    {
+      "name": "third-party wallet is distinct from owner and user",
+      "ok": true,
+      "keeper": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7"
+    },
+    {
+      "name": "launch fee is 0.01 OKB",
+      "ok": true,
+      "launchFeeOKB": "0.01"
+    },
+    {
+      "name": "FeeRouter split constants are 7000/1000/2000",
+      "ok": true,
+      "cb": "7000",
+      "tb": "1000",
+      "bb": "2000"
+    },
+    {
+      "name": "factory has 29 allowed quotes",
+      "ok": true,
+      "allowedQuoteCount": 29
+    },
+    {
+      "name": "on-chain quotes match the 29-quote list",
+      "ok": true,
+      "missing": []
+    },
+    {
+      "name": "tokenDeployer is wired back to the factory",
+      "ok": true,
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe"
+    },
+    {
+      "name": "tokenDeployer matches deployment JSON",
+      "ok": true,
+      "onchain": "0x04dC30216042379926887F1B29beFF071c891233",
+      "json": "0x04dC30216042379926887F1B29beFF071c891233"
+    },
+    {
+      "name": "dividend: minimum round length elapsed before syncRewards",
+      "ok": true,
+      "roundStart": "1798649517",
+      "now": "1798651921",
+      "elapsed": "2404",
+      "MIN_ROUND_DURATION": "300"
+    },
+    {
+      "name": "dividend: syncRewards sent with at least 2,000,000 gas",
+      "ok": true,
+      "gasLimit": "3000000",
+      "gasUsed": "896094",
+      "from": "0xa282a5f0fa13eea0076e15f119aefa48f17ee1e7"
+    },
+    {
+      "name": "dividend: syncRewards collected LP fees (collection exercised)",
+      "ok": true,
+      "routes": [
+        {
+          "totalFee": "37351093375025",
+          "creator": "26145765362518",
+          "recipient": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E"
+        }
+      ]
+    },
+    {
+      "name": "dividend syncRewards LP collection: exact 70/10/20 split",
+      "ok": true,
+      "tx": "0x4f472a9f0c26a9dcf2ee8ee37ad848c7de155dc88a04ffd624e5afffcdc870cb",
+      "routes": [
+        {
+          "totalFee": "37351093375025",
+          "creator": "26145765362518",
+          "treasury": "3735109337502",
+          "buyback": "7470218675005",
+          "recipient": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E",
+          "exact": true
+        }
+      ]
+    },
+    {
+      "name": "dividend: LP fees routed to the dividend pool",
+      "ok": true
+    },
+    {
+      "name": "dividend: syncRewards picked up the top-up and collected fees",
+      "ok": true,
+      "newlyArrived": "8186145765362518",
+      "topUp": "8160000000000000"
+    },
+    {
+      "name": "dividend: round closed by syncRewards",
+      "ok": true,
+      "roundsBefore": "0",
+      "roundsAfter": "1",
+      "distributedNow": "8186145765362518",
+      "minRoundReward": "8000000000000000"
+    },
+    {
+      "name": "dividend: holder has pending rewards after the round closed",
+      "ok": true,
+      "pending": "8186145765362517"
+    },
+    {
+      "name": "dividend: batchClaimFor from third party paid the holder",
+      "ok": true,
+      "holderGainWei": "8186145765362517",
+      "eventAmount": "8186145765362517",
+      "eventCaller": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "pending": "8186145765362517"
+    },
+    {
+      "name": "dividend: holder payout equals pending rewards",
+      "ok": true,
+      "paid": "8186145765362517",
+      "pending": "8186145765362517"
+    },
+    {
+      "name": "dividend: nothing left pending for the holder",
+      "ok": true,
+      "pendingAfter": "0"
+    },
+    {
+      "name": "dividend: third-party caller did not receive the payout",
+      "ok": true,
+      "keeperBefore": "282078119103906",
+      "keeperAfter": "279376838968842"
+    },
+    {
+      "name": "dividend launch: LP NFT owned by LpLocker",
+      "ok": true,
+      "positionId": "101070",
+      "owner": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64"
+    },
+    {
+      "name": "dividend launch: LP position has liquidity",
+      "ok": true,
+      "liquidity": "178741750453454076089225"
+    },
+    {
+      "name": "dividend launch: user cannot safeTransferFrom LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: ERC721: transfer caller is not owner nor approved. | execution reverted 0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000314552433732313a207472616e736665722063616c6c6572206973206e6f74206f776e6572206e6f7220617070726f766564000000000000000000000000000000 [Error(ERC721: transfer caller is not owner nor approved)] (revert data via viem)"
+    },
+    {
+      "name": "dividend launch: user cannot transferFrom LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: ERC721: transfer caller is not owner nor approved. | execution reverted 0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000314552433732313a207472616e736665722063616c6c6572206973206e6f74206f776e6572206e6f7220617070726f766564000000000000000000000000000000 [Error(ERC721: transfer caller is not owner nor approved)] (revert data via viem)"
+    },
+    {
+      "name": "dividend launch: user cannot decreaseLiquidity LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: Not approved. | execution reverted 0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000c4e6f7420617070726f7665640000000000000000000000000000000000000000 [Error(Not approved)] (revert data via viem)"
+    },
+    {
+      "name": "dividend launch: user cannot burn LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: Not approved. | execution reverted 0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000c4e6f7420617070726f7665640000000000000000000000000000000000000000 [Error(Not approved)] (revert data via viem)"
+    },
+    {
+      "name": "dividend launch: LP NFT not approved to user",
+      "ok": true,
+      "approved": "0x0000000000000000000000000000000000000000",
+      "approvedForAll": false
+    },
+    {
+      "name": "dividend launch: user cannot call LpLocker.lockPosition",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x0c6d42ae [OnlyFactory()] (revert data via viem)"
+    },
+    {
+      "name": "taxed launch: extraTaxBps stored",
+      "ok": true
+    },
+    {
+      "name": "taxed launch: tokenDeployer prediction matches launched token",
+      "ok": true,
+      "token": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "tokenDeployerPredict": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "creatorNonce": "2"
+    },
+    {
+      "name": "taxed launch: factory.tokenDeployer matches deployment JSON",
+      "ok": true,
+      "onchain": "0x04dC30216042379926887F1B29beFF071c891233",
+      "json": "0x04dC30216042379926887F1B29beFF071c891233"
+    },
+    {
+      "name": "taxed launch: factory.predictToken matches launched token",
+      "ok": true,
+      "token": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "factoryPredict": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75"
+    },
+    {
+      "name": "taxed launch: factory.predictToken equals tokenDeployer prediction",
+      "ok": true
+    },
+    {
+      "name": "taxed buy: tax is exactly 2% of OKB in",
+      "ok": true,
+      "tax": "40000000000000"
+    },
+    {
+      "name": "taxed buy tax: exact 70/10/20 split",
+      "ok": true,
+      "tx": "0xfd77fdbc75482e2e2bff5506637ac860505c7899607bc12cb857e5305e552b3f",
+      "routes": [
+        {
+          "totalFee": "40000000000000",
+          "creator": "28000000000000",
+          "treasury": "4000000000000",
+          "buyback": "8000000000000",
+          "recipient": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+          "exact": true
+        }
+      ]
+    },
+    {
+      "name": "taxed sell: tax routed equals TaxedSell tax",
+      "ok": true,
+      "tax": "77624015240393",
+      "routed": "77624015240393"
+    },
+    {
+      "name": "taxed sell tax: exact 70/10/20 split",
+      "ok": true,
+      "tx": "0xed50d0bd33fddf52e94b4534b0f5147d93d41fc0acf51fb52c92dd3980fea0ce",
+      "routes": [
+        {
+          "totalFee": "77624015240393",
+          "creator": "54336810668276",
+          "treasury": "7762401524039",
+          "buyback": "15524803048078",
+          "recipient": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+          "exact": true
+        }
+      ]
+    },
+    {
+      "name": "taxed collect: exact 70/10/20 split",
+      "ok": true,
+      "tx": "0xd7b1ea6079094ea89e77135a173827ca928ded9a299aa6d9b5f62d59d3da08fe",
+      "routes": [
+        {
+          "totalFee": "39599999999999",
+          "creator": "27720000000001",
+          "treasury": "3959999999999",
+          "buyback": "7919999999999",
+          "recipient": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+          "exact": true
+        }
+      ]
+    },
+    {
+      "name": "taxed collect: creator OKB fees accrued",
+      "ok": true,
+      "before": "82336810668276",
+      "after": "110056810668277"
+    },
+    {
+      "name": "taxed claim: creator fees claimed",
+      "ok": true,
+      "claimed": "110056810668277",
+      "expected": "110056810668277",
+      "balanceDeltaInclGas": "109404390635656"
+    },
+    {
+      "name": "taxed launch: LP NFT owned by LpLocker",
+      "ok": true,
+      "positionId": "101108",
+      "owner": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64"
+    },
+    {
+      "name": "taxed launch: LP position has liquidity",
+      "ok": true,
+      "liquidity": "178741750453454076089225"
+    },
+    {
+      "name": "taxed launch: user cannot safeTransferFrom LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: ERC721: transfer caller is not owner nor approved. | execution reverted 0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000314552433732313a207472616e736665722063616c6c6572206973206e6f74206f776e6572206e6f7220617070726f766564000000000000000000000000000000 [Error(ERC721: transfer caller is not owner nor approved)] (revert data via viem)"
+    },
+    {
+      "name": "taxed launch: user cannot transferFrom LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: ERC721: transfer caller is not owner nor approved. | execution reverted 0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000314552433732313a207472616e736665722063616c6c6572206973206e6f74206f776e6572206e6f7220617070726f766564000000000000000000000000000000 [Error(ERC721: transfer caller is not owner nor approved)] (revert data via viem)"
+    },
+    {
+      "name": "taxed launch: user cannot decreaseLiquidity LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: Not approved. | execution reverted 0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000c4e6f7420617070726f7665640000000000000000000000000000000000000000 [Error(Not approved)] (revert data via viem)"
+    },
+    {
+      "name": "taxed launch: user cannot burn LP NFT",
+      "ok": true,
+      "reason": "Execution reverted with reason: Not approved. | execution reverted 0x08c379a00000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000c4e6f7420617070726f7665640000000000000000000000000000000000000000 [Error(Not approved)] (revert data via viem)"
+    },
+    {
+      "name": "taxed launch: LP NFT not approved to user",
+      "ok": true,
+      "approved": "0x0000000000000000000000000000000000000000",
+      "approvedForAll": false
+    },
+    {
+      "name": "taxed launch: user cannot call LpLocker.lockPosition",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x0c6d42ae [OnlyFactory()] (revert data via viem)"
+    },
+    {
+      "name": "at most 3 launches",
+      "ok": true,
+      "launches": 3
+    },
+    {
+      "name": "treasury sweep: native claimTreasuryFees callable by a third party",
+      "ok": true,
+      "tx": "0x4bab7fca1e02fc06a29f7c7a2664624ae58e3dc5506068d59e01a6341ff3bdbd",
+      "caller": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7"
+    },
+    {
+      "name": "treasury sweep: native sweep paid exactly the accrued amount to platformTreasury",
+      "ok": true,
+      "accrued": "19457510861540",
+      "treasuryGain": "19457510861540",
+      "event": {
+        "treasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
+        "amount": "19457510861540"
+      },
+      "treasury": "0x3679a78B588e75877017875Da74ea62ea966239A"
+    },
+    {
+      "name": "treasury sweep: native treasuryFees is zero afterwards",
+      "ok": true
+    },
+    {
+      "name": "treasury sweep: caller received nothing",
+      "ok": true,
+      "callerDelta": "-726040036302",
+      "gasPaid": "726040036302",
+      "callerIsTreasury": false
+    },
+    {
+      "name": "treasury sweep: deployer balance unchanged by native sweep",
+      "ok": true,
+      "before": "212343142555962402",
+      "after": "212343142555962402"
+    },
+    {
+      "name": "treasury sweep: user balance unchanged by native sweep",
+      "ok": true,
+      "before": "11016170918041275",
+      "after": "11016170918041275"
+    },
+    {
+      "name": "treasury sweep: USDC claimTreasuryFeesQuote callable by a third party",
+      "ok": true,
+      "tx": "0xff8ebdb99475b4016612aa74e1dd74144162136a03a7570a2ed2e3da2b0869cc"
+    },
+    {
+      "name": "treasury sweep: USDC sweep paid exactly the accrued amount to platformTreasury",
+      "ok": true,
+      "accrued": "194",
+      "treasuryGain": "194",
+      "eventTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A"
+    },
+    {
+      "name": "treasury sweep: caller USDC unchanged",
+      "ok": true,
+      "before": "0",
+      "after": "0"
+    },
+    {
+      "name": "treasury sweep: deployer USDC unchanged",
+      "ok": true,
+      "before": "1001",
+      "after": "1001"
+    },
+    {
+      "name": "treasury sweep: user USDC unchanged",
+      "ok": true,
+      "before": "161483",
+      "after": "161483"
+    },
+    {
+      "name": "treasury sweep: USDC treasuryFeesQuote is zero afterwards",
+      "ok": true
+    },
+    {
+      "name": "buyback: BURN_ADDRESS is 0x...dEaD",
+      "ok": true,
+      "BURN_ADDRESS": "0x000000000000000000000000000000000000dEaD"
+    },
+    {
+      "name": "buyback: all 25 configured quote conversion routes match the deployment script",
+      "ok": true,
+      "matched": 25,
+      "mismatched": []
+    },
+    {
+      "name": "buyback: wGOOGLx, wMSTRx, wCRCLx are left unconfigured",
+      "ok": true,
+      "rows": [
+        {
+          "symbol": "wGOOGLx",
+          "poolFee": 0
+        },
+        {
+          "symbol": "wMSTRx",
+          "poolFee": 0
+        },
+        {
+          "symbol": "wCRCLx",
+          "poolFee": 0
+        }
+      ]
+    },
+    {
+      "name": "buyback: route table covers all allowed quotes (25 configured + 3 unconfigured + OKB)",
+      "ok": true,
+      "unknown": []
+    },
+    {
+      "name": "buyback: caller reward is 0.00005 OKB capped at 0.50% (50 bps)",
+      "ok": true,
+      "buybackCallerReward": "0.00005",
+      "buybackCallerRewardMaxBps": 50
+    },
+    {
+      "name": "buyback: schedule defaults 15 min cooldown, 5 day pacing, 0.05..25 OKB",
+      "ok": true,
+      "cooldown": 900,
+      "pacing": 432000,
+      "minBuybackOkb": "0.05",
+      "maxBuybackOkb": "25"
+    },
+    {
+      "name": "buyback: price guard defaults 30 min TWAP, 3% max deviation",
+      "ok": true,
+      "twap": 1800,
+      "dev": 300
+    },
+    {
+      "name": "buyback: removed executor function buybackExecutor() no longer exists",
+      "ok": true,
+      "selector": "0x8b4c5b4c",
+      "reason": "Execution reverted for an unknown reason. | execution reverted"
+    },
+    {
+      "name": "buyback: removed executor function setBuybackExecutor(address) no longer exists",
+      "ok": true,
+      "selector": "0x9649adb3",
+      "reason": "Execution reverted for an unknown reason. | execution reverted"
+    },
+    {
+      "name": "buyback: removed executor function executeBuybackAndBurn(uint256,uint256) no longer exists",
+      "ok": true,
+      "selector": "0x8e1c7e06",
+      "reason": "Execution reverted for an unknown reason. | execution reverted"
+    },
+    {
+      "name": "buyback: main token is not locked (left untouched)",
+      "ok": true,
+      "mainToken": "0x0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "buyback: pokeBuyback reverts while no main token is locked",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x19c48dd7 [MainTokenNotLocked] (revert data via viem)",
+      "errorName": "MainTokenNotLocked",
+      "selector": "0x19c48dd7"
+    },
+    {
+      "name": "buyback: convertQuoteToBuyback reverts while no main token is locked",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x19c48dd7 [MainTokenNotLocked] (revert data via viem)"
+    },
+    {
+      "name": "buyback: canPokeBuyback reports not ready while no main token is locked",
+      "ok": true,
+      "ready": false
+    },
+    {
+      "name": "admin: setLaunchFeeOKB reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: setQuote reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: setDividendFactory reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: transferOwnership reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: setFactory reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: setAndLockMainToken reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: routeFee reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x0b9be6f5 [unknown selector 0x0b9be6f5] (revert data via viem)"
+    },
+    {
+      "name": "admin: setBuybackSchedule reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: setBuybackCallerReward reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: setBuybackPriceGuard reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "admin: setQuoteConversionRoute reverts for ordinary wallet",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: factory LAUNCH_OBSERVATION_CARDINALITY is 300",
+      "ok": true,
+      "value": 300
+    },
+    {
+      "name": "v1.6: V16USD pool observation cardinality next >= 300",
+      "ok": true,
+      "pool": "0x0636b74da10Dbcd97Ee31b079DC2A714bcF41550",
+      "observationCardinality": 300,
+      "observationCardinalityNext": 300
+    },
+    {
+      "name": "v1.6: V16DIV pool observation cardinality next >= 300",
+      "ok": true,
+      "pool": "0x0A36E620173D339063281608528e4180F897FBf3",
+      "observationCardinality": 300,
+      "observationCardinalityNext": 300
+    },
+    {
+      "name": "v1.6: V16TAX pool observation cardinality next >= 300",
+      "ok": true,
+      "pool": "0x71C0d0D2435C5Faa39687ba25e19060cbde7E0D9",
+      "observationCardinality": 300,
+      "observationCardinalityNext": 300
+    },
+    {
+      "name": "v1.6: DirectLaunchFactory uses two-step ownership (pendingOwner readable)",
+      "ok": true,
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "pendingOwner": "0x0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "v1.6: DirectLaunchFactory acceptOwnership by a non-pending wallet reverts",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: DirectLaunchFactory owner transferOwnership(0) succeeds in simulation (two-step semantics)",
+      "ok": true,
+      "zeroTransferReverted": false,
+      "message": "call succeeded",
+      "revertData": null
+    },
+    {
+      "name": "v1.6: DirectLaunchFactory transferOwnership by non-owner reverts OwnableUnauthorizedAccount",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa7000000000000000000000000000000000000000000000000000000000000dead [OwnableUnauthorizedAccount(0x000000000000000000000000000000000000dEaD)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: FeeRouter uses two-step ownership (pendingOwner readable)",
+      "ok": true,
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "pendingOwner": "0x0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "v1.6: FeeRouter acceptOwnership by a non-pending wallet reverts",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: FeeRouter owner transferOwnership(0) succeeds in simulation (two-step semantics)",
+      "ok": true,
+      "zeroTransferReverted": false,
+      "message": "call succeeded",
+      "revertData": null
+    },
+    {
+      "name": "v1.6: FeeRouter transferOwnership by non-owner reverts OwnableUnauthorizedAccount",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa7000000000000000000000000000000000000000000000000000000000000dead [OwnableUnauthorizedAccount(0x000000000000000000000000000000000000dEaD)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: LpLocker uses two-step ownership (pendingOwner readable)",
+      "ok": true,
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "pendingOwner": "0x0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "v1.6: LpLocker acceptOwnership by a non-pending wallet reverts",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: LpLocker owner transferOwnership(0) succeeds in simulation (two-step semantics)",
+      "ok": true,
+      "zeroTransferReverted": false,
+      "message": "call succeeded",
+      "revertData": null
+    },
+    {
+      "name": "v1.6: LpLocker transferOwnership by non-owner reverts OwnableUnauthorizedAccount",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa7000000000000000000000000000000000000000000000000000000000000dead [OwnableUnauthorizedAccount(0x000000000000000000000000000000000000dEaD)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: LaunchpadTokenDeployer uses two-step ownership (pendingOwner readable)",
+      "ok": true,
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "pendingOwner": "0x0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "v1.6: LaunchpadTokenDeployer acceptOwnership by a non-pending wallet reverts",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: LaunchpadTokenDeployer owner transferOwnership(0) succeeds in simulation (two-step semantics)",
+      "ok": true,
+      "zeroTransferReverted": false,
+      "message": "call succeeded",
+      "revertData": null
+    },
+    {
+      "name": "v1.6: LaunchpadTokenDeployer transferOwnership by non-owner reverts OwnableUnauthorizedAccount",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa7000000000000000000000000000000000000000000000000000000000000dead [OwnableUnauthorizedAccount(0x000000000000000000000000000000000000dEaD)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: HolderDividendFactory uses two-step ownership (pendingOwner readable)",
+      "ok": true,
+      "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "pendingOwner": "0x0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "v1.6: HolderDividendFactory acceptOwnership by a non-pending wallet reverts",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: HolderDividendFactory owner transferOwnership(0) succeeds in simulation (two-step semantics)",
+      "ok": true,
+      "zeroTransferReverted": false,
+      "message": "call succeeded",
+      "revertData": null
+    },
+    {
+      "name": "v1.6: HolderDividendFactory transferOwnership by non-owner reverts OwnableUnauthorizedAccount",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa7000000000000000000000000000000000000000000000000000000000000dead [OwnableUnauthorizedAccount(0x000000000000000000000000000000000000dEaD)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: factory exposes MAX_LAUNCH_FEE_OKB",
+      "ok": true,
+      "maxLaunchFeeOKB": "1"
+    },
+    {
+      "name": "v1.6: current launch fee is within MAX_LAUNCH_FEE_OKB",
+      "ok": true,
+      "launchFeeOKB": "0.01",
+      "maxLaunchFeeOKB": "1"
+    },
+    {
+      "name": "v1.6: owner setLaunchFeeOKB(MAX_LAUNCH_FEE_OKB + 1) reverts LaunchFeeTooHigh",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x07fc4bd7 [LaunchFeeTooHigh] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: owner setLaunchFeeOKB(huge) reverts LaunchFeeTooHigh",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x07fc4bd7 [LaunchFeeTooHigh] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: owner setLaunchFeeOKB(MAX_LAUNCH_FEE_OKB) is accepted (simulated)",
+      "ok": true,
+      "reverted": false,
+      "message": "call succeeded"
+    },
+    {
+      "name": "v1.6: ordinary wallet setLaunchFeeOKB above the cap reverts",
+      "ok": true,
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x118cdaa700000000000000000000000089e5e79de34e3d97f1122117ecab1758919da13b [OwnableUnauthorizedAccount(0x89e5E79DE34e3d97f1122117eCab1758919dA13B)] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: dividend token creator is an authorized caller of LpLocker.swapPendingTokenFees",
+      "ok": true,
+      "who": "creator",
+      "addr": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "reverted": true,
+      "errorName": "NothingToCollect",
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x7b2c2fef [NothingToCollect] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: third party cannot clear parked fees on the dividend token (OnlyAuthorizedCollector)",
+      "ok": true,
+      "who": "third party",
+      "addr": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "reverted": true,
+      "errorName": "OnlyAuthorizedCollector",
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: owner remains an authorized caller of LpLocker.swapPendingTokenFees",
+      "ok": true,
+      "who": "owner",
+      "addr": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+      "reverted": true,
+      "errorName": "NothingToCollect",
+      "reason": "Execution reverted for an unknown reason. | execution reverted 0x7b2c2fef [NothingToCollect] (revert data via viem)"
+    },
+    {
+      "name": "v1.6: no parked token-side fees on the dividend token, so only the authorization probes ran",
+      "ok": null,
+      "warn": true,
+      "pendingTokenFees": "0"
+    }
+  ],
+  "quoteSimulations": [
+    {
+      "quote": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "symbol": "OKB",
+      "ok": true,
+      "simulatedToken": "0x38EEFBE18a0d102695Bd25b1289463a7c7F06E19",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "symbol": "USDC",
+      "ok": true,
+      "simulatedToken": "0xFFe41Bc41a5A1C17FE859b9C65E71CA6767a567f",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5",
+      "symbol": "wNVDAx",
+      "ok": true,
+      "simulatedToken": "0x1367E4b5d40417fE6198dBD4dA7eB22CcA4eBb94",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171",
+      "symbol": "wTSLAx",
+      "ok": true,
+      "simulatedToken": "0x88acaA706BF0f1012682F7239151E7762357d3bc",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072",
+      "symbol": "wSPCXx",
+      "ok": true,
+      "simulatedToken": "0xB1A0D697b8067e9d7D5c19F028dc007fcBde800f",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f",
+      "symbol": "wAAPLx",
+      "ok": true,
+      "simulatedToken": "0x555b3BA1d5BBCf57C80D3219BcF0b77ee69780c3",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xE7E553Cd128F0011777323A0b44a7b96EA1CB540",
+      "symbol": "wSPYx",
+      "ok": true,
+      "simulatedToken": "0xA82979c3ab8a81d7e8aFAB400A4A1A7594b6C618",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB",
+      "symbol": "wMSTRx",
+      "ok": true,
+      "simulatedToken": "0x984cf5aFF8E2c0A05Bb4da208D1b83d00093D5F8",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56",
+      "symbol": "wMETAx",
+      "ok": true,
+      "simulatedToken": "0x5c2eC22631cdc3E545a443229a7Df48cdC941266",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f",
+      "symbol": "wGOOGLx",
+      "ok": true,
+      "simulatedToken": "0x287689a4169c00ce4E694068Ae8a4816a0F7B51e",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0",
+      "symbol": "wMSFTx",
+      "ok": true,
+      "simulatedToken": "0x40286003fcBcFf9D73B9Fc2F2d4a8FCB995A10Ef",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8",
+      "symbol": "wCRCLx",
+      "ok": true,
+      "simulatedToken": "0xf04F2311Ea39D1Ec3503814058c331E47f928d03",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+      "symbol": "USDG",
+      "ok": true,
+      "simulatedToken": "0x0c9F4c0f93a04E30aED73652561f1A214D71a695",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "symbol": "USDT0",
+      "ok": true,
+      "simulatedToken": "0x29Da1FdAf9f4f4c5e8F767F0D683bd77f8B351CC",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f",
+      "symbol": "xBTC",
+      "ok": true,
+      "simulatedToken": "0x5b2723F68dD2CE2c2deB80e9Dc1d358839bB984f",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xE7B000003A45145decf8a28FC755aD5eC5EA025A",
+      "symbol": "xETH",
+      "ok": true,
+      "simulatedToken": "0xb5E536709BE430668Ed3B632Ae554c68FB50b08b",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x505000008DE8748DBd4422ff4687a4FC9bEba15b",
+      "symbol": "xSOL",
+      "ok": true,
+      "simulatedToken": "0x52301B8853AAe20D0D8Ea7B1dd6152b084790b47",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x4C1AE29c159838fC1b224636E28E086EB69101f7",
+      "symbol": "wQQQx",
+      "ok": true,
+      "simulatedToken": "0xe355bcd566cbecb481F35E495324bE6F4bbc243F",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0",
+      "symbol": "wPOPMTx",
+      "ok": true,
+      "simulatedToken": "0x4680312a49a8bD6b2a30f8f2059592e688ceD80d",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x076CF393E701839FC7a5832D2c68AaFA235682AE",
+      "symbol": "wXIAOx",
+      "ok": true,
+      "simulatedToken": "0x6A9646a5bA26c61bE7B142115BA8e95dbb3CBB7F",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x459D3ae62B86cC6125e06260DddFd3AFED24A877",
+      "symbol": "wGMEx",
+      "ok": true,
+      "simulatedToken": "0xD6eAFB08e489b2838763183765251cbbCe54Ac4A",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x41333Df9E7639188BBfca5522dC4844398Af9f9E",
+      "symbol": "wTCENTx",
+      "ok": true,
+      "simulatedToken": "0x72e0695A2fB57D342e3f6cB00c82768cab7F28f2",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df",
+      "symbol": "wBRK.Bx",
+      "ok": true,
+      "simulatedToken": "0x45A60dbF41b95bea7a4326D07a9BF3AB3843f264",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xE4784B45415AAc58b289f9373314261c788C91e8",
+      "symbol": "wKOx",
+      "ok": true,
+      "simulatedToken": "0x75d12B0D0d2c094DCD55d85AdE464Eb40210e8fd",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xabec6AeAb037b77c09a2a99264F9C81a35B02649",
+      "symbol": "wANTx",
+      "ok": true,
+      "simulatedToken": "0x578A97e343C254A6Ea48CD1fb18ad1aA5E7D389d",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37",
+      "symbol": "wMCDx",
+      "ok": true,
+      "simulatedToken": "0x01a9B1D900d3ADDF9e72Aa836370Bd841bF51883",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xad1b65C8556957cf23d1B5e9accdc449b415fA97",
+      "symbol": "wMEITx",
+      "ok": true,
+      "simulatedToken": "0x73CC99218A779c75dd5C7BDdaBc2Fd9A838Fb405",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0xC30A91A854cFff001656cEA8F76005009bf62546",
+      "symbol": "wTTWOx",
+      "ok": true,
+      "simulatedToken": "0x48d05BC724103d67821f2f736294aD2Bc74e7aa7",
+      "simulatedPositionId": "101068"
+    },
+    {
+      "quote": "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b",
+      "symbol": "wBABAx",
+      "ok": true,
+      "simulatedToken": "0xf07e268b648bB1E14B4765aEd651A2228f2B9eC7",
+      "simulatedPositionId": "101068"
+    }
+  ],
+  "dividend": {
+    "pool": "0x8e3807d52Fb066e4bE7BE481148C852FCfAF318E",
+    "token": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+    "rewardAsset": "0x0000000000000000000000000000000000000000",
+    "minRoundReward": "8000000000000000",
+    "minRoundDuration": "300",
+    "minCollectGas": "1500000",
+    "steps": {},
+    "topUp": {
+      "poolBalanceBefore": "0",
+      "feeRouterPendingBefore": "0",
+      "target": "8160000000000000",
+      "topUpWei": "8160000000000000"
+    },
+    "wait": "already past minimum round length",
+    "sync": {
+      "tx": "0x4f472a9f0c26a9dcf2ee8ee37ad848c7de155dc88a04ffd624e5afffcdc870cb",
+      "caller": "0xa282a5f0fa13eea0076e15f119aefa48f17ee1e7",
+      "gasLimit": "3000000",
+      "gasUsed": "896094",
+      "newlyArrived": "8186145765362518",
+      "distributedNow": "8186145765362518",
+      "undistributed": "0",
+      "roundsBefore": "0",
+      "roundsAfter": "1",
+      "lpFeeRoutes": 1,
+      "poolFeesBeforeSync": "0"
+    },
+    "pendingBeforeBatch": "8186145765362517",
+    "batch": {
+      "tx": "0xf2a84656b7a0278e60000e04c082ff353ddf0e6082927e57d5639e2771190dbf",
+      "caller": "0xa282a5f0fa13eea0076e15f119aefa48f17ee1e7",
+      "holderBalanceBefore": "10997127211162580",
+      "holderBalanceAfter": "19183272976525097",
+      "holderGain": "8186145765362517",
+      "claimedEvent": {
+        "amount": "8186145765362517",
+        "caller": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7"
+      },
+      "payoutFailed": false,
+      "pendingAfter": "0"
+    }
+  },
+  "predictions": [
+    {
+      "label": "USDC launch",
+      "creator": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "salt": "0x5fa9d151299baaf2dc69f30345be2c4a07176f755301876130c9853ba5bc0637",
+      "factoryPredict": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "creatorNonce": "0",
+      "deploySalt": "0xf5a04d52dad74d1bf340283491b68244547d7b2c5bcdff275fdf1d7a12402862",
+      "tokenDeployerPredict": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "predicted": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+      "launched": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924"
+    },
+    {
+      "label": "dividend launch",
+      "creator": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "salt": "0xdea8e8118f3d24ce865e7af3c3353df411497ae5c990a103cc15c8a5dc9c1424",
+      "factoryPredict": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "creatorNonce": "1",
+      "deploySalt": "0x86e1577cc41f683006d135449fb24a9f66dbf41e91a640e916effc939d7cfb2b",
+      "tokenDeployerPredict": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "predicted": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "launched": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69"
+    },
+    {
+      "label": "taxed launch",
+      "creator": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "salt": "0x9ba5fc3e59b81830bbefe5873672657e68e96d78efa41420ec816335f10696dc",
+      "factoryPredict": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "tokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+      "creatorNonce": "2",
+      "deploySalt": "0x67cd6ddd763bb868fd3df0ab3e24d35defabb49b48848c83ff16d5e63073ad8b",
+      "tokenDeployerPredict": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "predicted": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+      "launched": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75"
+    }
+  ],
+  "treasurySweeps": [
+    {
+      "asset": "OKB",
+      "tx": "0x4bab7fca1e02fc06a29f7c7a2664624ae58e3dc5506068d59e01a6341ff3bdbd",
+      "caller": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "amount": "19457510861540",
+      "treasuryBefore": "376064648796291137",
+      "treasuryAfter": "376084106307152677",
+      "callerBefore": "279376838968842",
+      "callerAfter": "278650798932540",
+      "event": {
+        "treasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
+        "amount": "19457510861540"
+      }
+    },
+    {
+      "asset": "USDC",
+      "tx": "0xff8ebdb99475b4016612aa74e1dd74144162136a03a7570a2ed2e3da2b0869cc",
+      "caller": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+      "amount": "194",
+      "treasuryBefore": "194",
+      "treasuryAfter": "388",
+      "callerBefore": "0",
+      "callerAfter": "0"
+    }
+  ],
+  "balances": {
+    "start": {
+      "deployer": "212343142555962402",
+      "user": "10997127211162580",
+      "keeper": "300000000000000",
+      "total": "223640269767124982"
+    },
+    "afterFunding": {
+      "deployer": "34969654350931400",
+      "user": "45000000000000000"
+    },
+    "beforeUsdcLaunch": {
+      "deployer": "34669234350910400",
+      "user": "45000000000000000",
+      "keeper": "300000000000000",
+      "netSpentSoFar": "840000042000"
+    },
+    "beforeDividendLaunch": {
+      "deployer": "34669234350910400",
+      "user": "31708268445413423",
+      "keeper": "300000000000000",
+      "netSpentSoFar": "13292571554628577"
+    },
+    "resumeStart": {
+      "deployer": "212343142555962402",
+      "user": "10997127211162580",
+      "keeper": "300000000000000"
+    },
+    "beforeTaxedLaunch": {
+      "deployer": "212343142555962402",
+      "user": "21382989474616313",
+      "keeper": "279376838968842",
+      "netSpentSoFar": "-10365239102422575"
+    }
+  },
+  "summary": {
+    "result": "ERROR",
+    "failures": 0
+  },
+  "client": "reth/v2.3.0-f60420a/x86_64-unknown-linux-gnu/xlayer/v0.0.7",
+  "isLocalFork": false,
+  "tokenCountBeforeLaunches": "2",
+  "resumedAt": "2026-12-30T17:31:53.323Z",
+  "resumeNote": "continued from interrupted step-10 run; completed launches were not repeated",
+  "buyback": {
+    "routes": [
+      {
+        "symbol": "USDC",
+        "quote": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "ok": true,
+        "intermediate": "0x0000000000000000000000000000000000000000",
+        "poolFee": 500,
+        "secondPoolFee": 0,
+        "maxDeviationBps": 50,
+        "minQuoteAmount": "5000000",
+        "maxQuoteAmount": "2500000000",
+        "expected": {
+          "intermediate": "0x0000000000000000000000000000000000000000",
+          "poolFee": 500,
+          "secondPoolFee": 0,
+          "maxDeviationBps": 50,
+          "minQuoteAmount": "5000000",
+          "maxQuoteAmount": "2500000000"
+        }
+      },
+      {
+        "symbol": "USDG",
+        "quote": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "ok": true,
+        "intermediate": "0x0000000000000000000000000000000000000000",
+        "poolFee": 500,
+        "secondPoolFee": 0,
+        "maxDeviationBps": 50,
+        "minQuoteAmount": "5000000",
+        "maxQuoteAmount": "2500000000",
+        "expected": {
+          "intermediate": "0x0000000000000000000000000000000000000000",
+          "poolFee": 500,
+          "secondPoolFee": 0,
+          "maxDeviationBps": 50,
+          "minQuoteAmount": "5000000",
+          "maxQuoteAmount": "2500000000"
+        }
+      },
+      {
+        "symbol": "USDT0",
+        "quote": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+        "ok": true,
+        "intermediate": "0x0000000000000000000000000000000000000000",
+        "poolFee": 500,
+        "secondPoolFee": 0,
+        "maxDeviationBps": 75,
+        "minQuoteAmount": "5000000",
+        "maxQuoteAmount": "1500000000",
+        "expected": {
+          "intermediate": "0x0000000000000000000000000000000000000000",
+          "poolFee": 500,
+          "secondPoolFee": 0,
+          "maxDeviationBps": 75,
+          "minQuoteAmount": "5000000",
+          "maxQuoteAmount": "1500000000"
+        }
+      },
+      {
+        "symbol": "xBTC",
+        "quote": "0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 100,
+        "minQuoteAmount": "10000",
+        "maxQuoteAmount": "3000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 100,
+          "minQuoteAmount": "10000",
+          "maxQuoteAmount": "3000000"
+        }
+      },
+      {
+        "symbol": "xETH",
+        "quote": "0xE7B000003A45145decf8a28FC755aD5eC5EA025A",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 100,
+        "minQuoteAmount": "3000000000000000",
+        "maxQuoteAmount": "1000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 100,
+          "minQuoteAmount": "3000000000000000",
+          "maxQuoteAmount": "1000000000000000000"
+        }
+      },
+      {
+        "symbol": "xSOL",
+        "quote": "0x505000008DE8748DBd4422ff4687a4FC9bEba15b",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 100,
+        "minQuoteAmount": "80000000",
+        "maxQuoteAmount": "25000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 100,
+          "minQuoteAmount": "80000000",
+          "maxQuoteAmount": "25000000000"
+        }
+      },
+      {
+        "symbol": "wNVDAx",
+        "quote": "0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "35000000000000000",
+        "maxQuoteAmount": "10000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "35000000000000000",
+          "maxQuoteAmount": "10000000000000000000"
+        }
+      },
+      {
+        "symbol": "wSPCXx",
+        "quote": "0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "30000000000000000",
+        "maxQuoteAmount": "10000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "30000000000000000",
+          "maxQuoteAmount": "10000000000000000000"
+        }
+      },
+      {
+        "symbol": "wSPYx",
+        "quote": "0xE7E553Cd128F0011777323A0b44a7b96EA1CB540",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "7000000000000000",
+        "maxQuoteAmount": "2000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "7000000000000000",
+          "maxQuoteAmount": "2000000000000000000"
+        }
+      },
+      {
+        "symbol": "wMETAx",
+        "quote": "0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "7000000000000000",
+        "maxQuoteAmount": "2000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "7000000000000000",
+          "maxQuoteAmount": "2000000000000000000"
+        }
+      },
+      {
+        "symbol": "wMSFTx",
+        "quote": "0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "10000000000000000",
+        "maxQuoteAmount": "3000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "10000000000000000",
+          "maxQuoteAmount": "3000000000000000000"
+        }
+      },
+      {
+        "symbol": "wTCENTx",
+        "quote": "0x41333Df9E7639188BBfca5522dC4844398Af9f9E",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "100000000000000000",
+        "maxQuoteAmount": "20000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "100000000000000000",
+          "maxQuoteAmount": "20000000000000000000"
+        }
+      },
+      {
+        "symbol": "wBRK.Bx",
+        "quote": "0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "8000000000000000",
+        "maxQuoteAmount": "2000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "8000000000000000",
+          "maxQuoteAmount": "2000000000000000000"
+        }
+      },
+      {
+        "symbol": "wKOx",
+        "quote": "0xE4784B45415AAc58b289f9373314261c788C91e8",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "50000000000000000",
+        "maxQuoteAmount": "10000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "50000000000000000",
+          "maxQuoteAmount": "10000000000000000000"
+        }
+      },
+      {
+        "symbol": "wANTx",
+        "quote": "0xabec6AeAb037b77c09a2a99264F9C81a35B02649",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "30000000000000000",
+        "maxQuoteAmount": "5000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "30000000000000000",
+          "maxQuoteAmount": "5000000000000000000"
+        }
+      },
+      {
+        "symbol": "wMCDx",
+        "quote": "0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "17000000000000000",
+        "maxQuoteAmount": "3000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "17000000000000000",
+          "maxQuoteAmount": "3000000000000000000"
+        }
+      },
+      {
+        "symbol": "wMEITx",
+        "quote": "0xad1b65C8556957cf23d1B5e9accdc449b415fA97",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "500000000000000000",
+        "maxQuoteAmount": "30000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "500000000000000000",
+          "maxQuoteAmount": "30000000000000000000"
+        }
+      },
+      {
+        "symbol": "wTTWOx",
+        "quote": "0xC30A91A854cFff001656cEA8F76005009bf62546",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "25000000000000000",
+        "maxQuoteAmount": "2000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "25000000000000000",
+          "maxQuoteAmount": "2000000000000000000"
+        }
+      },
+      {
+        "symbol": "wBABAx",
+        "quote": "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b",
+        "ok": true,
+        "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "60000000000000000",
+        "maxQuoteAmount": "2000000000000000000",
+        "expected": {
+          "intermediate": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "60000000000000000",
+          "maxQuoteAmount": "2000000000000000000"
+        }
+      },
+      {
+        "symbol": "wTSLAx",
+        "quote": "0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171",
+        "ok": true,
+        "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "12000000000000000",
+        "maxQuoteAmount": "4000000000000000000",
+        "expected": {
+          "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "12000000000000000",
+          "maxQuoteAmount": "4000000000000000000"
+        }
+      },
+      {
+        "symbol": "wAAPLx",
+        "quote": "0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f",
+        "ok": true,
+        "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "15000000000000000",
+        "maxQuoteAmount": "4000000000000000000",
+        "expected": {
+          "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "15000000000000000",
+          "maxQuoteAmount": "4000000000000000000"
+        }
+      },
+      {
+        "symbol": "wQQQx",
+        "quote": "0x4C1AE29c159838fC1b224636E28E086EB69101f7",
+        "ok": true,
+        "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "7000000000000000",
+        "maxQuoteAmount": "2000000000000000000",
+        "expected": {
+          "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "7000000000000000",
+          "maxQuoteAmount": "2000000000000000000"
+        }
+      },
+      {
+        "symbol": "wPOPMTx",
+        "quote": "0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0",
+        "ok": true,
+        "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "250000000000000000",
+        "maxQuoteAmount": "80000000000000000000",
+        "expected": {
+          "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "250000000000000000",
+          "maxQuoteAmount": "80000000000000000000"
+        }
+      },
+      {
+        "symbol": "wXIAOx",
+        "quote": "0x076CF393E701839FC7a5832D2c68AaFA235682AE",
+        "ok": true,
+        "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "1500000000000000000",
+        "maxQuoteAmount": "450000000000000000000",
+        "expected": {
+          "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "1500000000000000000",
+          "maxQuoteAmount": "450000000000000000000"
+        }
+      },
+      {
+        "symbol": "wGMEx",
+        "quote": "0x459D3ae62B86cC6125e06260DddFd3AFED24A877",
+        "ok": true,
+        "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "poolFee": 500,
+        "secondPoolFee": 500,
+        "maxDeviationBps": 150,
+        "minQuoteAmount": "200000000000000000",
+        "maxQuoteAmount": "60000000000000000000",
+        "expected": {
+          "intermediate": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+          "poolFee": 500,
+          "secondPoolFee": 500,
+          "maxDeviationBps": 150,
+          "minQuoteAmount": "200000000000000000",
+          "maxQuoteAmount": "60000000000000000000"
+        }
+      }
+    ],
+    "unconfigured": [
+      {
+        "symbol": "wGOOGLx",
+        "quote": "0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f",
+        "ok": true,
+        "poolFee": 0,
+        "intermediate": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "symbol": "wMSTRx",
+        "quote": "0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB",
+        "ok": true,
+        "poolFee": 0,
+        "intermediate": "0x0000000000000000000000000000000000000000"
+      },
+      {
+        "symbol": "wCRCLx",
+        "quote": "0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8",
+        "ok": true,
+        "poolFee": 0,
+        "intermediate": "0x0000000000000000000000000000000000000000"
+      }
+    ],
+    "params": {
+      "buybackCallerReward": "50000000000000",
+      "buybackCallerRewardMaxBps": 50,
+      "buybackCooldown": 900,
+      "buybackPacingWindow": 432000,
+      "minBuybackOkb": "50000000000000000",
+      "maxBuybackOkb": "25000000000000000000",
+      "buybackTwapWindow": 1800,
+      "buybackMaxDeviationBps": 300,
+      "mainTokenLocked": false,
+      "mainToken": "0x0000000000000000000000000000000000000000"
+    }
+  },
+  "v16": {
+    "launchObservationCardinality": 300,
+    "ownership": [
+      {
+        "contract": "DirectLaunchFactory",
+        "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "pendingOwner": "0x0000000000000000000000000000000000000000",
+        "twoStep": true,
+        "acceptByNonPending": {
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        },
+        "zeroTransferSimulation": {
+          "zeroTransferReverted": false,
+          "message": "call succeeded",
+          "revertData": null
+        },
+        "transferByNonOwner": {
+          "from": "0x000000000000000000000000000000000000dEaD",
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        }
+      },
+      {
+        "contract": "FeeRouter",
+        "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "pendingOwner": "0x0000000000000000000000000000000000000000",
+        "twoStep": true,
+        "acceptByNonPending": {
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        },
+        "zeroTransferSimulation": {
+          "zeroTransferReverted": false,
+          "message": "call succeeded",
+          "revertData": null
+        },
+        "transferByNonOwner": {
+          "from": "0x000000000000000000000000000000000000dEaD",
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        }
+      },
+      {
+        "contract": "LpLocker",
+        "address": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "pendingOwner": "0x0000000000000000000000000000000000000000",
+        "twoStep": true,
+        "acceptByNonPending": {
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        },
+        "zeroTransferSimulation": {
+          "zeroTransferReverted": false,
+          "message": "call succeeded",
+          "revertData": null
+        },
+        "transferByNonOwner": {
+          "from": "0x000000000000000000000000000000000000dEaD",
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        }
+      },
+      {
+        "contract": "LaunchpadTokenDeployer",
+        "address": "0x04dC30216042379926887F1B29beFF071c891233",
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "pendingOwner": "0x0000000000000000000000000000000000000000",
+        "twoStep": true,
+        "acceptByNonPending": {
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        },
+        "zeroTransferSimulation": {
+          "zeroTransferReverted": false,
+          "message": "call succeeded",
+          "revertData": null
+        },
+        "transferByNonOwner": {
+          "from": "0x000000000000000000000000000000000000dEaD",
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        }
+      },
+      {
+        "contract": "HolderDividendFactory",
+        "address": "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7",
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "pendingOwner": "0x0000000000000000000000000000000000000000",
+        "twoStep": true,
+        "acceptByNonPending": {
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        },
+        "zeroTransferSimulation": {
+          "zeroTransferReverted": false,
+          "message": "call succeeded",
+          "revertData": null
+        },
+        "transferByNonOwner": {
+          "from": "0x000000000000000000000000000000000000dEaD",
+          "reverted": true,
+          "errorName": "OwnableUnauthorizedAccount"
+        }
+      }
+    ],
+    "maxLaunchFeeOKB": "1000000000000000000",
+    "parked": {
+      "token": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+      "pendingTokenFees": "0",
+      "creator": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+      "probes": [
+        {
+          "who": "creator",
+          "addr": "0x89e5E79DE34e3d97f1122117eCab1758919dA13B",
+          "reverted": true,
+          "errorName": "NothingToCollect",
+          "reason": "Execution reverted for an unknown reason. | execution reverted 0x7b2c2fef [NothingToCollect] (revert data via viem)"
+        },
+        {
+          "who": "third party",
+          "addr": "0xa282a5F0fA13eea0076e15F119aEFA48f17Ee1E7",
+          "reverted": true,
+          "errorName": "OnlyAuthorizedCollector",
+          "reason": "Execution reverted for an unknown reason. | execution reverted 0x8c2258cb [OnlyAuthorizedCollector] (revert data via viem)"
+        },
+        {
+          "who": "owner",
+          "addr": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+          "reverted": true,
+          "errorName": "NothingToCollect",
+          "reason": "Execution reverted for an unknown reason. | execution reverted 0x7b2c2fef [NothingToCollect] (revert data via viem)"
+        }
+      ]
+    },
+    "parkedScenario": {
+      "skipped": true,
+      "reason": "runs only on a local fork with --allow-time-travel"
+    },
+    "partialFillScenario": {
+      "skipped": true,
+      "reason": "runs only on a local fork with --allow-time-travel"
+    }
+  },
+  "sweep": {
+    "steps": [
+      {
+        "step": "sell V16USD",
+        "amount": "32408739249194472466673",
+        "tx": "0x422e18aa5602e7c03d42320e5ef0d50e8f3abc090473f97f6f2f95afb111bb78"
+      }
+    ]
+  },
+  "error": "Error: simulation reverted before sending [sweep: swap USDC -> WOKB]: Execution reverted with reason: STF. | execution reverted: STF [Error(STF) 0x08c379a0]\n    at send (file:///workspace/okpad-v16-live-out/resume-script/v16-live-e2e.mjs:416:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async main (file:///workspace/okpad-v16-live-out/resume-script/v16-live-e2e.mjs:1642:17)",
+  "finishedAt": "2026-12-30T17:33:07.391Z",
+  "completion": {
+    "scriptResultBeforeManualSweep": {
+      "result": "ERROR",
+      "failures": 0
+    },
+    "scriptStoppedAt": "sweep: swap USDC -> WOKB simulation reverted STF; nothing was sent for that swap",
+    "manualSweep": [
+      {
+        "step": "swap USDC -> WOKB",
+        "tx": "0x5d374c0986e01f9033bcb825f8d945a830f629fb06bf9246de6e5bfd39c993db",
+        "status": "success"
+      },
+      {
+        "step": "unwrap WOKB",
+        "tx": "0xac3a0def983404807a71434103690b6c9ac8c63e8946b00763a9ecb8d905467a",
+        "status": "success"
+      },
+      {
+        "step": "return leftover OKB from user wallet to deployer",
+        "tx": "0xd217bc09052e2e88406cb9534050838d04db89329f9df185d7551daa2c0d6c38",
+        "status": "success"
+      },
+      {
+        "step": "return leftover OKB from third-party wallet to deployer",
+        "tx": "0xc6a219b253486f02d726d5e78fd593a418a41624e560c7b6883c15af13798144",
+        "status": "success"
+      }
+    ],
+    "checksPassed": 168,
+    "checksFailed": 0,
+    "warnings": 1,
+    "note": "All recorded checks passed. The script exited before its final net-spend assertion because the leftover USDC swap simulation reverted. The leftover sweep was finished afterwards. Net OKB for deploy plus step 10, after returning leftovers, is 0.031596436649576703 OKB, excluding an unrelated deployer approve of 0.000000980902753731 OKB at block 79882930."
+  }
+}
