@@ -13,6 +13,7 @@ export type SnapshotToken = Omit<
   | "marketCap"
   | "volumeOkb"
   | "liquidity"
+  | "poolQuoteBalance"
   | "quoteUsd"
   | "priceUsd"
   | "marketCapUsd"
@@ -36,6 +37,7 @@ export type SnapshotToken = Omit<
   marketCap: string;
   volumeOkb: string;
   liquidity: string;
+  poolQuoteBalance?: string;
 };
 
 export type SnapshotFeeRouter = {
@@ -109,6 +111,7 @@ export function tokenToJson(token: TokenRow): SnapshotToken {
     marketCap: token.marketCap.toString(),
     volumeOkb: token.volumeOkb.toString(),
     liquidity: (token.liquidity ?? 0n).toString(),
+    poolQuoteBalance: token.poolQuoteBalance !== undefined ? token.poolQuoteBalance.toString() : undefined,
     quoteUsd: plainUsd(token.quoteUsd),
     priceUsd: plainUsd(token.priceUsd),
     marketCapUsd: plainUsd(token.marketCapUsd),
@@ -162,6 +165,10 @@ export function tokenFromJson(token: SnapshotToken): TokenRow {
     marketCap: BigInt(token.marketCap),
     volumeOkb: BigInt(token.volumeOkb),
     liquidity: BigInt(token.liquidity || "0"),
+    poolQuoteBalance:
+      token.poolQuoteBalance === undefined || token.poolQuoteBalance === null || token.poolQuoteBalance === ""
+        ? undefined
+        : BigInt(token.poolQuoteBalance),
     tokenDecimals: Number(token.tokenDecimals ?? 18),
     quoteUsd: Number(token.quoteUsd ?? 0),
     priceUsd: Number(token.priceUsd ?? 0),

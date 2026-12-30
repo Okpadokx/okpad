@@ -710,7 +710,7 @@ export function ReferralsPanel() {
 
         {!vaultReady ? (
           <p className="mt-2 text-sm text-mute">
-            Your referral link tracks invites now. One-click reward claiming launches soon.
+            Referrals are coming soon and not active yet. Nothing is paid for invites right now.
           </p>
         ) : !wallet.account ? (
           <p className="mt-2 text-sm text-mute">Connect your wallet to see your rewards.</p>
@@ -721,9 +721,6 @@ export function ReferralsPanel() {
                 <p className="font-mono text-[11px] uppercase text-mute">Your Share</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-ink">
                   {state ? `${(state.referralBps / 100).toFixed(2).replace(/\.00$/, "")}%` : "—"}
-                </p>
-                <p className="mt-0.5 text-[11px] text-mute">
-                  Up to {state ? `${(state.maxReferralBps / 100).toFixed(0)}%` : "25%"}
                 </p>
               </div>
               <div className="rounded border border-line bg-paper p-3">
@@ -788,7 +785,7 @@ export function ReferralsPanel() {
         <h2 className="font-display text-base font-semibold text-ink">How it works</h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-mute">
           <li>Share your referral link or custom code.</li>
-          <li>When friends trade on OKPad, you earn a share of their fees (up to 25%).</li>
+          <li>Referrals are coming soon and not active yet, so invites do not earn anything right now.</li>
           <li>Self-referrals aren&apos;t allowed, and once someone joins through your link they stay linked to you.</li>
         </ul>
       </section>

@@ -57,7 +57,7 @@ import {
 } from "@/lib/config";
 import { predictLaunchDividendPool, resolveDividendPool, syncDividendPoolRewards } from "@/lib/dividends";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
-import { formatGas, formatOkb, formatPctChange, formatPoolLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount,
+import { formatGas, formatOkb, formatPctChange, formatPoolQuoteLiquidity, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, formatUsdVolume, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
 import { QUOTE_ASSETS, QUOTE_GROUPS, TAX_PRESETS, quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices, startingMcLabel } from "@/lib/prices";
@@ -865,6 +865,12 @@ function ExploreView({
               {tokens.map((token) => {
                 const meta = parseMetadata(token.metadataURI);
                 const watched = watchlist.includes(token.address.toLowerCase());
+                const poolLiquidity = formatPoolQuoteLiquidity(
+                  token.poolQuoteBalance,
+                  token.quoteDecimals,
+                  token.quoteSymbol,
+                  token.quoteUsd,
+                );
                 return (
                   <article key={token.address} data-testid="token-card" className="group min-w-0 rounded-xl border border-white/[0.07] bg-[#0E131B] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:-translate-y-[1px] hover:border-[#00E38A]/40 hover:bg-[#101620] hover:shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -946,7 +952,12 @@ function ExploreView({
                         hint={`${(token.txns24h?.buys ?? 0) + (token.txns24h?.sells ?? 0)} txns`}
                       />
                       <div data-testid="token-liquidity" className="min-w-0">
-                        <Stat variant="metric" label="Liquidity" value={formatPoolLiquidity(token.liquidity)} />
+                        <Stat
+                          variant="metric"
+                          label={`Liquidity (${token.quoteSymbol} in pool)`}
+                          value={poolLiquidity.value}
+                          hint={poolLiquidity.usd || undefined}
+                        />
                       </div>
                     </div>
                   </article>
@@ -969,7 +980,7 @@ function ExploreView({
                 <path d="M1 14h10l5-8 6 12 6-9 5 5h8l5-10 6 14 5-7 5 3h9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               <div className="text-sm font-medium text-white">Tape idle</div>
-              <p className="mt-1 text-xs leading-relaxed text-zinc-400">No trades yet. New buys and sells will show up here.</p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400">No recent trades. New buys and sells will show up here.</p>
             </div>
           ) : (
             <ul className="divide-y divide-white/[0.06] px-3.5 text-sm">
@@ -1516,6 +1527,9 @@ function LaunchView({
               ))}
             </div>
             <p className="mt-1 text-xs">Locked permanently at launch · max 5%</p>
+            <p className="mt-1 text-xs" data-testid="tax-scope-note">
+              Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+            </p>
           </div>
           <div className="text-sm text-mute">
             Starting market cap
@@ -2202,7 +2216,7 @@ function TradeView({
         )}
         <h2 className="mb-2 mt-4 text-sm font-semibold">Recent trades</h2>
         {tape.length === 0 ? (
-          <p className="text-sm text-mute">No trades yet.</p>
+          <p className="text-sm text-mute">No recent trades.</p>
         ) : (
           tape.slice(0, 8).map((item) => (
             <div key={`${item.txHash}-${item.kind}`} className="text-sm">

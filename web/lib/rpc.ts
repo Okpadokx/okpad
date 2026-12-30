@@ -44,6 +44,8 @@ export type TokenRow = {
   marketCap: bigint;
   volumeOkb: bigint;
   liquidity: bigint;
+  /** Quote asset (OKB/WOKB or the ERC-20 quote) actually held by the pool, in quote units. */
+  poolQuoteBalance?: bigint;
   quoteUsd: number;
   priceUsd: number;
   marketCapUsd: number;
@@ -74,6 +76,9 @@ type TokenInfo = {
 };
 
 const discoveryCache = new Map<ChainKey, { count: bigint; infos: Array<{ address: Address; info: TokenInfo }> }>();
+
+const MARKET_CALLS_PER_TOKEN = 5;
+const WOKB_ADDRESS = "0xe538905cf8410324e03A5A23C1c177a474D59b2b";
 
 const RECENT_BLOCK_WINDOW = 400n;
 
@@ -464,6 +469,14 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       { target: address, callData: encodeFunctionData({ abi: erc20Abi, functionName: "decimals" }) },
       { target: info.pool, callData: encodeFunctionData({ abi: poolAbi, functionName: "slot0" }) },
       { target: info.pool, callData: encodeFunctionData({ abi: poolLiquidityAbi, functionName: "liquidity" }) },
+      {
+        target: (info.quote || WOKB_ADDRESS) as Address,
+        callData: encodeFunctionData({
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [info.pool],
+        }),
+      },
     ]);
     // Batch mainToken.totalSupply into the same multicall instead of a separate sequential RPC round-trip
     if (hasMainToken) {
@@ -476,7 +489,7 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
 
     let mainTokenSupply = 0n;
     if (hasMainToken) {
-      const supplyRow = marketRows[infos.length * 4];
+      const supplyRow = marketRows[infos.length * MARKET_CALLS_PER_TOKEN];
       if (supplyRow?.success && supplyRow.returnData && supplyRow.returnData !== "0x") {
         try {
           mainTokenSupply = decodeFunctionResult({
@@ -506,10 +519,11 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
 
     const tokens: TokenRow[] = [];
     infos.forEach(({ address, info }, index) => {
-      const supplyRow = marketRows[index * 4];
-      const decimalsRow = marketRows[index * 4 + 1];
-      const slotRow = marketRows[index * 4 + 2];
-      const liquidityRow = marketRows[index * 4 + 3];
+      const supplyRow = marketRows[index * MARKET_CALLS_PER_TOKEN];
+      const decimalsRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 1];
+      const slotRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 2];
+      const liquidityRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 3];
+      const quoteBalanceRow = marketRows[index * MARKET_CALLS_PER_TOKEN + 4];
       if (!supplyRow?.success || !slotRow?.success) return;
       try {
         const totalSupply = decodeFunctionResult({ abi: erc20Abi, functionName: "totalSupply", data: supplyRow.returnData }) as bigint;
@@ -522,6 +536,10 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
           liquidityRow?.success && liquidityRow.returnData && liquidityRow.returnData !== "0x"
             ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
             : 0n;
+        const poolQuoteBalance =
+          quoteBalanceRow?.success && quoteBalanceRow.returnData && quoteBalanceRow.returnData !== "0x"
+            ? (decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: quoteBalanceRow.returnData }) as bigint)
+            : undefined;
         const quoteDecimals = Number(info.quoteDecimals ?? 18);
         const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, quoteDecimals);
         tokens.push({
@@ -548,6 +566,7 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
           marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
           volumeOkb: 0n,
           liquidity,
+          poolQuoteBalance,
           quoteUsd: 0,
           priceUsd: 0,
           marketCapUsd: 0,
