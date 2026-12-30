@@ -17,7 +17,7 @@ const SHOWS: { id: FeedShow; label: string }[] = [
 ];
 
 const select =
-  "h-9 min-w-0 flex-1 rounded-lg border border-line bg-card pl-2.5 pr-1 text-[13px] text-ink sm:w-[136px] sm:flex-none";
+  "h-9 min-w-0 flex-1 rounded-lg border-[1.5px] border-ink/25 bg-card pl-2.5 pr-1 text-[13px] font-medium text-ink focus:border-ink sm:w-[136px] sm:flex-none";
 
 export function FeedToolbar({
   tokens,
@@ -38,7 +38,7 @@ export function FeedToolbar({
 }) {
   const { groups, pairs } = pairOptions(tokens);
   return (
-    <div className="flex min-w-0 flex-col gap-3 border-b border-line md:flex-row md:items-end md:justify-between" data-testid="explore-toolbar">
+    <div className="flex min-w-0 flex-col gap-3 border-b-2 border-ink/15 md:flex-row md:items-end md:justify-between" data-testid="explore-toolbar">
       <div className="order-2 flex items-end justify-between md:order-1">
         <div className="flex gap-5" role="group" aria-label="Sort tokens by">
           {SORTS.map((sort) => {
@@ -49,7 +49,7 @@ export function FeedToolbar({
                 type="button"
                 aria-pressed={on}
                 onClick={() => onOptions({ ...options, sort: sort.id })}
-                className={`-mb-px border-b-2 pb-2.5 pt-1.5 text-sm font-medium transition-colors ${on ? "border-emerald text-ink" : "border-transparent text-mute hover:text-ink"}`}
+                className={`-mb-[2px] border-b-[3px] pb-2.5 pt-1.5 font-display text-sm font-bold transition-colors ${on ? "border-ink text-ink" : "border-transparent text-mute hover:text-ink"}`}
               >
                 {sort.label}
               </button>
@@ -99,7 +99,7 @@ function SearchBox({ query, setQuery }: { query: string; setQuery: (value: strin
         aria-label="Search tokens"
         autoComplete="off"
         spellCheck={false}
-        className="h-9 w-full rounded-lg border border-line pl-8 pr-9 text-sm text-ink [&::-webkit-search-cancel-button]:hidden"
+        className="h-9 w-full rounded-lg border-[1.5px] border-ink/25 bg-card pl-8 pr-9 text-sm text-ink focus:border-ink [&::-webkit-search-cancel-button]:hidden"
         placeholder="Name, ticker or address"
         value={query}
         onChange={(e) => setQuery(e.target.value)}

@@ -11,15 +11,15 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
     },
   ];
   return (
-    <section aria-labelledby="launch-steps" data-testid="launch-steps" className="rounded-xl border border-line bg-card p-5 sm:p-7">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h2 id="launch-steps" className="font-display text-lg font-semibold text-ink">
+    <section aria-labelledby="launch-steps" data-testid="launch-steps" className="rounded-lg border-[1.5px] border-ink bg-card p-5 shadow-card sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-ink/15 pb-4">
+        <h2 id="launch-steps" className="font-display text-xl font-extrabold tracking-tight text-ink">
           {empty ? "No tokens yet. Launch the first one in three steps." : "Launch your own in three steps"}
         </h2>
         <button
           type="button"
           onClick={onLaunch}
-          className={`h-10 rounded-lg px-4 text-sm font-semibold ${empty ? "bg-cta text-cta-ink hover:bg-cta-hover" : "border border-line text-ink hover:border-white/25"}`}
+          className={`h-10 rounded-lg px-4 text-sm font-bold ${empty ? "bg-cta text-cta-ink hover:bg-cta-hover" : "border-[1.5px] border-ink bg-paper text-ink shadow-print-sm hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-card"}`}
         >
           Open the launch form
         </button>
@@ -27,12 +27,12 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
       <ol className="mt-5 grid gap-5 md:grid-cols-3 md:gap-8">
         {steps.map((step, i) => (
           <li key={step.title} className="flex gap-3.5 md:block">
-            <span aria-hidden="true" className="font-display text-2xl font-semibold leading-7 text-emerald">
-              {i + 1}
+            <span aria-hidden="true" className="font-display text-2xl font-extrabold leading-7 text-ink">
+              {i + 1}.
             </span>
             <div className="md:mt-1.5">
-              <h3 className="text-sm font-semibold leading-7 text-ink md:leading-normal">{step.title}</h3>
-              <p className="mt-0.5 max-w-prose text-sm leading-relaxed text-mute">{step.body}</p>
+              <h3 className="font-display text-[15px] font-bold leading-7 text-ink md:leading-normal">{step.title}</h3>
+              <p className="mt-1 max-w-prose text-sm leading-relaxed text-mute">{step.body}</p>
             </div>
           </li>
         ))}

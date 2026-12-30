@@ -19,7 +19,8 @@ export function Sparkline({ values, className = "" }: { values: readonly number[
         d={sparkPath(values, W, H)}
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="2"
+        strokeLinecap="round"
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
       />

@@ -1,30 +1,34 @@
-import { CREATOR_BPS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
+import { CREATOR_BPS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { QUOTE_ASSETS } from "@/lib/quotes";
 
-/** What OKPad is, in one line and four facts that can be checked on chain or in the pair list. */
+/** Short plain-English header above the feed: what the site is, the four facts that matter, and the launch button. */
 export function HomeIntro({
   chainKey,
   launchFee,
   onLaunch,
 }: {
   chainKey: ChainKey;
-  /** Read from the factory. Null hides the fact instead of guessing. */
   launchFee: bigint | null;
-  /** Null leaves the button out. */
   onLaunch: (() => void) | null;
 }) {
   return (
-    <section className="grid gap-x-8 gap-y-4 pb-1 pt-2 sm:pt-4 md:grid-cols-[1fr_auto] md:items-end">
+    <section
+      aria-label="About OKPad"
+      className="grid gap-5 border-b-2 border-ink pb-6 pt-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end md:pb-7 md:pt-4"
+    >
       <div className="min-w-0">
-        <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">
-          Launch and trade tokens on X Layer
+        <h1 className="font-display text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[44px]">
+          Launch memecoins. Pair them with stocks.
         </h1>
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] sm:flex sm:flex-wrap sm:gap-x-0 sm:divide-x sm:divide-white/10">
+        <p className="mt-2.5 max-w-2xl text-[15px] leading-relaxed text-mute">
+          Create a token on X Layer paired with OKB, stablecoins, or wrapped stocks like NVDA and TSLA. Pool liquidity locks on launch.
+        </p>
+        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-ink/15 pt-4 text-[13px] sm:flex sm:flex-wrap sm:gap-x-0 sm:divide-x sm:divide-ink/20">
           <Fact term="Liquidity">
             <a
-              className="underline decoration-white/20 underline-offset-4 hover:decoration-white/60"
+              className="font-semibold underline decoration-ink/35 underline-offset-4 hover:decoration-ink"
               href={explorerAddressUrl(chainKey, LP_LOCKER_ADDRESS)}
               target="_blank"
               rel="noopener noreferrer"
@@ -33,27 +37,35 @@ export function HomeIntro({
             </a>
           </Fact>
           <Fact term="Creators earn">
-            {CREATOR_BPS / 100}% of the {POOL_FEE / 10_000}% pool fee
+            <span className="font-semibold">{CREATOR_BPS / 100}%</span> of the {POOL_FEE / 10_000}% pool fee
           </Fact>
-          <Fact term="Pairs">{QUOTE_ASSETS.length}, including wrapped stocks</Fact>
-          {launchFee !== null ? <Fact term="Launch fee">{formatOkb(launchFee)} OKB</Fact> : null}
+          <Fact term="Pairs">
+            <span className="font-semibold">{QUOTE_ASSETS.length}</span>, including wrapped stocks
+          </Fact>
+          {launchFee !== null ? (
+            <Fact term="Launch fee">
+              <span className="tabular font-semibold">{formatOkb(launchFee)} OKB</span>
+            </Fact>
+          ) : null}
         </dl>
       </div>
-      {onLaunch ? <button
-        type="button"
-        onClick={onLaunch}
-        className="h-11 rounded-lg bg-cta px-5 text-sm font-semibold text-cta-ink hover:bg-cta-hover md:h-10"
-      >
-        Launch a token
-      </button> : null}
+      {onLaunch ? (
+        <button
+          type="button"
+          onClick={onLaunch}
+          className="h-12 shrink-0 rounded-lg bg-cta px-6 font-display text-[15px] font-bold tracking-tight text-cta-ink hover:bg-cta-hover"
+        >
+          Launch a token →
+        </button>
+      ) : null}
     </section>
   );
 }
 
 function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 sm:px-4 sm:first:pl-0">
-      <dt className="text-xs text-mute">{term}</dt>
+    <div className="min-w-0 sm:px-5 sm:first:pl-0">
+      <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-mute">{term}</dt>
       <dd className="mt-0.5 text-ink">{children}</dd>
     </div>
   );

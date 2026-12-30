@@ -320,7 +320,7 @@ export default function LaunchApp({
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 glass-bar border-b">
+      <header className="sticky top-0 z-30 glass-bar border-b-2">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
             <BrandMark size={28} />
@@ -331,7 +331,7 @@ export default function LaunchApp({
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "bg-cta font-semibold text-cta-ink hover:bg-cta-hover" : "text-mute hover:bg-white/[0.04] hover:text-ink"}`}
+                className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-ink decoration-2 underline-offset-[6px]" : "font-medium text-mute hover:text-ink"}`}
               >
                 {item.label}
               </button>
@@ -483,13 +483,13 @@ export default function LaunchApp({
       </main>
       <SiteFooter padded />
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
+      <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t-2 md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
         <div className="grid grid-cols-5">
           {MOBILE_TABS.map((item) => (
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] ${tab === item.id ? "text-[#00E38A]" : "text-mute"}`}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-mute"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
               {item.label}

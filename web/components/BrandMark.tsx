@@ -14,8 +14,8 @@ export function BrandMark({ size = 28 }: { size?: number }) {
       aria-hidden="true"
       className="shrink-0"
     >
-      <path d={OK_RING} fill="#FFFFFF" />
-      <path d={OK_K} fill="#00E38A" />
+      <path d={OK_RING} fill="currentColor" />
+      <path d={OK_K} fill="#00A865" />
     </svg>
   );
 }
@@ -23,8 +23,8 @@ export function BrandMark({ size = 28 }: { size?: number }) {
 export function ShieldIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
-      <path d="M6 1.2 10.2 2.8v3.1c0 2.3-1.6 3.8-4.2 4.9C3.4 9.7 1.8 8.2 1.8 5.9V2.8L6 1.2Z" fill="none" stroke="#8B93A7" strokeWidth="1.1" />
-      <path d="M4.1 6.1 5.4 7.3 8 4.6" fill="none" stroke="#F5F7FA" strokeWidth="1.1" strokeLinecap="round" />
+      <path d="M6 1.2 10.2 2.8v3.1c0 2.3-1.6 3.8-4.2 4.9C3.4 9.7 1.8 8.2 1.8 5.9V2.8L6 1.2Z" fill="none" stroke="#5E5B53" strokeWidth="1.1" />
+      <path d="M4.1 6.1 5.4 7.3 8 4.6" fill="none" stroke="#121316" strokeWidth="1.1" strokeLinecap="round" />
     </svg>
   );
 }

@@ -38,24 +38,21 @@ const rowLink =
   "group inline-flex items-center rounded-md py-1.5 text-sm text-mute transition-colors hover:text-ink focus-visible:outline-none focus-visible:text-cta";
 
 const iconButton =
-  "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-mute transition-colors hover:border-cta hover:text-cta focus-visible:outline-none focus-visible:border-cta focus-visible:text-cta";
+  "inline-flex h-9 w-9 items-center justify-center rounded-lg border-[1.5px] border-ink bg-paper text-ink shadow-print-sm transition-transform hover:-translate-x-0.5 hover:-translate-y-0.5";
 
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
   return (
     <footer
-      className={`mt-10 border-t border-line bg-[#0C1017] ${padded ? "pb-28 md:pb-0" : ""}`}
+      className={`mt-10 border-t-2 border-ink bg-card ${padded ? "pb-28 md:pb-0" : ""}`}
       data-testid="site-footer"
     >
-      <div className="h-px w-full bg-gradient-to-r from-transparent via-cta/40 to-transparent" aria-hidden="true" />
-      <div className="mx-auto max-w-6xl px-3 sm:px-4">
+            <div className="mx-auto max-w-6xl px-3 sm:px-4">
         <div className="grid gap-8 py-8 sm:grid-cols-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)] md:gap-10 md:py-10">
           <div className="min-w-0 sm:col-span-2 md:col-span-1">
             <div className="flex items-center gap-2.5">
               <BrandMark size={30} />
               <span className="font-display text-base font-semibold tracking-tight text-ink">{APP_NAME}</span>
-              <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-mute">
-                X Layer
-              </span>
+              <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-mute">/ X Layer</span>
             </div>
             <div className="mt-4 flex items-center gap-2">
               <a
