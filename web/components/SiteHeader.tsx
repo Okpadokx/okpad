@@ -29,12 +29,12 @@ export function SiteHeader({ title }: { title?: string }) {
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <CommandJump trigger={false} />
-          <nav className="hidden items-center gap-0.5 md:flex" aria-label="App sections" data-testid="site-nav">
+          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="App sections" data-testid="site-nav">
             {APP_NAV.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="rounded-lg px-2.5 py-1.5 text-sm text-mute transition-colors hover:text-ink md:px-3"
+                className="rounded-lg px-2.5 py-1.5 text-sm text-mute transition-colors hover:text-ink lg:px-3"
               >
                 {item.label}
               </Link>
@@ -58,7 +58,7 @@ export function SiteHeader({ title }: { title?: string }) {
       </div>
       <div
         className={`mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-mute sm:px-4 ${
-          wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? "" : "md:hidden"
+          wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? "" : "lg:hidden"
         }`}
       >
         {wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196 ? (
@@ -69,7 +69,7 @@ export function SiteHeader({ title }: { title?: string }) {
             </button>
           </span>
         ) : null}
-        <div className="flex flex-wrap gap-2 md:hidden" aria-label="Quick links">
+        <div className="flex flex-wrap gap-2 lg:hidden" aria-label="Quick links">
           {APP_NAV.map((item) => (
             <Link key={item.href} href={item.href} className="rounded px-2 py-1 text-ink" data-testid="site-nav-mobile">
               {item.label}
