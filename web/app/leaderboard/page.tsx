@@ -12,6 +12,7 @@ import { parseMetadata } from "@/lib/metadata";
 import { readCreatorFeeShares, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { aggregateExploreTokens, isHiddenExploreToken, isHiddenFromPublicLists, visibleExploreTokens } from "@/lib/config";
+import { rankTopTraders } from "@/lib/topTraders";
 
 type CreatorRow = { address: string; fees: bigint; launched: number };
 type TraderRow = { address: string; volume: bigint };
@@ -101,7 +102,7 @@ export default function LeaderboardPage() {
         // Internal pre-launch verification tokens stay out of the Leaderboard (see HIDDEN_EXPLORE_TOKENS).
         const feedTokens = visibleExploreTokens(state.tokens);
         // Impersonation tokens are not listed, and a creator whose only launches are impersonation tokens is not ranked in Top Creators.
-        // Their trades still count in the trader ranking.
+        // Their trades do not count in Top Traders either (see rankTopTraders).
         const aggregateTokens = aggregateExploreTokens(state.tokens);
         const impersonationAddresses = new Set(
           state.tokens.filter((token) => isHiddenFromPublicLists(token) && !isHiddenExploreToken(token.address)).map((token) => token.address.toLowerCase()),
@@ -118,11 +119,8 @@ export default function LeaderboardPage() {
             }, []),
         );
         const swaps = await readSwapHistory(wallet.chainKey, aggregateTokens).catch(() => []);
-        const traderMap = new Map<string, bigint>();
-        for (const swap of swaps) {
-          const key = swap.trader.toLowerCase();
-          traderMap.set(key, (traderMap.get(key) ?? 0n) + swap.okb);
-        }
+        // Top Traders only: trades before the reset cutoff and trades in impersonation tokens are left out.
+        const rankedTraders = rankTopTraders(swaps, aggregateTokens);
         const creatorMap = new Map<string, CreatorRow>();
         for (const token of feedTokens) {
           const key = token.creator.toLowerCase();
@@ -148,11 +146,7 @@ export default function LeaderboardPage() {
             return a.fees > b.fees ? -1 : 1;
           }),
         );
-        setTraders(
-          [...traderMap.entries()]
-            .map(([address, volume]) => ({ address, volume }))
-            .sort((a, b) => (a.volume === b.volume ? 0 : a.volume > b.volume ? -1 : 1)),
-        );
+        setTraders(rankedTraders);
       } catch {
         if (!cancelled) {
           setTokens([]);
