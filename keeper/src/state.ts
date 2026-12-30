@@ -58,13 +58,24 @@ export function emptyKeeperState(chainId: number, factory: string): KeeperState 
 
 export function loadState(path: string, chainId: number, factory: string): KeeperState {
   if (!existsSync(path)) return emptyKeeperState(chainId, factory);
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as KeeperState;
+  let parsed: KeeperState;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8")) as KeeperState;
+    if (typeof parsed?.factory !== "string") throw new Error("no factory in it");
+  } catch (error) {
+    // Everything in it can be read from the chain again, so a broken file must not stop every later run.
+    const aside = path.replace(/\.json$/, "") + ".damaged.json.tmp"; // a name scripts/ci/check-keeper-state.mjs ignores
+    renameSync(path, aside);
+    console.error(`keeper state ${path} is damaged (${error instanceof Error ? error.message : String(error)}); kept as ${aside}, starting over`);
+    return emptyKeeperState(chainId, factory);
+  }
   if (parsed.version !== KEEPER_STATE_VERSION) throw new Error(`Unsupported keeper state version ${parsed.version}`);
   if (parsed.chainId !== chainId) throw new Error(`Keeper state is for chain ${parsed.chainId}, expected ${chainId}`);
   if (parsed.factory.toLowerCase() !== factory.toLowerCase()) {
     // New deployment: holder history starts over.
     return emptyKeeperState(chainId, factory);
   }
+  parsed.holders ??= {};
   parsed.failedPayouts ??= {};
   parsed.tokenBackoff ??= {};
   parsed.buybackBackoff ??= {};

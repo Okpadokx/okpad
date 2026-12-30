@@ -28,6 +28,12 @@ function withoutCommas(raw: string): { text: string } | { message: string } {
   return { text: `${whole}.${rest}` };
 }
 
+/** The same reading for a form field: "0,5" becomes "0.5", and "1,000", which could mean two things, stays for the form to ask about. */
+export function pointForComma(raw: string): string {
+  const plain = withoutCommas(raw);
+  return "text" in plain ? plain.text : raw;
+}
+
 /** Turns what someone typed into an exact amount, or one sentence that says what to change. */
 export function readAmount(raw: string, side: TradeSide, inputDecimals: number, unit: string): AmountCheck {
   if (!raw.trim()) return { ok: false, message: `Enter how much ${unit} you want to ${side === "buy" ? "spend" : "sell"}.` };
@@ -114,6 +120,8 @@ export function balanceProblem(opts: {
 export const NO_GAS_MESSAGE = "You need a little OKB in this wallet to pay the network fee. Add some OKB on X Layer, then try again.";
 /** Thrown by lib/trade.ts when the pool runs out before the whole amount is sold. */
 export const POOL_EMPTY_CODE = "POOL_EMPTY";
+/** Thrown by lib/trade.ts when a pool between OKB and the pair coin can't take the whole amount. */
+export const ROUTE_EMPTY_CODE = "ROUTE_EMPTY";
 
 export function poolEmptyMessage(symbol: string, payout: string): string {
   return `The pool doesn't have enough ${payout} left to buy that much ${symbol}. Sell a smaller amount, or wait until someone buys.`;
@@ -171,6 +179,7 @@ export function tradeErrorMessage(
     return "Your wallet is locked or disconnected. Open and unlock it, then try again.";
   }
   if (text.includes(POOL_EMPTY_CODE)) return poolEmptyMessage(symbol, ctx.payout);
+  if (text.includes(ROUTE_EMPTY_CODE)) return `There isn't enough OKB and pair coin on the way for that amount. ${nothing} Use a smaller amount, or trade in the pair coin instead of OKB.`;
   if (/\bSTF\b|insufficient allowance/i.test(text)) return `The approval didn't come through. ${nothing} Try again and approve it in your wallet.`;
   if (/slippage limit|too little received|\bSlippage\b/i.test(text)) {
     return `The price moved while you were trading, so the ${side} was stopped. ${nothing} Try again, or allow more slippage.`;

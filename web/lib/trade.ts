@@ -11,7 +11,7 @@ import { preflightContract } from "./preflight";
 import { READ_TIMEOUT_MS, withTimeout } from "./formErrors";
 import { waitForSuccessfulReceipt } from "./receipts";
 import { guarded, independentClient, isRevert, type TradeIntent } from "./txGuard";
-import { NO_GAS_MESSAGE, POOL_EMPTY_CODE, type TradeStage } from "./tradeChecks";
+import { NO_GAS_MESSAGE, POOL_EMPTY_CODE, ROUTE_EMPTY_CODE, type TradeStage } from "./tradeChecks";
 import {
   applyBuyTaxToInput,
   applySellTaxToOutput,
@@ -195,6 +195,8 @@ export async function quoteTrade(opts: {
     args: [path, opts.amountIn],
   });
   if (opts.side === "sell") assertPoolCanPay(result[0], result[1][0]);
+  // Any pool on the way that runs out takes only part of the amount, and the rest would stay in the router.
+  if (result[1].some(ranOut)) throw new Error(ROUTE_EMPTY_CODE);
   return result[0];
 }
 
@@ -202,12 +204,14 @@ export async function quoteTrade(opts: {
 const MIN_SQRT_PRICE_AFTER = 4295128740n;
 const MAX_SQRT_PRICE_AFTER = 1461446703485210103287273052203988822378723970341n;
 
+const ranOut = (sqrtPriceAfter: bigint) => sqrtPriceAfter <= MIN_SQRT_PRICE_AFTER || sqrtPriceAfter >= MAX_SQRT_PRICE_AFTER;
+
 /**
  * Stops a sell the pool can only fill in part. The router would take what it can and, for a taxed token,
  * the unsold rest would stay in the tax contract.
  */
 export function assertPoolCanPay(amountOut: bigint, sqrtPriceAfter: bigint | undefined) {
-  if (amountOut <= 0n || (sqrtPriceAfter !== undefined && (sqrtPriceAfter <= MIN_SQRT_PRICE_AFTER || sqrtPriceAfter >= MAX_SQRT_PRICE_AFTER))) {
+  if (amountOut <= 0n || (sqrtPriceAfter !== undefined && ranOut(sqrtPriceAfter))) {
     throw new Error(POOL_EMPTY_CODE);
   }
 }

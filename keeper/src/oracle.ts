@@ -32,7 +32,7 @@ import { dividendFactoryAbi, factoryAbi, lpLockerAbi } from "./abis.js";
 import { dividendPoolAbi } from "./autoAdapter.js";
 import { encodeCall, readContract } from "./chain.js";
 import type { KeeperConfig } from "./config.js";
-import { listLaunchTokens } from "./enumerate.js";
+import { listLaunchTokens, mapLimit } from "./enumerate.js";
 import type { RpcClient } from "./rpc.js";
 import type { TxOutcome } from "./tx.js";
 import type { PlannedCall } from "./adapters.js";
@@ -88,6 +88,9 @@ export interface LaunchPool {
   distributor: Address | null;
 }
 
+/** Reads at the same time. One after another, a few thousand launches would use up the whole run. */
+export const READS_AT_ONCE = 8;
+
 type RunCall = (call: PlannedCall, outcomes: TxOutcome[]) => Promise<TxOutcome | null>;
 
 export async function listLaunchPools(
@@ -96,8 +99,7 @@ export async function listLaunchPools(
   block: bigint,
 ): Promise<LaunchPool[]> {
   const tokens = await listLaunchTokens(rpc, config.addresses.factory, block);
-  const out: LaunchPool[] = [];
-  for (const token of tokens) {
+  const pools = await mapLimit(tokens, READS_AT_ONCE, async (token): Promise<LaunchPool | null> => {
     try {
       const info = await readContract<{ symbol: string; pool: Address; feeRecipient: Address }>(
         rpc,
@@ -120,12 +122,12 @@ export async function listLaunchPools(
       } catch {
         // Treat as standard when the dividend registry cannot be read.
       }
-      out.push({ token, symbol: info.symbol, pool: getAddress(info.pool), dividend, distributor });
+      return { token, symbol: info.symbol, pool: getAddress(info.pool), dividend, distributor };
     } catch {
-      // Skip unreadable tokens.
+      return null; // Skip unreadable tokens.
     }
-  }
-  return out;
+  });
+  return pools.filter((p) => p !== null);
 }
 
 async function blockTimestamp(rpc: RpcClient, block: bigint): Promise<bigint> {
@@ -183,21 +185,21 @@ export async function growPoolOracles(p: {
 }): Promise<void> {
   const { rpc, config, snapshot, pools, runCall, outcomes, log } = p;
   const target = config.oracleCardinalityTarget;
-  const candidates: { lp: LaunchPool; next: number }[] = [];
-  for (const lp of pools) {
-    if (isHiddenTestToken(lp.token, config.skipTokens)) continue;
-    if (lp.pool === "0x0000000000000000000000000000000000000000") continue;
+  const checked = await mapLimit(pools, READS_AT_ONCE, async (lp): Promise<{ lp: LaunchPool; next: number } | null> => {
+    if (isHiddenTestToken(lp.token, config.skipTokens)) return null;
+    if (lp.pool === "0x0000000000000000000000000000000000000000") return null;
     try {
       const slot0 = await readContract<readonly [bigint, number, number, number, number, number, boolean]>(
         rpc, lp.pool, poolOracleAbi, "slot0", [], "latest",
       );
       const next = Number(slot0[4]);
-      if (next >= target) continue;
-      candidates.push({ lp, next });
+      return next >= target ? null : { lp, next };
     } catch (error) {
       log(`oracle check failed for ${lp.symbol} (${lp.token}): ${error instanceof Error ? error.message : String(error)}`);
+      return null;
     }
-  }
+  });
+  const candidates = checked.filter((c) => c !== null);
   // Dividend tokens first, then the other launch pools.
   candidates.sort((a, b) => Number(b.lp.dividend) - Number(a.lp.dividend));
   let sent = 0;
@@ -236,11 +238,11 @@ export async function clearParkedTokenFees(p: {
   const { rpc, config, pools, runCall, outcomes, log } = p;
   const warnings = p.warnings ?? [];
   const block = await rpc.blockNumber();
-  for (const lp of pools) {
-    if (isHiddenTestToken(lp.token, config.skipTokens)) continue;
+  const waiting = await mapLimit(pools, READS_AT_ONCE, async (lp) => (isHiddenTestToken(lp.token, config.skipTokens) ? 0n : pendingFees(rpc, config, lp.token, block)));
+  for (const [index, lp] of pools.entries()) {
+    const pending = waiting[index]!;
+    if (pending === 0n) continue;
     try {
-      const pending = await pendingFees(rpc, config, lp.token, block);
-      if (pending === 0n) continue;
       if (!(await twapAvailable(rpc, lp.pool, block))) {
         const msg = `parked token fees still parked for ${lp.symbol} (${lp.token}): TWAP not available yet (pending=${pending})`;
         log(msg);

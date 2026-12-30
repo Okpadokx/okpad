@@ -19,7 +19,7 @@ import type { DividendAdapter, PlannedCall, RewardAsset } from "./adapters.js";
 import { encodeCall, readContract } from "./chain.js";
 import { collectCall } from "./collect.js";
 import { WOKB, type KeeperConfig } from "./config.js";
-import { enumerateDividendTokens, type DividendToken } from "./enumerate.js";
+import { enumerateDividendTokens, listLaunchTokens, mapLimit, type DividendToken } from "./enumerate.js";
 import { GasBudget } from "./gas.js";
 import {
   applyTransfers,
@@ -35,7 +35,7 @@ import {
   type MultiScanTarget,
 } from "./holders.js";
 import { estimateUncollectedLpFees } from "./lpfees.js";
-import { clearParkedTokenFees, growPoolOracles, listLaunchPools, type LaunchPool } from "./oracle.js";
+import { clearParkedTokenFees, growPoolOracles, listLaunchPools, READS_AT_ONCE, type LaunchPool } from "./oracle.js";
 import type { RpcClient } from "./rpc.js";
 import {
   activeBuybackBackoff,
@@ -251,6 +251,20 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   };
 
   let pendingTxHash: string | null = null;
+  if (!config.dryRun && keeper) {
+    const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]).catch(() => [0n, 0n] as const);
+    // The run for the other deployment may have ended a moment ago, so a transaction gets a minute to land.
+    const until = Date.now() + Math.min(config.txTimeoutMs, 60_000);
+    let [mined, sent] = await counts();
+    while (sent > mined && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, Math.min(3_000, config.txTimeoutMs)));
+      [mined, sent] = await counts();
+    }
+    if (sent > mined) {
+      pendingTxHash = `nonce ${mined}`;
+      errors.push(`an earlier transaction (nonce ${mined}) is still not confirmed, so nothing can be sent. If this stays, replace it from the keeper wallet with a higher gas price`);
+    }
+  }
   let anyFeeCollectionConfirmed = false;
 
   const runCall = async (call: PlannedCall, targetOutcomes: TxOutcome[]): Promise<TxOutcome | null> => {
@@ -338,7 +352,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
           holderRescanned.set(k, scan.rescanned.get(k) ?? false);
         }
         if (scan.stoppedEarly) {
-          warnings.push(`holder Transfer log scan paused cleanly at budget (${scan.chunksProcessed} chunks); will resume next tick`);
+          warnings.push(`holder Transfer log scan paused (budget used up, or the node is behind) after ${scan.chunksProcessed} chunks; will resume next tick`);
         }
       } catch (error) {
         const msg = `multi-address Transfer log scan failed: ${errMsg(error)}`;
@@ -527,7 +541,9 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
           tr.balanceMismatches = v.mismatches.length;
           if (v.mismatches.length > 0) {
             tr.notes.push(`balance replay mismatch for ${v.mismatches.length} holder(s); payouts skipped for this token`);
-            continue;
+            // A node left transfers out. Scanning again is the only way to find the holders that are missing.
+            state.holders[tokenKey] = { ...emptyScanState(), deploymentBlock: hs.deploymentBlock ?? null };
+            throw new Error(`holder balances did not match the chain for ${v.mismatches.length} holder(s); scanning this token again`);
           }
         }
 
@@ -693,21 +709,19 @@ async function collectStandardTokenFees(p: {
 }): Promise<boolean> {
   const { rpc, config, snapshot, dividendTokenSet, thresholds, livePriceCache, runCall, outcomes, log } = p;
   let anyConfirmed = false;
-  let count: bigint;
+  let launches: Address[];
   try {
-    count = await readContract<bigint>(rpc, config.addresses.factory, factoryAbi, "tokenCount", [], snapshot);
+    launches = await listLaunchTokens(rpc, config.addresses.factory, snapshot);
   } catch {
     return false;
   }
-  for (let i = 0n; i < count; i++) {
-    let token: Address;
+  const waiting = await mapLimit(launches, READS_AT_ONCE, async (token) => {
+    if (dividendTokenSet.has(token.toLowerCase())) return null;
     let info: RawTokenInfo;
     try {
-      token = getAddress(await readContract<Address>(rpc, config.addresses.factory, factoryAbi, "tokenAt", [i], snapshot));
-      if (dividendTokenSet.has(token.toLowerCase())) continue;
       info = await readContract<RawTokenInfo>(rpc, config.addresses.factory, factoryAbi, "getTokenInfo", [token], snapshot);
     } catch {
-      continue;
+      return null;
     }
     const quote = getAddress(info.quote);
     const lp = await estimateUncollectedLpFees(rpc, {
@@ -718,11 +732,12 @@ async function collectStandardTokenFees(p: {
       quote,
       block: snapshot,
     });
-    if (!lp) {
-      log(`warn: LP fee estimate unavailable for standard token ${info.symbol} (${token})`);
-      continue;
-    }
-    if (lp.quoteFees <= 0n) continue;
+    if (!lp) log(`warn: LP fee estimate unavailable for standard token ${info.symbol} (${token})`);
+    return lp && lp.quoteFees > 0n ? { token, info, quote, lp } : null;
+  });
+  for (const row of waiting) {
+    if (!row) continue;
+    const { token, info, quote, lp } = row;
     const minWorthwhile = await resolveThresholdFor(
       rpc,
       snapshot,
