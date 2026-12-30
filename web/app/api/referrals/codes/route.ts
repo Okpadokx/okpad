@@ -52,10 +52,9 @@ export async function GET(request: NextRequest) {
   try {
     if (codeParam !== null) {
       const checked = validateCustomReferralCode(codeParam);
-      if (!checked.ok) return json({ error: "Referral code not found" }, 404);
-      const address = await store.getByCode(checked.code);
-      if (!address) return json({ error: "Referral code not found" }, 404);
-      return json({ code: checked.code, address });
+      // An unknown code is a normal answer, not a failed request: anyone can open a link with a wrong one.
+      if (!checked.ok) return json({ code: null, address: null });
+      return json({ code: checked.code, address: (await store.getByCode(checked.code)) ?? null });
     }
     if (addressParam !== null) {
       const address = normalizeAddress(addressParam);

@@ -36,7 +36,7 @@ export function FeeTokenList({
             return (
               <li key={token.address} className="flex items-center justify-between gap-4 py-3">
                 <TokenLabel token={token}>
-                  {token.quoteSymbol} pair, {token.volume24hUsd > 0 ? `${formatUsdVolume(token.volume24hUsd)} traded in 24h` : "no trades in 24h"}
+                  {token.quoteSymbol} pair{token.volume24hUsd > 0 ? `, ${formatUsdVolume(token.volume24hUsd)} traded in 24h` : ""}
                 </TokenLabel>
                 <div className="shrink-0 text-right text-sm">
                   {yours ? (
