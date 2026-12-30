@@ -12,6 +12,7 @@ import { parseMetadata } from "@/lib/metadata";
 import { readCreatorFeeShares, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { aggregateExploreTokens, isHiddenExploreToken, visibleExploreTokens } from "@/lib/config";
+import { rankTopTraders } from "@/lib/topTraders";
 
 type CreatorRow = { address: string; fees: bigint; launched: number };
 type TraderRow = { address: string; volume: bigint };
@@ -114,11 +115,8 @@ export default function LeaderboardPage() {
             }, []),
         );
         const swaps = await readSwapHistory(wallet.chainKey, aggregateTokens).catch(() => []);
-        const traderMap = new Map<string, bigint>();
-        for (const swap of swaps) {
-          const key = swap.trader.toLowerCase();
-          traderMap.set(key, (traderMap.get(key) ?? 0n) + swap.okb);
-        }
+        // Top Traders only: trades before the reset cutoff and trades in impersonation tokens are left out.
+        const rankedTraders = rankTopTraders(swaps, aggregateTokens);
         const creatorMap = new Map<string, CreatorRow>();
         for (const token of aggregateTokens) {
           const key = token.creator.toLowerCase();
@@ -144,11 +142,7 @@ export default function LeaderboardPage() {
             return a.fees > b.fees ? -1 : 1;
           }),
         );
-        setTraders(
-          [...traderMap.entries()]
-            .map(([address, volume]) => ({ address, volume }))
-            .sort((a, b) => (a.volume === b.volume ? 0 : a.volume > b.volume ? -1 : 1)),
-        );
+        setTraders(rankedTraders);
       } catch {
         if (!cancelled) {
           setTokens([]);
