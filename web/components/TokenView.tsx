@@ -65,6 +65,7 @@ export function TokenView({
   const [token, setToken] = useState<TokenRow | null>(bootToken);
   const [loaded, setLoaded] = useState(Boolean(initialSnapshot) || !valid);
   const [deployed, setDeployed] = useState(initialSnapshot?.deployed ?? false);
+  const [impersonation, setImpersonation] = useState(initialSnapshot?.impersonation === true);
   const [holders, setHolders] = useState<{ address: string; balance: bigint }[]>([]);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [side, setSide] = useState<TradeSide>("buy");
@@ -87,7 +88,7 @@ export function TokenView({
   const readToken = useCallback(async () => {
     try {
       const snapshot = await fetchTokenSnapshot(chainKey, rawAddress);
-      return { found: snapshot.token, deployed: snapshot.deployed };
+      return { found: snapshot.token, deployed: snapshot.deployed, impersonation: snapshot.impersonation };
     } catch {
       const { readTokenFromChain } = await import("@/components/token/chainFallback");
       return readTokenFromChain(chainKey, rawAddress);
@@ -105,6 +106,8 @@ export function TokenView({
         // A later read that comes back empty is a failed read, not a token that vanished.
         if (next.found || !hasToken) setToken(next.found);
         if (next.found) hasToken = true;
+        setImpersonation(next.impersonation);
+        if (next.impersonation) setToken(null);
         setDeployed(next.deployed);
         setLookupFailed(false);
       } catch {
@@ -276,7 +279,21 @@ export function TokenView({
             <p className="mt-2 text-sm text-mute">Check the token link and try again.</p>
           </section>
         ) : !loaded ? (
-          <p className="text-sm text-mute" role="status">Loading this token…</p>
+          <p className="text-sm text-mute">Reading token.</p>
+        ) : impersonation ? (
+          <section className="panel rounded-2xl p-4" data-testid="impersonation-notice">
+            <h1 className="font-display text-lg font-semibold">Unofficial token</h1>
+            <p className="mt-2 text-sm text-mute">
+              This token is a fake, unofficial token. It is not created or endorsed by OKPad, and OKPad has no official token.
+            </p>
+            <p className="mt-2 text-sm text-mute">
+              It is hidden from OKPad lists and search. Its address is{" "}
+              <a className="text-cobalt hover:underline" href={explorerAddressUrl(wallet.chainKey, rawAddress)} target="_blank" rel="noopener noreferrer">
+                {rawAddress}
+              </a>
+              .
+            </p>
+          </section>
         ) : !token ? (
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">{lookupFailed ? "Token unavailable right now" : "Token not found"}</h1>
@@ -296,7 +313,7 @@ export function TokenView({
               onShare={() => void shareToken()}
               xShareUrl={xShareUrl}
               onTrade={focusSwap}
-              warning={null /* IMPERSONATOR WARNING SLOT: replace null with the detection function's sentence for this token. */}
+              warning={token.brandWarning?.detail ?? null}
             />
             <div className="empty:hidden">
               <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />

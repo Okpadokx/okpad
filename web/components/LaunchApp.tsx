@@ -51,6 +51,7 @@ import {
   holderDividendFactoryReady,
   defaultPublicTradeToken,
   publicPendingBuybackOkb,
+  aggregateExploreTokens,
   visibleExploreTape,
   visibleExploreTokens,
 } from "@/lib/config";
@@ -301,7 +302,7 @@ export default function LaunchApp({
 
   // Internal pre-launch verification tokens stay out of the Explore feed (see HIDDEN_EXPLORE_TOKENS).
   const exploreTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
-  const exploreTape = useMemo(() => visibleExploreTape(tape), [tape]);
+  const exploreTape = useMemo(() => visibleExploreTape(tape, tokens), [tape, tokens]);
   // The same verification tokens stay out of the Trade picker, its default selection and its recent trades.
   const tradeTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
   const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected), [tokens, selected]);

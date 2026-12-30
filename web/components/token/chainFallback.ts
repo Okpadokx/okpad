@@ -1,16 +1,18 @@
-import { isHiddenExploreToken } from "@/lib/config";
+import { isHiddenExploreToken, isImpersonationToken } from "@/lib/config";
 import type { ChainKey } from "@/lib/chains";
 import { attachUsdPrices } from "@/lib/prices";
 import { priceFromSwap, readHolders, readLaunchpadState, readSwapHistory, readTradeTape, type TokenRow } from "@/lib/rpc";
 
 /** Reads a token straight from X Layer when OKPad's own API can't answer. */
-export async function readTokenFromChain(chainKey: ChainKey, address: string): Promise<{ found: TokenRow | null; deployed: boolean }> {
+export async function readTokenFromChain(chainKey: ChainKey, address: string): Promise<{ found: TokenRow | null; deployed: boolean; impersonation: boolean }> {
   const state = await readLaunchpadState(chainKey);
-  if (isHiddenExploreToken(address)) return { found: null, deployed: state.deployed };
+  if (isHiddenExploreToken(address)) return { found: null, deployed: state.deployed, impersonation: false };
   const priced = await attachUsdPrices(chainKey, state.tokens);
   const found = priced.find((row) => row.address.toLowerCase() === address.toLowerCase()) ?? null;
   if (!found && state.incompleteSuites?.length) throw new Error("Token list is incomplete right now.");
-  return { found, deployed: state.deployed };
+  // Tokens that impersonate OKPad show the unofficial-token notice instead of the trading view.
+  const impersonation = found !== null && isImpersonationToken(found);
+  return { found: impersonation ? null : found, deployed: state.deployed, impersonation };
 }
 
 export async function readMarketFromChain(chainKey: ChainKey, token: TokenRow) {

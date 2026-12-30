@@ -16,6 +16,7 @@ import { parseMetadata } from "@/lib/metadata";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { ALL_SUITES } from "@/lib/suites";
+import { TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE } from "@/lib/topTraders";
 
 const SORTS: { id: BoardSort; label: string }[] = [
   { id: "volume", label: "Volume" },
@@ -32,7 +33,7 @@ const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee`;
 
 /** Contracts that show up as the buyer or seller of a trade but are not traders. */
 const NOT_PEOPLE = new Set(
-  [CHAINS.mainnet.swapRouter02, CHAINS.mainnet.positionManager, ...ALL_SUITES.flatMap((s) => [s.factory, s.feeRouter, s.lpLocker, s.taxRouter])]
+  [...TOP_TRADERS_EXCLUDED_WALLETS, CHAINS.mainnet.swapRouter02, CHAINS.mainnet.positionManager, ...ALL_SUITES.flatMap((s) => [s.factory, s.feeRouter, s.lpLocker, s.taxRouter])]
     .filter((a): a is `0x${string}` => Boolean(a))
     .map((a) => a.toLowerCase()),
 );
@@ -71,7 +72,7 @@ export function LeaderboardView() {
           .catch(() => []),
       ),
     ).then((lists) => {
-      if (!cancelled) setTraders(rankTraders(lists.flat(), NOT_PEOPLE, Math.floor(Date.now() / 1000)));
+      if (!cancelled) setTraders(rankTraders(lists.flat().filter((trade) => trade.timestamp >= TOP_TRADERS_SINCE), NOT_PEOPLE, Math.floor(Date.now() / 1000)));
     });
     return () => {
       cancelled = true;

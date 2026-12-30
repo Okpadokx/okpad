@@ -1,3 +1,4 @@
+import type { BrandWarning } from "./brandWarning.ts";
 import {
   createPublicClient,
   decodeFunctionResult,
@@ -51,6 +52,8 @@ export type TokenRow = {
   poolQuoteBalance?: bigint;
   /** The launched token held by the pool, in token units. Part of the pool, but not money someone put in. */
   poolTokenBalance?: bigint;
+  /** Set by the server when the token uses the OKPad name or links but is not the official token. */
+  brandWarning?: BrandWarning;
   quoteUsd: number;
   priceUsd: number;
   marketCapUsd: number;

@@ -1,7 +1,7 @@
 import type { ChainKey } from "./chains";
 import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
 import { okpadBrandWarning } from "./brandWarning";
-import { isHiddenExploreToken, MAIN_TOKEN_ADDRESS, publicLaunchSnapshot } from "./config";
+import { isHiddenExploreToken, isImpersonationToken, MAIN_TOKEN_ADDRESS, publicLaunchSnapshot } from "./config";
 import { withDeadline } from "./deadline";
 import { readHiddenTokensShared } from "./hiddenListCache";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
@@ -149,7 +149,7 @@ let lastForcedRefresh = 0;
 export async function getTokenSnapshot(chainKey: ChainKey, address: string): Promise<TokenSnapshot> {
   const { snapshot, check } = await findToken(chainKey, address);
   // A real launch that is missing from the list belongs to a suite that could not be read: an error, not "not found".
-  if (!snapshot.token && chainKey === "mainnet" && check !== "unknown") {
+  if (!snapshot.token && !snapshot.impersonation && chainKey === "mainnet" && check !== "unknown") {
     throw new Error("Token list is incomplete right now.");
   }
   return snapshot;
@@ -161,15 +161,20 @@ export async function findToken(chainKey: ChainKey, address: string): Promise<{ 
   const pick = (full: LaunchSnapshot): TokenSnapshot => {
     // Direct token pages keep working for tokens the owner hid from public lists.
     const snapshot = publicLaunchSnapshot(full);
+    const found = snapshot.tokens.find((row) => row.address.toLowerCase() === wanted) ?? null;
+    // Tokens that impersonate OKPad are not served for trading, share cards or market data; the token page
+    // shows an "unofficial token" notice instead (see lib/impersonation.ts).
+    const impersonation = found !== null && isImpersonationToken(found);
     return {
       chainKey,
       deployed: snapshot.deployed,
       feeRouter: snapshot.feeRouter,
-      token: snapshot.tokens.find((row) => row.address.toLowerCase() === wanted) ?? null,
+      token: impersonation ? null : found,
+      impersonation,
     };
   };
   let snapshot = pick(await readCachedLaunchSnapshotFull(chainKey));
-  if (snapshot.token) return { snapshot, check: "launched" };
+  if (snapshot.token || snapshot.impersonation) return { snapshot, check: "launched" };
   // Internal pre-launch verification tokens are never served on their own token page, API, or share card.
   if (isHiddenExploreToken(address)) return { snapshot, check: "unknown" };
   const check = chainKey === "mainnet" && lookupBudget.allow("all").allowed ? await checkMainnetLaunch(wanted) : "unsure";
