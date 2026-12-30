@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { formatUnits, getAddress, isAddress, type Hex } from "viem";
 import {
   LAUNCH_FEE_WEI,
@@ -827,7 +828,8 @@ export async function cmdLaunch(flags: Flags, opts: GlobalOptions): Promise<Comm
   const presetNum = parseIntFlag(flags.preset, "--preset", 0);
   if (presetNum < 0 || presetNum > 2) throw new CliError("--preset must be 0, 1, or 2");
   const preset = presetNum as 0 | 1 | 2;
-  const saltRaw = stringFlag(flags, "salt") ?? `0x${"00".repeat(32)}`;
+  // A guessable salt lets someone create the pool first and make the launch revert, so the default is random.
+  const saltRaw = stringFlag(flags, "salt") ?? `0x${randomBytes(32).toString("hex")}`;
   if (!/^0x[0-9a-fA-F]{64}$/.test(saltRaw)) throw new CliError("--salt must be a 0x-prefixed 32-byte hex value");
   const salt = saltRaw as Hex;
   const quote = resolveQuote(stringFlag(flags, "quote"));
