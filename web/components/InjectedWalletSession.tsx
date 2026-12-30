@@ -92,13 +92,15 @@ export default function InjectedWalletSession({ onSession, loginWanted, onLoginO
       return;
     }
     try {
-      setBalance(await readOkbBalance(chainKey, account));
+      const next = await readOkbBalance(chainKey, account);
+      if (accountRef.current === account) setBalance(next);
     } catch {
-      setBalance(0n);
+      // A failed read is not an empty wallet, so the last known balance stays.
     }
   }, [account, chainKey]);
 
   useEffect(() => {
+    setBalance(0n);
     refreshBalance();
     const id = setInterval(refreshBalance, 12_000);
     return () => clearInterval(id);

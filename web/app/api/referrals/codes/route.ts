@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
 import { ZERO_ADDRESS } from "@/lib/config";
 import { buildReferralCodeSignMessage, validateCustomReferralCode } from "@/lib/referralCodes";
-import { getReferralCodeStore } from "@/lib/referralCodeStore";
+import { getReferralCodeStore, referralCodeStoreIsShared } from "@/lib/referralCodeStore";
 import { isSameSiteRequest, readLimitedText } from "@/lib/requestGuard";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
@@ -78,6 +78,11 @@ export async function POST(request: NextRequest) {
       { error: "Too many requests. Please wait a moment." },
       { status: 429, headers: { ...HEADERS, "Retry-After": String(limit.retryAfterSec ?? 60) } },
     );
+  }
+
+  // Without shared storage a code would be gone with this server, and links made with it would point nowhere.
+  if (process.env.NODE_ENV === "production" && !referralCodeStoreIsShared()) {
+    return json({ error: "Custom codes can't be saved yet. Your link works with your wallet address." }, 503);
   }
 
   const read = await readLimitedText(request, MAX_REQUEST_BYTES);

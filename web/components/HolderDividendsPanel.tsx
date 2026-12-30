@@ -45,7 +45,7 @@ function formatFailedPayoutExpiry(failedAt: bigint): { expired: boolean; text: s
   });
   const remainingSec = expiresAtSec - nowSec;
   if (remainingSec <= 0) {
-    return { expired: true, text: `Expired on ${dateStr} — claim now before it is reclaimed to the pool.` };
+    return { expired: true, text: `Expired on ${dateStr}. Claim now, before it goes back to the pool.` };
   }
   const days = Math.ceil(remainingSec / 86_400);
   return {
@@ -88,10 +88,11 @@ export function HolderDividendsPanel({
 
   const refresh = useCallback(async () => {
     if (mockState) return mockState;
-    const next = await readDividendState(wallet.chainKey, token, wallet.account);
-    setLiveState(next);
-    return next;
+    return readDividendState(wallet.chainKey, token, wallet.account);
   }, [mockState, token, wallet.account, wallet.chainKey]);
+  /** The read for the wallet and token on screen now, for use after a transaction that took a while. */
+  const latestRefresh = useRef(refresh);
+  latestRefresh.current = refresh;
 
   useEffect(() => {
     if (mockState) return;
@@ -123,7 +124,8 @@ export function HolderDividendsPanel({
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const customMessage = await action(wallet.walletClient, wallet.account);
-      await refresh();
+      // The transaction is done. Figures that can't be read again right now don't change that.
+      await latestRefresh.current().then(setLiveState, () => undefined);
       setNote({ tone: "success", message: customMessage || "Holder dividends updated." });
     } catch (err) {
       setNote({ tone: "error", message: plainActionError(err, "The holder dividends transaction failed. Try again.") });

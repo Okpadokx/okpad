@@ -180,18 +180,16 @@ export function ReferralsPanel() {
     setCodeFeedback(null);
   }
 
+  /** Null when the code is saved. A code only this browser knows would make a link that works for nobody else. */
   async function syncCodeToDirectory(account: Address, code: string | null): Promise<Feedback> {
-    if (!wallet.walletClient) return null;
+    if (!wallet.walletClient) return { kind: "error", text: "Nothing was changed, because your wallet isn't connected. Reconnect it and try again." };
     try {
       const issuedAt = Date.now();
       const signature = await signOkpadMessage(wallet.walletClient, account, buildReferralCodeSignMessage({ address: account, code, issuedAt }));
       const result = await registerReferralCode({ address: account, code, signature, issuedAt });
-      if (result.ok) return null;
-      if (result.status === 409) return { kind: "error", text: result.error };
-      return null;
+      return result.ok ? null : { kind: "error", text: result.error };
     } catch {
-      // Signature declined or unavailable: the code is still saved in this browser.
-      return null;
+      return { kind: "error", text: "Nothing was changed, because the message wasn't signed in your wallet." };
     }
   }
 
@@ -221,7 +219,7 @@ export function ReferralsPanel() {
 
     const syncProblem = await syncCodeToDirectory(account, checked.code);
     if (syncProblem) {
-      // Taken in the shared directory: go back to the previous code.
+      // Taken, or not saved: go back to the previous code.
       saveCustomReferralCode(account, previous);
       forgetLocalReferralCode(checked.code, account);
       setCustomCode(previous);
@@ -239,9 +237,14 @@ export function ReferralsPanel() {
     if (!wallet.account || !customCode) return;
     const account = wallet.account;
     setSavingCode(true);
+    const problem = await syncCodeToDirectory(account, null);
+    if (problem) {
+      setCodeFeedback(problem);
+      setSavingCode(false);
+      return;
+    }
     saveCustomReferralCode(account, null);
     setCustomCode(null);
-    await syncCodeToDirectory(account, null);
     setEditingCode(false);
     setCodeDraft("");
     setCodeFeedback({ kind: "ok", text: "Reset to your default referral code (your wallet address)." });
