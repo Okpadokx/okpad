@@ -120,7 +120,7 @@ export function AnalyticsView() {
             <button
               type="button"
               onClick={() => void loadMetrics(false)}
-              className="mt-4 bg-[#00E38A] px-4 py-2 text-xs font-semibold text-[#05070B] transition-colors hover:bg-[#00CC7A]"
+              className="mt-4 bg-cta px-4 py-2 text-xs font-semibold text-cta-ink transition-colors hover:bg-cta-hover"
             >
               Try again
             </button>
@@ -133,7 +133,7 @@ export function AnalyticsView() {
                 <button
                   type="button"
                   onClick={() => void loadMetrics(true)}
-                  className="font-medium text-ink underline underline-offset-4 hover:text-[#00E38A]"
+                  className="font-medium text-ink underline underline-offset-4 hover:text-chrome"
                 >
                   Retry
                 </button>
@@ -161,7 +161,7 @@ export function AnalyticsView() {
                   <div className="text-[11px] uppercase tracking-[0.12em] text-mute">
                     {data.coverage && !data.coverage.complete ? "Revenue (Partial)" : "Total Revenue"}
                   </div>
-                  <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-[#00E38A] sm:text-3xl">
+                  <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                     {formatUsdMetric(totalRevenue)}
                   </div>
                   <div className="tabular mt-1.5 text-xs text-mute">{formatUsdDelta(revenue24h)}</div>
@@ -257,7 +257,7 @@ export function AnalyticsView() {
               <div className="mt-4">
                 <div className="flex h-1.5 w-full overflow-hidden bg-white/[0.06]" aria-hidden="true">
                   <div style={{ width: creatorPct + "%" }} className="bg-white/45" />
-                  <div style={{ width: buybackPct + "%" }} className="bg-[#00E38A]" />
+                  <div style={{ width: buybackPct + "%" }} className="bg-chrome" />
                   <div style={{ width: treasuryPct + "%" }} className="bg-white/85" />
                 </div>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs text-mute">
@@ -266,7 +266,7 @@ export function AnalyticsView() {
                   </span>
                   <div className="flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px]">
                     <span>Creators / Holders {formatBpsPercent(data.split.creatorBps)}</span>
-                    <span className="text-[#00E38A]">Buyback &amp; Burn {formatBpsPercent(data.split.buybackBps)}</span>
+                    <span className="text-chrome">Buyback &amp; Burn {formatBpsPercent(data.split.buybackBps)}</span>
                     <span className="text-ink">Treasury {formatBpsPercent(data.split.treasuryBps)}</span>
                   </div>
                 </div>

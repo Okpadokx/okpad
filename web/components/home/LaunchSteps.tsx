@@ -31,7 +31,7 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
       <ol className="mt-4 grid gap-4 md:grid-cols-3 md:gap-6">
         {steps.map((step, i) => (
           <li key={step.title} className="grid grid-cols-[24px_minmax(0,1fr)] items-baseline gap-2.5 md:block">
-            <span aria-hidden="true" className="font-serif-editorial text-2xl italic leading-7 text-chrome">
+            <span aria-hidden="true" className="tabular text-2xl font-semibold leading-7 text-chrome">
               {i + 1}
             </span>
             <div className="md:mt-1">

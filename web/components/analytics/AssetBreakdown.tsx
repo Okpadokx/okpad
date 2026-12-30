@@ -48,7 +48,7 @@ export function AssetBreakdown({ assets }: { assets: AssetMetricRow[] }) {
                           href={explorer + "/address/" + asset.address}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-mono text-[11px] text-mute transition-colors hover:text-[#00E38A]"
+                          className="font-mono text-[11px] text-mute transition-colors hover:text-chrome"
                         >
                           {shortenHash(asset.address)} ↗
                         </a>
@@ -83,7 +83,7 @@ export function AssetBreakdown({ assets }: { assets: AssetMetricRow[] }) {
                         href={explorer + "/address/" + asset.address}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-mono text-[11px] text-mute hover:text-[#00E38A]"
+                        className="font-mono text-[11px] text-mute hover:text-chrome"
                       >
                         {shortenHash(asset.address)} ↗
                       </a>

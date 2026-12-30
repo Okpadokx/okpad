@@ -154,7 +154,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
               ? "Share a thesis or note (signed with your wallet, plain text only)..."
               : "Connect your wallet to sign and post a thesis..."
           }
-          className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-lime focus:outline-none"
+          className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="tabular text-xs text-mute">
@@ -172,7 +172,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
             <button
               type="button"
               onClick={wallet.openLogin}
-              className="rounded-lg border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink hover:border-lime"
+              className="rounded-lg border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink hover:border-chrome"
             >
               Connect wallet to post
             </button>

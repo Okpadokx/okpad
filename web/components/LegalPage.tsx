@@ -39,7 +39,7 @@ export function LegalPage({
                       href={`#${section.id}`}
                       className="-ml-px flex gap-2 border-l border-transparent py-1.5 pl-3 text-sm text-mute transition-colors hover:border-cta hover:text-ink"
                     >
-                      <span className="shrink-0 font-mono text-xs text-mute/70">{String(index + 1).padStart(2, "0")}</span>
+                      <span className="shrink-0 font-mono text-xs text-mute">{String(index + 1).padStart(2, "0")}</span>
                       <span>{section.title}</span>
                     </a>
                   </li>

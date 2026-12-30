@@ -20,7 +20,7 @@ type SortKey = "volume" | "mc" | "change" | "txns";
 function RankBadge({ rank }: { rank: number }) {
   if (rank === 1) {
     return (
-      <span className="tabular inline-flex h-6 min-w-[2rem] items-center justify-center rounded-md border border-[#00E38A]/40 bg-[#00E38A]/15 px-1.5 text-xs font-bold text-[#00E38A]">
+      <span className="tabular inline-flex h-6 min-w-[2rem] items-center justify-center rounded-md border border-chrome/40 bg-chrome/15 px-1.5 text-xs font-bold text-chrome">
         #1
       </span>
     );
@@ -56,7 +56,7 @@ function ChangePill({ value }: { value: number | null }) {
   }
   if (value > 0) {
     return (
-      <span className="tabular inline-flex rounded-md border border-[#00E38A]/30 bg-[#00E38A]/10 px-2 py-0.5 text-xs font-medium text-[#00E38A]">
+      <span className="tabular inline-flex rounded-md border border-emerald/30 bg-emerald/10 px-2 py-0.5 text-xs font-medium text-emerald">
         {formatPctChange(value)}
       </span>
     );
@@ -191,7 +191,7 @@ export default function LeaderboardPage() {
         <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
           <span
             aria-hidden="true"
-            className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
+            className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-chrome/55 to-transparent"
           />
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
@@ -256,7 +256,7 @@ export default function LeaderboardPage() {
                             <Link href={`/token/${token.address}`} className="flex items-center gap-2.5 group">
                               <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={34} />
                               <div className="min-w-0">
-                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-[#00E38A]">
+                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-chrome">
                                   {token.name}
                                 </div>
                                 <div className="text-xs text-mute">{token.symbol}</div>
@@ -367,7 +367,7 @@ export default function LeaderboardPage() {
                       <AddressLink address={row.address} />
                     </div>
                     <div className="shrink-0 text-right tabular">
-                      <div className="text-xs font-semibold text-[#00E38A]">{formatOkb(row.fees)} OKB</div>
+                      <div className="text-xs font-semibold text-ink">{formatOkb(row.fees)} OKB</div>
                       <div className="text-[11px] text-mute">
                         {row.launched} {row.launched === 1 ? "token" : "tokens"}
                       </div>

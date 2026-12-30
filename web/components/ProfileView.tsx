@@ -313,7 +313,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           <section className="panel relative overflow-hidden rounded-2xl p-6">
             <span
               aria-hidden="true"
-              className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/50 to-transparent"
+              className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-chrome/50 to-transparent"
             />
             <h1 className="font-display text-xl font-semibold text-white">Profile</h1>
             <p className="mt-2 max-w-md text-sm text-mute">
@@ -343,7 +343,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
             <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
               <span
                 aria-hidden="true"
-                className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
+                className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-chrome/55 to-transparent"
               />
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                 <div className="flex items-start gap-3.5">
@@ -354,7 +354,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                         {profile.displayName || "Wallet profile"}
                       </h1>
                       {owned ? (
-                        <span className="rounded-full border border-[#00E38A]/35 bg-[#00E38A]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#00E38A]">
+                        <span className="rounded-full border border-chrome/35 bg-chrome/10 px-2.5 py-0.5 text-[11px] font-medium text-chrome">
                           Verified owner
                         </span>
                       ) : null}
@@ -422,7 +422,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                     {!owned ? (
                       <button
                         type="button"
-                        className="rounded-xl border border-[#00E38A]/35 bg-[#00E38A]/10 px-3 py-1.5 text-xs font-medium text-[#00E38A] transition-colors hover:bg-[#00E38A]/20"
+                        className="rounded-xl border border-chrome/35 bg-chrome/10 px-3 py-1.5 text-xs font-medium text-chrome transition-colors hover:bg-chrome/20"
                         onClick={signOwnership}
                       >
                         Verify ownership
@@ -562,7 +562,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                             <Link href={`/token/${token.address}`} className="flex min-w-0 items-center gap-3 group">
                               <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={40} />
                               <div className="min-w-0">
-                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-[#00E38A]">
+                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-chrome">
                                   {token.name}
                                 </div>
                                 <div className="text-xs text-mute">{token.symbol}</div>
@@ -625,7 +625,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                                 size={38}
                               />
                               <div className="min-w-0">
-                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-[#00E38A]">
+                                <div className="truncate font-display text-sm font-semibold text-white group-hover:text-chrome">
                                   {row.token.name}
                                 </div>
                                 <div className="tabular text-xs text-mute">
@@ -710,7 +710,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                             <Link href={`/token/${token.address}`} className="flex min-w-0 items-center gap-3 group">
                               <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={36} />
                               <div className="min-w-0">
-                                <div className="truncate font-display text-sm font-medium text-white group-hover:text-[#00E38A]">
+                                <div className="truncate font-display text-sm font-medium text-white group-hover:text-chrome">
                                   {token.name}
                                 </div>
                                 <div className="text-xs text-mute">{token.symbol}</div>
@@ -719,14 +719,14 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                             <div className="text-right">
                               {quoteKind(token.quote) !== "okb" && share === 0n ? (
                                 <>
-                                  <div className="tabular text-sm font-semibold text-[#00E38A]">
+                                  <div className="tabular text-sm font-semibold text-ink">
                                     {token.quoteSymbol || "Quote"} fees
                                   </div>
                                   <div className="text-[11px] text-mute">Accrued in {token.quoteSymbol || "quote asset"}</div>
                                 </>
                               ) : (
                                 <>
-                                  <div className="tabular text-sm font-semibold text-[#00E38A]">{formatOkb(share)} OKB</div>
+                                  <div className="tabular text-sm font-semibold text-ink">{formatOkb(share)} OKB</div>
                                   <div className="text-[11px] text-mute">Accrued share</div>
                                 </>
                               )}
@@ -765,7 +765,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                             <TokenAvatar symbol={token.symbol} address={token.address} image={meta.image} size={28} />
                             <Link
                               href={`/token/${token.address}`}
-                              className="truncate text-sm font-medium text-white hover:text-[#00E38A]"
+                              className="truncate text-sm font-medium text-white hover:text-chrome"
                             >
                               {token.name} <span className="text-mute">{token.symbol}</span>
                             </Link>
@@ -792,7 +792,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                             <span
                               className={`inline-flex w-16 shrink-0 justify-center rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
                                 isBuy
-                                  ? "border-[#00E38A]/35 bg-[#00E38A]/10 text-[#00E38A]"
+                                  ? "border-emerald/35 bg-emerald/10 text-emerald"
                                   : "border-sell/35 bg-sell/10 text-sell"
                               }`}
                             >
@@ -808,7 +808,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                                 />
                                 <Link
                                   href={`/token/${token.address}`}
-                                  className="truncate text-sm font-medium text-white hover:text-[#00E38A]"
+                                  className="truncate text-sm font-medium text-white hover:text-chrome"
                                 >
                                   {token.name} <span className="text-mute">{token.symbol}</span>
                                 </Link>
@@ -818,7 +818,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
                             )}
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className={`tabular text-sm font-medium ${isBuy ? "text-[#00E38A]" : "text-sell"}`}>
+                            <span className={`tabular text-sm font-medium ${isBuy ? "text-emerald" : "text-sell"}`}>
                               {formatOkb(item.okb)} OKB
                             </span>
                             <a
@@ -879,7 +879,7 @@ function ProfileStat({ label, value, accent = false }: { label: string; value: s
   return (
     <div className="rounded-xl border border-white/[0.07] bg-[#101620]/85 px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
       <div className="text-[11px] uppercase tracking-[0.12em] text-mute">{label}</div>
-      <div className={`tabular mt-1 text-base font-semibold ${accent ? "text-[#00E38A]" : "text-white"}`}>
+      <div className={`tabular mt-1 text-base font-semibold ${accent ? "text-chrome" : "text-white"}`}>
         {value}
       </div>
     </div>

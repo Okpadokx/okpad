@@ -218,7 +218,7 @@ export function VanitySaltMiner({
               disabled={mining}
               placeholder="Address ending (e.g. 0cad, beef)"
               aria-label="Custom address ending"
-              className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-lime focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
             />
             {mining ? (
               <button
@@ -248,7 +248,7 @@ export function VanitySaltMiner({
                   disabled={mining}
                   onClick={() => setSuffix(preset)}
                   className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
-                    suffix.toLowerCase() === preset ? "border-lime text-lime" : "border-line text-mute hover:text-ink"
+                    suffix.toLowerCase() === preset ? "border-chrome text-chrome" : "border-line text-mute hover:text-ink"
                   }`}
                 >
                   …{preset}
@@ -261,7 +261,7 @@ export function VanitySaltMiner({
                 checked={caseSensitive}
                 disabled={mining}
                 onChange={(e) => setCaseSensitive(e.target.checked)}
-                className="accent-lime"
+                className="accent-chrome"
               />
               Case-sensitive
             </label>

@@ -50,7 +50,7 @@ export function FeedToolbar({
                 type="button"
                 aria-pressed={on}
                 onClick={() => onOptions({ ...options, sort: sort.id })}
-                className={`-mb-px border-b-2 pb-2 pt-1 font-display text-sm font-semibold transition-colors ${on ? "border-chrome text-ink" : "border-transparent text-mute hover:text-ink"}`}
+                className={`-mb-px border-b-2 pb-2 pt-1 font-display text-sm font-semibold transition-colors ${on ? "border-chrome text-ink" : "border-transparent text-[#C9CED6] hover:text-ink"}`}
               >
                 {sort.label}
               </button>

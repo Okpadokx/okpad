@@ -3,7 +3,7 @@ import type { AppTab } from "@/lib/appTab";
 export type { AppTab };
 
 export function TabIcon({ id, active }: { id: AppTab; active: boolean }) {
-  const stroke = active ? "#00E38A" : "#8B93A7";
+  const stroke = active ? "#F7F9FC" : "#C9CED6";
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
       {id === "explore" ? <circle cx="8" cy="8" r="4.5" fill="none" stroke={stroke} strokeWidth="1.4" /> : null}

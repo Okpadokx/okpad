@@ -118,7 +118,7 @@ export function DailyChart({ daily }: { daily: DailyMetricPoint[] }) {
                 className={[
                   "px-2.5 py-1.5 text-xs font-medium transition-colors",
                   metric === opt.id
-                    ? "bg-[#00E38A] text-[#05070B]"
+                    ? "bg-chrome text-paper"
                     : "text-mute hover:bg-white/[0.04] hover:text-ink",
                 ].join(" ")}
               >
@@ -160,7 +160,7 @@ export function DailyChart({ daily }: { daily: DailyMetricPoint[] }) {
           {activeItem ? (
             <span className="text-mute">
               {formatShortDate(activeItem.point.date)}:{" "}
-              <span className="tabular font-semibold text-[#00E38A]">
+              <span className="tabular font-semibold text-ink">
                 {formatValue(metric, activeItem.value)}
               </span>
             </span>
@@ -215,7 +215,7 @@ export function DailyChart({ daily }: { daily: DailyMetricPoint[] }) {
                     textAnchor="end"
                     fill="#8B93A7"
                     fontSize="12"
-                    fontFamily="var(--font-mono), monospace"
+                    fontFamily="var(--font-sans), sans-serif"
                   >
                     {maxValue === 0 && ratio > 0 ? "" : formatValue(metric, labelVal, true)}
                   </text>
@@ -252,7 +252,7 @@ export function DailyChart({ daily }: { daily: DailyMetricPoint[] }) {
                       width={barWidth}
                       height={barH}
                       rx="1"
-                      fill={isActive ? "#00E38A" : "rgba(0,227,138,0.58)"}
+                      fill={isActive ? "#E6EBF2" : "rgba(230,235,242,0.45)"}
                     />
                   ) : null}
                 </g>
@@ -271,7 +271,7 @@ export function DailyChart({ daily }: { daily: DailyMetricPoint[] }) {
                   textAnchor="middle"
                   fill="#8B93A7"
                   fontSize="12"
-                  fontFamily="var(--font-mono), monospace"
+                  fontFamily="var(--font-sans), sans-serif"
                 >
                   {formatShortDate(item.point.date)}
                 </text>

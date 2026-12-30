@@ -33,7 +33,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
             href={explorer + "/address/" + buyback.mainToken}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-mono text-xs text-mute transition-colors hover:text-[#00E38A]"
+            className="font-mono text-xs text-mute transition-colors hover:text-chrome"
           >
             Token {shortenHash(buyback.mainToken)} ↗
           </a>
@@ -79,7 +79,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
 
         <div className="bg-[#06080B] p-4">
           <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Tokens Burned</div>
-          <div className={"tabular mt-2 text-lg font-semibold sm:text-xl " + (buyback.active ? "text-[#00E38A]" : "text-mute")}>
+          <div className={"tabular mt-2 text-lg font-semibold sm:text-xl " + (buyback.active ? "text-ink" : "text-mute")}>
             {buyback.active ? formatTokenAmount(buyback.tokensBurned) : "—"}
           </div>
           <div className="mt-1 text-[11px] text-mute">Sent to 0x…dEaD</div>
@@ -92,7 +92,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
           </div>
           <div className="mt-2 h-1 w-full bg-white/[0.08]" aria-hidden="true">
             <div
-              className="h-full bg-[#00E38A] transition-all"
+              className="h-full bg-chrome transition-all"
               style={{ width: (buyback.active ? pctClamped : 0) + "%" }}
             />
           </div>
@@ -131,7 +131,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
                         <td className="tabular py-3 pr-4 text-right text-ink">
                           {formatTokenAmount(row.spent)} <span className="text-mute">{row.spentSymbol}</span>
                         </td>
-                        <td className="tabular py-3 pr-4 text-right font-medium text-[#00E38A]">
+                        <td className="tabular py-3 pr-4 text-right font-medium text-ink">
                           {formatTokenAmount(row.tokensBurned)}
                         </td>
                         <td className="py-3 text-right">
@@ -139,7 +139,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
                             href={explorer + "/tx/" + row.txHash}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="font-mono text-xs text-mute transition-colors hover:text-[#00E38A]"
+                            className="font-mono text-xs text-mute transition-colors hover:text-chrome"
                           >
                             {shortenHash(row.txHash)} ↗
                           </a>
@@ -154,14 +154,14 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
                 {buyback.recent.map((row) => (
                   <li key={row.txHash} className="py-3">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="tabular text-sm font-medium text-[#00E38A]">
+                      <span className="tabular text-sm font-medium text-ink">
                         {formatTokenAmount(row.tokensBurned)} burned
                       </span>
                       <a
                         href={explorer + "/tx/" + row.txHash}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-mono text-xs text-mute hover:text-[#00E38A]"
+                        className="font-mono text-xs text-mute hover:text-chrome"
                       >
                         {shortenHash(row.txHash)} ↗
                       </a>

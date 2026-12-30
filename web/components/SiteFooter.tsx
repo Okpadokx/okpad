@@ -28,7 +28,7 @@ function XMark({ size = 16 }: { size?: number }) {
 
 function ExternalArrow() {
   return (
-    <span aria-hidden="true" className="ml-1.5 text-[11px] text-mute/70 transition-colors group-hover:text-cta">
+    <span aria-hidden="true" className="ml-1.5 text-[11px] text-mute transition-colors group-hover:text-cta">
       ↗
     </span>
   );
@@ -119,7 +119,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
             transactions on your behalf, or provide financial, legal, or tax advice. Tokens are created by third parties
             and carry high risk.
           </p>
-          <p className="shrink-0 font-mono text-[11px] tracking-wide text-mute/80">okpad.family</p>
+          <p className="shrink-0 font-mono text-[11px] tracking-wide text-mute">okpad.family</p>
         </div>
       </div>
     </footer>

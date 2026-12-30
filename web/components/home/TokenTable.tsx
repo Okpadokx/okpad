@@ -93,7 +93,7 @@ export function TokenTable({
                       type="button"
                       data-testid="token-trade"
                       aria-label={"Trade " + token.name}
-                      className="h-8 rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:border-emerald hover:text-emerald"
+                      className="h-8 rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:border-chrome hover:text-chrome"
                       onClick={() => onTrade(token.address)}
                     >
                       Trade

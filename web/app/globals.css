@@ -33,12 +33,17 @@ body {
 }
 
 .tabular {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
 .font-display {
-  font-family: var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Numbers formerly set in JetBrains Mono now use the sans family with tabular figures. */
+.font-mono {
+  font-variant-numeric: tabular-nums;
 }
 
 .font-serif-editorial {
@@ -133,7 +138,7 @@ h3 {
 }
 
 ::placeholder {
-  color: #6f7787;
+  color: #a7aeba;
 }
 
 ::selection {

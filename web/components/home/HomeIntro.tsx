@@ -21,7 +21,7 @@ export function HomeIntro({
       <div className="min-w-0">
         <h1 className="font-display text-[28px] font-bold leading-[1.02] tracking-[-0.04em] text-ink sm:text-[54px]">
           Drop it.{" "}
-          <em className="font-serif-editorial text-[33px] font-normal italic tracking-[-0.01em] text-chrome sm:text-[62px]">
+          <em className="whitespace-nowrap font-serif-editorial text-[33px] font-normal italic tracking-[-0.01em] text-chrome sm:text-[62px]">
             Trade it.
           </em>
         </h1>

@@ -132,7 +132,7 @@ export function ArtworkField({
 
   const shownError = localError || error;
   const errorId = "launch-image-error";
-  const border = shownError ? "border-sell" : dragging ? "border-[#00E38A]/60" : "border-white/[0.08]";
+  const border = shownError ? "border-sell" : dragging ? "border-chrome/60" : "border-white/[0.08]";
 
   if (mode !== "upload") {
     return (
@@ -143,7 +143,7 @@ export function ArtworkField({
           id="launch-image"
           aria-invalid={shownError ? true : undefined}
           aria-describedby={shownError ? errorId : undefined}
-          className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors placeholder:text-zinc-600 " + (shownError ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-[#00E38A]/60 focus:ring-1 focus:ring-[#00E38A]/25")}
+          className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors placeholder:text-mute " + (shownError ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-chrome/60 focus:ring-1 focus:ring-chrome/25")}
           placeholder="https://... or ipfs://... link to your token image"
           value={value}
           onChange={(e) => onChange(e.target.value)}

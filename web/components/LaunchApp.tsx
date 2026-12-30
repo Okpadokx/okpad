@@ -14,7 +14,6 @@ import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
 import { SiteFooter } from "@/components/SiteFooter";
-import { KairoAnchor } from "@/components/TraderEasterEgg";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { HomeView } from "@/components/home/HomeView";
 import { LaunchWizard } from "@/components/launch/LaunchWizard";
@@ -332,17 +331,17 @@ export default function LaunchApp({
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
-                className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-medium text-mute hover:text-ink"}`}
+                className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-semibold text-[#C9CED6] hover:text-ink"}`}
               >
                 {item.label}
               </button>
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
+            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Analytics
             </Link>
-            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm">
+            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
               Leaderboard
             </Link>
             <Link
@@ -350,7 +349,7 @@ export default function LaunchApp({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Docs (opens in a new tab)"
-              className="hidden rounded-lg px-2 py-1.5 text-xs text-mute transition-colors hover:text-ink lg:inline-flex lg:text-sm"
+              className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"
             >
               Docs ↗
             </Link>
@@ -359,7 +358,7 @@ export default function LaunchApp({
           </div>
         </div>
         <CommandJump trigger={false} />
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs text-mute sm:px-3 lg:hidden" aria-label="Quick links">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
@@ -481,7 +480,6 @@ export default function LaunchApp({
             onDone={refresh}
           />
         )}
-        <KairoAnchor onNavigateTab={(next) => setTab(next)} />
       </main>
       <SiteFooter padded />
 
@@ -491,7 +489,7 @@ export default function LaunchApp({
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-mute"}`}
+              className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-[#C9CED6]"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
               {item.label}
@@ -499,11 +497,11 @@ export default function LaunchApp({
           ))}
           <Link
             href="/profile"
-            className="flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] text-mute"
+            className="flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold text-[#C9CED6]"
           >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-              <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#8B92A5" strokeWidth="1.4" />
-              <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#8B92A5" strokeWidth="1.4" />
+              <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
+              <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
             </svg>
             Profile
           </Link>
@@ -516,7 +514,7 @@ export default function LaunchApp({
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="min-w-0 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-      <div className="text-[11px] uppercase tracking-[0.06em] text-zinc-400">{label}</div>
+      <div className="text-[11px] uppercase tracking-[0.06em] text-mute">{label}</div>
       <div className="tabular mt-0.5 text-sm font-semibold text-white">{value}</div>
       {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
     </div>
@@ -1230,7 +1228,7 @@ function TradeView({
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
           <button
             type="button"
-            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "buy" ? "bg-cta text-cta-ink shadow-[0_0_18px_rgba(0,227,138,0.20)] hover:bg-cta-hover" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
+            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "buy" ? "bg-cta text-cta-ink hover:bg-cta-hover" : "text-[#C9CED6] hover:bg-white/[0.04] hover:text-ink"}`}
             onClick={() => {
               setSide("buy");
               setFeedback(null);
@@ -1240,7 +1238,7 @@ function TradeView({
           </button>
           <button
             type="button"
-            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "sell" ? "bg-rose-500 text-white shadow-[0_0_18px_rgba(244,63,94,0.22)] hover:bg-rose-400" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
+            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "sell" ? "bg-rose-500 text-white shadow-[0_0_18px_rgba(244,63,94,0.22)] hover:bg-rose-400" : "text-[#C9CED6] hover:bg-white/[0.04] hover:text-ink"}`}
             onClick={() => {
               setSide("sell");
               setFeedback(null);
@@ -1401,7 +1399,7 @@ function TradeView({
           type="button"
           data-testid="trade-submit"
           disabled={submitting}
-          className={`mt-3 w-full rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta text-cta-ink hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" : "bg-rose-500 text-white hover:bg-rose-400 hover:shadow-[0_0_20px_rgba(244,63,94,0.22)]"}`}
+          className={`mt-3 w-full rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta text-cta-ink hover:bg-cta-hover" : "bg-rose-500 text-white hover:bg-rose-400 hover:shadow-[0_0_20px_rgba(244,63,94,0.22)]"}`}
           onClick={() => void trade()}
         >
           {submitting
@@ -1605,7 +1603,7 @@ function EarnView({
       <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
         <span
           aria-hidden="true"
-          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
+          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-chrome/55 to-transparent"
         />
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
@@ -1616,7 +1614,7 @@ function EarnView({
           </div>
           <div className="rounded-xl border border-white/[0.08] bg-black/25 px-3.5 py-2.5 sm:min-w-[200px] sm:text-right">
             <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Claimable creator fees</div>
-            <div className="tabular mt-1 text-2xl font-semibold text-[#00E38A]">{formatOkb(creatorClaim.total)} OKB</div>
+            <div className="tabular mt-1 text-2xl font-semibold text-chrome">{formatOkb(creatorClaim.total)} OKB</div>
             {claimableNote(creatorClaim) ? (
               <p className="mt-1 max-w-[260px] text-[11px] leading-relaxed text-mute sm:ml-auto">{claimableNote(creatorClaim)}</p>
             ) : null}
@@ -1700,7 +1698,7 @@ function EarnView({
                     <div className="flex min-w-0 items-center gap-3">
                       <TokenAvatar symbol={t.symbol} address={t.address} image={meta.image} size={38} />
                       <div className="min-w-0">
-                        <Link href={`/token/${t.address}`} className="block truncate font-display text-sm font-semibold text-white hover:text-[#00E38A]">
+                        <Link href={`/token/${t.address}`} className="block truncate font-display text-sm font-semibold text-white hover:text-chrome">
                           {t.name} <span className="font-normal text-mute">{t.symbol}</span>
                         </Link>
                         <div className="tabular text-xs text-mute">
@@ -1755,7 +1753,7 @@ function BurnView({
       <section className="panel relative overflow-hidden rounded-2xl p-4 sm:p-5">
         <span
           aria-hidden="true"
-          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#00E38A]/55 to-transparent"
+          className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-chrome/55 to-transparent"
         />
         <h2 className="font-display text-xl font-semibold tracking-tight text-white">Buyback and burn</h2>
         <p className="mt-1 max-w-2xl text-sm text-mute">
@@ -1805,7 +1803,7 @@ function BurnView({
             {burns.map((b) => (
               <li key={b.txHash} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="flex items-center gap-2.5">
-                  <span className="rounded-md border border-[#00E38A]/35 bg-[#00E38A]/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#00E38A]">
+                  <span className="rounded-md border border-chrome/35 bg-chrome/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-chrome">
                     Burn
                   </span>
                   <span className="tabular text-sm text-ink">

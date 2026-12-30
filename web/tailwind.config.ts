@@ -7,7 +7,7 @@ const config: Config = {
       colors: {
         paper: "#090A0C",
         ink: "#F7F9FC",
-        mute: "#8C95A4",
+        mute: "#B4BBC6",
         line: "rgba(230,235,242,0.14)",
         hairline: "rgba(230,235,242,0.09)",
         card: "#111317",
@@ -23,9 +23,9 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["var(--font-display)", "var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         serif: ["var(--font-serif)", "Georgia", "serif"],
-        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
+        mono: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       boxShadow: {
         glow: "none",

@@ -46,7 +46,7 @@ const CTA_BUTTON =
 const SECONDARY_BUTTON =
   "shrink-0 rounded border border-line bg-raised px-3 py-2 text-xs font-medium text-ink hover:border-ink/40 disabled:opacity-50";
 const TEXT_INPUT =
-  "w-full rounded border border-line bg-paper px-3 py-2 font-mono text-xs text-ink placeholder:text-mute/60 focus:border-ink/40 focus:outline-none";
+  "w-full rounded border border-line bg-paper px-3 py-2 font-mono text-xs text-ink placeholder:text-mute focus:border-ink/40 focus:outline-none";
 
 function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;

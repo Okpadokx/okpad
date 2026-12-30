@@ -24,9 +24,9 @@ const TIMEFRAMES: { id: Timeframe; label: string }[] = [
   { id: "1d", label: "1D" },
 ];
 
-const UP = "#00E38A";
+const UP = "#2AD981";
 const DOWN = "#F43F5E";
-const UP_VOL = "rgba(0, 227, 138, 0.38)";
+const UP_VOL = "rgba(42, 217, 129, 0.38)";
 const DOWN_VOL = "rgba(244, 63, 94, 0.38)";
 const BG = "#0B0E14";
 const GRID = "rgba(255, 255, 255, 0.06)";
