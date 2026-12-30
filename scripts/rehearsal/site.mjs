@@ -13,12 +13,19 @@ const { repo, rpcUrl, action, keys } = input;
 process.env.NEXT_PUBLIC_XLAYER_RPC_URL = rpcUrl;
 register(pathToFileURL(path.join(repo, "web/scripts/ts-ext-loader.mjs")).href);
 
-// The site falls back to the public X Layer RPCs. Nothing may leave this machine during a rehearsal.
+// The site also reads the public X Layer nodes directly, past its own server. Here the local chain answers for them,
+// and nothing may leave this machine during a rehearsal.
+const PUBLIC_NODES = new Set(["rpc.xlayer.tech", "xlayerrpc.okx.com"]);
+let nodeReads = 0;
 const realFetch = globalThis.fetch;
 const blocked = [];
 globalThis.fetch = (url, init) => {
   const host = new URL(typeof url === "string" ? url : url.url ?? url.href).hostname;
   if (host === "127.0.0.1") return realFetch(url, init);
+  if (PUBLIC_NODES.has(host) && init?.body) {
+    nodeReads += 1;
+    return realFetch(rpcUrl, init);
+  }
   blocked.push(host);
   return Promise.reject(new Error("rehearsal blocked a request to " + host));
 };
@@ -26,9 +33,9 @@ globalThis.fetch = (url, init) => {
 const lib = (name) => import(pathToFileURL(path.join(repo, "web/lib", name + ".ts")).href);
 const { loadViem, rpcClient } = await import("./chain.mjs");
 const viem = await loadViem(repo);
-const [config, suites, rpc, trade, claims, dividends, quotes, abi, metadata, gas, preflight, receipts, vanity, launchForm, chains, launchReceipt] =
+const [config, suites, rpc, trade, claims, dividends, quotes, abi, metadata, gas, preflight, receipts, vanity, launchForm, chains, launchReceipt, txGuard] =
   await Promise.all(["config", "suites", "rpc", "trade", "creatorClaims", "dividends", "quotes", "abi", "metadata", "gasBuffer",
-    "preflight", "receipts", "vanity", "launchForm", "chains", "launchReceipt"].map(lib));
+    "preflight", "receipts", "vanity", "launchForm", "chains", "launchReceipt", "txGuard"].map(lib));
 
 const chainKey = "mainnet";
 const raw = rpcClient(rpcUrl);
@@ -38,6 +45,8 @@ const accounts = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, vie
 const wallets = Object.fromEntries(
   Object.entries(accounts).map(([k, account]) => [k, viem.createWalletClient({ account, chain: chains.viemChainFor(chainKey), transport: viem.http(rpcUrl) })]),
 );
+/** Every request goes through the site's own transaction guard, as on the pages. */
+const guardedWallet = (who, intent) => txGuard.guarded({ walletClient: wallets[who], account: accounts[who].address }, intent);
 const checks = [];
 const text = (v) => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x));
 const check = (name, ok, detail = {}) => {
@@ -69,12 +78,16 @@ async function launch({ name, symbol, quoteId, devBuy, taxBps, holderDividends }
   const value = cost.totalOkb;
   const recipient = holderDividends ? config.HOLDER_DIVIDEND_FACTORY_ADDRESS : config.ZERO_ADDRESS;
   const salt = viem.keccak256(viem.toHex(symbol + Date.now()));
+  const cleanName = metadata.sanitizeLaunchText(name, 32);
+  const cleanSymbol = metadata.sanitizeLaunchText(symbol, 12);
+  const intent = { kind: "launch", name: cleanName, symbol: cleanSymbol, quote: quote.address, buyAmount: cost.buyAmount, feeRecipient: recipient, extraTaxBps: taxBps };
+  const chain = chains.viemChainFor(chainKey);
   if (quote.kind !== "okb" && cost.buyAmount > 0n) {
-    const hash = await wallets.creator.writeContract({ address: quote.address, abi: abi.erc20Abi, functionName: "approve", args: [config.LAUNCHPAD_ADDRESS, cost.buyAmount] });
+    const hash = await guardedWallet("creator", { kind: "approve", amount: cost.buyAmount, for: intent }).writeContract({ account, chain, address: quote.address, abi: abi.erc20Abi, functionName: "approve", args: [config.LAUNCHPAD_ADDRESS, cost.buyAmount] });
     await receipts.waitForSuccessfulReceipt(client, hash, "Approval");
   }
   const args = [
-    metadata.sanitizeLaunchText(name, 32), metadata.sanitizeLaunchText(symbol, 12),
+    cleanName, cleanSymbol,
     metadata.encodeMetadata({ description: "Rehearsal token", image: "", twitter: "", telegram: "", website: "" }),
     recipient, 0, salt, cost.buyAmount > 0n ? 1n : 0n, quote.address, taxBps, quote.kind === "okb" ? 0n : cost.buyAmount,
   ];
@@ -85,7 +98,7 @@ async function launch({ name, symbol, quoteId, devBuy, taxBps, holderDividends }
   const request = { account, address: config.LAUNCHPAD_ADDRESS, abi: abi.launchpadAbi, functionName: "launchQuoted", args, value };
   await preflight.preflightContract(client, request);
   const gasLimit = await gas.launchContractGas(client, request);
-  const hash = await wallets.creator.writeContract({ ...request, chain: chains.viemChainFor(chainKey), gas: gasLimit });
+  const hash = await guardedWallet("creator", intent).writeContract({ ...request, chain, gas: gasLimit });
   const receipt = await receipts.waitForSuccessfulReceipt(client, hash, "Transaction");
   const launched = launchReceipt.readLaunchedToken(receipt);
   check(`${symbol}: launched, address matches the site's prediction`, launched && same(launched.address, predicted), { token: launched?.address, predicted });
@@ -116,7 +129,7 @@ async function tradeOnce(row, side, amountIn, payWithOkb, label) {
   const quoted = await trade.quoteTrade(common);
   const impact = trade.computePriceImpactBps({ side, amountIn, quoteOut: quoted, poolSpot: spot, extraTaxBps: row.extraTaxBps, useHop, hopQuotePerOkb });
   const minOut = trade.computeMinAmountOut(quoted, trade.parseSlippageBps("1"));
-  const { hash } = await trade.executeTrade({ ...common, walletClient: wallets.trader, account: who, minOut });
+  const { hash } = await trade.executeTrade({ ...common, walletClient: wallets.trader, account: who, minOut, slippageBps: 100, symbol: row.symbol, quoteDecimals: asset.decimals });
   const native = isOkb || useHop ? null : row.quote;
   const [inToken, outToken] = side === "buy" ? [native, row.address] : [row.address, native];
   const received = await change(hash, outToken, who);
@@ -149,11 +162,11 @@ async function slippageGuard(row, label) {
   const common = { chainKey, token: row.address, factory: row.factory, quote: row.quote, extraTaxBps: row.extraTaxBps, side: "buy", payWithOkb: true };
   const quoted = await trade.quoteTrade({ ...common, amountIn });
   const front = viem.parseEther("5");
-  await trade.executeTrade({ ...common, amountIn: front, walletClient: wallets.other, account: accounts.other.address, minOut: 1n });
+  await trade.executeTrade({ ...common, amountIn: front, walletClient: wallets.other, account: accounts.other.address, minOut: 1n, slippageBps: 5_000 });
   const before = await balance(row.address, who);
   let message = null;
   try {
-    await trade.executeTrade({ ...common, amountIn, walletClient: wallets.trader, account: who, minOut: trade.computeMinAmountOut(quoted, 100) });
+    await trade.executeTrade({ ...common, amountIn, walletClient: wallets.trader, account: who, minOut: trade.computeMinAmountOut(quoted, 100), slippageBps: 100 });
   } catch (error) {
     message = String(error.message).slice(0, 160);
   }
@@ -244,7 +257,7 @@ async function earn(addresses) {
     const estimate = Number(ready.round.lastRoundAmount) / Math.max(1, Number(state.round.waitingRewards));
     check(`${label}: waiting amount shown before the sync is a fair estimate`, estimate > 0.6 && estimate < 2.5, { shown: state.round.waitingRewards, round: ready.round.lastRoundAmount });
     const request = { account: holder, address: state.pool, abi: abi.holderDividendPoolAbi, functionName: "claim" };
-    const hash = await wallets.trader.writeContract({ ...request, chain: chains.viemChainFor(chainKey), gas: await gas.bufferedContractGas(client, request) });
+    const hash = await guardedWallet("trader", { kind: "claim-dividends" }).writeContract({ ...request, chain: chains.viemChainFor(chainKey), gas: await gas.bufferedContractGas(client, request) });
     await receipts.waitForSuccessfulReceipt(client, hash, "Claim");
     check(`${label}: claim pays the pending amount`, (await change(hash, null, holder)) === ready.pending, { pending: ready.pending });
   }
@@ -272,6 +285,7 @@ try {
 } catch (error) {
   check(`${action} finished without an unexpected error`, false, { error: String(error.stack ?? error).slice(0, 1500) });
 }
+if (nodeReads) console.log("  note: the local chain answered " + nodeReads + " read(s) meant for X Layer's public nodes");
 if (blocked.length) console.log("  note: blocked " + blocked.length + " request(s) to " + [...new Set(blocked)].join(", "));
 fs.writeFileSync(input.out, text({ checks, blocked, ...result }));
 process.exit(0);
