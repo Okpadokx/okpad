@@ -306,13 +306,15 @@ contract V1_6ReviewTest is V1_6Review_Base {
     }
 
     function _mockObserve(int24 longTick, int24 shortTick) internal {
-        uint32[] memory ago = new uint32[](3);
+        uint32[] memory ago = new uint32[](4);
         ago[0] = 300;
         ago[1] = 60;
-        int56[] memory c = new int56[](3);
+        ago[2] = 1;
+        int56[] memory c = new int56[](4);
         c[0] = -int56(longTick) * 300;
         c[1] = -int56(shortTick) * 60;
-        vm.mockCall(v, abi.encodeWithSignature("observe(uint32[])", ago), abi.encode(c, new uint160[](3)));
+        c[2] = -int56(shortTick);
+        vm.mockCall(v, abi.encodeWithSignature("observe(uint32[])", ago), abi.encode(c, new uint160[](4)));
     }
 
     function test_TwoWindows_token0() public {

@@ -604,8 +604,8 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
 
     // ── 90-Day Undeliverable Payout Expiry ──────────────────────────────
 
-    /// @notice Moves a user's expired failed payout back into undistributed rewards for a future round and returns the
-    ///         amount.
+    /// @notice Tries a user's expired failed payout once more and returns 0 if it is paid. Otherwise moves it back into
+    ///         undistributed rewards for a future round and returns the amount.
     /// @dev Anyone can call.
     /// @dev Reverts with PayoutNotExpired if there is no failed payout or fewer than 90 days have passed,
     ///      NothingToClaim if the expired amount is zero, on arithmetic overflow, or with ReentrancyGuardReentrantCall
@@ -620,12 +620,25 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
         if (reclaimed == 0) revert NothingToClaim();
 
         _failedPayouts[user] = 0;
+        if (_retryExpiredPayout(user, reclaimed)) return 0;
         undistributed += reclaimed;
         emit ExpiredPayoutReclaimed(user, rewardAsset, reclaimed);
     }
 
-    /// @notice Moves expired failed payouts of the listed users back into undistributed rewards and returns the number
-    ///         reclaimed and total amount. Skips users without an expired payout.
+    /// @dev Tries an expired payout once more, so a payout that only failed while the reward token was paused reaches
+    ///      its holder. Call only after the user's failed-payout state has been cleared.
+    function _retryExpiredPayout(address user, uint256 amount) internal returns (bool paid) {
+        address asset = rewardAsset;
+        totalClaimed += amount;
+        paid = asset == NATIVE_ASSET
+            ? _trySendNativeBounded(user, amount, PUSH_GAS_LIMIT)
+            : _trySendERC20Bounded(asset, user, amount, PUSH_ERC20_GAS_LIMIT);
+        if (paid) emit RewardsClaimed(user, asset, amount, msg.sender);
+        else totalClaimed -= amount;
+    }
+
+    /// @notice Tries expired failed payouts of the listed users once more and moves those that still fail back into
+    ///         undistributed rewards. Returns the number reclaimed and total amount. Skips users without one.
     /// @dev Anyone can call.
     /// @dev Reverts with EmptyBatch if users is empty, on arithmetic overflow, or with ReentrancyGuardReentrantCall on
     ///      reentry.
@@ -648,6 +661,7 @@ contract HolderDividendPool is ReentrancyGuardTransient, IHolderDividendPool {
             if (amount == 0) continue;
 
             _failedPayouts[user] = 0;
+            if (_retryExpiredPayout(user, amount)) continue;
             undistributed += amount;
             ++reclaimedCount;
             totalReclaimed += amount;

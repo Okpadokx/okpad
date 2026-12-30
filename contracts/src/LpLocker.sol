@@ -310,7 +310,8 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             }
             quoteOut = routedOkb;
         } else {
-            uint256 routedQuote = IERC20(quote).balanceOf(address(this));
+            // If the quote is itself a launch token, its own parked fees also sit here and are not part of this sale.
+            uint256 routedQuote = IERC20(quote).balanceOf(address(this)) - pendingTokenFees[quote];
             if (routedQuote > 0) {
                 IERC20(quote).forceApprove(address(feeRouter), routedQuote);
                 feeRouter.routeFeeToken(token, factory.feeRecipientOf(token), quote, routedQuote);
@@ -439,7 +440,8 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
             routedAmount = routedOkb;
             emit FeesCollected(token, tokenId, quoteFees, tokenFees, swapped, routedOkb);
         } else {
-            uint256 routedQuote = IERC20(quote).balanceOf(address(this));
+            // If the quote is itself a launch token, its own parked fees also sit here and are not part of this sale.
+            uint256 routedQuote = IERC20(quote).balanceOf(address(this)) - pendingTokenFees[quote];
             if (routedQuote > 0) {
                 IERC20(quote).forceApprove(address(feeRouter), routedQuote);
                 feeRouter.routeFeeToken(token, factory.feeRecipientOf(token), quote, routedQuote);
@@ -541,23 +543,25 @@ contract LpLocker is Ownable2Step, ReentrancyGuard, IERC721Receiver {
 
         uint32 window = availableAge < TWAP_WINDOW ? availableAge : TWAP_WINDOW;
 
-        uint32[] memory secondsAgos = new uint32[](3);
+        uint32[] memory secondsAgos = new uint32[](4);
         secondsAgos[0] = window;
         secondsAgos[1] = MIN_TWAP_WINDOW;
-        secondsAgos[2] = 0;
+        secondsAgos[2] = 1;
 
         try IUniswapV3Pool(pool).observe(secondsAgos) returns (
             int56[] memory tickCumulatives,
             uint160[] memory
         ) {
-            if (tickCumulatives.length < 3) return (0, false);
-            uint160 longSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[0], window);
-            uint160 shortSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[1], MIN_TWAP_WINDOW);
-            // Use whichever average values the launch token higher, so a lagging long average
-            // cannot let fees be sold far below a recently risen price.
-            bool useShort = token < quote ? shortSqrt > longSqrt : shortSqrt < longSqrt;
-            uint160 sqrtPriceX96 = useShort ? shortSqrt : longSqrt;
-            return (sqrtPriceX96, true);
+            if (tickCumulatives.length < 4) return (0, false);
+            // Use whichever price values the launch token highest: the long average, the 60s average, or the price
+            // before this second's trades. A price that just rose, or a dump in this block, cannot open the floor.
+            uint160 best = _sqrtFromCumulative(tickCumulatives[3] - tickCumulatives[0], window);
+            uint160 sqrtShort = _sqrtFromCumulative(tickCumulatives[3] - tickCumulatives[1], MIN_TWAP_WINDOW);
+            uint160 sqrtLast = _sqrtFromCumulative(tickCumulatives[3] - tickCumulatives[2], 1);
+            bool tokenIsToken0 = token < quote;
+            if (tokenIsToken0 ? sqrtShort > best : sqrtShort < best) best = sqrtShort;
+            if (tokenIsToken0 ? sqrtLast > best : sqrtLast < best) best = sqrtLast;
+            return (best, true);
         } catch {
             return (0, false);
         }
