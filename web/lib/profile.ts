@@ -1,3 +1,4 @@
+import { APP_DOMAIN } from "./config";
 import { sanitizeText, sanitizeUrl } from "./metadata";
 
 export type LocalProfile = {
@@ -77,6 +78,13 @@ export function writeLocalProfile(address: string, profile: LocalProfile) {
   return clean;
 }
 
-export function ownershipMessage(address: string) {
-  return `OKPad profile ownership for ${address.toLowerCase()}`;
+/** Names the site and the time, so the signature is worth nothing anywhere else. */
+export function ownershipMessage(address: string, issuedAt = Date.now()) {
+  return ["OKPad profile ownership", `Domain: ${APP_DOMAIN}`, `Wallet: ${address.toLowerCase()}`, `Issued at: ${issuedAt}`].join("\n");
+}
+
+/** True for a message made by ownershipMessage for this wallet. Any other signed text proves nothing here. */
+export function isOwnershipMessage(message: string | undefined, address: string): boolean {
+  const issuedAt = /\nIssued at: (\d{13})$/.exec(message ?? "")?.[1];
+  return issuedAt !== undefined && message === ownershipMessage(address, Number(issuedAt));
 }

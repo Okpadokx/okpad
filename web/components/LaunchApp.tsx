@@ -6,6 +6,7 @@ import { bufferedContractGas, launchContractGas } from "@/lib/gasBuffer";
 import { PENDING_DROP_MS, quoteFor, readPendingLaunch, toLaunchInput, writePendingLaunch, type PendingLaunch } from "@/lib/launchForm";
 import { readLaunchedToken } from "@/lib/launchReceipt";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
+import { guarded, type LaunchIntent } from "@/lib/txGuard";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -690,6 +691,16 @@ function LaunchView({
           ? parseQuoteUnits(devBuy, 18)
           : parseQuoteUnits(devBuy, quoteAsset.decimals)
         : 0n;
+      const intent: LaunchIntent = {
+        kind: "launch",
+        name: cleanName,
+        symbol: cleanSymbol,
+        quote: quoteAsset.address,
+        buyAmount,
+        feeRecipient: recipient as Address,
+        extraTaxBps: taxBps,
+      };
+      const asking = (message: string) => (detail: string) => setNote({ tone: "info", message, detail });
       const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);
       const client = getPublicClient(chainKey);
       const balance = await withTimeout(client.getBalance({ address: account }), READ_TIMEOUT_MS);
@@ -725,7 +736,7 @@ function LaunchView({
               functionName: "approve",
               args: [LAUNCHPAD_ADDRESS as Address, 0n],
             }), READ_TIMEOUT_MS);
-            const resetHash = await waitForWallet(walletClient.writeContract({
+            const resetHash = await waitForWallet(guarded({ walletClient, account, onConfirm: asking("Reset the old " + quoteAsset.symbol + " approval in your wallet.") }, { kind: "approve", amount: 0n, for: intent }).writeContract({
               account,
               chain: viemChainFor(chainKey),
               address: quoteAsset.address,
@@ -746,7 +757,7 @@ function LaunchView({
             functionName: "approve",
             args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
           }), READ_TIMEOUT_MS);
-          const approveHash = await waitForWallet(walletClient.writeContract({
+          const approveHash = await waitForWallet(guarded({ walletClient, account, onConfirm: asking("Approve " + quoteAsset.symbol + " in your wallet so the launch can use your initial buy.") }, { kind: "approve", amount: buyAmount, for: intent }).writeContract({
             account,
             chain: viemChainFor(chainKey),
             address: quoteAsset.address,
@@ -809,7 +820,7 @@ function LaunchView({
         args: launchArgs,
         value,
       }), READ_TIMEOUT_MS);
-      const hash = await waitForWallet(walletClient.writeContract({
+      const hash = await waitForWallet(guarded({ walletClient, account, onConfirm: asking("Confirm the launch in your wallet.") }, intent).writeContract({
         account,
         chain: viemChainFor(chainKey),
         address: LAUNCHPAD_ADDRESS as Address,

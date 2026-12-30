@@ -32,11 +32,10 @@ test("amounts of one asset are added up and empty ones dropped", () => {
 
 test("a dividend pool must be the token's own fee recipient", () => {
   const token = { address: TOKEN, feeRecipient: POOL } as const;
-  assert.equal(dividendPoolFor(token, POOL.toLowerCase(), null), POOL);
-  assert.equal(dividendPoolFor(token, null, TOKEN.toLowerCase()), POOL);
-  assert.equal(dividendPoolFor(token, TOKEN, null), null, "a pool the fees do not go to");
-  assert.equal(dividendPoolFor(token, null, POOL), null, "a pool of another token");
-  assert.equal(dividendPoolFor({ address: TOKEN, feeRecipient: ZERO_ADDRESS }, ZERO_ADDRESS, null), null);
+  assert.equal(dividendPoolFor(token, POOL.toLowerCase()), POOL);
+  assert.equal(dividendPoolFor(token, null), null, "a fee recipient our factory did not make");
+  assert.equal(dividendPoolFor(token, TOKEN), null, "a pool the fees do not go to");
+  assert.equal(dividendPoolFor({ address: TOKEN, feeRecipient: ZERO_ADDRESS }, ZERO_ADDRESS), null);
 });
 
 test("the burn page knows whether an official token exists", () => {

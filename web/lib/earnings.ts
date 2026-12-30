@@ -49,14 +49,13 @@ const same = (a: string | null | undefined, b: string | null | undefined) =>
 
 /**
  * Dividend pool of a token, or null when its fees do not go to holders. The pool must be the token's
- * fee recipient: either the one its factory made, or a contract that names this token as its own.
+ * fee recipient and the one our dividend factory made for it. A creator can point the fees at any
+ * contract, so a contract that only says it belongs to this token is not enough.
  */
 export function dividendPoolFor(
   token: { address: string; feeRecipient: `0x${string}` },
   factoryPool: string | null,
-  recipientLaunchToken: string | null,
 ): `0x${string}` | null {
-  if (same(recipientLaunchToken, token.address)) return token.feeRecipient;
   return !same(factoryPool, ZERO_ADDRESS) && same(factoryPool, token.feeRecipient) ? token.feeRecipient : null;
 }
 

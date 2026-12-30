@@ -202,7 +202,8 @@ async function fetchCoinGeckoOkbUsd(): Promise<number> {
 }
 
 async function publicUsdFallback(asset: QuoteAsset): Promise<number | null> {
-  if (asset.kind !== "okb") return null;
+  // Server only. The browser gets prices from OKPad and X Layer, so its policy lists no price site.
+  if (asset.kind !== "okb" || typeof window !== "undefined") return null;
   try {
     return await Promise.any([fetchOkxOkbUsd(), fetchCoinGeckoOkbUsd()]);
   } catch {

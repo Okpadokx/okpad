@@ -8,7 +8,7 @@ import { WALLET_OPTIONS, matchWalletId, type DetectedProvider, type WalletId } f
 /** Wallet picker for sites that run without Privy. */
 export default function ConnectModal({ onClose }: { onClose: () => void }) {
   const wallet = useWalletSession();
-  const pageUrl = typeof window === "undefined" ? "https://okpad.family" : window.location.href;
+  const pageUrl = typeof window === "undefined" ? "https://okpad.family" : window.location.origin + window.location.pathname;
   const detectedById = useMemo(() => {
     const map = new Map<WalletId, DetectedProvider>();
     for (const row of wallet.detected) {
@@ -130,7 +130,10 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
           {extra.map((row) => (
             <div key={row.uuid} className="rounded-xl border border-line px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-sm font-medium">{row.name}</div>
+                <div className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+                  {row.name}
+                  {row.rdns ? <span className="block text-xs font-normal text-mute">{row.rdns}</span> : null}
+                </div>
                 <span className="text-xs text-mute">Installed</span>
               </div>
               <button className="mt-2 min-h-10 w-full rounded-lg bg-ink px-3 text-sm font-medium text-paper" onClick={() => connectDetected(row.provider)}>

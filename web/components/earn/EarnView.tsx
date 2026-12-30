@@ -78,8 +78,8 @@ export function EarnView({
   const [earnBusy, setEarnBusy] = useState<"" | "claim" | "collect">("");
   const earnLock = useRef(false);
 
-  function report(message: string, tone: "info" | "success" | "error" = "info") {
-    setEarnNote({ tone, message });
+  function report(message: string, tone: "info" | "success" | "error" = "info", detail?: string) {
+    setEarnNote({ tone, message, detail });
   }
 
   async function collect() {
@@ -114,7 +114,7 @@ export function EarnView({
         const div = await resolveDividendPool(chainKey, token).catch(() => ({ enabled: false, pool: null, deployed: false }));
         if (div.enabled && div.deployed && div.pool) {
           try {
-            const res = await syncDividendPoolRewards({ chainKey, walletClient, account, pool: div.pool });
+            const res = await syncDividendPoolRewards({ chainKey, walletClient, account, pool: div.pool, onConfirm: (detail) => report(`Confirm collecting ${token.symbol} fees in your wallet.`, "info", detail) });
             if (res.txHash) collected += 1;
             if (res.tooEarly) syncedEarlyMessage = res.message;
           } catch (err) {
@@ -128,7 +128,7 @@ export function EarnView({
           lastRevert = err instanceof Error ? err.message : lastRevert;
           continue;
         }
-        await collectPoolFees({ chainKey, client, walletClient, account }, token);
+        await collectPoolFees({ chainKey, client, walletClient, account, onConfirm: (detail) => report(`Confirm collecting ${token.symbol} fees in your wallet.`, "info", detail) }, token);
         collected += 1;
       }
       if (collected === 0) {

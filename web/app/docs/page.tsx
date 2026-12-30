@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
+  APP_DOMAIN,
   APP_GITHUB_URL,
   APP_NAME,
   APP_X_HANDLE,
@@ -41,6 +42,7 @@ import {
 } from "./DocsComponents";
 
 const TOC_ITEMS: TocItem[] = [
+  { id: "real-site", label: "Check you're on the real site", group: "guide" },
   { id: "quick-start", label: "Launch a token", group: "guide" },
   { id: "costs", label: "What it costs", group: "guide" },
   { id: "creator-earnings", label: "How creators earn", group: "guide" },
@@ -186,6 +188,27 @@ export default function DocsPage() {
           <DesktopToc items={TOC_ITEMS} xUrl={APP_X_URL} xHandle={APP_X_HANDLE} githubUrl={APP_GITHUB_URL} />
 
           <article className="min-w-0 max-w-3xl">
+            <SectionCard id="real-site" title="Check you're on the real site">
+              <P>People copy crypto sites to steal from visitors. Before you connect a wallet, compare what you see with this list.</P>
+              <Facts
+                rows={[
+                  { term: "Web address", children: `${APP_DOMAIN}, spelled exactly like that in the address bar.` },
+                  { term: "X account", children: <Out href={APP_X_URL}>{APP_X_HANDLE}</Out> },
+                  {
+                    term: "Contracts",
+                    children: (
+                      <>
+                        Every address is under <a className={linkClass} href="#mainnet-contracts">Contract addresses</a>. Before your wallet opens, OKPad
+                        shows which contract you are about to use. It should match the one in your wallet.
+                      </>
+                    ),
+                  },
+                  { term: "Seed phrase", children: "We never ask for your seed phrase. Anyone who does is trying to rob you." },
+                  { term: "Messages", children: "We never message you first." },
+                ]}
+              />
+            </SectionCard>
+
             <SectionCard id="quick-start" title="Launch a token">
               <ol className="space-y-5">
                 {STEPS.map((step, i) => (

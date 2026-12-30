@@ -22,6 +22,7 @@ import { plainActionError } from "@/lib/formErrors";
 import { contractsReady, mergeCollectTokens, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
 import {
   emptyProfile,
+  isOwnershipMessage,
   ownershipMessage,
   readLocalProfile,
   sanitizeProfile,
@@ -51,7 +52,8 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
-import { assertSelectedChain, personalSign, walletErrorMessage } from "@/lib/wallet";
+import { signOkpadMessage } from "@/lib/txGuard";
+import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 import { CHAINS } from "@/lib/chains";
 
 const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
@@ -87,7 +89,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     if (!address) return;
     const local = readLocalProfile(address);
     setProfile(local);
-    if (local.signature && local.signedMessage) {
+    if (local.signature && local.signedMessage && isOwnershipMessage(local.signedMessage, address)) {
       recoverMessageAddress({ message: local.signedMessage, signature: local.signature as `0x${string}` })
         .then((recovered) => setOwned(recovered.toLowerCase() === address.toLowerCase()))
         .catch(() => setOwned(false));
@@ -175,10 +177,10 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   }
 
   async function signOwnership() {
-    if (!address || !own || !wallet.provider) return setStatus("Connect this wallet to verify ownership.");
+    if (!address || !own || !wallet.walletClient) return setStatus("Connect this wallet to verify ownership.");
     try {
       const message = ownershipMessage(address);
-      const signature = await personalSign(wallet.provider, address, message);
+      const signature = await signOkpadMessage(wallet.walletClient, address, message);
       const recovered = await recoverMessageAddress({ message, signature: signature as `0x${string}` });
       if (recovered.toLowerCase() !== address.toLowerCase()) throw new Error("Signature does not match this wallet.");
       const next = writeLocalProfile(address, { ...profile, signature, signedMessage: message });
@@ -248,6 +250,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
               walletClient: wallet.walletClient,
               account: wallet.account,
               pool: div.pool,
+              onConfirm: (detail) => setClaimNote({ tone: "info", message: `Confirm collecting ${token.symbol} fees in your wallet.`, detail }),
             });
           } catch {
             continue;
@@ -259,7 +262,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         } catch {
           continue;
         }
-        await collectPoolFees(fees, token);
+        await collectPoolFees({ ...fees, onConfirm: (detail) => setClaimNote({ tone: "info", message: `Confirm collecting ${token.symbol} fees in your wallet.`, detail }) }, token);
       }
       const [okbFees, quoteFees] = await Promise.all([
         readCreatorFees(wallet.chainKey, wallet.account),

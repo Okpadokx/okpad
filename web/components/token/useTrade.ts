@@ -269,13 +269,13 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     let at = "check" as TradeStage;
     let approved = false;
     let sentHash: `0x${string}` | undefined;
-    const go = (next: TradeStage, message: string, txHash?: `0x${string}`) => {
+    const go = (next: TradeStage, message: string, txHash?: `0x${string}`, detail?: string) => {
       if (next === "approving") approved = true;
       at = next;
       if (!live()) return;
       if (next === "sent") sentHash = txHash;
       setStage(next);
-      setFeedback({ tone: "info", message, txHash });
+      setFeedback({ tone: "info", message, txHash, detail });
     };
     busy.current = true;
     try {
@@ -331,8 +331,10 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
         payWithOkb,
         amountIn,
         minOut,
+        slippageBps,
         symbol: token.symbol,
-        onStep: (step) => go(step.stage, step.message, step.txHash),
+        quoteDecimals: token.quoteDecimals,
+        onStep: (step) => go(step.stage, step.message, step.txHash, step.detail),
       });
       const result = readTradeResult(receipt.logs, {
         side,

@@ -13,6 +13,7 @@ import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { waitForSuccessfulReceipt } from "./receipts";
 import type { CreatorOkbFees, CreatorQuoteFeeRow } from "./rpc";
+import { guarded } from "./txGuard";
 import { suiteContractsLabel, suiteForToken, type ProtocolSuite } from "./suites";
 
 type FeeContext = {
@@ -20,6 +21,8 @@ type FeeContext = {
   client: PublicClient;
   walletClient: WalletClient;
   account: Address;
+  /** Shows what the wallet is about to be asked. */
+  onConfirm?: (summary: string) => void;
 };
 
 /** Checks that a token's pool fees can be collected. Throws the plain reason when they cannot. */
@@ -47,7 +50,7 @@ export async function collectPoolFees(ctx: FeeContext, token: { address: Address
     functionName: "collectFeesForToken",
     args: [token.address],
   });
-  const hash = await walletClient.writeContract({
+  const hash = await guarded({ walletClient, account, onConfirm: ctx.onConfirm }, { kind: "collect-fees", token: token.address }).writeContract({
     account,
     chain: viemChainFor(chainKey),
     address,
@@ -110,7 +113,8 @@ export async function claimCreatorBalances(
   for (let index = 0; index < claims.length; index += 1) {
     const claim = claims[index];
     const step = claims.length > 1 ? ` (${index + 1} of ${claims.length})` : "";
-    onProgress?.(`Confirm the ${claimAmount(claim)} claim from the ${suiteContractsLabel(claim.suite)} in your wallet${step}…`);
+    const ask = `Confirm the ${claimAmount(claim)} claim from the ${suiteContractsLabel(claim.suite)} in your wallet${step}…`;
+    onProgress?.(ask);
     const call = claim.quote
       ? ({ functionName: "claimCreatorFeesQuote", args: [claim.quote] } as const)
       : ({ functionName: "claimCreatorFees", args: [] } as const);
@@ -120,11 +124,14 @@ export async function claimCreatorBalances(
       await preflightContract(client, request);
       const gas = await bufferedContractGas(client, request);
       prompted = true;
-      const hash = await walletClient.writeContract({
+      const hash = await guarded(
+        { walletClient, account, onConfirm: (summary) => onProgress?.(`${ask} ${summary}`) },
+        { kind: "claim-fees", quote: claim.quote },
+      ).writeContract({
         ...request,
         chain: viemChainFor(chainKey),
         gas,
-      } as Parameters<WalletClient["writeContract"]>[0]);
+      });
       const receipt = await waitForSuccessfulReceipt(client, hash, "Claim");
       outcome.lastBlock = receipt.blockNumber;
       outcome.claimed.push(claim);

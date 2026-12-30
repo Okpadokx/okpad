@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
-import { type Address, type Hex } from "viem";
+import { encodeAbiParameters, type Address, type Hex } from "viem";
 import { FakeChain } from "./helpers/fakeChain.ts";
 
 const NEW = {
@@ -35,6 +35,7 @@ const CREATOR = "0x00000000000000000000000000000000000000c1" as const;
 const OLD_TOKEN = "0x0000000000000000000000000000000000000501" as const;
 const NEW_TOKEN = "0x0000000000000000000000000000000000000601" as const;
 const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as const;
+const QUOTER = "0xd1b797d92d87b688193a2b976efc8d577d204343";
 const USDC = QUOTE_ASSETS.find((quote) => quote.kind === "usdc")!;
 
 function freshChain() {
@@ -54,9 +55,13 @@ function freshChain() {
       quoteFees: { [USDC.address.toLowerCase()]: 2_000_000n },
     },
   ]);
+  for (const suite of [NEW, OLD]) for (const at of [suite.lpLocker, suite.taxRouter]) chain.contracts.add(at.toLowerCase());
   globalThis.fetch = chain.fetch as typeof fetch;
   return chain;
 }
+
+/** What the transaction guard asks a wallet before it opens. */
+const connected = { getChainId: async () => 196, getAddresses: async () => [CREATOR], request: async () => assert.fail("the public nodes answer first") };
 
 /** Wallet and client pair that records contract writes instead of sending them. */
 function recorder(options: { failPreflight?: string; rejectWrite?: number } = {}) {
@@ -76,6 +81,7 @@ function recorder(options: { failPreflight?: string; rejectWrite?: number } = {}
     waitForTransactionReceipt: async () => ({ status: "success", blockNumber: 91n, logs: [] }),
   };
   const walletClient = {
+    ...connected,
     writeContract: async (req: { address: string; functionName: string; args?: readonly unknown[]; gas?: bigint }) => {
       prompts += 1;
       if (options.rejectWrite === prompts) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
@@ -204,7 +210,10 @@ test("claims go to each router for its own OKB and quote balances", async () => 
       [OLD.feeRouter, "claimCreatorFeesQuote", [USDC.address]],
     ],
   );
-  assert.match(progress[2], /0\.3 OKB claim from the V1\.5 contracts in your wallet \(3 of 4\)/);
+  const third = progress.filter((line) => /0\.3 OKB claim from the V1\.5 contracts in your wallet \(3 of 4\)/.test(line));
+  // Once while checking, once more with what the wallet is about to be asked.
+  assert.equal(third.length, 2);
+  assert.match(third[1], /Only the network fee leaves your wallet\. Contract: OKPad FeeRouter/);
   const note = claims.claimResultNote(outcome, false);
   assert.equal(note.tone, "success");
   assert.equal(note.message, `Creator fees claimed: 1 OKB and 5 ${USDC.symbol} from the current contracts, 0.3 OKB and 2 ${USDC.symbol} from the V1.5 contracts.`);
@@ -232,6 +241,7 @@ test("cancelling in the wallet stops further prompts and reports what is left", 
 });
 
 test("pool fees are collected through the locker of the token's own suite", async () => {
+  freshChain();
   const { writes, ctx } = recorder();
   await claims.collectPoolFees(ctx, { address: OLD_TOKEN, factory: OLD.factory });
   await claims.collectPoolFees(ctx, { address: NEW_TOKEN, factory: NEW.factory });
@@ -243,6 +253,7 @@ test("taxed sells approve and trade through the token's own TaxRouter", async ()
     [OLD_TOKEN, OLD.factory, OLD.taxRouter],
     [NEW_TOKEN, NEW.factory, NEW.taxRouter],
   ] as const) {
+    const details: string[] = [];
     const sent: { to: string; name: string; args: readonly unknown[] }[] = [];
     freshChain();
     const base = globalThis.fetch;
@@ -259,10 +270,13 @@ test("taxed sells approve and trade through the token's own TaxRouter", async ()
         const { to, data } = body.params[0];
         if (data.startsWith("0xdd62ed3e")) return reply(`0x${"0".repeat(64)}`);
         if (to.toLowerCase() === router.toLowerCase()) return reply(`0x${"0".repeat(63)}1`);
+        // Uniswap's quoter: 1,000 out, a price inside the pool's range, no ticks crossed, some gas.
+        if (to.toLowerCase() === QUOTER) return reply(encodeAbiParameters([{ type: "uint256" }, { type: "uint160" }, { type: "uint32" }, { type: "uint256" }], [1_000n, 2n ** 96n, 0, 90_000n]));
       }
       return base(input as never, init as never);
     }) as typeof fetch;
     const walletClient = {
+      ...connected,
       writeContract: async (req: { address: string; functionName: string; args: readonly unknown[] }) => {
         sent.push({ to: req.address, name: req.functionName, args: req.args });
         return `0x${"a".repeat(64)}`;
@@ -280,11 +294,16 @@ test("taxed sells approve and trade through the token's own TaxRouter", async ()
       payWithOkb: true,
       amountIn: 5n,
       minOut: 1n,
+      slippageBps: 100,
+      onStep: (step) => step.detail && details.push(step.detail),
     });
     assert.deepEqual(sent, [
       { to: token, name: "approve", args: [router, 5n] },
-      { to: router, name: "sellForQuote", args: [token, 5n, 1n] },
+      { to: router, name: "sellForQuote", args: [token, 5n, 970n] },
     ]);
+    // The page promised at least 1. The price read past our server allows 980 after tax, less 1% slippage.
+    assert.match(details[0], /take 0\.000000000000000005 (OLD|NEW) and no more\. Contract: OKPad TaxRouter/);
+    assert.match(details[1], /and get at least .* OKB\. Contract: OKPad TaxRouter/);
   }
 });
 
@@ -303,6 +322,7 @@ test("a taxed trade on an unknown suite is refused before any approval", async (
       payWithOkb: true,
       amountIn: 5n,
       minOut: 1n,
+      slippageBps: 100,
     }),
     /Reload the page/,
   );
@@ -356,4 +376,7 @@ test("holder dividends of a V1.5 token resolve through the V1.5 dividend factory
   assert.equal(resolved.enabled, true);
   assert.equal(resolved.pool, pool);
   assert.ok(!targets.includes(NEW.dividendFactory));
+  // The creator pointed the fees at some other contract: whatever it says about itself, it is no pool.
+  const fake = await resolveDividendPool("mainnet", { address: OLD_TOKEN, feeRecipient: "0x0000000000000000000000000000000000000bad", factory: OLD.factory });
+  assert.deepEqual(fake, { enabled: false, pool: null, deployed: false });
 });

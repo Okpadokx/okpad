@@ -44,7 +44,7 @@ export function DividendList({
     setNote({ tone: "info", message: `Confirm the ${row.token.symbol} claim in your wallet.` });
     try {
       await assertSelectedChain(wallet.provider, chainKey);
-      await claimWalletDividends({ chainKey, walletClient: wallet.walletClient, account: wallet.account, pool: row.pool });
+      await claimWalletDividends({ chainKey, walletClient: wallet.walletClient, account: wallet.account, pool: row.pool, onConfirm: (detail) => setNote({ tone: "info", message: `Confirm the ${row.token.symbol} claim in your wallet.`, detail }) });
       setNote({ tone: "success", message: `${row.token.symbol} dividends sent to your wallet.` });
       onClaimed();
     } catch (err) {
