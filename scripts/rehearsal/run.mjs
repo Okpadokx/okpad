@@ -88,6 +88,13 @@ async function site(step, repo, action, extra = {}) {
   return out;
 }
 
+/** The installed packages, but with the SDK of the rehearsal's own copy instead of the one in this checkout. */
+function linkModules(from, to, sdk) {
+  fs.mkdirSync(path.join(to, "@okpad"), { recursive: true });
+  for (const name of fs.readdirSync(from)) if (name !== "@okpad") fs.symlinkSync(path.join(from, name), path.join(to, name));
+  fs.symlinkSync(sdk, path.join(to, "@okpad/sdk"));
+}
+
 function checkout(dir, sha) {
   const run = (cmd, args) => {
     const r = spawnSync(cmd, args, { encoding: "utf8" });
@@ -100,7 +107,8 @@ function checkout(dir, sha) {
   run("git", ["-C", dir, "config", "user.email", "rehearsal@localhost"]);
   for (const pkg of ["web", "keeper", "sdk", "cli", "mcp", "indexer"]) {
     const modules = path.join(REPO, pkg, "node_modules");
-    if (fs.existsSync(modules)) fs.symlinkSync(modules, path.join(dir, pkg, "node_modules"));
+    if (fs.existsSync(path.join(modules, "@okpad"))) linkModules(modules, path.join(dir, pkg, "node_modules"), path.join(dir, "sdk"));
+    else if (fs.existsSync(modules)) fs.symlinkSync(modules, path.join(dir, pkg, "node_modules"));
     else if (pkg === "web" || pkg === "keeper") throw new Error(`run this first: npm --prefix ${pkg} ci`);
   }
   // A linked node_modules is not a folder, so .gitignore does not cover it.
@@ -417,6 +425,7 @@ async function main() {
   const kept = fs.existsSync(path.join(NEXT, V16_FILE));
   const sameAsBefore = (await git(NEXT, "diff", "--stat", sha, "--", ":!" + V16_FILE)) === "";
   record("Rollback 7: revert the switch", reverted.length === 0 && kept && sameAsBefore, reverted.join("; ") || "all three checks pass, V1.6 file kept, everything else as before the switch");
+  await pin(NEXT, "pin-after-rollback"); // the reverted file holds the live router's code, and the router here is another build
   await site("Rollback 8: the reverted site lists, and V1.5 still earns", NEXT, "earn", { tokens: [...old, ...reborn], expectClaimSuites: 1 });
   await makeFees(NEXT, [old[2]]);
   const r0 = await poolState();

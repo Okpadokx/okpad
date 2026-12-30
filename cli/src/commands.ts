@@ -258,24 +258,32 @@ export async function cmdTokens(flags: Flags, opts: GlobalOptions): Promise<Comm
     },
     ...legacySuites(),
   ];
+  const counts = await Promise.all(
+    suites.map((suite) => client.readContract({ address: suite.factory, abi: directLaunchFactoryAbi, functionName: "tokenCount" })),
+  );
+  // --limit counts over all suites and is applied before any token is read, so a short list stays quick.
+  let left = limit ?? Infinity;
+  const takes = counts.map((count) => {
+    const take = Math.min(Number(count), left);
+    left -= take;
+    return take;
+  });
   const perSuite = await Promise.all(
-    suites.map(async (suite) => {
-      const count = await client.readContract({ address: suite.factory, abi: directLaunchFactoryAbi, functionName: "tokenCount" });
-      const n = Number(count);
+    suites.map(async (suite, s) => {
+      const n = Number(counts[s]!);
       // Newest first within the suite.
-      const indices = Array.from({ length: n }, (_, k) => n - 1 - k);
+      const indices = Array.from({ length: takes[s]! }, (_, k) => n - 1 - k);
       const addresses = await Promise.all(
         indices.map((i) =>
           client.readContract({ address: suite.factory, abi: directLaunchFactoryAbi, functionName: "tokenAt", args: [BigInt(i)] }),
         ),
       );
       const details = await Promise.all(addresses.map((t) => readTokenDetail(session, t, suite)));
-      return { suite, count, rows: details.map((d, k) => ({ index: indices[k]!, d })) };
+      return { suite, rows: details.map((d, k) => ({ index: indices[k]!, d })) };
     }),
   );
-  const total = perSuite.reduce((sum, s) => sum + s.count, 0n);
-  const ordered = perSuite.flatMap((s) => s.rows);
-  const shown = limit === undefined ? ordered : ordered.slice(0, limit);
+  const total = counts.reduce((sum, count) => sum + count, 0n);
+  const shown = perSuite.flatMap((s) => s.rows);
   const details = shown.map((row) => row.d);
   const tokens = shown.map(({ index, d }) => ({
     index,

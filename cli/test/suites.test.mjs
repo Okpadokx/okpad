@@ -142,6 +142,16 @@ test("cli tokens lists V1.5 tokens alongside current ones", async () => {
   });
 });
 
+test("cli tokens --limit reads only that many tokens", async () => {
+  await withStandIn(async (rpc) => {
+    const res = await runCli(["tokens", "--limit", "1"], rpc);
+    assert.equal(res.code, 0, res.out + res.err);
+    const data = JSON.parse(res.out);
+    assert.equal(data.tokens.length, 1);
+    assert.equal(Number(data.tokenCount), suites.reduce((n, s) => n + s.tokens.length, 0));
+  });
+});
+
 test("cli dividends reads a V1.5 token through the V1.5 dividend factory", async () => {
   await withStandIn(async (rpc) => {
     seen.length = 0;
