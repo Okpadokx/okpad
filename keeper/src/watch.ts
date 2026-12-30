@@ -191,9 +191,14 @@ export function compareKeeper(
 
 /** One message per kind: one-off findings always go out, lasting ones follow the cooldown and clear by themselves. */
 export async function deliver(findings: Finding[], alerter: Alerter, oneOff: Alerter): Promise<void> {
+  // Discord refuses messages over 2,000 characters, and a refused alert would be a lost alert.
   const join = (list: Finding[]) => {
-    const lines = list.map((f) => f.message);
-    return lines.length <= 12 ? lines.join("\n") : [...lines.slice(0, 12), `... and ${lines.length - 12} more, see the run log`].join("\n");
+    let out = "";
+    for (const [i, f] of list.entries()) {
+      if (out.length + f.message.length > 1_700) return `${out}\n... and ${list.length - i} more, see the run log`.trim().slice(0, 1_900);
+      out += (i > 0 ? "\n" : "") + f.message;
+    }
+    return out;
   };
   for (const kind of new Set(findings.filter((f) => !f.lasting).map((f) => f.kind))) {
     await oneOff.alert(kind, join(findings.filter((f) => !f.lasting && f.kind === kind)));

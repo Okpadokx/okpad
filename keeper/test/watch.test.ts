@@ -277,6 +277,21 @@ test("alerts: one-off changes always go out, lasting ones follow the cooldown an
   assert.ok(posts.every((p) => !p.includes("@everyone")));
 });
 
+test("a burst of changes still fits in one Discord message", async () => {
+  const bodies: { content: string }[] = [];
+  const dir = mkdtempSync(join(tmpdir(), "watch-"));
+  const alerter = new Alerter(loadAlertConfig({ KEEPER_ALERT_WEBHOOK_URL: "https://hook" }, join(dir, "s.json")), () => {}, async (_u, i) => {
+    bodies.push(JSON.parse(String(i.body)));
+    return new Response("ok");
+  });
+  const many = Array.from({ length: 40 }, (_, i) => ({ kind: "ownership" as const, message: `change ${i} ${"x".repeat(200)}`, serious: true }));
+  await deliver(many, alerter, alerter);
+  assert.equal(bodies.length, 1);
+  assert.ok(bodies[0]!.content.length < 2_000);
+  assert.match(bodies[0]!.content, /change 0 /);
+  assert.match(bodies[0]!.content, /and 32 more, see the run log/);
+});
+
 test("state round-trips and suites come from the manifests: current, previousV1_5, and V1.6 before the switch", () => {
   const dir = mkdtempSync(join(tmpdir(), "watch-"));
   const path = join(dir, "sub", "state.json");
