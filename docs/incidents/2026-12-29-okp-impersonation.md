@@ -71,6 +71,7 @@ The rule is implemented in [`web/lib/impersonation.ts`](../../web/lib/impersonat
 | Token page | "Unofficial token" notice, no trading view | "Token not found" |
 | Token API, market API, share card, comments | Not served | Not served |
 | `/api/snapshot` token list | Included, so client-side totals can count it | Removed |
-| Aggregate stats: homepage totals and token count, `/api/metrics`, analytics, metrics snapshot, Leaderboard creator and trader rankings | Counted | Excluded |
+| Leaderboard Top Creators | Not ranked when the creator's only launches are impersonation tokens | Excluded |
+| Aggregate stats: homepage totals and token count, `/api/metrics`, analytics, metrics snapshot, Leaderboard trader rankings | Counted | Excluded |
 
 Hiding a token on the website does not change anything on-chain.
