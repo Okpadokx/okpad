@@ -143,15 +143,21 @@ test("snapshot API lists both suites and serves a V1.5 token page", async () => 
   assert.equal(unknown.token, null);
 });
 
-test("snapshot codec round-trips the factory and still reads snapshots without one", async () => {
+test("snapshot codec preserves legacy routing even for rows saved before the factory field", async () => {
   freshChain();
   const { tokens } = await rpc.readLaunchpadState("mainnet");
   const json = codec.tokenToJson(tokens[0]);
   assert.equal(codec.tokenFromJson(JSON.parse(JSON.stringify(json))).factory, OLD.factory);
   const { factory: _factory, ...before } = json;
   const row = codec.tokenFromJson(before);
-  assert.equal(row.factory, undefined);
-  assert.equal(suites.suiteForToken(row), suites.CURRENT_SUITE);
+  assert.equal(row.factory, OLD.factory);
+  assert.equal(suites.suiteForToken(row), OLD);
+  const next = codec.tokenFromJson(codec.tokenToJson(tokens[1]));
+  assert.equal(next.factory, NEW.factory);
+  assert.equal(suites.suiteForToken(next), suites.CURRENT_SUITE);
+  // Never treat an explicitly supplied unrecognized factory as a historical row.
+  const unknown = codec.tokenFromJson({ ...json, factory: "0x1700000000000000000000000000000000000001" });
+  assert.throws(() => suites.suiteForToken(unknown), /Reload the page/);
 });
 
 test("collect list takes the launch factory from the chain when the loaded row lacks it", () => {

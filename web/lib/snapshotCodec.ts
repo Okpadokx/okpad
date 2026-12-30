@@ -3,6 +3,7 @@ import type { BrandWarning } from "./brandWarning.ts";
 import type { FeeRouterState, TokenRow } from "./rpc";
 import { noteOfficialToken } from "./impersonation.ts";
 import { cleanDisplayText } from "./tokenText.ts";
+import { V1_5_SUITE } from "./suites.ts";
 
 export type SnapshotToken = Omit<
   TokenRow,
@@ -167,6 +168,9 @@ export function tokenFromJson(token: SnapshotToken): TokenRow {
   return {
     ...token,
     address: token.address as Address,
+    // Snapshots predating the factory field only listed V1.5 launches. Preserve that
+    // identity after a switch instead of routing the old row through the new suite.
+    factory: token.factory ?? V1_5_SUITE.factory,
     creator: token.creator as Address,
     feeRecipient: token.feeRecipient as Address,
     pool: token.pool as Address,
