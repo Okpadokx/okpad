@@ -11,7 +11,8 @@ import { formatOkb, formatPctChange, formatUsdCompact, formatUsdPrice, formatUsd
 import { parseMetadata } from "@/lib/metadata";
 import { readCreatorFeeShares, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
-import { isHiddenExploreToken, visibleExploreTokens } from "@/lib/config";
+import { aggregateExploreTokens, isHiddenExploreToken, isHiddenFromPublicLists, visibleExploreTokens } from "@/lib/config";
+import { rankTopTraders } from "@/lib/topTraders";
 
 type CreatorRow = { address: string; fees: bigint; launched: number };
 type TraderRow = { address: string; volume: bigint };
@@ -100,6 +101,12 @@ export default function LeaderboardPage() {
         }
         // Internal pre-launch verification tokens stay out of the Leaderboard (see HIDDEN_EXPLORE_TOKENS).
         const feedTokens = visibleExploreTokens(state.tokens);
+        // Impersonation tokens are not listed, and a creator whose only launches are impersonation tokens is not ranked in Top Creators.
+        // Their trades do not count in Top Traders either (see rankTopTraders).
+        const aggregateTokens = aggregateExploreTokens(state.tokens);
+        const impersonationAddresses = new Set(
+          state.tokens.filter((token) => isHiddenFromPublicLists(token) && !isHiddenExploreToken(token.address)).map((token) => token.address.toLowerCase()),
+        );
         setTokens(feedTokens);
         setCreators(
           feedTokens
@@ -111,12 +118,9 @@ export default function LeaderboardPage() {
               return rows;
             }, []),
         );
-        const swaps = await readSwapHistory(wallet.chainKey, feedTokens).catch(() => []);
-        const traderMap = new Map<string, bigint>();
-        for (const swap of swaps) {
-          const key = swap.trader.toLowerCase();
-          traderMap.set(key, (traderMap.get(key) ?? 0n) + swap.okb);
-        }
+        const swaps = await readSwapHistory(wallet.chainKey, aggregateTokens).catch(() => []);
+        // Top Traders only: trades before the reset cutoff and trades in impersonation tokens are left out.
+        const rankedTraders = rankTopTraders(swaps, aggregateTokens);
         const creatorMap = new Map<string, CreatorRow>();
         for (const token of feedTokens) {
           const key = token.creator.toLowerCase();
@@ -129,7 +133,7 @@ export default function LeaderboardPage() {
           const shares = await readCreatorFeeShares(wallet.chainKey, recipient as `0x${string}`).catch(() => []);
           // Fees earned by the hidden pre-launch verification tokens do not count toward public creator rankings.
           const fees = shares
-            .filter((row) => !isHiddenExploreToken(row.token))
+            .filter((row) => !isHiddenExploreToken(row.token) && !impersonationAddresses.has(row.token.toLowerCase()))
             .reduce((sum, row) => sum + row.creatorShare, 0n);
           const existing = creatorMap.get(recipient) || { address: recipient, fees: 0n, launched: 0 };
           existing.fees = fees;
@@ -142,11 +146,7 @@ export default function LeaderboardPage() {
             return a.fees > b.fees ? -1 : 1;
           }),
         );
-        setTraders(
-          [...traderMap.entries()]
-            .map(([address, volume]) => ({ address, volume }))
-            .sort((a, b) => (a.volume === b.volume ? 0 : a.volume > b.volume ? -1 : 1)),
-        );
+        setTraders(rankedTraders);
       } catch {
         if (!cancelled) {
           setTokens([]);

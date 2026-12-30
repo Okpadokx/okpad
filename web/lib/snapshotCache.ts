@@ -1,6 +1,6 @@
 import type { ChainKey } from "./chains";
 import { fetchPoolsMarketStats, usdVolumeToOkbWei } from "./marketData";
-import { isHiddenExploreToken, publicLaunchSnapshot } from "./config";
+import { isHiddenExploreToken, isImpersonationToken, publicLaunchSnapshot } from "./config";
 import { readOwnerHiddenTokens } from "./moderation";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
@@ -104,14 +104,19 @@ export async function getTokenSnapshot(chainKey: ChainKey, address: string): Pro
   // Direct token pages keep working for tokens the owner hid from public lists.
   const snapshot = publicLaunchSnapshot(await readCachedLaunchSnapshotFull(chainKey));
   // Internal pre-launch verification tokens are never served on their own token page, API, or share card.
-  const token = isHiddenExploreToken(address)
+  const found = isHiddenExploreToken(address)
     ? null
     : snapshot.tokens.find((row) => row.address.toLowerCase() === address.toLowerCase()) ?? null;
+  // Tokens that impersonate OKPad are not served for trading, share cards or market data; the token page
+  // shows an "unofficial token" notice instead (see lib/impersonation.ts).
+  const impersonation = found !== null && isImpersonationToken(found);
+  const token = impersonation ? null : found;
   return {
     chainKey,
     deployed: snapshot.deployed,
     feeRouter: snapshot.feeRouter,
     token,
+    impersonation,
   };
 }
 
