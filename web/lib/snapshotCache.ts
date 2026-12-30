@@ -10,6 +10,7 @@ import { readHiddenTokensShared, rememberOfficialToken } from "./hiddenListCache
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
 import { QUOTE_ASSETS } from "./quotes";
 import { getPublicClient, readLaunchedToken, readLaunchpadState, readTelemetry, watchToken, type TokenRow } from "./rpc";
+import { pricePrecisionOf } from "./pricePrecision.ts";
 import { quoteUsdPricesFromJson, snapshotToJson, tokenToJson, type LaunchSnapshot, type SnapshotToken, type TokenSnapshot } from "./snapshotCodec";
 import { SlidingWindowIpRateLimiter } from "./rpcGuard";
 import { completeSnapshot } from "./snapshotMerge";
@@ -48,7 +49,7 @@ const snapshotInflight = new Map<ChainKey, Promise<LaunchSnapshot>>();
 /** Pools to ask GeckoTerminal about, most useful first: price moved, then newest, then the ones that waited longest. */
 function statsOrder(tokens: readonly TokenRow[]): Address[] {
   if (tokens.length <= 90) return tokens.map((t) => t.pool);
-  const moved = tokens.filter((t) => t.marketCap * 100n > t.startingMc * 102n).sort((a, b) => (b.marketCap > a.marketCap ? 1 : -1));
+  const moved = tokens.filter((t) => t.marketCap * 100n > t.startingMc * 102n * 10n ** BigInt(pricePrecisionOf(t))).sort((a, b) => (b.marketCap > a.marketCap ? 1 : -1));
   const waiting = [...tokens].sort((a, b) => poolStatsReadAt(a.pool) - poolStatsReadAt(b.pool));
   return [...moved.slice(0, 40), ...tokens.slice(-20).reverse(), ...waiting].map((t) => t.pool);
 }

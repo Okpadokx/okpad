@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { APP_DOMAIN, APP_NAME } from "@/lib/config";
 import { withDeadline } from "@/lib/deadline";
 import { formatQuote, formatUsdCompact, pillAddr } from "@/lib/format";
+import { quotePriceDecimals } from "@/lib/pricePrecision.ts";
 import { identicon } from "@/lib/identicon";
 import { downloadPublicImage } from "@/lib/imageHash";
 import { parseMetadata } from "@/lib/metadata";
@@ -87,7 +88,7 @@ function Card({ token, art, address }: { token: TokenRow | null; art: string | n
     ? null
     : token.marketCapUsd > 0
       ? formatUsdCompact(token.marketCapUsd)
-      : `${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`;
+      : `${formatQuote(token.marketCap, quotePriceDecimals(token))} ${token.quoteSymbol}`;
   return (
     <div
       style={{

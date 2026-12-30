@@ -1,4 +1,5 @@
 import { formatEther, formatGwei } from "viem";
+import { quotePriceDecimals } from "./pricePrecision.ts";
 
 const SUBSCRIPTS = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"] as const;
 
@@ -46,13 +47,13 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
-type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string };
+type Priced = { priceUsd: number; price: bigint; pricePrecision?: number; quoteDecimals: number; quoteSymbol: string };
 
 /** Price of one token in dollars, or in the pair's own asset when no dollar price is known. A live token never costs $0. */
 export function tokenPriceText(token: Priced): string {
   if (token.priceUsd > 0) return formatUsdPrice(token.priceUsd);
   if (token.price <= 0n) return "No price yet";
-  return `${formatDexNumber(Number(token.price) / 10 ** token.quoteDecimals, 4)} ${token.quoteSymbol}`;
+  return `${formatDexNumber(Number(token.price) / 10 ** quotePriceDecimals(token), 4)} ${token.quoteSymbol}`;
 }
 
 /** Dollars traded. With trades but no dollar price the amount is unknown, which is not the same as zero. */

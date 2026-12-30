@@ -1,6 +1,7 @@
 import { isHiddenExploreToken, isImpersonationToken } from "@/lib/config";
 import type { ChainKey } from "@/lib/chains";
 import { attachUsdPrices } from "@/lib/prices";
+import { chartPriceFromSwap } from "@/lib/pricePrecision.ts";
 import { priceFromSwap, readHolders, readLaunchpadState, readSwapHistory, readTradeTape, type TokenRow } from "@/lib/rpc";
 
 /** Reads a token straight from X Layer when OKPad's own API can't answer. */
@@ -25,7 +26,7 @@ export async function readMarketFromChain(chainKey: ChainKey, token: TokenRow) {
     token: token.address,
     timestamp: swap.timestamp || 0,
     blockNumber: swap.blockNumber,
-    price: priceFromSwap(token, swap),
+    price: chartPriceFromSwap(priceFromSwap(token, swap), token.quoteDecimals ?? 18),
     okb: swap.okb,
   }));
   return { holders, tape, points };

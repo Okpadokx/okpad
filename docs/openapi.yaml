@@ -768,9 +768,14 @@ components:
         price:
           allOf:
             - $ref: "#/components/schemas/DecimalString"
-          description: Spot price as quote-asset smallest units per 1 whole token.
+          description: Spot price as quote-asset smallest units per 1 whole token, times 10^pricePrecision. Divide by 10^(quoteDecimals + pricePrecision).
         marketCap:
-          $ref: "#/components/schemas/DecimalString"
+          allOf:
+            - $ref: "#/components/schemas/DecimalString"
+          description: Market cap in quote-asset smallest units, times 10^pricePrecision.
+        pricePrecision:
+          type: integer
+          description: Extra decimal places carried by price and marketCap beyond quoteDecimals. 18 on current rows, absent or 0 on rows saved before the scale existed.
         volumeOkb:
           $ref: "#/components/schemas/DecimalString"
         liquidity:

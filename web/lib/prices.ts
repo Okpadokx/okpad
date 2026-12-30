@@ -3,6 +3,7 @@ import { CHAINS, type ChainKey } from "./chains";
 import { MULTICALL3 } from "./config";
 import { formatQuote } from "./format";
 import { allowExtraReads, getPublicClient, humanQuotePrice, nodeUnreachable } from "./rpc";
+import { pricePrecisionOf } from "./pricePrecision.ts";
 import { QUOTE_ASSETS, quoteByAddress, type QuoteAsset } from "./quotes";
 import type { TokenRow } from "./rpc";
 
@@ -433,8 +434,8 @@ export async function attachUsdPrices(
   const live = prices ?? (await readQuoteUsdPrices(chainKey, needed.length ? needed : QUOTE_ASSETS.filter((asset) => asset.kind === "okb")));
   return tokens.map((token) => {
     const quoteUsd = quoteUsdFor(token, live);
-    const humanPrice = humanQuotePrice(token.price, token.quoteDecimals);
-    const humanMc = humanQuotePrice(token.marketCap, token.quoteDecimals);
+    const humanPrice = humanQuotePrice(token.price, token.quoteDecimals, pricePrecisionOf(token));
+    const humanMc = humanQuotePrice(token.marketCap, token.quoteDecimals, pricePrecisionOf(token));
     return {
       ...token,
       quoteUsd,

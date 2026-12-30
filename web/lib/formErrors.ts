@@ -179,6 +179,7 @@ export function plainActionError(err: unknown, fallback: string, quoteSymbol = "
   }
   const text = raw + " " + details + " " + causeText;
 
+  if (isReplacedError(err) || text.includes("TX_REPLACED")) return REPLACED_MESSAGE;
   if (code === 4001 || /user rejected|rejected the request|denied/i.test(text)) {
     return "You cancelled the request in your wallet. Nothing was sent.";
   }
@@ -217,6 +218,15 @@ export function plainActionError(err: unknown, fallback: string, quoteSymbol = "
 /** Shown when a transaction was broadcast but X Layer has not confirmed it yet. Never invites a retry. */
 export const SENT_NOT_CONFIRMED_MESSAGE =
   "Your transaction was sent but X Layer hasn't confirmed it yet. It may still go through. Check your wallet activity or the X Layer explorer before trying again, so you don't send it twice.";
+
+/** True when the wallet cancelled a sent transaction or replaced it with a different one (see waitForSuccessfulReceipt). */
+export function isReplacedError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  return raw.includes("TX_REPLACED");
+}
+
+/** Shown when the wallet cancelled or replaced a sent transaction, so it never ran. */
+export const REPLACED_MESSAGE = "The transaction was cancelled or replaced in your wallet, so it was not completed.";
 
 /** True when a broadcast transaction was mined and reverted (see waitForSuccessfulReceipt). */
 export function isRevertError(err: unknown): boolean {

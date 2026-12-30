@@ -152,6 +152,7 @@ export async function ensureSelectedChain(
 export function walletErrorMessage(err: unknown, fallback: string, kind: WalletErrorKind = "tx"): string {
   const code = typeof err === "object" && err && "code" in err ? Number((err as { code?: number }).code) : undefined;
   const message = err instanceof Error ? err.message : typeof err === "string" ? err : fallback;
+  if (message.includes("TX_REPLACED")) return "The transaction was cancelled or replaced in your wallet, so it was not completed.";
   if (code === 4001 || /user rejected|rejected the request|denied/i.test(message)) {
     if (kind === "connect") return "Connection request rejected in wallet.";
     if (kind === "switch") return "Network switch rejected.";

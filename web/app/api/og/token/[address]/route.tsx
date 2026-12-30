@@ -8,6 +8,7 @@ import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 import { addressFromPath } from "@/lib/tokenLookup";
 import { cleanDisplayText } from "@/lib/tokenText";
 import type { TokenRow } from "@/lib/rpc";
+import { quotePriceDecimals } from "@/lib/pricePrecision.ts";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
 
@@ -180,8 +181,8 @@ function DexValue({
 function renderTokenCard(token: TokenRow, warning: BrandWarning | undefined, plain = false) {
   const symbolText = token.symbol.startsWith("$") ? token.symbol : `$${token.symbol}`;
   const priceParts = splitUsdPrice(token.priceUsd);
-  const quotePriceParts = splitQuoteAmount(token.price, token.quoteDecimals, 6);
-  const quoteMcParts = splitQuoteAmount(token.marketCap, token.quoteDecimals, 2);
+  const quotePriceParts = splitQuoteAmount(token.price, quotePriceDecimals(token), 6);
+  const quoteMcParts = splitQuoteAmount(token.marketCap, quotePriceDecimals(token), 2);
   const usdMc = formatUsdCompact(token.marketCapUsd);
   const lpNftId = token.lpNftTokenId > 0n ? token.lpNftTokenId : token.positionId;
   const lpLabel = lpNftId > 0n ? `LP Locked · NFT #${lpNftId.toString()}` : "LP Locked";

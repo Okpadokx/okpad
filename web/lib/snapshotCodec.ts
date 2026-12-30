@@ -172,6 +172,7 @@ export function tokenFromJson(token: SnapshotToken): TokenRow {
     pool: token.pool as Address,
     quote: token.quote as Address,
     createdAt: BigInt(token.createdAt),
+    pricePrecision: Number(token.pricePrecision ?? 0) || 0,
     positionId: BigInt(token.positionId),
     lpNftTokenId: BigInt(token.lpNftTokenId || token.positionId),
     startingMcOkb: BigInt(token.startingMcOkb),

@@ -40,6 +40,7 @@ import {
   countLaunchErrors,
   plainActionError,
   validateLaunchForm,
+  isReplacedError,
   isRevertError,
   waitForWallet,
   withTimeout,
@@ -848,7 +849,11 @@ function LaunchView({
       setStatus("");
       onLaunched();
     } catch (err) {
-      if (launchSentHash) {
+      if (launchSentHash && isReplacedError(err)) {
+        // The wallet cancelled the launch or replaced it with a different transaction, so no token was created.
+        setPendingLaunch(null);
+        setNote({ tone: "error", message: "The launch was cancelled or replaced in your wallet, so no token was created. You can launch again." });
+      } else if (launchSentHash) {
         // The launch was broadcast. It may still confirm, so never say it failed or invite a retry.
         setNote({
           tone: "error",
@@ -856,6 +861,8 @@ function LaunchView({
             ? (setPendingLaunch(null), "The launch transaction failed on X Layer, so no token was created. You can try again.")
             : "Your launch was sent but X Layer hasn't confirmed it yet. It may still go through. Check transaction " + launchSentHash.slice(0, 10) + "… in your wallet or on the X Layer explorer before launching again, so you don't launch twice.",
         });
+      } else if (approvalSent && isReplacedError(err)) {
+        setNote({ tone: "error", message: "Your " + quoteAsset.symbol + " approval was cancelled or replaced in your wallet, so the launch did not start. You can launch again." });
       } else if (approvalSent) {
         setNote({ tone: "error", message: "Your " + quoteAsset.symbol + " approval was sent but hasn't been confirmed yet. Wait a moment, then launch again." });
       } else {

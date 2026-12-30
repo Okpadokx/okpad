@@ -1,5 +1,6 @@
 import { isImpersonationToken, isOfficialToken } from "./impersonation.ts";
 import type { LaunchSnapshot, SnapshotToken } from "./snapshotCodec.ts";
+import { pricePrecisionOf } from "./pricePrecision.ts";
 
 /**
  * Which tokens go into the public list when there are too many to send. Launching costs very little, so
@@ -19,7 +20,7 @@ function poolValueUsd(token: SnapshotToken): number {
 }
 
 function traded(token: SnapshotToken): boolean {
-  return token.txns24h.buys + token.txns24h.sells > 0 || Number(token.marketCap) > Number(token.startingMc) * 1.02;
+  return token.txns24h.buys + token.txns24h.sells > 0 || Number(token.marketCap) > Number(token.startingMc) * 10 ** pricePrecisionOf(token) * 1.02;
 }
 
 /** At most `max` tokens in launch order, oldest first like the full list. Returns the same array when all fit. */

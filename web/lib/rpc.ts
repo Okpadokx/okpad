@@ -15,6 +15,7 @@ import { noteOfficialToken } from "./impersonation";
 import { quoteByAddress , QUOTE_ASSETS} from "./quotes";
 import { ownRpcRules } from "./rpcRest";
 import { ALL_SUITES, CURRENT_SUITE, LEGACY_SUITES, type ProtocolSuite } from "./suites";
+import { PRICE_SCALE, PRICE_SCALE_DECIMALS, pricePrecisionOf } from "./pricePrecision.ts";
 
 export type Telemetry = {
   chainId: number | null;
@@ -46,6 +47,8 @@ export type TokenRow = {
   quoteSymbol: string;
   tokenDecimals: number;
   totalSupply: bigint;
+  /** Extra decimal places carried by price and marketCap beyond quoteDecimals (PRICE_SCALE_DECIMALS). Absent on snapshots saved before this scale existed. */
+  pricePrecision?: number;
   price: bigint;
   marketCap: bigint;
   volumeOkb: bigint;
@@ -413,17 +416,18 @@ export function priceFromSqrt(
   const q192 = 2n ** 192n;
   const priceX192 = sqrtPriceX96 * sqrtPriceX96;
   // Uniswap V3 slot0 stores token1/token0 in raw units.
-  // Return quote smallest-units per 1 whole token. Human quote price is
-  // result / 10^quoteDecimals, which applies 10^(tokenDecimals - quoteDecimals).
-  const tokenScale = 10n ** BigInt(tokenDecimals);
+  // Quote smallest-units per 1 whole token, times PRICE_SCALE, so a low price on a
+  // 6, 8 or 9 decimal pair keeps its fractional quote units instead of rounding to 0.
+  // Human quote price is result / 10^(quoteDecimals + PRICE_SCALE_DECIMALS).
+  const tokenScale = 10n ** BigInt(tokenDecimals) * PRICE_SCALE;
   if (tokenIsToken0) return (priceX192 * tokenScale) / q192;
   if (priceX192 === 0n) return 0n;
   return (q192 * tokenScale) / priceX192;
 }
 
-export function humanQuotePrice(price: bigint, quoteDecimals = 18): number {
-  if (quoteDecimals < 0) return 0;
-  return Number(price) / 10 ** quoteDecimals;
+export function humanQuotePrice(price: bigint, quoteDecimals = 18, pricePrecision = 0): number {
+  if (quoteDecimals < 0 || pricePrecision < 0) return 0;
+  return Number(price) / 10 ** (quoteDecimals + pricePrecision);
 }
 
 type LaunchpadStateResult = {
@@ -596,7 +600,7 @@ async function readTokenInfos(client: PublicClient, launchpad: Address, addresse
 
 /** Times the market cap grew since launch. Comparable between tokens with different quote assets. */
 function growth(row: TokenRow): number {
-  return row.startingMc > 0n ? Number((row.marketCap * 1_000n) / row.startingMc) : 0;
+  return row.startingMc > 0n ? Number((row.marketCap * 1_000n) / (row.startingMc * 10n ** BigInt(pricePrecisionOf(row)))) : 0;
 }
 
 /** Which tokens get a price read now: opened, newest and largest ones always, the others in turn. */
@@ -643,6 +647,7 @@ function baseRow(address: Address, info: TokenInfo, launchpad: Address) {
     tokenIsToken0: info.tokenIsToken0,
     quote: (info.quote || WOKB_ADDRESS) as Address,
     startingMc: info.startingMc ?? info.startingMcOkb,
+    pricePrecision: PRICE_SCALE_DECIMALS,
     extraTaxBps: Number(info.extraTaxBps ?? 0),
     quoteDecimals: Number(info.quoteDecimals ?? 18),
     quoteSymbol: info.quote ? (quoteByAddress(info.quote)?.symbol ?? "QUOTE") : "OKB",
@@ -927,7 +932,7 @@ export function priceFromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
     return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, token.tokenDecimals ?? 18, token.quoteDecimals ?? 18);
   }
   if (swap.tokens === 0n) return 0n;
-  return (swap.okb * 10n ** 18n) / swap.tokens;
+  return (swap.okb * 10n ** 18n * PRICE_SCALE) / swap.tokens;
 }
 
 export function protocolStatsFrom(tokens: TokenRow[], feeRouter: FeeRouterState | null, swaps: TradeTapeItem[]): ProtocolStats {

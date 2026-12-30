@@ -4,6 +4,7 @@ import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
 import { formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
+import { quotePriceDecimals } from "@/lib/pricePrecision.ts";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
@@ -11,7 +12,7 @@ import type { TokenRow } from "@/lib/rpc";
 export function marketCapText(token: TokenRow): string {
   return token.marketCapUsd > 0
     ? formatUsdCompact(token.marketCapUsd)
-    : `${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`;
+    : `${formatQuote(token.marketCap, quotePriceDecimals(token))} ${token.quoteSymbol}`;
 }
 
 export function TokenAge({ createdAt }: { createdAt: bigint }) {
