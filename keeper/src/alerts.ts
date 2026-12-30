@@ -24,7 +24,24 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export type AlertKind = "low_balance" | "repeated_failure" | "stopped" | "parked_fees" | "recovered";
+export type AlertKind =
+  | "low_balance"
+  | "repeated_failure"
+  | "stopped"
+  | "parked_fees"
+  | "recovered"
+  // Sent by the read-only watcher (watch.ts).
+  | "watch_started"
+  | "ownership"
+  | "treasury_or_keeper"
+  | "main_token"
+  | "launches"
+  | "admin_setting"
+  | "fee_movement"
+  | "keeper_spend"
+  | "shortfall"
+  | "bytecode"
+  | "watch_gap";
 
 export interface AlertConfig {
   webhookUrl?: string;
@@ -155,7 +172,7 @@ export class Alerter {
     return true;
   }
 
-  private async clear(kind: AlertKind): Promise<void> {
+  async clear(kind: AlertKind): Promise<void> {
     if (this.active.delete(kind)) {
       await this.alert("recovered", kind + " cleared", { cleared: kind });
     }
