@@ -16,8 +16,9 @@ import {
   type PublicClient,
 } from "viem";
 import { launchpadAbi } from "./abi";
+import { ZERO_ADDRESS } from "./config";
 import { withDeadline } from "./deadline";
-import { ALL_SUITES } from "./suites";
+import { ALL_SUITES, findSuite } from "./suites";
 
 const INITIAL_BUY_EVENTS = [
   parseAbiItem("event InitialBuy(address indexed token, address indexed buyer, uint256 okbIn, uint256 tokensOut)"),
@@ -45,6 +46,43 @@ export interface CreatorHoldings {
   currentShareBps: number;
   /** Share of total supply bought at launch, in basis points. */
   launchBuyShareBps: number;
+  /** Other wallets that bought within EARLY_BLOCKS of the launch. Null when that could not be read. */
+  earlyBuyers: { wallets: number; tokens: string; shareBps: number; blocks: number } | null;
+}
+
+/** The launch block and the ones right after it. Buying this early takes a program, not a person. */
+export const EARLY_BLOCKS = 5;
+
+type TransferRow = { transactionHash: Hex | null; args: { from?: Address; to?: Address; value?: bigint } };
+
+/**
+ * Wallets that ended these blocks holding tokens from the pool. Counting what each wallet kept, instead of
+ * every transfer out of the pool, leaves out routers that only pass tokens on.
+ */
+export function earlyBuyersFrom(
+  transfers: readonly TransferRow[],
+  launch: { txHash: Hex; pool: Address; notBuyers: readonly string[] },
+): { wallets: number; tokens: bigint } {
+  const skip = new Set([launch.pool, ZERO_ADDRESS, ...launch.notBuyers].map((a) => a.toLowerCase()));
+  const kept = new Map<string, bigint>();
+  const fromPool = new Set(
+    transfers.filter((t) => t.args.from?.toLowerCase() === launch.pool.toLowerCase()).map((t) => t.transactionHash),
+  );
+  for (const { transactionHash, args } of transfers) {
+    if (transactionHash === launch.txHash || !fromPool.has(transactionHash) || !args.from || !args.to || !args.value) continue;
+    const from = args.from.toLowerCase();
+    const to = args.to.toLowerCase();
+    kept.set(from, (kept.get(from) ?? 0n) - args.value);
+    kept.set(to, (kept.get(to) ?? 0n) + args.value);
+  }
+  let wallets = 0;
+  let tokens = 0n;
+  for (const [wallet, amount] of kept) {
+    if (amount <= 0n || skip.has(wallet)) continue;
+    wallets += 1;
+    tokens += amount;
+  }
+  return { wallets, tokens };
 }
 
 /** Public X Layer nodes answer eth_getLogs for at most 100 blocks at a time. */
@@ -101,7 +139,15 @@ const cache = new Map<string, { value: CreatorHoldings; expires: number }>();
 const CACHE_MS = 15_000;
 const MAX_CACHED = 500;
 
-type LaunchBuy = { bought: boolean; tokens: bigint; paid: bigint; txHash: Hex };
+const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
+
+type LaunchBuy = {
+  bought: boolean;
+  tokens: bigint;
+  paid: bigint;
+  txHash: Hex;
+  early: { wallets: number; tokens: bigint } | null;
+};
 /** A launch never changes, so a found one is kept. A missing one is looked up again after a minute. */
 const launchCache = new Map<string, { value: LaunchBuy | null; expires: number }>();
 const LAUNCH_MISS_MS = 60_000;
@@ -121,6 +167,8 @@ async function readLaunchBuy(
   token: Address,
   createdAt: bigint,
   deployBlock: bigint,
+  pool: Address | undefined,
+  notBuyers: readonly string[],
 ): Promise<LaunchBuy | null> {
   const latest = await client.getBlockNumber();
   const range = await findLaunchRange(
@@ -140,8 +188,19 @@ async function readLaunchBuy(
   });
   const txHash = launched[0]?.transactionHash;
   if (!txHash) return null;
-  const receipt = await client.getTransactionReceipt({ hash: txHash });
-  const buy: LaunchBuy = { bought: false, tokens: 0n, paid: 0n, txHash };
+  const launchBlock = launched[0]?.blockNumber;
+  const lastEarly = typeof launchBlock === "bigint" ? launchBlock + BigInt(EARLY_BLOCKS - 1) : null;
+  const [receipt, early] = await Promise.all([
+    client.getTransactionReceipt({ hash: txHash }),
+    // One log read, made once per token. Skipped until those blocks exist, so the count can't be cached half done.
+    pool && lastEarly !== null && lastEarly <= latest
+      ? client
+          .getLogs({ address: token, event: TRANSFER, fromBlock: launchBlock, toBlock: lastEarly })
+          .then((rows) => earlyBuyersFrom(rows, { txHash, pool, notBuyers }))
+          .catch(() => null)
+      : null,
+  ]);
+  const buy: LaunchBuy = { bought: false, tokens: 0n, paid: 0n, txHash, early };
   for (const log of receipt.logs) {
     if (log.address.toLowerCase() !== factory.toLowerCase()) continue;
     try {
@@ -171,7 +230,7 @@ export async function readCreatorHoldings(
   }
 
   // Unknown tokens revert on a factory, so try the current suite first, then earlier ones.
-  let found: { suite: (typeof suites)[number]; info: { creator: Address; createdAt: bigint } } | null = null;
+  let found: { suite: (typeof suites)[number]; info: { creator: Address; createdAt: bigint; pool?: Address } } | null = null;
   let lastError: unknown = new Error("Token not found");
   for (const suite of suites) {
     try {
@@ -180,7 +239,7 @@ export async function readCreatorHoldings(
         abi: launchpadAbi,
         functionName: "getTokenInfo",
         args: [token],
-      })) as { creator: Address; createdAt: bigint };
+      })) as { creator: Address; createdAt: bigint; pool?: Address };
       if (!info.creator || /^0x0{40}$/i.test(info.creator)) continue;
       found = { suite, info };
       break;
@@ -197,8 +256,13 @@ export async function readCreatorHoldings(
   const knownLaunch = launchCache.get(key);
   let launch = knownLaunch && knownLaunch.expires > Date.now() ? knownLaunch.value : undefined;
   if (launch === undefined) {
-    launch = await withDeadline(readLaunchBuy(client, factory, token, info.createdAt, deployBlock), 6_000).catch(() => null);
-    remember(launchCache, key, { value: launch, expires: launch ? Infinity : Date.now() + LAUNCH_MISS_MS });
+    const contracts = findSuite(factory);
+    const notBuyers = [info.creator, factory, ...(contracts ? [contracts.lpLocker, contracts.feeRouter, contracts.taxRouter] : [])];
+    launch = await withDeadline(
+      readLaunchBuy(client, factory, token, info.createdAt, deployBlock, info.pool, notBuyers),
+      6_000,
+    ).catch(() => null);
+    remember(launchCache, key, { value: launch, expires: launch?.early ? Infinity : Date.now() + LAUNCH_MISS_MS });
   }
 
   const [currentBalance, totalSupply] = await Promise.all([
@@ -217,6 +281,14 @@ export async function readCreatorHoldings(
     totalSupply: totalSupply.toString(),
     currentShareBps: bps(currentBalance, totalSupply),
     launchBuyShareBps: bps(launch?.tokens ?? 0n, totalSupply),
+    earlyBuyers: launch?.early
+      ? {
+          wallets: launch.early.wallets,
+          tokens: launch.early.tokens.toString(),
+          shareBps: bps(launch.early.tokens, totalSupply),
+          blocks: EARLY_BLOCKS,
+        }
+      : null,
   };
   remember(cache, key, { value, expires: Date.now() + CACHE_MS });
   return value;

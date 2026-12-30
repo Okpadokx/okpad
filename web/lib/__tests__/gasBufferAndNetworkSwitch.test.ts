@@ -40,7 +40,7 @@ test("a refused network switch is reported as a network problem, not a rejected 
 });
 
 test("connect wallet modal renders through a portal on document.body", () => {
-  const src = readFileSync(new URL("../../components/WalletControls.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../components/ConnectModal.tsx", import.meta.url), "utf8");
   assert.match(src, /createPortal\(/);
   assert.match(src, /document\.body/);
 });

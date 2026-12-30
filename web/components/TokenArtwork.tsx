@@ -30,8 +30,11 @@ export function TokenArtwork({
         <img
           src={url}
           alt=""
+          width={160}
+          height={160}
           className="h-full w-full object-cover"
           loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : "auto"}
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setFailedUrl(url)}

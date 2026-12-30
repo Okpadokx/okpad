@@ -171,3 +171,43 @@ input[type="range"] {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+@layer components {
+  /* Finger-sized on every screen. Add sm:min-h-8 where a mouse can use something smaller. */
+  .tap {
+    min-height: 2.5rem;
+  }
+}
+
+:where(a, button, summary, [tabindex="0"]):focus-visible {
+  outline: 2px solid #00e38a;
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: -60px;
+  z-index: 80;
+  border-radius: 8px;
+  background: #f5f7fa;
+  color: #06080b;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

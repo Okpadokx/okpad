@@ -8,6 +8,7 @@ import { readLaunchedToken } from "@/lib/launchReceipt";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
@@ -28,7 +29,6 @@ import {
 } from "@/components/SearchShortcut";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
-import { TradeFeedbackBanner, type TradeFeedback } from "@/components/TradeFeedbackBanner";
 import { ActionFeedback } from "@/components/ActionFeedback";
 import { useWalletSession } from "@/components/WalletSession";
 import { preflightContract } from "@/lib/preflight";
@@ -59,20 +59,7 @@ import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, form
   parseQuoteUnits, shortAddr } from "@/lib/format";
 import { quoteByAddress, quoteKind } from "@/lib/quotes";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices } from "@/lib/prices";
-import {
-  computeMinAmountOut,
-  computePriceImpactBps,
-  executeTrade,
-  HIGH_PRICE_IMPACT_BPS,
-  MAX_SLIPPAGE_PCT,
-  MIN_SLIPPAGE_PCT,
-  parseSlippageBps,
-  quoteTrade,
-  readHopSpotQuotePerOkb,
-  readPoolSpotPrice,
-  taxedHopBlockedMessage,
-} from "@/lib/trade";
-import { encodeMetadata, sanitizeLaunchText } from "@/lib/metadata";
+import { encodeMetadata, parseMetadata, sanitizeLaunchText } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, launchpadAbi } from "@/lib/abi";
@@ -93,6 +80,15 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+
+/** Each tab brings its own code, so opening Explore does not download the trade panel. */
+const TradeTab = dynamic(() => import("@/components/token/TradeTab").then((m) => m.TradeTab), {
+  loading: () => (
+    <p className="min-h-[430px] pt-6 text-sm text-mute" role="status">
+      Loading…
+    </p>
+  ),
+});
 
 const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
 
@@ -316,6 +312,9 @@ export default function LaunchApp({
 
   return (
     <div className="min-h-screen bg-paper text-ink">
+      <a href="#main" className="skip-link">
+        Skip to the page
+      </a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
@@ -374,8 +373,8 @@ export default function LaunchApp({
         </div>
       </header>
 
-      <main className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
-        {tab === "explore" || tab === "earn" || tab === "burn" ? null : !ready ? (
+      <main id="main" className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
+        {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
@@ -434,18 +433,19 @@ export default function LaunchApp({
           />
         )}
         {tab === "trade" && (
-          <TradeView
+          <TradeTab
             token={active}
             tokens={tradeTokens}
-            setSelected={setSelected}
-            account={account}
-            walletClient={walletClient}
-            provider={provider}
             chainKey={chainKey}
-            tape={exploreTape}
-            deployed={ready ? deployed : true}
-            setStatus={setStatus}
-            onDone={refresh}
+            ready={ready}
+            online={telemetry.rpcOk}
+            onSelect={setSelected}
+            onDone={() => void refresh()}
+            onRetry={() => void refresh()}
+            onLaunch={() => {
+              setTab("launch");
+              window.scrollTo({ top: 0 });
+            }}
           />
         )}
         {tab === "earn" && (
@@ -863,579 +863,3 @@ function LaunchView({
   );
 }
 
-function TradeView({
-  token,
-  tokens,
-  setSelected,
-  account,
-  walletClient,
-  provider,
-  chainKey,
-  tape,
-  deployed,
-  setStatus,
-  onDone,
-}: {
-  token: TokenRow | null;
-  tokens: TokenRow[];
-  setSelected: (v: Address) => void;
-  account: `0x${string}` | null;
-  walletClient: WalletClient | null;
-  provider: EthereumProvider | null;
-  chainKey: ChainKey;
-  tape: TradeTapeItem[];
-  deployed: boolean;
-  setStatus: (v: string) => void;
-  onDone: () => void;
-}) {
-  const wallet = useWalletSession();
-  const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [amount, setAmount] = useState("0.1");
-  const [amountInvalid, setAmountInvalid] = useState(false);
-  const [slippage, setSlippage] = useState("1");
-  const [quote, setQuote] = useState(0n);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
-  const [hopQuotePerOkb, setHopQuotePerOkb] = useState<bigint | null>(null);
-  const [poolSpot, setPoolSpot] = useState<{ sqrtPriceX96: bigint; tokenIsToken0: boolean } | null>(null);
-  const [tokenBalance, setTokenBalance] = useState(0n);
-  const [holders, setHolders] = useState<{ address: Address; balance: bigint }[]>([]);
-  const [payWithOkb, setPayWithOkb] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<TradeFeedback | null>(null);
-  const chain = CHAINS[chainKey];
-
-  const isNonOkb = Boolean(token && quoteKind(token.quote) !== "okb");
-  const hopDisabledForTax = Boolean(token && isNonOkb && token.extraTaxBps > 0);
-  const effectivePayWithOkb = hopDisabledForTax ? false : payWithOkb;
-  const useHop = Boolean(effectivePayWithOkb && isNonOkb);
-
-  // Full-precision pool spot price (slot0 sqrtPriceX96) for price impact on direct and OKB multi-hop routes.
-  useEffect(() => {
-    if (!token) {
-      setPoolSpot(null);
-      return;
-    }
-    let cancelled = false;
-    const refresh = () =>
-      readPoolSpotPrice(chainKey, token.pool, token.address)
-        .then((spot) => {
-          if (!cancelled) setPoolSpot(spot);
-        })
-        .catch(() => {
-          if (!cancelled) setPoolSpot(null);
-        });
-    void refresh();
-    const timer = setInterval(refresh, 15_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [token, chainKey]);
-
-  // Spot rate of the OKB <-> quote leg(s), so price impact can be shown on the OKB multi-hop route.
-  useEffect(() => {
-    if (!token || !useHop) {
-      setHopQuotePerOkb(null);
-      return;
-    }
-    let cancelled = false;
-    const refresh = () =>
-      readHopSpotQuotePerOkb(chainKey, token.quote)
-        .then((rate) => {
-          if (!cancelled) setHopQuotePerOkb(rate);
-        })
-        .catch(() => {
-          if (!cancelled) setHopQuotePerOkb(null);
-        });
-    void refresh();
-    const timer = setInterval(refresh, 15_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [token, useHop, chainKey]);
-
-  useEffect(() => {
-    if (hopDisabledForTax && payWithOkb) {
-      setPayWithOkb(false);
-    }
-  }, [hopDisabledForTax, payWithOkb]);
-
-  const inputDecimals =
-    side === "buy" && token && !effectivePayWithOkb && quoteKind(token.quote) !== "okb"
-      ? token.quoteDecimals
-      : 18;
-
-  useEffect(() => {
-    if (!token) {
-      setHolders([]);
-      setTokenBalance(0n);
-      return;
-    }
-    readHolders(chainKey, token.address).then(setHolders).catch(() => setHolders([]));
-    if (!account) {
-      setTokenBalance(0n);
-      return;
-    }
-    getPublicClient(chainKey)
-      .readContract({ address: token.address, abi: erc20Abi, functionName: "balanceOf", args: [account] })
-      .then((bal) => setTokenBalance(bal as bigint))
-      .catch(() => setTokenBalance(0n));
-  }, [chainKey, token, account]);
-
-  useEffect(() => {
-    if (!token || !chain.wokb) {
-      setQuote(0n);
-      setQuoteError(null);
-      return;
-    }
-    let amountWei = 0n;
-    try {
-      const cleaned = amount.trim();
-      amountWei = cleaned ? parseTradeAmount(cleaned, side, inputDecimals) : 0n;
-    } catch {
-      setQuote(0n);
-      setQuoteError(null);
-      return;
-    }
-    if (amountWei <= 0n) {
-      setQuote(0n);
-      setQuoteError(null);
-      return;
-    }
-    let cancelled = false;
-    setQuoteError(null);
-    quoteTrade({
-      chainKey,
-      token: token.address,
-      factory: token.factory,
-      quote: token.quote,
-      extraTaxBps: token.extraTaxBps,
-      side,
-      payWithOkb: effectivePayWithOkb,
-      amountIn: amountWei,
-    })
-      .then((q) => {
-        if (cancelled) return;
-        setQuote(q);
-        setQuoteError(q > 0n ? null : "Live quote unavailable for this amount.");
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setQuote(0n);
-        setQuoteError(plainActionError(err, "Unable to fetch live quote. Try again before trading."));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [amount, side, token, chain.wokb, chainKey, effectivePayWithOkb, inputDecimals]);
-
-  async function trade() {
-    if (submitting) return;
-    if (!deployed || !token) {
-      const msg = "Market is still loading. Try again in a moment.";
-      setFeedback({ tone: "error", message: msg });
-      setStatus(msg);
-      return;
-    }
-    if (!walletClient || !account || !provider) {
-      const noExtension = wallet.authMode === "injected" && !hasInjectedWallet(wallet.detected);
-      const msg = noExtension
-        ? "No wallet extension detected. Install or open OKX Wallet or MetaMask to trade."
-        : "Connect a wallet to complete your trade.";
-      setFeedback({ tone: noExtension ? "error" : "info", message: msg, needsWalletInstall: noExtension });
-      setStatus(msg);
-      wallet.openLogin();
-      return;
-    }
-    if (!chain.wokb || !chain.swapRouter02) {
-      const msg = "Trading is available on X Layer Mainnet 196.";
-      setFeedback({ tone: "error", message: msg });
-      setStatus(msg);
-      return;
-    }
-
-    let amountWei = 0n;
-    try {
-      const cleaned = amount.trim();
-      if (!cleaned) throw new Error("Enter an amount greater than 0.");
-      amountWei = parseTradeAmount(cleaned, side, inputDecimals);
-      if (amountWei <= 0n) throw new Error("Enter an amount greater than 0.");
-    } catch {
-      const msg = "Enter an amount greater than 0.";
-      setAmountInvalid(true);
-      setFeedback({ tone: "error", message: msg });
-      setStatus(msg);
-      return;
-    }
-
-    const slipBps = parseSlippageBps(slippage);
-    if (slipBps === null) {
-      const msg = `Slippage must be between ${MIN_SLIPPAGE_PCT}% and ${MAX_SLIPPAGE_PCT}%.`;
-      setFeedback({ tone: "error", message: msg });
-      setStatus(msg);
-      return;
-    }
-
-    setSubmitting(true);
-    setFeedback({ tone: "info", message: "Checking network…" });
-    try {
-      const currentChain = await readChainId(provider).catch(() => null);
-      if (currentChain !== chain.id) {
-        setFeedback({ tone: "info", message: `Switching wallet to ${chain.name} (${chain.id})…` });
-        if (wallet.authMode === "privy") {
-          await wallet.switchChain(chainKey);
-        } else {
-          await ensureSelectedChain(provider, chainKey);
-        }
-        await assertSelectedChain(provider, chainKey);
-      }
-      setFeedback({ tone: "info", message: "Fetching live quote…" });
-      let liveQuote = 0n;
-      try {
-        liveQuote = await quoteTrade({
-          chainKey,
-          token: token.address,
-          factory: token.factory,
-          quote: token.quote,
-          extraTaxBps: token.extraTaxBps,
-          side,
-          payWithOkb: effectivePayWithOkb,
-          amountIn: amountWei,
-        });
-      } catch (quoteErr) {
-        const msg = plainActionError(quoteErr, "Live quote failed. Trade was not sent — try again.");
-        setQuoteError(msg);
-        setFeedback({ tone: "error", message: msg });
-        setStatus(msg);
-        return;
-      }
-      if (liveQuote <= 0n) {
-        const msg = "Live quote unavailable. Trade was not sent without slippage protection.";
-        setQuoteError(msg);
-        setFeedback({ tone: "error", message: msg });
-        setStatus(msg);
-        return;
-      }
-      const minOut = computeMinAmountOut(liveQuote, slipBps);
-      const txHash = await executeTrade({
-        chainKey,
-        walletClient,
-        account,
-        token: token.address,
-        factory: token.factory,
-        quote: token.quote,
-        extraTaxBps: token.extraTaxBps,
-        side,
-        payWithOkb: effectivePayWithOkb,
-        amountIn: amountWei,
-        minOut,
-        onProgress: (message) => setFeedback({ tone: "info", message }),
-      });
-      const okMsg = side === "buy" ? "Buy confirmed on X Layer." : "Sell confirmed on X Layer.";
-      setFeedback({ tone: "success", message: okMsg, txHash });
-      setStatus(okMsg);
-      void wallet.refreshBalance();
-      onDone();
-    } catch (err) {
-      const msg = plainActionError(err, side === "buy" ? "The buy failed. Nothing was bought. Try again." : "The sell failed. Nothing was sold. Try again.");
-      setFeedback({ tone: "error", message: msg });
-      setStatus(msg);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  const slipBpsParsed = parseSlippageBps(slippage);
-  const slippageInvalid = slipBpsParsed === null;
-  let priceImpactBps: number | null = null;
-  try {
-    const cleaned = amount.trim();
-    const amountWei = cleaned ? parseTradeAmount(cleaned, side, inputDecimals) : 0n;
-    if (token && amountWei > 0n && quote > 0n) {
-      priceImpactBps = computePriceImpactBps({
-        side,
-        amountIn: amountWei,
-        quoteOut: quote,
-        poolSpot,
-        extraTaxBps: token.extraTaxBps,
-        useHop,
-        hopQuotePerOkb,
-      });
-    }
-  } catch {
-    priceImpactBps = null;
-  }
-  const priceImpact = priceImpactBps !== null ? `${(priceImpactBps / 100).toFixed(2)}%` : "n/a";
-  const highPriceImpact = priceImpactBps !== null && priceImpactBps > HIGH_PRICE_IMPACT_BPS;
-
-  return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-      <section className="panel rounded-2xl p-3">
-        <select
-          className="mb-3 max-w-full rounded-xl border border-line px-2 py-2 text-sm"
-          value={token?.address || ""}
-          onChange={(e) => {
-            setSelected(e.target.value as Address);
-            setFeedback(null);
-          }}
-        >
-          {tokens.length === 0 ? <option value="">No tokens</option> : null}
-          {tokens.map((t) => (
-            <option key={t.address} value={t.address}>
-              {t.symbol} {shortAddr(t.address)}
-            </option>
-          ))}
-        </select>
-        {!token ? (
-          <div className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] px-3 py-10 text-center">
-            <div className="text-sm font-medium">No token selected</div>
-            <p className="mt-1 text-sm text-mute">{deployed ? "Launch a token to start trading." : "Awaiting deployment."}</p>
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <TokenAvatar symbol={token.symbol} address={token.address} />
-              <div>
-                <h2 className="text-base font-semibold">
-                  <Link href={`/token/${token.address}`} className="hover:underline">
-                    {token.name} <span className="text-mute">{token.symbol}</span>
-                  </Link>
-                </h2>
-                <div className="text-xs">
-                  Creator <AddressLink address={token.creator} />
-                </div>
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
-              <Stat
-                label="Market cap"
-                value={formatUsdCompact(token.marketCapUsd)}
-                hint={`${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`}
-              />
-              <Stat
-                label="Price"
-                value={formatUsdPrice(token.priceUsd)}
-                hint={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
-              />
-            </div>
-          </>
-        )}
-        <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
-          <button
-            type="button"
-            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "buy" ? "bg-cta text-cta-ink shadow-[0_0_18px_rgba(0,227,138,0.20)] hover:bg-cta-hover" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
-            onClick={() => {
-              setSide("buy");
-              setFeedback(null);
-            }}
-          >
-            Buy
-          </button>
-          <button
-            type="button"
-            className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150 ${side === "sell" ? "bg-rose-500 text-white shadow-[0_0_18px_rgba(244,63,94,0.22)] hover:bg-rose-400" : "text-zinc-400 hover:bg-white/[0.04] hover:text-ink"}`}
-            onClick={() => {
-              setSide("sell");
-              setFeedback(null);
-            }}
-          >
-            Sell
-          </button>
-        </div>
-        {token && isNonOkb ? (
-          <div className="mt-3 space-y-1.5">
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                disabled={hopDisabledForTax}
-                data-testid="pay-with-okb"
-                className={`rounded border px-2.5 py-1 text-xs ${effectivePayWithOkb ? "border-ink bg-ink text-paper" : "border-line text-mute"} ${hopDisabledForTax ? "cursor-not-allowed opacity-45" : ""}`}
-                onClick={() => {
-                  if (!hopDisabledForTax) setPayWithOkb(true);
-                }}
-              >
-                Pay with OKB
-              </button>
-              <button
-                type="button"
-                data-testid="pay-with-quote"
-                className={`rounded border px-2.5 py-1 text-xs ${!effectivePayWithOkb ? "border-ink bg-ink text-paper" : "border-line text-mute"}`}
-                onClick={() => setPayWithOkb(false)}
-              >
-                Pay with {token.quoteSymbol}
-              </button>
-            </div>
-            {hopDisabledForTax ? (
-              <p className="text-xs text-mute" data-testid="taxed-hop-note">
-                {taxedHopBlockedMessage(token.quoteSymbol, token.extraTaxBps)}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-        <label className="mt-3 block text-sm text-mute">
-          {side === "buy" ? (effectivePayWithOkb || !token || quoteKind(token.quote) === "okb" ? "OKB amount" : `${token.quoteSymbol} amount`) : "Token amount"}
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            aria-invalid={amountInvalid || undefined}
-            className={"mt-1 w-full rounded border px-3 py-2 text-ink " + (amountInvalid ? "border-sell" : "border-line")}
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              setAmountInvalid(false);
-              if (feedback?.tone === "error") setFeedback(null);
-            }}
-          />
-        </label>
-        {side === "buy" ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {["0.1", "0.5", "1", "5"].map((value) => (
-              <button
-                key={value}
-                type="button"
-                className="rounded border border-line px-2.5 py-1 text-xs tabular text-mute hover:border-hairline hover:text-ink"
-                onClick={() => setAmount(value)}
-              >
-                {value} {effectivePayWithOkb || !token || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {[25, 50, 75, 100].map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                className="rounded border border-line px-2.5 py-1 text-xs tabular text-mute"
-                onClick={() => {
-                  if (tokenBalance <= 0n) return;
-                  const part = pct === 100 ? tokenBalance : (tokenBalance * BigInt(pct)) / 100n;
-                  setAmount(formatEther(part));
-                }}
-              >
-                {pct}%
-              </button>
-            ))}
-            <span className="self-center text-xs tabular text-mute">Balance {formatTokens(tokenBalance)}</span>
-          </div>
-        )}
-        <div role="group" aria-label="Slippage" className="mt-2 space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-mute">Slippage</span>
-            <div className="flex flex-wrap items-center gap-1">
-              {["0.5", "1", "2"].map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={slippage === value}
-                  className={`rounded border px-2 py-1 text-xs tabular transition-colors ${slippage === value ? "border-ink bg-white/10 text-ink" : "border-line text-mute hover:text-ink"}`}
-                  onClick={() => setSlippage(value)}
-                >
-                  {value}%
-                </button>
-              ))}
-              <label className="flex items-center gap-1 text-xs text-mute">
-                <span className="sr-only">Custom slippage percent</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  data-testid="custom-slippage-input"
-                  aria-label="Custom slippage percent"
-                  aria-invalid={slippageInvalid || undefined}
-                  placeholder="Custom"
-                  value={slippage}
-                  onChange={(e) => setSlippage(e.target.value)}
-                  className={`w-16 rounded border bg-transparent px-2 py-1 text-right text-xs tabular text-ink ${slippageInvalid ? "border-sell" : "border-line"}`}
-                />
-                <span>%</span>
-              </label>
-            </div>
-          </div>
-          {slippageInvalid ? (
-            <p className="text-xs text-sell" role="alert" data-testid="slippage-error">
-              Slippage must be between {MIN_SLIPPAGE_PCT}% and {MAX_SLIPPAGE_PCT}%.
-            </p>
-          ) : slipBpsParsed !== null && slipBpsParsed > 500 ? (
-            <p className="text-xs text-amber-300" data-testid="high-slippage-note">
-              High slippage tolerance ({(slipBpsParsed / 100).toFixed(2)}%) may result in a worse execution price.
-            </p>
-          ) : null}
-        </div>
-        <div className="mt-3 space-y-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm tabular">
-          <div className="flex flex-wrap items-center justify-between gap-x-3">
-            <span className="text-mute">
-              {token && token.extraTaxBps > 0 ? `You receive (est., after ${token.extraTaxBps / 100}% tax)` : "You receive (est.)"}
-            </span>
-            <span data-testid="quote-output">
-              {quoteError
-                ? "Unavailable"
-                : side === "buy"
-                  ? `${formatTokens(quote)}${token ? ` ${token.symbol}` : ""}`
-                  : `${formatQuote(quote, effectivePayWithOkb || !token || quoteKind(token.quote) === "okb" ? 18 : token.quoteDecimals)} ${effectivePayWithOkb || !token || quoteKind(token.quote) === "okb" ? "OKB" : token.quoteSymbol}`}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-mute">
-            <span>Price impact: {priceImpact}</span>
-            <span>Pool fee: 1%</span>
-          </div>
-          {quoteError ? (
-            <p className="text-xs text-sell" role="alert" data-testid="quote-error">
-              {quoteError}
-            </p>
-          ) : null}
-          {highPriceImpact && priceImpactBps !== null ? (
-            <p className="border-t border-sell/30 pt-1.5 text-xs text-sell" role="alert" data-testid="price-impact-warning">
-              High price impact ({(priceImpactBps / 100).toFixed(2)}%). This trade moves the pool price by more than 5%.
-            </p>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          data-testid="trade-submit"
-          disabled={submitting}
-          className={`mt-3 w-full rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${side === "buy" ? "bg-cta text-cta-ink hover:bg-cta-hover hover:shadow-[0_0_20px_rgba(0,227,138,0.22)]" : "bg-rose-500 text-white hover:bg-rose-400 hover:shadow-[0_0_20px_rgba(244,63,94,0.22)]"}`}
-          onClick={() => void trade()}
-        >
-          {submitting
-            ? side === "buy"
-              ? "Buying…"
-              : "Selling…"
-            : side === "buy"
-              ? (token ? `Buy ${token.symbol}` : "Buy token")
-              : (token ? `Sell ${token.symbol}` : "Sell token")}
-        </button>
-        <TradeFeedbackBanner feedback={feedback} explorer={chain.explorer} />
-      </section>
-      <aside className="rounded border border-line bg-card p-3">
-        <h2 className="mb-2 text-sm font-semibold">Holders</h2>
-        {holders.length === 0 ? (
-          <p className="text-sm text-mute">No holders yet.</p>
-        ) : (
-          <ul className="space-y-1 text-sm">
-            {holders.map((h) => (
-              <li key={h.address} className="flex justify-between gap-2">
-                <AddressLink address={h.address} />
-                <span className="tabular">{formatTokens(h.balance)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <h2 className="mb-2 mt-4 text-sm font-semibold">Recent trades</h2>
-        {tape.length === 0 ? (
-          <p className="text-sm text-mute">No recent trades.</p>
-        ) : (
-          tape.slice(0, 8).map((item) => (
-            <div key={`${item.txHash}-${item.kind}`} className="text-sm">
-              <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
-                {item.kind} {formatOkb(item.okb)} OKB
-              </div>
-              <AddressLink address={item.trader} />
-            </div>
-          ))
-        )}
-      </aside>
-    </div>
-  );
-}
