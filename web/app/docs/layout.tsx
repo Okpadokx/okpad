@@ -4,11 +4,11 @@ import "./docs.css";
 
 export const metadata: Metadata = {
   title: `Docs | ${APP_NAME}`,
-  description: "Protocol documentation, verified X Layer Mainnet contracts, fee splits, and builder guides for OKPad.",
+  description: "How to launch a token on OKPad, what it costs, how creators and holders earn, and the risks.",
   alternates: { canonical: "/docs" },
   openGraph: {
     title: `Docs | ${APP_NAME}`,
-    description: "Protocol documentation, verified X Layer Mainnet contracts, fee splits, and builder guides for OKPad.",
+    description: "How to launch a token on OKPad, what it costs, how creators and holders earn, and the risks.",
     url: "/docs",
     siteName: APP_NAME,
     type: "website",
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: `Docs | ${APP_NAME}`,
-    description: "Protocol documentation, verified X Layer Mainnet contracts, fee splits, and builder guides for OKPad.",
+    description: "How to launch a token on OKPad, what it costs, how creators and holders earn, and the risks.",
     images: ["/og.jpg?v=151"],
   },
 };
