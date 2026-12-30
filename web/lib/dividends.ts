@@ -23,7 +23,7 @@ import { waitForSuccessfulReceipt } from "./receipts";
 import { getPublicClient } from "./rpc";
 import type { TokenRow } from "./rpc";
 import { findSuite } from "./suites";
-import { guarded } from "./txGuard";
+import { guarded, isRevert } from "./txGuard";
 
 export const DIVIDEND_NATIVE_ASSET = ZERO_ADDRESS;
 
@@ -235,6 +235,17 @@ export async function predictLaunchDividendPool(
   return { token, pool };
 }
 
+/** The factory saying no, or having no code. Anything else is a failed read, which must not turn into "pays nobody". */
+function isNoAnswer(error: unknown): boolean {
+  let at: unknown = error;
+  for (let depth = 0; at && depth < 8; depth += 1) {
+    if ((at as { name?: string }).name === "ContractFunctionZeroDataError") return true;
+    at = (at as { cause?: unknown }).cause;
+  }
+  return isRevert(error);
+}
+
+/** Throws when X Layer could not be read. */
 export async function resolveDividendPool(
   chainKey: ChainKey,
   token: Pick<TokenRow, "address" | "feeRecipient" | "factory">,
@@ -251,8 +262,8 @@ export async function resolveDividendPool(
         functionName: "poolOf",
         args: [token.address],
       })) as Address;
-    } catch {
-      mapped = null;
+    } catch (error) {
+      if (!isNoAnswer(error)) throw error;
     }
     try {
       predicted = (await client.readContract({
@@ -261,8 +272,8 @@ export async function resolveDividendPool(
         functionName: "predictPool",
         args: [token.address],
       })) as Address;
-    } catch {
-      predicted = null;
+    } catch (error) {
+      if (!isNoAnswer(error)) throw error;
     }
   }
 

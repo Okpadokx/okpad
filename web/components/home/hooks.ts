@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FeedView } from "@/components/home/FeedToolbar";
 import type { ChainKey } from "@/lib/chains";
-import { resolveDividendPool } from "@/lib/dividends";
+import { readPayingTokens } from "@/lib/earningsReads";
 import type { TokenRow } from "@/lib/rpc";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 
@@ -40,19 +40,17 @@ export function useDividendTokens(chainKey: ChainKey, tokens: TokenRow[], enable
   useEffect(() => {
     if (!enabled || tokens.length === 0) return;
     let cancelled = false;
-    void Promise.all(
-      tokens.map(async (token) => {
-        const address = token.address.toLowerCase();
-        const key = chainKey + ":" + address;
-        if (!cache.current.has(key)) {
-          const resolved = await resolveDividendPool(chainKey, token).catch(() => null);
-          if (resolved) cache.current.set(key, resolved.enabled);
-        }
-        return cache.current.get(key) ? address : null;
-      }),
-    ).then((rows) => {
-      if (!cancelled) setState({ tokens: new Set(rows.filter((row): row is string => row !== null)), checked: true });
-    });
+    const keyOf = (token: TokenRow) => chainKey + ":" + token.address.toLowerCase();
+    const unknown = tokens.filter((token) => !cache.current.has(keyOf(token)));
+    void (unknown.length > 0 ? readPayingTokens(chainKey, unknown) : Promise.resolve(new Map<string, boolean>()))
+      .catch(() => new Map<string, boolean>())
+      .then((read) => {
+        for (const [address, pays] of read) cache.current.set(chainKey + ":" + address, pays);
+        if (cancelled) return;
+        const paying = tokens.filter((token) => cache.current.get(keyOf(token))).map((token) => token.address.toLowerCase());
+        // With nothing read at all the answer is still open, and the next refresh of the list asks again.
+        setState({ tokens: new Set(paying), checked: tokens.some((token) => cache.current.has(keyOf(token))) });
+      });
     return () => {
       cancelled = true;
     };

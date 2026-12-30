@@ -38,6 +38,7 @@ export async function load(url, context, next) {
   }
   if (!url.startsWith(root.href) || !/\.tsx?$/.test(url)) return next(url, context);
   const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
+    fileName: url,
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, verbatimModuleSyntax: false },
   });
   return { format: "module", shortCircuit: true, source: outputText };

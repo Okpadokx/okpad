@@ -12,6 +12,7 @@ register("../../scripts/ts-ext-loader.mjs", import.meta.url);
 const { V1_5_SUITE: OLD } = await import("../suites.ts");
 const { readLaunchpadState } = await import("../rpc.ts");
 const { getLaunchSnapshot } = await import("../snapshotCache.ts");
+const { completeSnapshot } = await import("../snapshotMerge.ts");
 
 const token = (address: string, pool: string) => ({ address: address as Address, pool: pool as Address, creator: NEW, symbol: "T", createdAt: 5n });
 const suite = (factory: Address, feeRouter: string, tokens: ReturnType<typeof token>[]) => ({ factory, feeRouter: feeRouter as Address, tokens, creatorFees: 0n, quoteFees: {} });
@@ -49,4 +50,19 @@ test("when only the new factory is silent, the list says it is incomplete", asyn
   const state = await readLaunchpadState("mainnet");
   assert.equal(state.tokens.length, 1);
   assert.deepEqual(state.incompleteSuites, [NEW]);
+});
+
+test("a fee contract that can't be read is unknown, not zero, and the site keeps its last figures", async () => {
+  const chain = new FakeChain([
+    suite(NEW, process.env.NEXT_PUBLIC_FEE_ROUTER_ADDRESS!, [token("0x0000000000000000000000000000000000000601", "0x0000000000000000000000000000000000000602")]),
+    suite(OLD.factory, OLD.feeRouter, []),
+  ]);
+  globalThis.fetch = chain.fetch as typeof fetch;
+  assert.ok((await readLaunchpadState("mainnet")).feeRouter);
+  chain.down = new Set([process.env.NEXT_PUBLIC_FEE_ROUTER_ADDRESS!]);
+  const state = await readLaunchpadState("mainnet");
+  assert.ok(state.tokens.length > 0);
+  assert.equal(state.feeRouter, null);
+  const kept = { tokens: [], blockNumber: "1", deployed: true, feeRouter: { totalFeesCollected: "5" } } as never;
+  assert.deepEqual(completeSnapshot({ ...(kept as object), feeRouter: null } as never, kept).feeRouter, { totalFeesCollected: "5" });
 });

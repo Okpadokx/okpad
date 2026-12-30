@@ -825,7 +825,9 @@ async function readSuiteState(chainKey: ChainKey, suite: ProtocolSuite): Promise
     else if (!attempted.has(key)) tokens.push(unreadRow(entry, launchpad));
   }
 
-  return { tokens, feeRouter: suite.legacy ? null : feeState, launchFee, count: tokenCount };
+  // Without the first read the totals are not zero but unknown.
+  const routerRead = read<Address>(2, feeRouterAbi, "mainToken") !== null;
+  return { tokens, feeRouter: suite.legacy || !routerRead ? null : feeState, launchFee, count: tokenCount };
 }
 
 export async function readTradeTape(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {

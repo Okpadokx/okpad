@@ -133,14 +133,20 @@ export function TokenView({
     if (!address || !latestToken.current) return;
     let cancelled = false;
     const row = latestToken.current;
-    void import("@/lib/dividends")
-      .then(({ resolveDividendPool }) => resolveDividendPool(chainKey, row))
-      .then((resolved) => {
-        if (!cancelled) setHolderDividends(resolved.enabled);
-      })
-      .catch(() => undefined);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = () =>
+      void import("@/lib/dividends")
+        .then(({ resolveDividendPool }) => resolveDividendPool(chainKey, row))
+        .then((resolved) => {
+          if (!cancelled) setHolderDividends(resolved.enabled);
+        })
+        .catch(() => {
+          if (!cancelled) retry = setTimeout(read, REFRESH_MS);
+        });
+    read();
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
   }, [address, chainKey]);
 

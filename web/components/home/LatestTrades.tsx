@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AddressLink } from "@/components/AddressLink";
 import { formatQuote, formatRelativeTime, shortAddr } from "@/lib/format";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
+import { isTradingContract } from "@/lib/tradingContracts";
 
 const MAX_ROWS = 6;
 
@@ -21,7 +22,7 @@ export function LatestTrades({ trades, tokens, explorer }: { trades: TradeTapeIt
       <ul className="mt-3 border-t border-line">
         {rows.slice(0, MAX_ROWS).map(({ trade, token }) => (
           <li
-            key={trade.txHash + trade.kind}
+            key={trade.txHash + trade.kind + token.address + trade.tokens}
             data-testid="trade-tape-row"
             className="grid min-w-0 grid-cols-[54px_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 border-b border-line py-2.5 text-[13px] sm:grid-cols-[62px_minmax(0,1fr)_auto_auto]"
           >
@@ -32,9 +33,11 @@ export function LatestTrades({ trades, tokens, explorer }: { trades: TradeTapeIt
               <Link href={`/token/${token.address}`} className="font-semibold text-ink hover:underline">
                 {token.symbol}
               </Link>{" "}
-              <span className="text-xs text-mute">
-                by <AddressLink address={trade.trader} className="tabular hover:text-ink" />
-              </span>
+              {isTradingContract(trade.trader) ? null : (
+                <span className="text-xs text-mute">
+                  by <AddressLink address={trade.trader} className="tabular hover:text-ink" />
+                </span>
+              )}
             </span>
             <span className="tabular shrink-0 font-semibold text-ink">
               {formatQuote(trade.okb, token.quoteDecimals)} {token.quoteSymbol}

@@ -18,7 +18,6 @@ import { NoProfile } from "@/components/profile/NoProfile";
 import { ProfileActivity } from "@/components/profile/ProfileActivity";
 import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
-import { plainActionError } from "@/lib/formErrors";
 import { contractsReady, mergeCollectTokens, visibleExploreTape, visibleExploreTokens } from "@/lib/config";
 import {
   emptyProfile,
@@ -36,6 +35,7 @@ import {
   collectPoolFees,
   combineQuoteFees,
   planCreatorClaims,
+  plainCollectError,
   preflightPoolFees,
 } from "@/lib/creatorClaims";
 import {
@@ -223,6 +223,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
     claimLock.current = true;
     setClaimBusy(true);
     note("Checking your fees…", "info");
+    let collected = 0;
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const client = getPublicClient(wallet.chainKey);
@@ -245,13 +246,14 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         const div = await resolveDividendPool(wallet.chainKey, token).catch(() => ({ enabled: false, pool: null, deployed: false }));
         if (div.enabled && div.deployed && div.pool) {
           try {
-            await syncDividendPoolRewards({
+            const synced = await syncDividendPoolRewards({
               chainKey: wallet.chainKey,
               walletClient: wallet.walletClient,
               account: wallet.account,
               pool: div.pool,
               onConfirm: (detail) => setClaimNote({ tone: "info", message: `Confirm collecting ${token.symbol} fees in your wallet.`, detail }),
             });
+            if (synced.txHash) collected += 1;
           } catch {
             continue;
           }
@@ -263,6 +265,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
           continue;
         }
         await collectPoolFees({ ...fees, onConfirm: (detail) => setClaimNote({ tone: "info", message: `Confirm collecting ${token.symbol} fees in your wallet.`, detail }) }, token);
+        collected += 1;
       }
       const [okbFees, quoteFees] = await Promise.all([
         readCreatorFees(wallet.chainKey, wallet.account),
@@ -277,9 +280,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         const result = claimResultNote(outcome, readFailed);
         note(result.message, result.tone);
       } else if (readFailed) {
-        note("Pool fees collected, but some fee balances could not be read. Try claiming again in a moment.", "error");
+        note((collected > 0 ? "Pool fees collected, but some" : "Some") + " fee balances could not be read. Try claiming again in a moment.", "error");
       } else {
-        note("Pool fees collected. No creator fees are claimable yet.");
+        note(collected > 0 ? "Pool fees collected. No creator fees are claimable yet." : "There are no fees to collect or claim yet.", collected > 0 ? "success" : "info");
       }
       try {
         await refreshClaimableQuotes(lastClaimBlock);
@@ -292,7 +295,7 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
         /* best-effort post-claim UI refresh */
       }
     } catch (err) {
-      note(plainActionError(err, "Collecting and claiming fees failed. Try again."), "error");
+      note(plainCollectError(err, collected, "Collecting and claiming fees failed. Try again."), "error");
     } finally {
       claimLock.current = false;
       setClaimBusy(false);

@@ -63,6 +63,13 @@ export async function collectPoolFees(ctx: FeeContext, token: { address: Address
   return hash;
 }
 
+/** Why a collect run stopped. Fees collected before that are safe, so it never says "Nothing was sent." then. */
+export function plainCollectError(error: unknown, collected: number, fallback: string): string {
+  const plain = plainActionError(error, fallback);
+  if (collected === 0) return plain;
+  return `Fees of ${collected} ${collected === 1 ? "token were" : "tokens were"} collected. For the next one: ${plain.replace(" Nothing was sent.", "")}`;
+}
+
 /** One claim transaction: a fee router's OKB balance (quote null) or one of its ERC-20 quote balances. */
 export type CreatorClaim = {
   suite: ProtocolSuite;

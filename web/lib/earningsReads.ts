@@ -87,6 +87,15 @@ export type DividendRead = {
   failed: boolean;
 };
 
+/** Whether each token's fees go to its holders, by lower-case address. Tokens that could not be read are left out. */
+export async function readPayingTokens(chainKey: ChainKey, tokens: readonly TokenRow[]): Promise<Map<string, boolean>> {
+  const found = await readAll(
+    chainKey,
+    tokens.map((t) => ({ target: findSuite(t.factory)?.dividendFactory || ZERO_ADDRESS, abi: holderDividendFactoryAbi as Abi, functionName: "poolOf", args: [t.address] })),
+  );
+  return new Map(tokens.flatMap((t, i) => (typeof found[i] === "string" ? [[t.address.toLowerCase(), dividendPoolFor(t, found[i] as string) !== null] as const] : [])));
+}
+
 export async function readWalletDividends(chainKey: ChainKey, tokens: readonly TokenRow[], account: Address): Promise<DividendRead> {
   const factories = tokens.map((t) => findSuite(t.factory)?.dividendFactory || ZERO_ADDRESS);
   const found = await readAll(chainKey, [
