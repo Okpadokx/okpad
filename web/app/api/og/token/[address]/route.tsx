@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { APP_DOMAIN, APP_NAME } from "@/lib/config";
 import type { BrandWarning } from "@/lib/brandWarning";
 import { withDeadline } from "@/lib/deadline";
-import { formatUsdCompact, pillAddr } from "@/lib/format";
+import { formatUsdCompact, pillAddr, quotePerToken } from "@/lib/format";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 import { addressFromPath } from "@/lib/tokenLookup";
 import { cleanDisplayText } from "@/lib/tokenText";
@@ -180,7 +180,7 @@ function DexValue({
 function renderTokenCard(token: TokenRow, warning: BrandWarning | undefined, plain = false) {
   const symbolText = token.symbol.startsWith("$") ? token.symbol : `$${token.symbol}`;
   const priceParts = splitUsdPrice(token.priceUsd);
-  const quotePriceParts = splitQuoteAmount(token.price, token.quoteDecimals, 6);
+  const quotePriceParts = splitDexNumber(quotePerToken(token), 6);
   const quoteMcParts = splitQuoteAmount(token.marketCap, token.quoteDecimals, 2);
   const usdMc = formatUsdCompact(token.marketCapUsd);
   const lpNftId = token.lpNftTokenId > 0n ? token.lpNftTokenId : token.positionId;

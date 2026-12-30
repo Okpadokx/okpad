@@ -15,7 +15,7 @@ import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi } from "..
 export const MULTICALL3 = "0xca11bde05977b3631167028862be2a173976ca11";
 const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
 
-export type FakeToken = { address: Address; pool: Address; creator: Address; symbol: string; createdAt: bigint };
+export type FakeToken = { address: Address; pool: Address; creator: Address; symbol: string; createdAt: bigint; quote?: Address; quoteDecimals?: number; sqrtPriceX96?: bigint; tokenIsToken0?: boolean };
 export type FakeSuite = {
   factory: Address;
   feeRouter: Address;
@@ -102,11 +102,11 @@ export class FakeChain {
                 pool: token.pool,
                 positionId: 1n,
                 startingMcOkb: 32n * 10n ** 18n,
-                tokenIsToken0: true,
-                quote: WOKB,
+                tokenIsToken0: token.tokenIsToken0 ?? true,
+                quote: token.quote ?? WOKB,
                 startingMc: 32n * 10n ** 18n,
                 extraTaxBps: 200,
-                quoteDecimals: 18,
+                quoteDecimals: token.quoteDecimals ?? 18,
               };
             }
             return REVERT;
@@ -132,7 +132,7 @@ export class FakeChain {
         if (token.pool.toLowerCase() === target) {
           return {
             abi: [...poolAbi, { type: "function", name: "liquidity", stateMutability: "view", inputs: [], outputs: [{ type: "uint128" }] }] as Abi,
-            handle: (name) => (name === "slot0" ? [2n ** 96n, 0, 0, 1, 1, 0, true] : name === "liquidity" ? 5n : REVERT),
+            handle: (name) => (name === "slot0" ? [token.sqrtPriceX96 ?? 2n ** 96n, 0, 0, 1, 1, 0, true] : name === "liquidity" ? 5n : REVERT),
           };
         }
       }

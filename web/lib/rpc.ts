@@ -421,6 +421,16 @@ export function priceFromSqrt(
   return (q192 * tokenScale) / priceX192;
 }
 
+/**
+ * What the whole supply is worth in raw units of the pair coin. Read from the pool price itself: one token
+ * of a USDC pair is worth about 3 raw units, so going through a whole number per token loses a third.
+ */
+export function marketCapFromSqrt(sqrtPriceX96: bigint, tokenIsToken0: boolean, totalSupply: bigint): bigint {
+  if (sqrtPriceX96 <= 0n) return 0n;
+  const priceX192 = sqrtPriceX96 * sqrtPriceX96;
+  return tokenIsToken0 ? (priceX192 * totalSupply) / 2n ** 192n : (totalSupply * 2n ** 192n) / priceX192;
+}
+
 export function humanQuotePrice(price: bigint, quoteDecimals = 18): number {
   if (quoteDecimals < 0) return 0;
   return Number(price) / 10 ** quoteDecimals;
@@ -690,7 +700,7 @@ async function readMarkets(client: PublicClient, launchpad: Address, infos: Disc
         tokenDecimals,
         totalSupply,
         price,
-        marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
+        marketCap: marketCapFromSqrt(slot0[0], info.tokenIsToken0, totalSupply),
         liquidity: readable(liquidityRow)
           ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
           : 0n,
@@ -922,12 +932,15 @@ export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): P
   return items.sort((a, b) => Number(a.blockNumber - b.blockNumber));
 }
 
-export function priceFromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
+/** Price of one token after a swap, in the pair coin with 18 decimals whatever its own decimals are. */
+export function price18FromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
+  const quoteDecimals = token.quoteDecimals ?? 18;
+  const extra = Math.max(0, 18 - quoteDecimals);
   if (swap.sqrtPriceX96 && swap.sqrtPriceX96 > 0n) {
-    return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, token.tokenDecimals ?? 18, token.quoteDecimals ?? 18);
+    return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, (token.tokenDecimals ?? 18) + extra, quoteDecimals);
   }
   if (swap.tokens === 0n) return 0n;
-  return (swap.okb * 10n ** 18n) / swap.tokens;
+  return (swap.okb * 10n ** BigInt((token.tokenDecimals ?? 18) + extra)) / swap.tokens;
 }
 
 export function protocolStatsFrom(tokens: TokenRow[], feeRouter: FeeRouterState | null, swaps: TradeTapeItem[]): ProtocolStats {

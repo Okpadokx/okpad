@@ -46,13 +46,20 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
-type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string };
+type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string; marketCap?: bigint; totalSupply?: bigint; tokenDecimals?: number };
+
+/** One token in the pair's coin. `price` alone is a whole number of raw units, which is too coarse for USDC or BTC pairs. */
+export function quotePerToken(token: Pick<Priced, "price" | "quoteDecimals" | "marketCap" | "totalSupply" | "tokenDecimals">): number {
+  if (!token.marketCap || !token.totalSupply) return Number(token.price) / 10 ** token.quoteDecimals;
+  return Number(token.marketCap) / 10 ** token.quoteDecimals / (Number(token.totalSupply) / 10 ** (token.tokenDecimals ?? 18));
+}
 
 /** Price of one token in dollars, or in the pair's own asset when no dollar price is known. A live token never costs $0. */
 export function tokenPriceText(token: Priced): string {
   if (token.priceUsd > 0) return formatUsdPrice(token.priceUsd);
-  if (token.price <= 0n) return "No price yet";
-  return `${formatDexNumber(Number(token.price) / 10 ** token.quoteDecimals, 4)} ${token.quoteSymbol}`;
+  const price = quotePerToken(token);
+  if (!(price > 0)) return "No price yet";
+  return `${formatDexNumber(price, 4)} ${token.quoteSymbol}`;
 }
 
 /** Dollars traded. With trades but no dollar price the amount is unknown, which is not the same as zero. */

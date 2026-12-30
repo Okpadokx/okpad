@@ -332,6 +332,7 @@ export function TokenView({
               timeframe={timeframe}
               onTimeframeChange={setTimeframe}
               loading={marketLoading}
+              quoteSymbol={token.quoteSymbol}
             />
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
               <div className="grid min-w-0 gap-6 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
