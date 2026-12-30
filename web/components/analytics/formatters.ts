@@ -3,6 +3,7 @@ import type {
   ChartMetric,
   ChartRange,
   DailyMetricPoint,
+  MetricsResponse,
   MetricsTotals,
 } from "./types.ts";
 
@@ -51,6 +52,70 @@ export function filterDailyByRange(daily: DailyMetricPoint[], range: ChartRange)
   const days = range === "7d" ? 7 : range === "30d" ? 30 : 90;
   if (daily.length <= days) return daily;
   return daily.slice(-days);
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The API lists only days when something happened. This adds the quiet days in between, and up to
+ * today, so bars sit at their real distance from each other.
+ */
+export function fillQuietDays(daily: DailyMetricPoint[], updatedAt: string): DailyMetricPoint[] {
+  const first = Date.parse((daily[0]?.date ?? "") + "T00:00:00Z");
+  const last = Date.parse((daily[daily.length - 1]?.date ?? "") + "T00:00:00Z");
+  if (!Number.isFinite(first) || !Number.isFinite(last)) return daily;
+  const today = Date.parse(updatedAt.slice(0, 10) + "T00:00:00Z");
+  const end = Number.isFinite(today) ? Math.max(last, today) : last;
+  if ((end - first) / DAY_MS > 3_650) return daily;
+  const byDate = new Map(daily.map((point) => [point.date, point]));
+  const days: DailyMetricPoint[] = [];
+  for (let at = first; at <= end; at += DAY_MS) {
+    const date = new Date(at).toISOString().slice(0, 10);
+    days.push(
+      byDate.get(date) ?? {
+        date,
+        volumeUsd: 0,
+        feesUsd: 0,
+        treasuryUsd: 0,
+        buybackUsd: 0,
+        creatorUsd: 0,
+        holderUsd: 0,
+        launches: 0,
+        launchFeesUsd: 0,
+      },
+    );
+  }
+  return days;
+}
+
+/** Round numbers for the value axis, from 0 up to at least `max`. */
+export function axisTicks(max: number, wholeOnly = false): number[] {
+  if (!(max > 0) || !Number.isFinite(max)) return [0];
+  const rough = max / 3;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  let step = [1, 2, 5, 10].map((n) => n * power).find((n) => n >= rough) ?? rough;
+  if (wholeOnly) step = Math.max(1, Math.ceil(step));
+  const count = Math.ceil(max / step - 1e-9);
+  return Array.from({ length: count + 1 }, (_, i) => Number((i * step).toPrecision(12)));
+}
+
+/** Axis labels: short, and without needless cents. */
+export function formatAxisUsd(value: number): string {
+  if (value === 0) return "$0";
+  if (value >= 1_000_000) return `$${Number((value / 1_000_000).toFixed(2))}M`;
+  if (value >= 10_000) return `$${Number((value / 1_000).toFixed(1))}K`;
+  return `$${value.toLocaleString("en-US", { maximumFractionDigits: value < 1 ? 4 : 2 })}`;
+}
+
+/** Adds dollar amounts, ignoring ones that have no price. Null when none has a price. */
+export function sumUsd(...values: (number | null | undefined)[]): number | null {
+  const known = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  return known.length === 0 ? null : known.reduce((sum, v) => sum + v, 0);
+}
+
+export function hasActivity(data: Pick<MetricsResponse, "totals" | "daily">): boolean {
+  const { launches, trades, volumeUsd, feesUsd } = data.totals;
+  return launches > 0 || trades > 0 || (volumeUsd ?? 0) > 0 || (feesUsd ?? 0) > 0;
 }
 
 export function formatUsdMetric(value: number | null | undefined, compact = false): string {

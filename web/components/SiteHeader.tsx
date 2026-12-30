@@ -1,113 +1,121 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { APP_NAME } from "@/lib/config";
 import { useWalletSession } from "@/components/WalletSession";
 import { WalletControls } from "@/components/WalletControls";
 import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
+import { SitePhoneNav } from "@/components/SitePhoneNav";
 
 const APP_NAV = [
   { href: "/?tab=explore", label: "Explore" },
   { href: "/?tab=launch", label: "Launch" },
   { href: "/?tab=trade", label: "Trade" },
   { href: "/?tab=earn", label: "Earn" },
+  { href: "/?tab=burn", label: "Burn" },
 ] as const;
 
 const MORE_NAV = [
   { href: "/analytics", label: "Analytics" },
   { href: "/leaderboard", label: "Leaderboard" },
-  { href: "/referrals", label: "Referrals" },
 ] as const;
 
-const quickLink = "shrink-0 rounded px-2 py-1.5 transition-colors hover:text-ink";
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 
 /**
- * Header for every page except the home app. The top row only holds what always fits next to the
- * wallet button; below the lg breakpoint the other links move to a second row.
+ * Header for every page except the home app. It has the same items, order and breakpoints as the
+ * header in LaunchApp, with links in place of tab buttons. Change both together.
  */
 export function SiteHeader({
-  title,
   phoneBar = false,
 }: {
+  /** Name of the page. Not shown; kept so pages can say which one they are. */
   title?: string;
-  /** The page already shows the app sections in a bar at the bottom on phones. */
+  /** The page brings its own bar at the bottom on phones, as the token page does. */
   phoneBar?: boolean;
 }) {
   const wallet = useWalletSession();
+  const pathname = usePathname();
   const wrongNetwork = Boolean(wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196);
+  const current = (href: string) => (pathname === href ? ("page" as const) : undefined);
+  const tone = (href: string) => (pathname === href ? "font-medium text-ink" : "text-mute hover:text-ink");
+  const onDocs = pathname === "/docs";
+  // The docs open in their own tab so a launch in progress is not lost. On the docs page the link stays here.
+  const docsTab = onDocs ? {} : { target: "_blank", rel: "noopener noreferrer" };
   return (
-    <header className="sticky top-0 z-30 glass-bar border-b">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
-        <div className="flex shrink-0 items-center gap-2">
-          <Link href="/" className="flex items-center gap-2 font-display text-sm font-semibold tracking-tight">
-            <BrandMark size={26} />
+    <>
+      <header className="sticky top-0 z-30 glass-bar border-b">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
+          <Link href="/" className={`flex shrink-0 items-center gap-2 rounded font-display text-sm font-semibold tracking-tight ${focus}`}>
+            <BrandMark size={28} />
             {APP_NAME}
           </Link>
-          {title ? <span className="hidden truncate text-xs text-mute sm:inline md:hidden">{title}</span> : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <CommandJump trigger={false} />
-          <nav className="hidden items-center gap-0.5 md:flex" aria-label="App sections" data-testid="site-nav">
+          <nav
+            className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto"
+            aria-label="App sections"
+            data-testid="site-nav"
+          >
             {APP_NAV.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="rounded-lg px-2.5 py-1.5 text-sm text-mute transition-colors hover:text-ink md:px-3"
+                className={`rounded-lg px-2.5 py-1.5 text-sm text-mute transition-colors hover:bg-white/[0.04] hover:text-ink md:px-3 ${focus}`}
               >
                 {item.label}
               </Link>
             ))}
           </nav>
-          <nav className="hidden items-center lg:flex" aria-label="More pages">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             {MORE_NAV.map((item) => (
-              <Link key={item.href} href={item.href} className="rounded-lg px-2 py-1.5 text-sm text-mute transition-colors hover:text-ink">
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={current(item.href)}
+                className={`hidden rounded-lg px-2 py-1.5 text-sm transition-colors lg:inline-flex ${tone(item.href)} ${focus}`}
+              >
                 {item.label}
               </Link>
             ))}
             <Link
               href="/docs"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Docs (opens in a new tab)"
-              className="rounded-lg px-2 py-1.5 text-sm text-mute transition-colors hover:text-ink"
+              {...docsTab}
+              aria-current={current("/docs")}
+              aria-label={onDocs ? undefined : "Docs (opens in a new tab)"}
+              className={`hidden rounded-lg px-2 py-1.5 text-sm transition-colors lg:inline-flex ${tone("/docs")} ${focus}`}
             >
-              Docs ↗
+              {onDocs ? "Docs" : "Docs ↗"}
             </Link>
-          </nav>
-          <ProfileButton />
-          <WalletControls />
+            <ProfileButton />
+            <WalletControls />
+          </div>
         </div>
-      </div>
-      {wrongNetwork ? (
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-sell sm:px-4" role="status">
-          Switch back to X Layer 196.
-          <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => wallet.switchMainnet()}>
-            Switch to 196
-          </button>
-        </div>
-      ) : null}
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs text-mute sm:px-3 lg:hidden">
-        <div className="flex flex-wrap gap-x-1 md:hidden" aria-label="Quick links">
-          {(phoneBar ? [] : APP_NAV).map((item) => (
-            <Link key={item.href} href={item.href} className={quickLink + " text-ink"} data-testid="site-nav-mobile">
+        <CommandJump trigger={false} />
+        {wrongNetwork ? (
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-sell sm:px-4" role="status">
+            Switch back to X Layer 196.
+            <button className={`rounded border border-line px-2 py-0.5 text-xs text-ink ${focus}`} onClick={() => wallet.switchMainnet()}>
+              Switch to 196
+            </button>
+          </div>
+        ) : null}
+        <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs sm:px-3 lg:hidden" aria-label="Quick links">
+          <Link href="/?tab=burn" className={`rounded px-2 py-1.5 text-mute hover:text-ink md:hidden ${focus}`}>
+            Burn
+          </Link>
+          {MORE_NAV.map((item) => (
+            <Link key={item.href} href={item.href} aria-current={current(item.href)} className={`rounded px-2 py-1.5 ${tone(item.href)} ${focus}`}>
               {item.label}
             </Link>
           ))}
-          <Link href="/?tab=burn" className={quickLink}>
-            Burn
+          <Link href="/docs" {...docsTab} aria-current={current("/docs")} className={`rounded px-2 py-1.5 ${tone("/docs")} ${focus}`}>
+            Docs {onDocs ? null : <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>}
           </Link>
-        </div>
-        {MORE_NAV.map((item) => (
-          <Link key={item.href} href={item.href} className={quickLink}>
-            {item.label}
-          </Link>
-        ))}
-        <Link href="/docs" target="_blank" rel="noopener noreferrer" className={quickLink}>
-          Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
-        </Link>
-      </div>
-    </header>
+        </nav>
+      </header>
+      {phoneBar ? null : <SitePhoneNav />}
+    </>
   );
 }

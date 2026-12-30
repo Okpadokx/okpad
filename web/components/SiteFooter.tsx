@@ -3,20 +3,38 @@ import { BrandMark } from "@/components/BrandMark";
 import { GithubMark } from "@/components/GithubStarButton";
 import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
 
-const EXPLORER_URL = "https://www.oklink.com/xlayer/address/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529";
-const SECURITY_URL = `${APP_GITHUB_URL}/actions/workflows/security.yml`;
+const SECURITY_URL = `${APP_GITHUB_URL}/blob/main/SECURITY.md`;
 
-const PROTOCOL_LINKS = [
-  { label: "Docs", href: "/docs", internal: true },
-  { label: "Builders", href: APP_GITHUB_URL, internal: false },
-  { label: "Explorer", href: EXPLORER_URL, internal: false },
-  { label: "Security", href: SECURITY_URL, internal: false },
-] as const;
+type FooterLink = { label: string; href: string; external?: boolean };
 
-const LEGAL_LINKS = [
-  { label: "Terms", href: "/terms" },
-  { label: "Privacy", href: "/privacy" },
-] as const;
+const GROUPS: { title: string; links: FooterLink[] }[] = [
+  {
+    title: "OKPad",
+    links: [
+      { label: "Explore tokens", href: "/?tab=explore" },
+      { label: "Launch a token", href: "/?tab=launch" },
+      { label: "Analytics", href: "/analytics" },
+      { label: "Leaderboard", href: "/leaderboard" },
+      { label: "Referrals (not active yet)", href: "/referrals" },
+    ],
+  },
+  {
+    title: "Learn",
+    links: [
+      { label: "Docs", href: "/docs" },
+      { label: "Contract addresses", href: "/docs#mainnet-contracts" },
+      { label: "Source code", href: APP_GITHUB_URL, external: true },
+      { label: "Report a security bug", href: SECURITY_URL, external: true },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { label: "Terms", href: "/terms" },
+      { label: "Privacy", href: "/privacy" },
+    ],
+  },
+];
 
 function XMark({ size = 16 }: { size?: number }) {
   return (
@@ -34,11 +52,11 @@ function ExternalArrow() {
   );
 }
 
-const rowLink =
-  "group inline-flex items-center rounded-md py-1.5 text-sm text-mute transition-colors hover:text-ink focus-visible:outline-none focus-visible:text-cta";
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 
-const iconButton =
-  "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-mute transition-colors hover:border-cta hover:text-cta focus-visible:outline-none focus-visible:border-cta focus-visible:text-cta";
+const rowLink = `group inline-flex items-center rounded py-1.5 text-sm text-mute transition-colors hover:text-ink ${focus}`;
+
+const iconButton = `inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-mute transition-colors hover:border-cta hover:text-cta ${focus}`;
 
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
   return (
@@ -46,17 +64,14 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
       className={`mt-10 border-t border-line bg-[#0C1017] ${padded ? "pb-28 md:pb-0" : ""}`}
       data-testid="site-footer"
     >
-      <div className="h-px w-full bg-gradient-to-r from-transparent via-cta/40 to-transparent" aria-hidden="true" />
       <div className="mx-auto max-w-6xl px-3 sm:px-4">
-        <div className="grid gap-8 py-8 sm:grid-cols-2 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)] md:gap-10 md:py-10">
-          <div className="min-w-0 sm:col-span-2 md:col-span-1">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 py-8 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] md:gap-10 md:py-10">
+          <div className="col-span-2 min-w-0 md:col-span-1">
             <div className="flex items-center gap-2.5">
               <BrandMark size={30} />
               <span className="font-display text-base font-semibold tracking-tight text-ink">{APP_NAME}</span>
-              <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-mute">
-                X Layer
-              </span>
             </div>
+            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-mute">Launch and trade tokens on X Layer.</p>
             <div className="mt-4 flex items-center gap-2">
               <a
                 href={APP_X_URL}
@@ -81,48 +96,40 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
             </div>
           </div>
 
-          <nav aria-label="Protocol" className="min-w-0">
-            <p className="border-b border-line pb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-mute">Protocol</p>
-            <ul className="mt-2 flex flex-col">
-              {PROTOCOL_LINKS.map((item) => (
-                <li key={item.label}>
-                  {item.internal ? (
-                    <Link href={item.href} target="_blank" rel="noopener noreferrer" className={rowLink}>
-                      <span>{item.label}</span>
-                      <ExternalArrow />
-                    </Link>
-                  ) : (
-                    <a href={item.href} target="_blank" rel="noopener noreferrer" className={rowLink}>
-                      <span>{item.label}</span>
-                      <ExternalArrow />
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <nav aria-label="Legal" className="min-w-0">
-            <p className="border-b border-line pb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-mute">Legal</p>
-            <ul className="mt-2 flex flex-col">
-              {LEGAL_LINKS.map((item) => (
-                <li key={item.label}>
-                  <Link href={item.href} className={rowLink}>
-                    <span>{item.label}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          {GROUPS.map((group) => (
+            <nav key={group.title} aria-label={group.title} className="min-w-0">
+              <p className="text-sm font-semibold text-ink">{group.title}</p>
+              <ul className="mt-2 flex flex-col">
+                {group.links.map((item) => (
+                  <li key={item.label}>
+                    {item.external ? (
+                      <a href={item.href} target="_blank" rel="noopener noreferrer" className={rowLink}>
+                        {item.label}
+                        <ExternalArrow />
+                      </a>
+                    ) : item.href.startsWith("/?") ? (
+                      // A full page load: on the home page itself, a client link would not switch the tab.
+                      <a href={item.href} className={rowLink}>
+                        {item.label}
+                      </a>
+                    ) : (
+                      <Link href={item.href} className={rowLink}>
+                        {item.label}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
         </div>
 
         <div className="flex flex-col gap-2 border-t border-line py-5 text-xs leading-5 text-mute md:flex-row md:items-start md:justify-between md:gap-8">
           <p className="max-w-3xl">
-            © 2026 OKPad. Non-custodial software interface for X Layer. OKPad does not custody funds, execute
-            transactions on your behalf, or provide financial, legal, or tax advice. Tokens are created by third parties
-            and carry high risk.
+            © 2026 OKPad. OKPad never holds your funds or signs for you, and nothing here is
+            financial, legal or tax advice. Anyone can launch a token, OKPad does not review them, and you can lose
+            everything you put in.
           </p>
-          <p className="shrink-0 font-mono text-[11px] tracking-wide text-mute/80">okpad.family</p>
         </div>
       </div>
     </footer>

@@ -51,6 +51,13 @@ body > * {
   z-index: 1;
 }
 
+/* Room for the phone bar that SiteHeader adds, so it never covers the end of a page. */
+@media (max-width: 767px) {
+  body:has([data-site-phone-nav]) {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 .tabular {
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
