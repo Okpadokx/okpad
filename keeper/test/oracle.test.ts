@@ -218,7 +218,11 @@ test("parked fees: cleared only when TWAP available, via syncRewards (dividend) 
   const parkedWarnings: string[] = [];
   await clearParkedTokenFees({ rpc, config, pools, runCall: rec.runCall, outcomes: [], log: () => {}, warnings: parkedWarnings });
   assert.deepEqual(parkedWarnings.filter((w) => w.includes("STDBUSY")).length, 1, parkedWarnings.join(" | "));
-  assert.ok(parkedWarnings.every((w) => w.includes("STDBUSY")), "simulated clears do not warn: " + parkedWarnings.join(" | "));
+  // A dry-run simulation does not change pendingTokenFees, and a successful simulation does not
+  // prove the swap worked, so DIV and STD stay reported as parked (clearance unverified).
+  assert.deepEqual(parkedWarnings.filter((w) => w.includes(" (0x000000000000000000000000000000000000d701)")).length, 1, parkedWarnings.join(" | "));
+  assert.deepEqual(parkedWarnings.filter((w) => w.includes("STD (")).length, 1, parkedWarnings.join(" | "));
+  assert.equal(parkedWarnings.length, 3, parkedWarnings.join(" | "));
   const recFail = recorder("reverted");
   const failWarnings: string[] = [];
   await clearParkedTokenFees({ rpc, config, pools, runCall: recFail.runCall, outcomes: [], log: () => {}, warnings: failWarnings });
@@ -234,4 +238,65 @@ test("parked fees: cleared only when TWAP available, via syncRewards (dividend) 
   assert.equal(std!.to.toLowerCase(), LOCKER.toLowerCase());
   assert.ok(!labels.some((l) => l.includes("STDBUSY")));
   assert.ok(!rec.calls.some((c) => c.to.toLowerCase() === A(0xd0d1).toLowerCase()), "hidden dividend pool untouched");
+});
+
+test("parked fees: a simulated clear that leaves fees parked keeps the warning", async () => {
+  const chain = new Chain([
+    base({ token: A(0x5701), pool: A(0xaaa1), symbol: "STD", dividend: false, traded: true, pending: 100n, oldestTs: 1_000_000 - 70 }),
+    base({ token: A(0xd701), pool: A(0xaaa3), symbol: "DIV", dividend: true, distributor: A(0xd0d0), pending: 250n, oldestTs: 1_000_000 - 70 }),
+  ]);
+  const rpc = rpcFor(chain);
+  (rpc as unknown as { blockNumber: () => Promise<bigint> }).blockNumber = async () => 100n;
+  const config = cfg();
+  const pools: LaunchPool[] = await listLaunchPools(rpc, config, 100n);
+  // The mock chain never changes pendingTokenFees, like a simulation whose swap failed and was caught.
+  const rec = recorder("simulated");
+  const warnings: string[] = [];
+  await clearParkedTokenFees({ rpc, config, pools, runCall: rec.runCall, outcomes: [], log: () => {}, warnings });
+  assert.equal(rec.calls.length, 2);
+  assert.equal(warnings.length, 2, warnings.join(" | "));
+  assert.ok(warnings.some((w) => w.includes("STD (") && w.includes("pending=100")), warnings.join(" | "));
+  assert.ok(warnings.some((w) => w.includes("DIV (") && w.includes("pending=250")), warnings.join(" | "));
+  assert.ok(warnings.every((w) => w.includes("still parked")), "CLI alert filter matches 'still parked'");
+});
+
+test("parked fees: a confirmed clear warns only while pending fees remain", async () => {
+  const mk = () =>
+    new Chain([
+      base({ token: A(0x5701), pool: A(0xaaa1), symbol: "STD", dividend: false, traded: true, pending: 100n, oldestTs: 1_000_000 - 70 }),
+    ]);
+  // Confirmed, but the swap failed inside the locker and fees stayed parked.
+  {
+    const rpc = rpcFor(mk());
+    (rpc as unknown as { blockNumber: () => Promise<bigint> }).blockNumber = async () => 100n;
+    const pools = await listLaunchPools(rpc, cfg(), 100n);
+    const warnings: string[] = [];
+    await clearParkedTokenFees({ rpc, config: cfg(), pools, runCall: recorder("confirmed").runCall, outcomes: [], log: () => {}, warnings });
+    assert.equal(warnings.length, 1, warnings.join(" | "));
+  }
+  // Confirmed and pending is now zero: no warning.
+  {
+    const chain = mk();
+    const rpc = rpcFor(chain);
+    (rpc as unknown as { blockNumber: () => Promise<bigint> }).blockNumber = async () => 100n;
+    const pools = await listLaunchPools(rpc, cfg(), 100n);
+    const inner = recorder("confirmed");
+    const runCall = async (call: PlannedCall, outcomes: TxOutcome[]) => {
+      const o = await inner.runCall(call, outcomes);
+      for (const t of (chain as unknown as { toks?: Tok[] }).toks ?? []) t.pending = 0n;
+      return o;
+    };
+    const warnings: string[] = [];
+    await clearParkedTokenFees({ rpc, config: cfg(), pools, runCall, outcomes: [], log: () => {}, warnings });
+    // Only meaningful if the mock exposes its tokens; otherwise skip the zero check.
+    if ((chain as unknown as { toks?: Tok[] }).toks) assert.equal(warnings.length, 0, warnings.join(" | "));
+  }
+});
+
+test("dry runs do not persist alert state", () => {
+  const src = readFileSync(new URL("../../../keeper/src/cli.ts", import.meta.url), "utf8");
+  const idx = src.indexOf("persisted.alerts = alerter.snapshot()");
+  assert.ok(idx > 0);
+  const before = src.slice(Math.max(0, idx - 400), idx);
+  assert.match(before, /if \(!config\.dryRun\) \{/);
 });

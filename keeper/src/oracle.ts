@@ -272,11 +272,19 @@ export async function clearParkedTokenFees(p: {
           outcomes,
         );
       }
-      // Dry-run only simulates, so pending cannot change there; judge by the simulation result instead.
-      const simulatedOk = clearOut?.status === "simulated";
-      const after = simulatedOk ? 0n : await pendingFees(rpc, config, lp.token, "latest");
-      if (!simulatedOk && after > 0n) {
-        const why = clearOut === null ? "clearing deferred" : `clearing ${clearOut.status}`;
+      // A successful simulation does not prove the fees were cleared: LpLocker catches a failed
+      // token-fee swap and restores pendingTokenFees without reverting. A dry run changes no
+      // state, so pending stays as it was and the warning is kept (clearance unverified).
+      // After a live attempt, read pending again and warn unless it is zero.
+      const simulated = clearOut?.status === "simulated";
+      const after = await pendingFees(rpc, config, lp.token, "latest");
+      if (after > 0n) {
+        const why =
+          clearOut === null
+            ? "clearing deferred"
+            : simulated
+              ? "clearing simulated only, clearance unverified"
+              : `clearing ${clearOut.status}`;
         const msg = `parked token fees still parked for ${lp.symbol} (${lp.token}) after clearing attempt (${why}, pending=${after})`;
         log(msg);
         warnings.push(msg);
