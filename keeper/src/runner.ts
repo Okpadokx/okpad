@@ -35,6 +35,7 @@ import {
   type MultiScanTarget,
 } from "./holders.js";
 import { estimateUncollectedLpFees } from "./lpfees.js";
+import { clearParkedTokenFees, growPoolOracles, listLaunchPools, type LaunchPool } from "./oracle.js";
 import type { RpcClient } from "./rpc.js";
 import {
   activeBuybackBackoff,
@@ -104,6 +105,10 @@ export interface RunReport {
   standardCollectionOutcomes: TxOutcome[];
   treasuryOutcomes: TxOutcome[];
   buybackOutcomes: TxOutcome[];
+  /** Pool observation-cardinality growth transactions (review item 3). */
+  oracleOutcomes: TxOutcome[];
+  /** Parked pendingTokenFees clearing transactions (review item 3). */
+  parkedFeeOutcomes: TxOutcome[];
   priceSources: Record<string, { source: PriceSourceKind; liveUsd?: number; staticUsd?: number | null }>;
   deferred: { label: string; reason: string }[];
   gasUsed: string;
@@ -167,6 +172,8 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   const standardCollectionOutcomes: TxOutcome[] = [];
   const treasuryOutcomes: TxOutcome[] = [];
   const buybackOutcomes: TxOutcome[] = [];
+  const oracleOutcomes: TxOutcome[] = [];
+  const parkedFeeOutcomes: TxOutcome[] = [];
   const deadlineMs = Date.now() + config.runTimeBudgetMs;
 
   const chainId = await rpc.chainId();
@@ -192,6 +199,8 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     standardCollectionOutcomes,
     treasuryOutcomes,
     buybackOutcomes,
+    oracleOutcomes,
+    parkedFeeOutcomes,
     priceSources: {},
     deferred,
     gasUsed: "0",
@@ -205,7 +214,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   }
   if (!config.dryRun) {
     if (!config.privateKey) throw new Error("Live execution requires OKPAD_KEEPER_PRIVATE_KEY");
-    if (keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
+    if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
       report.aborted = `keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap ${formatEther(config.maxKeeperBalanceWei)} OKB; keep only gas money on the keeper`;
       return report;
     }
@@ -218,7 +227,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         `keeper balance ${formatEther(keeperBalance)} OKB below refill threshold ${formatEther(config.lowBalanceWarningWei)} OKB; refill soon`,
       );
     }
-  } else if (keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
+  } else if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
     warnings.push(`keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap`);
   }
 
@@ -373,6 +382,23 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
       } catch (error) {
         const msg = `multi-address PayoutFailed log scan failed: ${errMsg(error)}`;
         errors.push(msg);
+        log(msg);
+      }
+    }
+
+    // Phase B2: Grow pool observation cardinality on active tokens before fees can park (isolated)
+    let launchPools: LaunchPool[] = [];
+    try {
+      launchPools = await listLaunchPools(rpc, config, snapshot);
+    } catch (error) {
+      warnings.push(`launch pool listing failed: ${errMsg(error)}`);
+    }
+    if (config.growPoolOracles && launchPools.length > 0) {
+      try {
+        await growPoolOracles({ rpc, config, snapshot, pools: launchPools, runCall, outcomes: oracleOutcomes, log });
+      } catch (error) {
+        const msg = `oracle growth phase failed: ${errMsg(error)}`;
+        warnings.push(msg);
         log(msg);
       }
     }
@@ -552,6 +578,17 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         if (collected) anyFeeCollectionConfirmed = true;
       } catch (error) {
         const msg = `standard-token collection phase failed: ${errMsg(error)}`;
+        warnings.push(msg);
+        log(msg);
+      }
+    }
+
+    // Phase D2: Clear parked pendingTokenFees once the TWAP is available (isolated)
+    if (config.clearParkedFees && launchPools.length > 0) {
+      try {
+        await clearParkedTokenFees({ rpc, config, pools: launchPools, runCall, outcomes: parkedFeeOutcomes, log, warnings });
+      } catch (error) {
+        const msg = `parked-fee clearing phase failed: ${errMsg(error)}`;
         warnings.push(msg);
         log(msg);
       }

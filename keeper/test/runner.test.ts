@@ -286,13 +286,25 @@ test("round is not closed before the on-chain earliest close time", async () => 
   assert.ok(report.tokens[0]!.notes.some((n) => n.includes("minimum round length")));
 });
 
-test("live mode refuses a keeper balance above the low-balance cap and never broadcasts", async () => {
+test("live mode refuses a keeper balance above an explicit KEEPER_MAX_BALANCE_WEI cap and never broadcasts", async () => {
+  const chain = new FakeChain();
+  chain.keeperBalance = 10n ** 18n; // 1 OKB
+  const s = setup(
+    chain,
+    { OKPAD_KEEPER_PRIVATE_KEY: "0x" + "01".repeat(32), KEEPER_MAX_BALANCE_WEI: "20000000000000000" },
+    true,
+  );
+  const report = await runOnce({ ...s });
+  assert.match(report.aborted ?? "", /low-balance cap/);
+  assert.equal(chain.broadcasts, 0);
+});
+
+test("live mode allows large keeper balances by default when KEEPER_MAX_BALANCE_WEI is unset", async () => {
   const chain = new FakeChain();
   chain.keeperBalance = 10n ** 18n; // 1 OKB
   const s = setup(chain, { OKPAD_KEEPER_PRIVATE_KEY: "0x" + "01".repeat(32) }, true);
   const report = await runOnce({ ...s });
-  assert.match(report.aborted ?? "", /low-balance cap/);
-  assert.equal(chain.broadcasts, 0);
+  assert.equal(report.aborted, undefined);
 });
 
 test("live mode without a key fails before doing anything", async () => {

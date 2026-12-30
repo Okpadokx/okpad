@@ -14,6 +14,11 @@ export interface FailedPayoutScanState {
   users: Record<string, 1>;
 }
 
+export interface AlertPersistenceState {
+  consecutiveFailures: number;
+  active: Record<string, number>;
+}
+
 export interface TokenBackoffState {
   consecutiveErrors: number;
   nextRetryAt: string;
@@ -28,6 +33,7 @@ export interface KeeperState {
   failedPayouts?: Record<string, FailedPayoutScanState>;
   tokenBackoff?: Record<string, TokenBackoffState>;
   buybackBackoff?: Record<string, TokenBackoffState>;
+  alerts?: AlertPersistenceState;
   lastRunAt: string | null;
   runs: number;
 }

@@ -24,7 +24,11 @@ jobs:
   run-keeper:
     name: Run OKPad Dividend Keeper (X Layer 196)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Two sequential deployment runs after a later deployment exists; one run today.
+    timeout-minutes: 20
+    # Keeper key lives in the "keeper" environment, restricted to the main branch.
+    # The repository secret of the same name is kept until this workflow reaches main.
+    environment: keeper
     steps:
       - name: Check keeper secret
         id: guard
@@ -72,12 +76,19 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash ./scripts/sync-state-branch.sh pull keeper-data/state.json keeper-state
 
+      # Runs V1.5 only while deployments/xlayer-196.json has no previousV1_5 record (same command,
+      # environment and state file as before). Once the manifest records V1.5 as previousV1_5 and a
+      # later deployment as current, V1.5 runs first with keeper-data/state.json, then the later
+      # deployment with its own keeper-data/state-v<version>.json. Never in parallel: same key and nonce.
       # OKPAD_KEEPER_PRIVATE_KEY is isolated to this step; GITHUB_TOKEN is NOT in env here.
+
       - name: Run keeper (single tick)
         if: steps.guard.outputs.should_run == 'true'
         working-directory: keeper
         env:
           OKPAD_KEEPER_PRIVATE_KEY: ${{ secrets.OKPAD_KEEPER_PRIVATE_KEY }}
+          KEEPER_ALERT_WEBHOOK_URL: ${{ secrets.KEEPER_ALERT_WEBHOOK_URL }}
+          KEEPER_HEARTBEAT_URL: ${{ secrets.KEEPER_HEARTBEAT_URL }}
           KEEPER_DEPLOYMENT_PATH: ../deployments/xlayer-196.json
           KEEPER_STATE_PATH: keeper-data/state.json
           KEEPER_FACTORY: ${{ vars.KEEPER_FACTORY }}
@@ -103,9 +114,9 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run == true }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
-            node dist/cli.js run --once
+            node dist/deployments.js run --once
           else
-            node dist/cli.js run --once --execute
+            node dist/deployments.js run --once --execute
           fi
 
       - name: Save durable state to keeper-state branch
