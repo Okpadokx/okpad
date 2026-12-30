@@ -340,7 +340,7 @@ const MAX_SINGLE_CALLS = 24;
 type MulticallRow = { success: boolean; returnData: `0x${string}` };
 
 /** True when the node did not answer at all. Asking again in smaller pieces would only multiply the load. */
-function nodeUnreachable(error: unknown): boolean {
+export function nodeUnreachable(error: unknown): boolean {
   let current: unknown = error;
   for (let depth = 0; current && depth < 8; depth += 1) {
     const { name, status, cause } = current as { name?: string; status?: number; cause?: unknown };
@@ -350,6 +350,16 @@ function nodeUnreachable(error: unknown): boolean {
     current = cause;
   }
   return false;
+}
+
+/** Extra requests per minute for asking again in smaller pieces, so a node that answers nonsense gets no flood. */
+const EXTRA_READS_PER_MINUTE = 1_000;
+let extraReads = { from: 0, count: 0 };
+export function allowExtraReads(count: number): boolean {
+  if (Date.now() - extraReads.from >= 60_000) extraReads = { from: Date.now(), count: 0 };
+  if (extraReads.count + count > EXTRA_READS_PER_MINUTE) return false;
+  extraReads.count += count;
+  return true;
 }
 
 /** Reads many contracts in bounded pieces. A call that could not be read comes back as unsuccessful. */
@@ -374,7 +384,7 @@ export async function multicall(
       ...blockOpt,
     });
   } catch (error) {
-    if (nodeUnreachable(error)) return calls.map(() => ({ success: false, returnData: "0x" as const }));
+    if (nodeUnreachable(error) || !allowExtraReads(calls.length > MAX_SINGLE_CALLS ? 2 : calls.length)) return calls.map(() => ({ success: false, returnData: "0x" as const }));
     if (calls.length > MAX_SINGLE_CALLS) {
       const middle = calls.length >> 1;
       const first = await multicall(client, calls.slice(0, middle), blockNumber);
