@@ -46,6 +46,19 @@ const HIDDEN_TEST_TOKENS = new Set(
     "0x9b3a9c20c583b1f050088fa073cbb634a507badc", // V15TAX
   ].map((a) => a.toLowerCase()),
 );
+const IMPERSONATION_TOKENS = new Set(["0xa8bf4f24a2462eea648c24f2dd6c371585bb0000"]);
+const isImpersonationSnapshotToken = (t) => {
+  if (IMPERSONATION_TOKENS.has(String(t?.address ?? "").trim().toLowerCase())) return true;
+  const brand = (v) => String(v ?? "").normalize("NFKC").toLowerCase().replace(/[0]/g, "o").replace(/[4@]/g, "a").replace(/[^a-z0-9]/g, "");
+  if (brand(t?.name).includes("okpad") || brand(t?.symbol).includes("okpad")) return true;
+  try {
+    const meta = JSON.parse(t?.metadataURI ?? "");
+    const links = [meta?.twitter, meta?.website].map((v) => String(v ?? "").toLowerCase());
+    return links.some((l) => /(^|\/\/|\.|@)okpad\.family(\/|$)/.test(l) || /(x|twitter)\.com\/okpadfamily(\/|$|\?)/.test(l) || l.replace(/^@/, "") === "okpadfamily");
+  } catch {
+    return false;
+  }
+};
 const isHiddenTestToken = (address) => typeof address === "string" && HIDDEN_TEST_TOKENS.has(address.trim().toLowerCase());
 // A well-formed address that is not a hidden test token, used to probe the comments API
 // when no public token is listed (the forged signature is rejected before any token lookup).
@@ -54,7 +67,11 @@ const NON_HIDDEN_PROBE_TOKEN = "0x000000000000000000000000000000000000dEaD";
 /** First publicly listed token address in the snapshot, or null when none is listed. */
 function firstPublicToken(snapshot) {
   const tokens = Array.isArray(snapshot?.tokens) ? snapshot.tokens : [];
-  const hit = tokens.find((t) => typeof t?.address === "string" && /^0x[0-9a-fA-F]{40}$/.test(t.address) && !isHiddenTestToken(t.address));
+  // Impersonation tokens stay in /api/snapshot so aggregate stats include them, but they are not
+  // publicly listed and their market API and comments return 404, so they are not probe targets.
+  const hit = tokens.find(
+    (t) => typeof t?.address === "string" && /^0x[0-9a-fA-F]{40}$/.test(t.address) && !isHiddenTestToken(t.address) && !isImpersonationSnapshotToken(t),
+  );
   return hit ? hit.address : null;
 }
 const USER_AGENT = "okpad-production-verify/1.0";

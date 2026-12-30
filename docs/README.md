@@ -35,6 +35,12 @@ There has been **no independent third-party audit yet**.
 | [Internal Reviews](./security/internal-reviews.md) | Summary of internal engineering review rounds and findings |
 | [Historical Security Report (V1.4 Snapshot)](./SECURITY_AUDIT_REPORT.md) | Preserved internal V1.4 verification snapshot |
 
+## Incidents
+
+| Page | What it covers |
+| --- | --- |
+| [Impersonation token "OkPad" (OKP), December 29, 2026](./incidents/2026-12-29-okp-impersonation.md) | A token launched by an outside creator wallet that used the OKPad name and official links, the on-chain record, and the impersonation rule |
+
 ## Archive
 
 Superseded deployments (V1 through V1.4) and unlaunched V2 drafts live in [`docs/archive/`](./archive/).

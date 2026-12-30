@@ -11,7 +11,7 @@ import { formatOkb, formatPctChange, formatUsdCompact, formatUsdPrice, formatUsd
 import { parseMetadata } from "@/lib/metadata";
 import { readCreatorFeeShares, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
-import { isHiddenExploreToken, visibleExploreTokens } from "@/lib/config";
+import { aggregateExploreTokens, isHiddenExploreToken, visibleExploreTokens } from "@/lib/config";
 
 type CreatorRow = { address: string; fees: bigint; launched: number };
 type TraderRow = { address: string; volume: bigint };
@@ -100,9 +100,11 @@ export default function LeaderboardPage() {
         }
         // Internal pre-launch verification tokens stay out of the Leaderboard (see HIDDEN_EXPLORE_TOKENS).
         const feedTokens = visibleExploreTokens(state.tokens);
+        // Impersonation tokens are not listed, but their trades and fees still count in the creator and trader rankings.
+        const aggregateTokens = aggregateExploreTokens(state.tokens);
         setTokens(feedTokens);
         setCreators(
-          feedTokens
+          aggregateTokens
             .map((token) => ({ address: token.creator, fees: 0n, launched: 1 }))
             .reduce<CreatorRow[]>((rows, row) => {
               const existing = rows.find((item) => item.address.toLowerCase() === row.address.toLowerCase());
@@ -111,20 +113,20 @@ export default function LeaderboardPage() {
               return rows;
             }, []),
         );
-        const swaps = await readSwapHistory(wallet.chainKey, feedTokens).catch(() => []);
+        const swaps = await readSwapHistory(wallet.chainKey, aggregateTokens).catch(() => []);
         const traderMap = new Map<string, bigint>();
         for (const swap of swaps) {
           const key = swap.trader.toLowerCase();
           traderMap.set(key, (traderMap.get(key) ?? 0n) + swap.okb);
         }
         const creatorMap = new Map<string, CreatorRow>();
-        for (const token of feedTokens) {
+        for (const token of aggregateTokens) {
           const key = token.creator.toLowerCase();
           const row = creatorMap.get(key) || { address: token.creator, fees: 0n, launched: 0 };
           row.launched += 1;
           creatorMap.set(key, row);
         }
-        const recipients = [...new Set(feedTokens.map((token: TokenRow) => token.feeRecipient.toLowerCase()))];
+        const recipients = [...new Set(aggregateTokens.map((token: TokenRow) => token.feeRecipient.toLowerCase()))];
         for (const recipient of recipients) {
           const shares = await readCreatorFeeShares(wallet.chainKey, recipient as `0x${string}`).catch(() => []);
           // Fees earned by the hidden pre-launch verification tokens do not count toward public creator rankings.

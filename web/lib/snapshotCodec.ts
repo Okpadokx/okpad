@@ -58,6 +58,8 @@ export type TokenSnapshot = {
   deployed: boolean;
   feeRouter: SnapshotFeeRouter | null;
   token: SnapshotToken | null;
+  /** True when the requested token impersonates OKPad; `token` is then null. */
+  impersonation?: boolean;
 };
 
 function feeToJson(fee: FeeRouterState | null): SnapshotFeeRouter | null {
