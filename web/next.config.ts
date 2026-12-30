@@ -3,8 +3,9 @@ import type { NextConfig } from "next";
 /** For everything that is not a page. Pages get their own policy, with a nonce, from middleware.ts. */
 const NOT_A_PAGE_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+// Only names every current browser knows. An unknown one prints an error in the console of every page.
 const PERMISSIONS = [
-  "accelerometer", "autoplay", "bluetooth", "browsing-topics", "camera", "display-capture", "geolocation", "gyroscope",
+  "accelerometer", "autoplay", "camera", "display-capture", "geolocation", "gyroscope",
   "magnetometer", "microphone", "midi", "payment", "serial",
 ].map((name) => name + "=()").join(", ");
 

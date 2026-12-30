@@ -64,6 +64,7 @@ export class GuardChain {
   /** Changes what OKPad's server answers, to play a hacked one. */
   siteLies: ((rpc: Rpc, honest: unknown) => unknown) | null = null;
   contractsId: unknown = null;
+  metadata = "{}";
   /** Factories answer with zeros for a token they do not know, in place of refusing. */
   blankInfo = false;
   code = new Map<string, Hex>();
@@ -108,7 +109,7 @@ export class GuardChain {
         if (this.blankInfo) return give(blank(item.outputs[0]!));
         if (!named || named.suite.factory.toLowerCase() !== at) throw new Revert();
         return give({
-          token: named.address, creator: ME, feeRecipient: named.dividendPool ?? ME, name: named.symbol + " coin", symbol: named.symbol, metadataURI: "{}", createdAt: 1_790_000_000n, pool: named.pool, positionId: 1n,
+          token: named.address, creator: ME, feeRecipient: named.dividendPool ?? ME, name: named.symbol + " coin", symbol: named.symbol, metadataURI: this.metadata, createdAt: 1_790_000_000n, pool: named.pool, positionId: 1n,
           startingMcOkb: 32n * 10n ** 18n, tokenIsToken0: true, quote: named.quote, startingMc: 32n * 10n ** 18n, extraTaxBps: named.tax, quoteDecimals: named.quoteDecimals,
         });
       }
