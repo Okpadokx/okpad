@@ -2,7 +2,7 @@ import { encodeFunctionData, decodeFunctionResult, type Address } from "viem";
 import { CHAINS, type ChainKey } from "./chains";
 import { MULTICALL3 } from "./config";
 import { formatQuote } from "./format";
-import { getPublicClient, humanQuotePrice } from "./rpc";
+import { allowExtraReads, getPublicClient, humanQuotePrice, nodeUnreachable } from "./rpc";
 import { QUOTE_ASSETS, quoteByAddress, type QuoteAsset } from "./quotes";
 import type { TokenRow } from "./rpc";
 
@@ -160,7 +160,8 @@ async function multicall(chainKey: ChainKey, calls: { target: Address; callData:
           functionName: "aggregate3",
           args: [chunk.map((call) => ({ target: call.target, allowFailure: true, callData: call.callData }))],
         })) as { success: boolean; returnData: `0x${string}` }[];
-      } catch {
+      } catch (error) {
+        if (nodeUnreachable(error) || !allowExtraReads(chunk.length)) return chunk.map(() => ({ success: false, returnData: "0x" as `0x${string}` }));
         return Promise.all(
           chunk.map(async (call) => {
             try {
