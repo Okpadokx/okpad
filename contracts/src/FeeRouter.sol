@@ -910,6 +910,11 @@ contract FeeRouter is Ownable2Step, ReentrancyGuard {
             revert PriceOutOfRange();
         }
 
+        // SwapRouter02 pays with OKB left in it before pulling WOKB, which would leave this contract's WOKB unspent and
+        // fail the buyback. Take any such OKB into the buyback budget first. See receive().
+        (bool swept,) = address(swapRouter).call(abi.encodeWithSignature("refundETH()"));
+        swept;
+
         // Snapshot or top up linear epoch budget before deducting targetClip.
         uint256 pendingBefore = pendingBuybackOKB;
         if (
@@ -1204,24 +1209,28 @@ contract FeeRouter is Ownable2Step, ReentrancyGuard {
         if (availableAge < buybackMinTwapWindow) return (0, false);
 
         uint32 longWindow = availableAge < buybackTwapWindow ? availableAge : buybackTwapWindow;
-        uint32 shortWindow = SHORT_TWAP_WINDOW;
-
-        uint32[] memory secondsAgos = new uint32[](3);
+        uint32[] memory secondsAgos = new uint32[](5);
         secondsAgos[0] = longWindow;
-        secondsAgos[1] = shortWindow;
-        secondsAgos[2] = 0;
+        secondsAgos[1] = SHORT_TWAP_WINDOW;
+        secondsAgos[2] = 10;
+        secondsAgos[3] = 1;
 
         try IUniswapV3Pool(pool).observe(secondsAgos) returns (
             int56[] memory tickCumulatives,
             uint160[] memory
         ) {
-            if (tickCumulatives.length < 3) return (0, false);
-            uint160 longSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[0], longWindow);
-            uint160 shortSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[1], shortWindow);
+            if (tickCumulatives.length < 5) return (0, false);
+            // Use the cheapest output price among the long average and three slices of the last 3 minutes, so lifting a
+            // price that just fell, even across a block boundary, cannot make this contract overpay.
             // For zeroForOne (selling token0 for token1), higher sqrtPriceX96 = more token1 per token0 = cheaper output.
             // For !zeroForOne (selling token1 for token0), lower sqrtPriceX96 = more token0 per token1 = cheaper output.
-            anchorSqrtPriceX96 =
-                zeroForOne ? (shortSqrt > longSqrt ? shortSqrt : longSqrt) : (shortSqrt < longSqrt ? shortSqrt : longSqrt);
+            anchorSqrtPriceX96 = _sqrtFromCumulative(tickCumulatives[4] - tickCumulatives[0], longWindow);
+            for (uint256 i = 1; i < 4; ++i) {
+                uint160 slice = _sqrtFromCumulative(
+                    tickCumulatives[i + 1] - tickCumulatives[i], secondsAgos[i] - secondsAgos[i + 1]
+                );
+                if (zeroForOne ? slice > anchorSqrtPriceX96 : slice < anchorSqrtPriceX96) anchorSqrtPriceX96 = slice;
+            }
             return (anchorSqrtPriceX96, true);
         } catch {
             return (0, false);
@@ -1294,10 +1303,12 @@ contract FeeRouter is Ownable2Step, ReentrancyGuard {
         }
     }
 
-    /// @notice Accepts native OKB sent by WOKB, as when unwrapping WOKB during buybacks and quote conversions.
-    /// @dev Only the WOKB contract can call.
+    /// @notice Accepts native OKB sent by WOKB, as when unwrapping WOKB during buybacks and quote conversions, and OKB
+    ///         swept from SwapRouter02, which is added to the buyback budget.
+    /// @dev Only the WOKB contract and SwapRouter02 can call.
     /// @dev Reverts with OnlyWokb for any other sender.
     receive() external payable {
-        if (msg.sender != wokb) revert OnlyWokb();
+        if (msg.sender == address(swapRouter)) pendingBuybackOKB += msg.value;
+        else if (msg.sender != wokb) revert OnlyWokb();
     }
 }
