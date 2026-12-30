@@ -19,6 +19,24 @@ export const TOP_TRADERS_SINCE = 1798589800;
 export const TOP_TRADERS_EXCLUDED_WALLETS: ReadonlySet<string> = new Set([
   "0xf9ca8656f11e9f867363fd42a737c6837244ba1a", // deployer, used for live V1.5 tests
   "0xcafee20bdaa14bf896edcece97c63b22f0ecdded", // keeper
+  // Protocol contracts. Swap logs name the recipient, which for sells and routed trades is often
+  // the router or locker rather than the wallet that traded, so these are not traders.
+  "0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca", // Uniswap SwapRouter02 on X Layer
+  "0xa4e37db99444dda262e6f3ceb5a075b3ac1bd621", // TaxRouter
+  "0x07fb4ce7d8c3cc34c3b048d4122e86a173f8d060", // LpLocker
+  "0x029e47a8358a689a7935a9c4ad0ecf54a5b0076a", // FeeRouter
+  "0xcf454931d8f6bf6cc13dbfff85ff1fc320319529", // launchpad factory
+]);
+
+/**
+ * Team live-test tokens (V1.5 site tests, launched by the deployer). Their trades never count in
+ * Top Traders. Kept here as well as in HIDDEN_EXPLORE_TOKENS so the ranking does not depend on it.
+ */
+export const TOP_TRADERS_EXCLUDED_TOKENS: ReadonlySet<string> = new Set([
+  "0xacdcc4d2c682b4911f46526618006e9444bee007", // Test A (TSTA)
+  "0x9a8bf712ceb556c6c3ac65584fc2cd4d6b85026c", // Test B (TSTB)
+  "0xf87c26940d4586cb428b309cad3889073f04fd57", // Test C (TSTC)
+  "0x312e716655f55c00b38c32d19da0e68dc368c527", // Test D (TSTD)
 ]);
 
 export type TopTraderSwap = {
@@ -49,7 +67,8 @@ export function rankTopTraders(
   for (const swap of swaps) {
     const at = swap.timestamp ?? 0;
     if (!(at >= since)) continue;
-    if (excluded.has(swap.token.toLowerCase())) continue;
+    const token = swap.token.toLowerCase();
+    if (excluded.has(token) || TOP_TRADERS_EXCLUDED_TOKENS.has(token)) continue;
     const key = swap.trader.toLowerCase();
     if (TOP_TRADERS_EXCLUDED_WALLETS.has(key)) continue;
     totals.set(key, (totals.get(key) ?? 0n) + swap.okb);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { aggregateExploreTokens } from "../config.ts";
-import { TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE, rankTopTraders } from "../topTraders.ts";
+import { TOP_TRADERS_EXCLUDED_TOKENS, TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE, rankTopTraders } from "../topTraders.ts";
 
 const OKP = "0xa8bF4f24A2462EEa648c24f2Dd6c371585Bb0000";
 const OKP_META =
@@ -107,4 +107,35 @@ test("Top Traders: the deployer and keeper wallets are never ranked, even after 
     tokens,
   );
   assert.deepEqual(rows, [{ address: ALICE.toLowerCase(), volume: 1n }]);
+});
+
+test("Top Traders: protocol contracts named as swap recipients are not ranked", () => {
+  const protocol = [
+    "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA", // SwapRouter02
+    "0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621", // TaxRouter
+    "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060", // LpLocker
+  ];
+  const rows = rankTopTraders(
+    [
+      ...protocol.map((trader) => ({ token: REAL, trader, okb: 3n, timestamp: after })),
+      { token: REAL, trader: ALICE, okb: 1n, timestamp: after },
+    ],
+    tokens,
+  );
+  assert.deepEqual(rows, [{ address: ALICE.toLowerCase(), volume: 1n }]);
+});
+
+test("Top Traders: trades in the V1.5 live test tokens Test A-D never count", () => {
+  const testTokens = [
+    "0xAcDCC4d2C682B4911F46526618006E9444BEe007",
+    "0x9A8bf712CEb556c6C3ac65584fC2cd4d6b85026c",
+    "0xF87C26940d4586Cb428b309Cad3889073f04Fd57",
+    "0x312E716655f55c00b38C32d19Da0e68Dc368C527",
+  ];
+  for (const t of testTokens) assert.ok(TOP_TRADERS_EXCLUDED_TOKENS.has(t.toLowerCase()));
+  const rows = rankTopTraders(
+    testTokens.map((token) => ({ token, trader: BOB, okb: 2n, timestamp: after })),
+    [...tokens, ...testTokens.map((address) => ({ address, name: "Test", symbol: "TST", metadataURI: "" }))],
+  );
+  assert.deepEqual(rows, []);
 });
