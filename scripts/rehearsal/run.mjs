@@ -234,13 +234,16 @@ async function main() {
   // The site refuses a contract whose code is not the pinned code of the live contracts. This compares a build of the
   // V1.5 source with those pins, and then pins what runs here, so the check stays on for the whole rehearsal.
   const pin = async (dir, name) => sh("node", ["scripts/pin-code-hashes.mjs", "--rpc", url, "--rpc", url.replace("127.0.0.1", "localhost"), "--write"], { cwd: dir, name });
+  const UNISWAP_ROUTER = "0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca";
   const pinsOf = (dir) => Object.fromEntries([...fs.readFileSync(path.join(dir, "web/lib/codeHashes.ts"), "utf8").matchAll(/"(0x[0-9a-f]{40})": "(0x[0-9a-f]{64})"/g)].map((m) => [m[1], m[2]]));
   const livePins = pinsOf(LIVE);
   const pinned = await pin(LIVE, "pin-v15");
   const herePins = pinsOf(LIVE);
-  const differs = Object.keys(livePins).filter((a) => livePins[a] !== herePins[a]);
-  record("V1.5 source builds the exact live code", pinned.code === 0 && Object.keys(livePins).length >= 6 && differs.length === 0,
-    pinned.code !== 0 ? pinned.out.slice(-300) : differs.length ? "different code at " + differs.join(", ") : `${Object.keys(livePins).length} contracts match the hashes read from X Layer`);
+  // Uniswap's router is set up here with this chain's own settings, so only OKPad's contracts can be compared.
+  const ours = Object.keys(livePins).filter((a) => a !== UNISWAP_ROUTER);
+  const differs = ours.filter((a) => livePins[a] !== herePins[a]);
+  record("V1.5 source builds the exact live code", pinned.code === 0 && ours.length === 5 && differs.length === 0,
+    pinned.code !== 0 ? pinned.out.slice(-300) : differs.length ? "different code at " + differs.join(", ") : `all ${ours.length} OKPad contracts match the hashes read from X Layer`);
 
   // ---------- the site today ----------
   const page = fs.readFileSync(path.join(NEXT, "web/components/LaunchApp.tsx"), "utf8").replace(/\s+/g, " ");
