@@ -99,8 +99,8 @@
       "sha256": "a44a0bc31e0bb2434c6a04edcebb9643eed35dbc8dc1e314d33a61680dff80dc"
     },
     "keeper/src/oracle.ts": {
-      "addresses": 17,
-      "sha256": "809273629eb2f86dad3ffc5c5c08976049632ed7132442ecc1e24f244da61979"
+      "addresses": 21,
+      "sha256": "85c5766e869f1743683c1bc5269e08be5ef53e60614297e99dc9ed3916a35f12"
     },
     "keeper/src/thresholds.ts": {
       "addresses": 3,
@@ -187,8 +187,8 @@
       "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
     },
     "web/lib/config.ts": {
-      "addresses": 28,
-      "sha256": "c2626d2a7d12192879a9cb21d9cca93b1ea642677fe7de3dcd4b05a0cd2b5f27"
+      "addresses": 32,
+      "sha256": "4036b3f6937dcaf5935aa41e222d38554ce402c652b514ec08de0c7f2b731544"
     },
     "web/lib/copycat.ts": {
       "addresses": 11,
