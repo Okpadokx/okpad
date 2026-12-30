@@ -1,0 +1,1349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OKPad — Drop Floor Concept</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050505;
+      --surface: #0e0e0e;
+      --surface-2: #161616;
+      --paper: #ffffff;
+      --ink: #ffffff;
+      --ink-dark: #050505;
+      --mute: #949494;
+      --mute-dark: #525252;
+      --line: rgba(255, 255, 255, 0.12);
+      --line-strong: rgba(255, 255, 255, 0.24);
+      --volt: #d4ff00;
+      --up: #2fe38b;
+      --up-dark: #008a47;
+      --down: #ff4757;
+      --down-dark: #d92638;
+      --display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+      --sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      max-width: 100%;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+
+    .tabular {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Subtle streetwear halftone / crosshatch band motif */
+    .caution-rule {
+      height: 6px;
+      background: repeating-linear-gradient(
+        -55deg,
+        var(--volt) 0px,
+        var(--volt) 8px,
+        #050505 8px,
+        #050505 16px
+      );
+    }
+
+    /* Sticky Top Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+    }
+    .header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--display);
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.03em;
+    }
+    .nav-main {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav-link {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--mute);
+      padding: 4px 0;
+      position: relative;
+      transition: color 140ms ease;
+    }
+    .nav-link:hover { color: var(--ink); }
+    .nav-link.active {
+      color: var(--ink);
+      font-weight: 700;
+    }
+    .nav-link.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -15px;
+      height: 2px;
+      background: var(--volt);
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .header-links-desktop {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .btn-connect {
+      background: var(--paper);
+      color: var(--ink-dark);
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 14px;
+      padding: 8px 16px;
+      border-radius: 6px;
+      transition: background 140ms ease, transform 120ms ease;
+    }
+    .btn-connect:hover { background: var(--volt); transform: translateY(-1px); }
+
+    /* Tape Strip right below header — flat streetwear receipt ticker */
+    .tape-strip {
+      background: var(--volt);
+      color: var(--ink-dark);
+      border-bottom: 1px solid #050505;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .tape-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 7px 20px;
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .tape-inner::-webkit-scrollbar { display: none; }
+    .tape-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .tape-sep { opacity: 0.35; }
+    .tape-pos { color: #064e2b; }
+    .tape-neg { color: #9b1222; }
+
+    /* Main Container */
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* HERO: Asymmetric Editorial Drop Stage (NO outer card wrapper!) */
+    .hero {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: 36px;
+      align-items: end;
+      padding: 36px 0 34px;
+      border-bottom: 1px solid var(--line);
+      overflow: hidden;
+    }
+    .hero::before {
+      content: "XLAYER";
+      position: absolute;
+      right: -12px;
+      top: 4px;
+      font-family: var(--display);
+      font-size: 168px;
+      font-weight: 800;
+      letter-spacing: -0.06em;
+      line-height: 0.85;
+      color: rgba(255, 255, 255, 0.032);
+      pointer-events: none;
+      user-select: none;
+    }
+    .mobile-spec { display: none; }
+    .hero-copy {
+      position: relative;
+      min-width: 0;
+    }
+    .hero-eyebrow {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--volt);
+      letter-spacing: -0.01em;
+      margin-bottom: 10px;
+    }
+    .hero-title {
+      margin: 0;
+      font-family: var(--display);
+      font-size: 72px;
+      font-weight: 800;
+      line-height: 0.93;
+      letter-spacing: -0.045em;
+      color: var(--ink);
+    }
+    .hero-title .stroke-word {
+      color: transparent;
+      -webkit-text-stroke: 1.8px #ffffff;
+    }
+    .hero-sub {
+      margin: 18px 0 0;
+      max-width: 500px;
+      font-size: 16px;
+      line-height: 1.5;
+      color: var(--mute);
+    }
+    .hero-actions {
+      margin-top: 26px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      height: 48px;
+      padding: 0 24px;
+      background: var(--paper);
+      color: var(--ink-dark);
+      font-family: var(--display);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      border-radius: 6px;
+      transition: background 140ms ease, transform 120ms ease;
+    }
+    .btn-primary:hover { background: var(--volt); transform: translateY(-1px); }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      height: 48px;
+      padding: 0 18px;
+      border: 1px solid var(--line-strong);
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      transition: border-color 140ms ease;
+    }
+    .btn-ghost:hover { border-color: var(--paper); }
+
+    .hero-facts {
+      margin: 30px 0 0;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .fact dt {
+      font-size: 12px;
+      color: var(--mute);
+      margin-bottom: 3px;
+    }
+    .fact dd {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* FEATURED SPOTLIGHT POSTER: Stark White Drop Card on Pitch Black */
+    .featured-stage {
+      background: var(--paper);
+      color: var(--ink-dark);
+      border-radius: 10px;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 180px minmax(0, 1fr);
+      box-shadow: 8px 8px 0 var(--volt);
+    }
+    .featured-art {
+      position: relative;
+      background: #0b0b0b;
+      min-height: 224px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .featured-art svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .featured-body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .featured-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .featured-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--mute-dark);
+    }
+    .featured-rank {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-dark);
+    }
+    .featured-name-row {
+      margin-top: 6px;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .featured-name {
+      font-family: var(--display);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+    }
+    .featured-sym {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--mute-dark);
+    }
+    .featured-nums {
+      margin-top: 10px;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .featured-mc {
+      font-family: var(--mono);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+    .featured-chg {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--up-dark);
+    }
+    .featured-spark {
+      margin-top: 8px;
+      width: 100%;
+      height: 36px;
+      display: block;
+    }
+    .featured-meta {
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--mute-dark);
+      font-weight: 500;
+    }
+    .featured-cta {
+      margin-top: 12px;
+      width: 100%;
+      height: 38px;
+      background: var(--ink-dark);
+      color: var(--paper);
+      font-family: var(--display);
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      transition: background 140ms ease, color 140ms ease;
+    }
+    .featured-cta:hover { background: var(--volt); color: var(--ink-dark); }
+
+    /* Toolbar */
+    .toolbar {
+      margin-top: 28px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .sort-tabs {
+      display: flex;
+      gap: 24px;
+    }
+    .sort-tab {
+      padding: 6px 0 12px;
+      font-family: var(--display);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--mute);
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: color 140ms ease;
+    }
+    .sort-tab:hover { color: var(--ink); }
+    .sort-tab.active {
+      color: var(--ink);
+      font-weight: 800;
+      border-bottom-color: var(--volt);
+    }
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+    }
+    .search-input {
+      height: 36px;
+      width: 240px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 12px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+    .search-input:focus { outline: none; border-color: var(--paper); }
+    .filter-select {
+      height: 36px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 10px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    /* Token Grid */
+    .token-grid {
+      margin: 20px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: var(--paper);
+      box-shadow: 4px 4px 0 var(--volt);
+    }
+    .card-art {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: var(--surface-2);
+      overflow: hidden;
+      border-bottom: 1px solid var(--line);
+    }
+    .card-art svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .card-pair-tag {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      background: rgba(5, 5, 5, 0.86);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+    .card-body {
+      padding: 12px 12px 11px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .card-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .card-name {
+      font-family: var(--display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-sym {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--mute);
+      flex-shrink: 0;
+    }
+    .card-price-row {
+      margin-top: 6px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .card-mc {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .card-chg {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pos { color: var(--up); }
+    .neg { color: var(--down); }
+    .card-spark {
+      margin-top: 10px;
+      width: 100%;
+      height: 26px;
+      display: block;
+    }
+    .card-foot {
+      margin-top: auto;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--mute);
+    }
+
+    /* Stats & Disclaimer line */
+    .feed-note {
+      margin: 18px 0 0;
+      font-size: 12px;
+      color: var(--mute);
+    }
+
+    /* Floor Tape + Barcode Graphic Banner */
+    .bottom-band {
+      margin-top: 40px;
+      border-top: 1px solid var(--line);
+      padding-top: 32px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 32px;
+      align-items: start;
+    }
+    .section-h {
+      margin: 0 0 14px;
+      font-family: var(--display);
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .trades-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-top: 1px solid var(--line);
+    }
+    .trade-row {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr) auto auto;
+      gap: 12px;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .trade-side-buy { color: var(--up); font-weight: 700; }
+    .trade-side-sell { color: var(--down); font-weight: 700; }
+
+    .drop-banner {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      padding: 22px;
+    }
+    .drop-banner-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .barcode {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      height: 24px;
+      opacity: 0.7;
+    }
+    .barcode span { display: block; background: var(--ink); }
+    .drop-steps {
+      list-style: none;
+      margin: 18px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 14px;
+    }
+    .drop-steps li {
+      display: grid;
+      grid-template-columns: 26px minmax(0, 1fr);
+      gap: 10px;
+      align-items: baseline;
+    }
+    .step-num {
+      font-family: var(--display);
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--volt);
+    }
+    .step-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .step-desc {
+      margin: 2px 0 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--mute);
+    }
+
+    /* Footer */
+    .site-footer {
+      margin-top: 56px;
+      border-top: 1px solid var(--line);
+      background: #080808;
+      padding: 36px 0 28px;
+    }
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 0.8fr;
+      gap: 32px;
+    }
+    .footer-heading {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--mute);
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      margin: 0 0 10px;
+    }
+    .footer-links {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--mute);
+    }
+    .footer-links a:hover { color: var(--ink); }
+    .footer-legal {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      font-size: 12px;
+      color: var(--mute);
+      line-height: 1.5;
+    }
+
+    /* Mobile Bottom Nav */
+    .mobile-bar {
+      display: none;
+    }
+
+    /* Responsive: Phone 390px — FIRST SCREEN MUST SHOW COINS! */
+    @media (max-width: 960px) {
+      .hero {
+        grid-template-columns: 1fr;
+        gap: 16px;
+        padding: 16px 0 16px;
+      }
+      .token-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .bottom-band {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .header-inner { padding: 10px 14px; }
+      .nav-main, .header-links-desktop { display: none; }
+      .wrap { padding: 0 14px; }
+      .tape-inner { padding: 5px 14px; font-size: 11px; gap: 18px; }
+
+      /* Ultra-tight mobile hero so featured drop + first grid cards appear on 390x844 first screen */
+      .hero {
+        padding: 14px 0 16px;
+        gap: 14px;
+      }
+      .hero-eyebrow { display: none; }
+      .hero-title {
+        font-size: 32px;
+        line-height: 0.98;
+        letter-spacing: -0.04em;
+      }
+      .hero-title .stroke-word {
+        -webkit-text-stroke: 1.2px #ffffff;
+      }
+      .hero-sub { display: none; }
+      .hero-actions {
+        margin-top: 12px;
+        gap: 10px;
+      }
+      .btn-primary {
+        height: 40px;
+        padding: 0 16px;
+        font-size: 14px;
+      }
+      .btn-ghost { display: none; }
+      .mobile-spec {
+        display: inline-block;
+        font-size: 12px;
+        color: var(--mute);
+        font-weight: 500;
+      }
+      .hero-facts {
+        display: none;
+      }
+
+      /* Compact stark-white featured card on mobile */
+      .featured-stage {
+        grid-template-columns: 106px minmax(0, 1fr);
+        box-shadow: 5px 5px 0 var(--volt);
+      }
+      .featured-art { min-height: 124px; }
+      .featured-body { padding: 10px 12px; }
+      .featured-kicker { font-size: 11px; }
+      .featured-name { font-size: 17px; }
+      .featured-sym { font-size: 11px; }
+      .featured-nums { margin-top: 4px; gap: 8px; }
+      .featured-mc { font-size: 17px; }
+      .featured-chg { font-size: 12px; }
+      .featured-spark { height: 22px; margin-top: 4px; }
+      .featured-meta { display: none; }
+      .featured-cta { margin-top: 8px; height: 32px; font-size: 12px; padding: 0 10px; }
+
+      .toolbar {
+        margin-top: 16px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      .toolbar-controls {
+        padding-bottom: 0;
+        order: 1;
+      }
+      .search-input { width: 100%; flex: 1; height: 34px; }
+      .filter-select { height: 34px; }
+      .sort-tabs { order: 2; gap: 18px; }
+      .sort-tab { font-size: 14px; padding: 2px 0 9px; }
+
+      .token-grid {
+        margin-top: 14px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .card-body { padding: 9px; }
+      .card-name { font-size: 14px; }
+      .card-mc { font-size: 16px; }
+      .card-spark { height: 22px; margin-top: 7px; }
+
+      .footer-grid { grid-template-columns: 1fr; gap: 22px; }
+      .footer-legal { flex-direction: column; gap: 10px; }
+      .site-footer { padding-bottom: 84px; }
+
+      .mobile-bar {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        background: #080808;
+        border-top: 1px solid var(--line);
+        padding: 8px 4px 10px;
+      }
+      .mobile-bar a {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        color: var(--mute);
+        font-weight: 600;
+      }
+      .mobile-bar a.active { color: var(--volt); }
+    }
+  </style>
+</head>
+<body>
+  <div class="caution-rule" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#" class="brand">
+        <!-- Original OKPad Logo (unchanged) -->
+        <svg width="30" height="28" viewBox="96.04 99.53 208.16 193.45" aria-hidden="true">
+          <path d="M236.17 140.55 A80.81 80.81 0 1 0 235.9 252.71 L210.85 234.98 A50.7 50.7 0 1 1 211.37 158.46 Z" fill="#FFFFFF" />
+          <path d="M303.2 100.53 L255.82 187.48 L217.13 162.47 Z M205.72 162.92 L252.99 196.37 L205.54 231 L222.92 196.53 Z M255.62 205.63 L302.57 291.98 L217.21 231.09 Z" fill="#00E38A" />
+        </svg>
+        <span>OKPad</span>
+      </a>
+
+      <nav class="nav-main" aria-label="App sections">
+        <a href="#" class="nav-link active">Explore</a>
+        <a href="#" class="nav-link">Launch</a>
+        <a href="#" class="nav-link">Trade</a>
+        <a href="#" class="nav-link">Earn</a>
+        <a href="#" class="nav-link">Burn</a>
+      </nav>
+
+      <div class="header-right">
+        <div class="header-links-desktop">
+          <a href="#" class="nav-link">Analytics</a>
+          <a href="#" class="nav-link">Leaderboard</a>
+          <a href="#" class="nav-link">Docs ↗</a>
+        </div>
+        <button type="button" class="btn-connect">Connect</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="tape-strip" aria-label="Recent market moves">
+    <div class="tape-inner tabular">
+      <span class="tape-item"><span>JCAT / NVDAx</span> <span class="tape-pos">+142.8%</span></span>
+      <span class="tape-sep">/</span>
+      <span class="tape-item"><span>CFROG / TSLAx</span> <span class="tape-pos">+64.2%</span></span>
+      <span class="tape-sep">/</span>
+      <span class="tape-item"><span>OKCAT / OKB</span> <span class="tape-pos">+28.4%</span></span>
+      <span class="tape-sep">/</span>
+      <span class="tape-item"><span>APEPE / AAPLx</span> <span class="tape-pos">+41.3%</span></span>
+      <span class="tape-sep">/</span>
+      <span class="tape-item"><span>ROAR / GMEx</span> <span class="tape-neg">-11.6%</span></span>
+      <span class="tape-sep">/</span>
+      <span class="tape-item"><span>CHIPS / NVDAx</span> <span class="tape-pos">+33.1%</span></span>
+      <span class="tape-sep">/</span>
+      <span class="tape-item"><span>X LAYER · 29 PAIRS · LP LOCKED</span></span>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <!-- HERO + FEATURED DROP POSTER -->
+    <section class="hero" aria-label="About OKPad">
+      <div class="hero-copy">
+        <div class="hero-eyebrow">X Layer token launchpad</div>
+        <h1 class="hero-title">
+          DROP IT.<br />
+          <span class="stroke-word">TRADE IT.</span>
+        </h1>
+        <p class="hero-sub">
+          Launch a memecoin on X Layer paired with OKB, stablecoins, or 22 wrapped stocks. Pool liquidity locks on launch.
+        </p>
+        <div class="hero-actions">
+          <a href="#" class="btn-primary">Launch a token <span>→</span></a>
+          <a href="#feed" class="btn-ghost">Browse floor</a>
+          <span class="mobile-spec">LP locked · 29 pairs · 0.01 OKB</span>
+        </div>
+        <dl class="hero-facts">
+          <div class="fact">
+            <dt>Liquidity</dt>
+            <dd>LP locked forever</dd>
+          </div>
+          <div class="fact">
+            <dt>Creators earn</dt>
+            <dd>70% of 1% pool fee</dd>
+          </div>
+          <div class="fact">
+            <dt>Pairs</dt>
+            <dd>29 incl. stocks</dd>
+          </div>
+          <div class="fact">
+            <dt>Launch fee</dt>
+            <dd class="tabular">0.01 OKB</dd>
+          </div>
+        </dl>
+      </div>
+
+      <!-- STANDOUT FEATURED COIN STAGE -->
+      <article class="featured-stage" aria-label="Top mover on OKPad">
+        <div class="featured-art" id="featured-art"></div>
+        <div class="featured-body">
+          <div>
+            <div class="featured-top">
+              <span class="featured-kicker">Top mover · 24h</span>
+              <span class="featured-rank">#01 / NVDAx</span>
+            </div>
+            <div class="featured-name-row">
+              <span class="featured-name">Jensen Cat</span>
+              <span class="featured-sym">$JCAT</span>
+            </div>
+            <div class="featured-nums">
+              <span class="featured-mc">$482.0K</span>
+              <span class="featured-chg">+142.8%</span>
+            </div>
+            <svg class="featured-spark" viewBox="0 0 200 36" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M2 31 L20 28 L38 30 L56 24 L74 19 L92 21 L110 15 L128 11 L146 8 L164 4 L182 7 L198 2" fill="none" stroke="#008a47" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="featured-meta">
+              <span>$194.2K vol · 460 trades</span>
+              <span>3% tax · 18m ago</span>
+            </div>
+          </div>
+          <a href="#" class="featured-cta">
+            <span>Trade $JCAT</span>
+            <span>→</span>
+          </a>
+        </div>
+      </article>
+    </section>
+
+    <!-- FEED TOOLBAR -->
+    <section id="feed" aria-label="Tokens">
+      <div class="toolbar">
+        <div class="sort-tabs" role="tablist">
+          <button type="button" class="sort-tab active">Hot</button>
+          <button type="button" class="sort-tab">Market cap</button>
+          <button type="button" class="sort-tab">Volume</button>
+          <button type="button" class="sort-tab">New</button>
+        </div>
+        <div class="toolbar-controls">
+          <input type="search" class="search-input" placeholder="Search name, ticker or 0x..." aria-label="Search tokens" />
+          <select class="filter-select" aria-label="Filter by pair">
+            <option>All pairs (29)</option>
+            <option>Wrapped stocks</option>
+            <option>OKB pairs</option>
+            <option>Stablecoins</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- TOKEN GRID -->
+      <ul class="token-grid" id="token-grid"></ul>
+
+      <p class="feed-note">
+        Sample preview tokens shown for layout review. Anyone can launch a token on OKPad. OKPad does not review them.
+      </p>
+    </section>
+
+    <!-- LIVE FLOOR TAPE + 3-STEP DROP GUIDE -->
+    <section class="bottom-band" aria-label="Floor activity and launch guide">
+      <div>
+        <h2 class="section-h">Latest floor trades</h2>
+        <ul class="trades-list">
+          <li class="trade-row">
+            <span class="trade-side-buy">Bought</span>
+            <span><strong>JCAT</strong> <span style="color:var(--mute)">by 0x71C7…8976</span></span>
+            <span class="tabular" style="font-weight:700">1.42 NVDAx</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">12s ago</span>
+          </li>
+          <li class="trade-row">
+            <span class="trade-side-buy">Bought</span>
+            <span><strong>CFROG</strong> <span style="color:var(--mute)">by 0x94A2…10E4</span></span>
+            <span class="tabular" style="font-weight:700">0.85 TSLAx</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">29s ago</span>
+          </li>
+          <li class="trade-row">
+            <span class="trade-side-sell">Sold</span>
+            <span><strong>ROAR</strong> <span style="color:var(--mute)">by 0x3F09…C8B1</span></span>
+            <span class="tabular" style="font-weight:700">14.0 GMEx</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">1m ago</span>
+          </li>
+          <li class="trade-row">
+            <span class="trade-side-buy">Bought</span>
+            <span><strong>OKCAT</strong> <span style="color:var(--mute)">by 0xD2E1…44F9</span></span>
+            <span class="tabular" style="font-weight:700">3.20 OKB</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">2m ago</span>
+          </li>
+          <li class="trade-row">
+            <span class="trade-side-buy">Bought</span>
+            <span><strong>APEPE</strong> <span style="color:var(--mute)">by 0x55B8…91AC</span></span>
+            <span class="tabular" style="font-weight:700">0.60 AAPLx</span>
+            <span class="tabular" style="color:var(--mute);font-size:12px">4m ago</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="drop-banner">
+        <div class="drop-banner-head">
+          <h2 class="section-h" style="margin:0">Launch in three steps</h2>
+          <div class="barcode" aria-hidden="true">
+            <span style="width:2px"></span><span style="width:4px"></span><span style="width:1px"></span>
+            <span style="width:3px"></span><span style="width:1px"></span><span style="width:5px"></span>
+            <span style="width:2px"></span><span style="width:1px"></span><span style="width:3px"></span>
+            <span style="width:4px"></span><span style="width:2px"></span>
+          </div>
+        </div>
+        <ol class="drop-steps">
+          <li>
+            <span class="step-num">1</span>
+            <div>
+              <div class="step-title">Connect a wallet</div>
+              <p class="step-desc">Use OKX Wallet, MetaMask, or any EVM wallet with OKB on X Layer.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <div>
+              <div class="step-title">Set name, art &amp; pair</div>
+              <p class="step-desc">Pick OKB, a stablecoin, or one of 22 wrapped stocks and optional holder rewards.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <div>
+              <div class="step-title">Confirm &amp; trade</div>
+              <p class="step-desc">0.01 OKB plus gas deploys the token and Uniswap V3 pool with locked liquidity.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div>
+          <div class="brand">
+            <svg width="28" height="26" viewBox="96.04 99.53 208.16 193.45" aria-hidden="true">
+              <path d="M236.17 140.55 A80.81 80.81 0 1 0 235.9 252.71 L210.85 234.98 A50.7 50.7 0 1 1 211.37 158.46 Z" fill="#FFFFFF" />
+              <path d="M303.2 100.53 L255.82 187.48 L217.13 162.47 Z M205.72 162.92 L252.99 196.37 L205.54 231 L222.92 196.53 Z M255.62 205.63 L302.57 291.98 L217.21 231.09 Z" fill="#00E38A" />
+            </svg>
+            <span>OKPad</span>
+            <span style="color:var(--mute);font-size:13px;font-weight:500;">/ X Layer</span>
+          </div>
+          <p style="margin:12px 0 0;font-size:13px;color:var(--mute);max-width:300px;line-height:1.5;">
+            Permissionless token launchpad on X Layer. Open-source contracts, locked liquidity.
+          </p>
+        </div>
+        <div>
+          <p class="footer-heading">Protocol</p>
+          <ul class="footer-links">
+            <li><a href="#">Docs ↗</a></li>
+            <li><a href="#">Builders ↗</a></li>
+            <li><a href="#">Explorer ↗</a></li>
+            <li><a href="#">Security ↗</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-heading">Legal</p>
+          <ul class="footer-links">
+            <li><a href="#">Terms</a></li>
+            <li><a href="#">Privacy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-legal">
+        <span>© 2026 OKPad. Non-custodial software interface for X Layer. Tokens are created by third parties and carry high risk.</span>
+        <span class="tabular">okpad.family</span>
+      </div>
+    </div>
+  </footer>
+
+  <nav class="mobile-bar" aria-label="Mobile navigation">
+    <a href="#" class="active">Explore</a>
+    <a href="#">Launch</a>
+    <a href="#">Trade</a>
+    <a href="#">Earn</a>
+    <a href="#">Profile</a>
+  </nav>
+
+  <script>
+    // 10 distinct, playful, custom-illustrated SVG meme coin artworks
+    const ARTS = {
+      // 1. Jensen Cat: Leather-jacket cat with acid-volt cyber visor & GPU chip
+      JCAT: `<svg viewBox="0 0 240 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#101812"/>
+        <path d="M0 190 L240 130 L240 240 L0 240 Z" fill="#1a291d"/>
+        <circle cx="190" cy="52" r="34" fill="#d4ff00" opacity="0.16"/>
+        <!-- Cat ears -->
+        <polygon points="62,96 74,40 108,76" fill="#f3f3f3" stroke="#050505" stroke-width="5" stroke-linejoin="round"/>
+        <polygon points="178,96 166,40 132,76" fill="#f3f3f3" stroke="#050505" stroke-width="5" stroke-linejoin="round"/>
+        <polygon points="72,88 79,56 99,78" fill="#ffb3c1"/>
+        <polygon points="168,88 161,56 141,78" fill="#ffb3c1"/>
+        <!-- Leather jacket shoulders -->
+        <path d="M40 240 C48 182 78 166 120 166 C162 166 192 182 200 240 Z" fill="#121212" stroke="#050505" stroke-width="5"/>
+        <path d="M96 168 L120 206 L144 168" fill="#2a2a2a" stroke="#d4ff00" stroke-width="3"/>
+        <!-- Cat head -->
+        <ellipse cx="120" cy="118" rx="60" ry="52" fill="#f3f3f3" stroke="#050505" stroke-width="5"/>
+        <!-- Acid-volt visor shades -->
+        <rect x="64" y="96" width="112" height="28" rx="6" fill="#050505"/>
+        <rect x="70" y="102" width="100" height="16" rx="3" fill="#d4ff00"/>
+        <path d="M84 102 L98 118 M104 102 L118 118" stroke="#ffffff" stroke-width="4" opacity="0.7"/>
+        <!-- Whiskers & smirk -->
+        <polygon points="114,134 126,134 120,141" fill="#ff6b81"/>
+        <path d="M106 147 Q120 156 136 145" fill="none" stroke="#050505" stroke-width="4" stroke-linecap="round"/>
+        <!-- GPU badge -->
+        <rect x="150" y="186" width="44" height="26" rx="3" fill="#d4ff00" stroke="#050505" stroke-width="3"/>
+        <text x="172" y="203" text-anchor="middle" font-family="monospace" font-size="11" font-weight="800" fill="#050505">GPU</text>
+      </svg>`,
+
+      // 2. Cyber Frog: Low-poly streetwear frog in chrome wedge shades
+      CFROG: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#181214"/>
+        <polygon points="0,165 130,90 240,150 240,240 0,240" fill="#2c1d22"/>
+        <line x1="0" y1="165" x2="240" y2="150" stroke="#ff4757" stroke-width="3"/>
+        <!-- Frog eyes -->
+        <circle cx="84" cy="86" r="28" fill="#52d669" stroke="#050505" stroke-width="5"/>
+        <circle cx="156" cy="86" r="28" fill="#52d669" stroke="#050505" stroke-width="5"/>
+        <!-- Frog face -->
+        <ellipse cx="120" cy="134" rx="74" ry="52" fill="#52d669" stroke="#050505" stroke-width="5"/>
+        <!-- Chrome cyber visor -->
+        <polygon points="56,74 184,74 176,104 64,104" fill="#e5e5e5" stroke="#050505" stroke-width="4"/>
+        <polygon points="68,80 120,80 110,98 68,98" fill="#ff4757"/>
+        <!-- Wide frog grin -->
+        <path d="M68 144 Q120 170 172 144" fill="none" stroke="#050505" stroke-width="5" stroke-linecap="round"/>
+        <path d="M52 214 L120 184 L188 214 Z" fill="#cfcfcf" stroke="#050505" stroke-width="4"/>
+      </svg>`,
+
+      // 3. Ok Cat: Pop-art halftone comic burst + smug white cat
+      OKCAT: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#f7f5f0"/>
+        <!-- Comic sunburst -->
+        <polygon points="120,12 138,68 194,38 168,92 228,110 172,136 212,188 152,172 144,230 114,178 66,216 80,158 20,152 68,114 28,64 88,82" fill="#d4ff00" stroke="#050505" stroke-width="3"/>
+        <!-- Cat head -->
+        <polygon points="74,90 82,46 112,76" fill="#ffffff" stroke="#050505" stroke-width="4.5" stroke-linejoin="round"/>
+        <polygon points="166,90 158,46 128,76" fill="#ffffff" stroke="#050505" stroke-width="4.5" stroke-linejoin="round"/>
+        <circle cx="120" cy="126" r="52" fill="#ffffff" stroke="#050505" stroke-width="5"/>
+        <!-- Big watery cute eyes -->
+        <circle cx="98" cy="120" r="11" fill="#050505"/>
+        <circle cx="142" cy="120" r="11" fill="#050505"/>
+        <circle cx="94" cy="116" r="3.5" fill="#ffffff"/>
+        <circle cx="138" cy="116" r="3.5" fill="#ffffff"/>
+        <path d="M110 140 Q120 148 130 140" fill="none" stroke="#050505" stroke-width="4" stroke-linecap="round"/>
+        <!-- Thumbs up bubble -->
+        <rect x="158" y="156" width="52" height="32" rx="6" fill="#050505"/>
+        <text x="184" y="177" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="900" fill="#ffffff">OK!</text>
+      </svg>`,
+
+      // 4. Roaring Ape: Red headband graphic ape
+      ROAR: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#231214"/>
+        <rect x="20" y="20" width="200" height="200" fill="none" stroke="#ff4757" stroke-width="4" stroke-dasharray="12 8"/>
+        <!-- Ears -->
+        <circle cx="54" cy="122" r="22" fill="#7c4d34" stroke="#050505" stroke-width="5"/>
+        <circle cx="186" cy="122" r="22" fill="#7c4d34" stroke="#050505" stroke-width="5"/>
+        <!-- Head -->
+        <circle cx="120" cy="122" r="64" fill="#4a2c1d" stroke="#050505" stroke-width="5"/>
+        <!-- Red headband + flowing tail -->
+        <path d="M56 96 Q120 82 184 96 L184 114 Q120 100 56 114 Z" fill="#ff2e44" stroke="#050505" stroke-width="4"/>
+        <path d="M180 102 L222 86 L216 112 Z" fill="#ff2e44" stroke="#050505" stroke-width="3"/>
+        <!-- Muzzle -->
+        <ellipse cx="120" cy="150" rx="44" ry="32" fill="#d9a077" stroke="#050505" stroke-width="4"/>
+        <circle cx="96" cy="122" r="7" fill="#ffffff"/>
+        <circle cx="144" cy="122" r="7" fill="#ffffff"/>
+        <circle cx="98" cy="122" r="3.5" fill="#050505"/>
+        <circle cx="146" cy="122" r="3.5" fill="#050505"/>
+        <path d="M98 158 Q120 146 142 158" fill="none" stroke="#050505" stroke-width="5" stroke-linecap="round"/>
+      </svg>`,
+
+      // 5. Layer Doge: Streetwear bucket-hat Shiba
+      LDOGE: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#171717"/>
+        <path d="M0 40 L240 40 M0 80 L240 80 M0 120 L240 120 M0 160 L240 160 M0 200 L240 200" stroke="#ffffff" stroke-opacity="0.06" stroke-width="2"/>
+        <!-- Shiba face -->
+        <ellipse cx="120" cy="144" rx="64" ry="54" fill="#e8a848" stroke="#050505" stroke-width="5"/>
+        <ellipse cx="120" cy="162" rx="42" ry="32" fill="#fff4df"/>
+        <!-- Bucket hat -->
+        <path d="M68 96 L80 54 L160 54 L172 96 Z" fill="#ffffff" stroke="#050505" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M46 106 Q120 88 194 106 Q120 120 46 106 Z" fill="#d4ff00" stroke="#050505" stroke-width="5"/>
+        <!-- Eyes & nose -->
+        <circle cx="96" cy="136" r="7" fill="#050505"/>
+        <circle cx="144" cy="136" r="7" fill="#050505"/>
+        <ellipse cx="120" cy="152" rx="10" ry="7" fill="#050505"/>
+        <path d="M108 168 Q120 176 132 168" fill="none" stroke="#050505" stroke-width="4" stroke-linecap="round"/>
+      </svg>`,
+
+      // 6. Apple Pepe: Crisp minimalist apple with headphones
+      APEPE: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#0d1b1e"/>
+        <circle cx="120" cy="126" r="82" fill="#173238"/>
+        <!-- Headphones band -->
+        <path d="M56 122 A64 64 0 0 1 184 122" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+        <rect x="44" y="108" width="20" height="44" rx="8" fill="#ffffff" stroke="#050505" stroke-width="3"/>
+        <rect x="176" y="108" width="20" height="44" rx="8" fill="#ffffff" stroke="#050505" stroke-width="3"/>
+        <!-- Green apple body -->
+        <circle cx="102" cy="138" r="46" fill="#38d977" stroke="#050505" stroke-width="4"/>
+        <circle cx="138" cy="138" r="46" fill="#38d977" stroke="#050505" stroke-width="4"/>
+        <circle cx="120" cy="138" r="42" fill="#38d977"/>
+        <path d="M120 92 Q132 68 150 74 Q140 94 120 92 Z" fill="#d4ff00" stroke="#050505" stroke-width="3"/>
+        <!-- Chill eyes -->
+        <rect x="86" y="122" width="24" height="8" rx="4" fill="#050505"/>
+        <rect x="130" y="122" width="24" height="8" rx="4" fill="#050505"/>
+        <path d="M104 152 Q120 162 136 152" fill="none" stroke="#050505" stroke-width="4" stroke-linecap="round"/>
+      </svg>`,
+
+      // 7. Moon Ramen: Neon volt ramen bowl + crescent moon
+      RAMEN: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#14101c"/>
+        <!-- Crescent moon -->
+        <circle cx="176" cy="58" r="28" fill="#d4ff00"/>
+        <circle cx="188" cy="52" r="24" fill="#14101c"/>
+        <!-- Chopsticks -->
+        <line x1="126" y1="112" x2="212" y2="54" stroke="#f5d08a" stroke-width="7" stroke-linecap="round"/>
+        <line x1="138" y1="118" x2="220" y2="74" stroke="#f5d08a" stroke-width="7" stroke-linecap="round"/>
+        <!-- Noodles & naruto -->
+        <ellipse cx="116" cy="126" rx="68" ry="22" fill="#ffe066" stroke="#050505" stroke-width="4"/>
+        <circle cx="94" cy="118" r="14" fill="#ffffff" stroke="#ff4757" stroke-width="4"/>
+        <circle cx="94" cy="118" r="5" fill="#ff4757"/>
+        <!-- Ramen bowl -->
+        <path d="M44 128 L188 128 C184 176 156 196 116 196 C76 196 48 176 44 128 Z" fill="#ffffff" stroke="#050505" stroke-width="5"/>
+        <rect x="64" y="142" width="104" height="10" fill="#ff4757"/>
+        <rect x="86" y="196" width="60" height="12" rx="3" fill="#ffffff" stroke="#050505" stroke-width="4"/>
+      </svg>`,
+
+      // 8. Turbo Shiba: Racing helmet + checkered flag stripes
+      TSHIB: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#0c0c0c"/>
+        <!-- Checkered top strip -->
+        <rect x="0" y="0" width="30" height="30" fill="#ffffff"/><rect x="60" y="0" width="30" height="30" fill="#ffffff"/>
+        <rect x="120" y="0" width="30" height="30" fill="#ffffff"/><rect x="180" y="0" width="30" height="30" fill="#ffffff"/>
+        <rect x="30" y="30" width="30" height="30" fill="#ffffff"/><rect x="90" y="30" width="30" height="30" fill="#ffffff"/>
+        <rect x="150" y="30" width="30" height="30" fill="#ffffff"/><rect x="210" y="30" width="30" height="30" fill="#ffffff"/>
+        <!-- Racing helmet -->
+        <circle cx="120" cy="138" r="66" fill="#ffffff" stroke="#050505" stroke-width="5"/>
+        <path d="M120 72 L120 204" stroke="#d4ff00" stroke-width="14"/>
+        <!-- Dark visor -->
+        <path d="M68 122 Q120 104 172 122 L166 156 Q120 166 74 156 Z" fill="#111111" stroke="#050505" stroke-width="4"/>
+        <path d="M84 128 L108 150" stroke="#d4ff00" stroke-width="5" stroke-linecap="round"/>
+      </svg>`,
+
+      // 9. Chip Goblin: Pixel-punk circuit board creature
+      CHIPS: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#08160d"/>
+        <!-- Circuit traces -->
+        <path d="M20 40 H80 V80 M220 60 H160 V100 M30 200 H90 V160 M210 190 H150 V150" fill="none" stroke="#2fe38b" stroke-width="3" opacity="0.45"/>
+        <!-- Microchip body -->
+        <rect x="64" y="64" width="112" height="112" rx="14" fill="#141414" stroke="#2fe38b" stroke-width="5"/>
+        <!-- Gold pins -->
+        <path d="M88 46 V64 M120 46 V64 M152 46 V64 M88 176 V194 M120 176 V194 M152 176 V194 M46 88 H64 M46 120 H64 M46 152 H64 M176 88 H194 M176 120 H194 M176 152 H194" stroke="#d4ff00" stroke-width="6" stroke-linecap="round"/>
+        <!-- Goblin eyes & grin -->
+        <polygon points="84,100 110,112 84,120" fill="#d4ff00"/>
+        <polygon points="156,100 130,112 156,120" fill="#d4ff00"/>
+        <path d="M90 144 L102 152 L114 144 L126 152 L138 144 L150 152" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+      </svg>`,
+
+      // 10. X Layer Duck: Cool duck in dark shades on acid-volt pop
+      XDUCK: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+        <rect width="240" height="240" fill="#d4ff00"/>
+        <circle cx="120" cy="126" r="76" fill="#050505"/>
+        <!-- Duck head -->
+        <circle cx="120" cy="126" r="56" fill="#ffffff" stroke="#050505" stroke-width="4"/>
+        <!-- Shades -->
+        <rect x="74" y="104" width="42" height="22" rx="4" fill="#050505"/>
+        <rect x="124" y="104" width="42" height="22" rx="4" fill="#050505"/>
+        <line x1="116" y1="113" x2="124" y2="113" stroke="#050505" stroke-width="5"/>
+        <!-- Orange bill -->
+        <ellipse cx="120" cy="148" rx="30" ry="15" fill="#ff7a00" stroke="#050505" stroke-width="4"/>
+        <line x1="94" y1="148" x2="146" y2="148" stroke="#050505" stroke-width="3"/>
+      </svg>`,
+    };
+
+    const TOKENS = [
+      { sym: "JCAT", name: "Jensen Cat", pair: "NVDAx", mc: "$482.0K", chg: "+142.8%", up: true, tax: "3% tax", age: "18m ago", spark: "M2 22 L16 20 L30 21 L44 17 L58 13 L72 15 L86 10 L100 6 L118 2" },
+      { sym: "CFROG", name: "Cyber Frog", pair: "TSLAx", mc: "$218.5K", chg: "+64.2%", up: true, tax: "2% tax", age: "47m ago", spark: "M2 20 L18 21 L34 17 L50 18 L66 13 L82 11 L98 8 L118 4" },
+      { sym: "OKCAT", name: "Ok Cat", pair: "OKB", mc: "$164.0K", chg: "+28.4%", up: true, tax: "0% tax", age: "1h ago", spark: "M2 19 L20 18 L38 15 L56 16 L74 12 L92 10 L118 6" },
+      { sym: "ROAR", name: "Roaring Ape", pair: "GMEx", mc: "$129.4K", chg: "-11.6%", up: false, tax: "3% tax", age: "2h ago", spark: "M2 6 L20 4 L38 9 L56 11 L74 8 L92 15 L118 21" },
+      { sym: "LDOGE", name: "Layer Doge", pair: "OKB", mc: "$94.2K", chg: "+19.7%", up: true, tax: "1% tax", age: "3h ago", spark: "M2 21 L22 19 L42 20 L62 15 L82 13 L100 10 L118 7" },
+      { sym: "APEPE", name: "Apple Pepe", pair: "AAPLx", mc: "$68.9K", chg: "+41.3%", up: true, tax: "2% tax", age: "5h ago", spark: "M2 23 L20 20 L40 18 L60 19 L80 12 L100 9 L118 3" },
+      { sym: "RAMEN", name: "Moon Ramen", pair: "USDC", mc: "$52.3K", chg: "-4.2%", up: false, tax: "0% tax", age: "7h ago", spark: "M2 10 L20 12 L40 11 L60 15 L80 14 L100 17 L118 18" },
+      { sym: "TSHIB", name: "Turbo Shiba", pair: "OKB", mc: "$39.8K", chg: "+8.9%", up: true, tax: "0% tax", age: "9h ago", spark: "M2 17 L24 16 L46 14 L68 15 L90 11 L118 9" },
+      { sym: "CHIPS", name: "Chip Goblin", pair: "NVDAx", mc: "$27.4K", chg: "+33.1%", up: true, tax: "3% tax", age: "12h ago", spark: "M2 22 L24 19 L48 18 L72 13 L96 9 L118 5" },
+      { sym: "XDUCK", name: "X Layer Duck", pair: "OKB", mc: "$18.6K", chg: "-7.5%", up: false, tax: "0% tax", age: "16h ago", spark: "M2 8 L24 11 L48 10 L72 14 L96 17 L118 20" },
+    ];
+
+    document.getElementById("featured-art").innerHTML = ARTS.JCAT;
+    const grid = document.getElementById("token-grid");
+    grid.innerHTML = TOKENS.map((t) => `
+      <li>
+        <a href="#" class="card">
+          <div class="card-art">
+            ${ARTS[t.sym]}
+            <span class="card-pair-tag">${t.pair}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-head">
+              <span class="card-name">${t.name}</span>
+              <span class="card-sym">$${t.sym}</span>
+            </div>
+            <div class="card-price-row">
+              <span class="card-mc">${t.mc}</span>
+              <span class="card-chg ${t.up ? "pos" : "neg"}">${t.chg}</span>
+            </div>
+            <svg class="card-spark" viewBox="0 0 120 26" preserveAspectRatio="none" aria-hidden="true">
+              <path d="${t.spark}" fill="none" stroke="${t.up ? "#2fe38b" : "#ff4757"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="card-foot">
+              <span>${t.pair} · ${t.tax}</span>
+              <span>${t.age}</span>
+            </div>
+          </div>
+        </a>
+      </li>
+    `).join("");
+  </script>
+</body>
+</html>
