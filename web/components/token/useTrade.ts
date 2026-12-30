@@ -276,8 +276,12 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     const go = (next: TradeStage, message: string, txHash?: `0x${string}`, detail?: string) => {
       if (next === "approving") approved = true;
       at = next;
-      if (!live()) return;
       if (next === "sent") sentHash = txHash;
+      if (!live()) {
+        // Someone stopped waiting. What is already out runs on, but the wallet is not opened again for it.
+        if (next === "sent" || next === "approving") return;
+        throw new Error("Stopped by the person trading");
+      }
       setStage(next);
       setFeedback({ tone: "info", message, txHash, detail });
     };
