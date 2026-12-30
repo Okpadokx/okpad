@@ -4,6 +4,7 @@ import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 20;
 
 const limiter = new SlidingWindowIpRateLimiter(30, 60_000, 2_000);
 
@@ -20,6 +21,6 @@ export async function GET(request: NextRequest) {
   const hash = await fetchImageContentHash(url);
   return NextResponse.json(
     { hash },
-    { headers: { "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff" } },
+    { headers: { "Cache-Control": hash ? "public, max-age=300, s-maxage=3600" : "private, max-age=60", "X-Content-Type-Options": "nosniff" } },
   );
 }

@@ -1,19 +1,21 @@
 import { after, NextRequest, NextResponse } from "next/server";
-import { cachedImageContentHash, fetchImageContentHash } from "@/lib/imageHash";
+import { cachedImageContentHash } from "@/lib/imageHash";
+import { sharedImageContentHash } from "@/lib/imageHashShared";
 import { parseMetadata } from "@/lib/metadata";
 import { readCachedLaunchSnapshotFull } from "@/lib/snapshotCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const HASH_CONCURRENCY = 4;
-const MAX_HASHES_PER_REQUEST = 40;
+const MAX_HASHES_PER_REQUEST = 12;
 
 async function hashImages(images: string[]): Promise<void> {
   const queue = images.slice(0, MAX_HASHES_PER_REQUEST);
   await Promise.all(
     Array.from({ length: Math.min(HASH_CONCURRENCY, queue.length) }, async () => {
-      for (let img = queue.shift(); img; img = queue.shift()) await fetchImageContentHash(img).catch(() => null);
+      for (let img = queue.shift(); img; img = queue.shift()) await sharedImageContentHash(img);
     }),
   );
 }
@@ -48,9 +50,10 @@ export async function GET(request: NextRequest) {
           launchIndex: i,
           createdAt: t.createdAt,
           factory: t.factory,
+          brandWarning: t.brandWarning,
         })),
       },
-      { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" } },
+      { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } },
     );
   } catch {
     return NextResponse.json({ error: "Directory unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });

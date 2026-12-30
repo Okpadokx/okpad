@@ -239,6 +239,7 @@ export class UpstashMetricsCheckpointStore implements MetricsCheckpointStore {
       },
       body: JSON.stringify(args),
       cache: "no-store",
+      signal: AbortSignal.timeout(4_000),
     });
     if (!res.ok) throw new Error(`Metrics KV request failed (${res.status})`);
     const body = (await res.json()) as { result?: unknown; error?: string };

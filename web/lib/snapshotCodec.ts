@@ -1,5 +1,7 @@
 import type { Address } from "viem";
+import type { BrandWarning } from "./brandWarning.ts";
 import type { FeeRouterState, TokenRow } from "./rpc";
+import { cleanDisplayText } from "./tokenText.ts";
 
 export type SnapshotToken = Omit<
   TokenRow,
@@ -40,6 +42,8 @@ export type SnapshotToken = Omit<
   liquidity: string;
   poolQuoteBalance?: string;
   poolTokenBalance?: string;
+  /** Set when the token uses the OKPad name or links but is not the official token (lib/brandWarning.ts). */
+  brandWarning?: BrandWarning;
 };
 
 export type SnapshotFeeRouter = {
@@ -103,6 +107,8 @@ export function feeFromJson(fee: SnapshotFeeRouter | null): FeeRouterState | nul
 export function tokenToJson(token: TokenRow): SnapshotToken {
   return {
     ...token,
+    name: cleanDisplayText(token.name, 40) || "Unnamed token",
+    symbol: cleanDisplayText(token.symbol, 20) || "TOKEN",
     createdAt: token.createdAt.toString(),
     positionId: token.positionId.toString(),
     lpNftTokenId: (token.lpNftTokenId ?? token.positionId).toString(),

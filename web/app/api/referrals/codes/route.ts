@@ -3,10 +3,12 @@ import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "vi
 import { ZERO_ADDRESS } from "@/lib/config";
 import { buildReferralCodeSignMessage, validateCustomReferralCode } from "@/lib/referralCodes";
 import { getReferralCodeStore } from "@/lib/referralCodeStore";
+import { isSameSiteRequest, readLimitedText } from "@/lib/requestGuard";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const MAX_REQUEST_BYTES = 4096;
 const SIGNATURE_WINDOW_MS = 10 * 60 * 1000;
@@ -68,6 +70,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameSiteRequest(request.headers)) return json({ error: "Requests must come from this site." }, 403);
   const ip = extractClientIp(request.headers);
   const limit = writeRateLimiter.allow(ip);
   if (!limit.allowed) {
@@ -77,22 +80,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(length) && length > MAX_REQUEST_BYTES) return json({ error: "Request too large" }, 413);
-
-  let rawText = "";
-  try {
-    rawText = await request.text();
-  } catch {
-    return json({ error: "Invalid request" }, 400);
-  }
-  if (Buffer.byteLength(rawText, "utf8") > MAX_REQUEST_BYTES) {
-    return json({ error: "Request too large" }, 413);
-  }
+  const read = await readLimitedText(request, MAX_REQUEST_BYTES);
+  if (!read.ok) return json({ error: read.status === 413 ? "Request too large" : "Invalid request" }, read.status);
 
   let body: Record<string, unknown>;
   try {
-    const parsed = JSON.parse(rawText) as unknown;
+    const parsed = JSON.parse(read.text) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return json({ error: "Invalid request" }, 400);
     }

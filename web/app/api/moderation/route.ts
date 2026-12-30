@@ -1,25 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  clearOwnerHiddenCache,
-  getModerationStore,
-  ModerationError,
-  readOwnerHiddenTokens,
-  verifyOwnerRequest,
-} from "@/lib/moderation";
+import { hiddenTokensChanged, readHiddenTokensShared } from "@/lib/hiddenListCache";
+import { getModerationStore, ModerationError, verifyOwnerRequest } from "@/lib/moderation";
+import { isSameSiteRequest, readLimitedText } from "@/lib/requestGuard";
+import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+const limiter = new SlidingWindowIpRateLimiter(30, 60_000, 2_000);
 
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 /** Public: which tokens the owner hid, and whether storage is configured. */
 export async function GET() {
-  const hidden = [...(await readOwnerHiddenTokens())];
-  return NextResponse.json({ hidden, storageConfigured: getModerationStore() !== null }, { headers: HEADERS });
+  const hidden = [...(await readHiddenTokensShared())];
+  return NextResponse.json({ hidden, storageConfigured: getModerationStore() !== null }, {
+    headers: { ...HEADERS, "Cache-Control": "public, max-age=0, s-maxage=10" },
+  });
 }
 
 /** Owner-only: hide, unhide, or list reports. Requires a signature from the owner wallet. */
 export async function POST(request: NextRequest) {
+  if (!isSameSiteRequest(request.headers)) {
+    return NextResponse.json({ error: "Requests must come from this site" }, { status: 403, headers: HEADERS });
+  }
+  if (!limiter.allow(extractClientIp(request.headers)).allowed) {
+    return NextResponse.json({ error: "Too many requests. Please wait a moment." }, { status: 429, headers: HEADERS });
+  }
   const store = getModerationStore();
   if (!store) {
     return NextResponse.json(
@@ -29,9 +37,9 @@ export async function POST(request: NextRequest) {
   }
   let body: Record<string, unknown>;
   try {
-    const text = await request.text();
-    if (text.length > 4096) return NextResponse.json({ error: "Request too large" }, { status: 413, headers: HEADERS });
-    const parsed = JSON.parse(text);
+    const read = await readLimitedText(request, 4096);
+    if (!read.ok) return NextResponse.json({ error: "Request too large" }, { status: read.status, headers: HEADERS });
+    const parsed = JSON.parse(read.text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("bad");
     body = parsed as Record<string, unknown>;
   } catch {
@@ -53,7 +61,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ reports, hidden }, { headers: HEADERS });
     }
     await store.setHidden(tokenAddress!, action === "hide");
-    clearOwnerHiddenCache();
+    hiddenTokensChanged();
     return NextResponse.json({ ok: true, hidden: await store.listHidden() }, { headers: HEADERS });
   } catch (error) {
     if (error instanceof ModerationError) {

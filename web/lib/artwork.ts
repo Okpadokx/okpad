@@ -17,8 +17,12 @@ export const MAX_INPUT_PIXELS = 40_000_000;
 export const STORED_MAX_SIDE = 512;
 export const STORED_MAX_BYTES = 300 * 1024;
 /** Overall caps so uploads can never fill the free storage tier. */
-export const MAX_STORED_IMAGES = 3000;
+/** Every upload is one of the 2,000 Blob "advanced operations" the Hobby plan includes each month. */
+export const MAX_STORED_IMAGES = 1200;
 export const MAX_STORED_BYTES = 600 * 1024 * 1024;
+export const MAX_GIF_FRAMES = 300;
+/** Decoding stops after this long, so one crafted file cannot keep the server busy. */
+const PROCESS_SECONDS = 10;
 export const ID_PATTERN = /^[a-z0-9]{12}$/;
 
 export type ArtworkType = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
@@ -151,12 +155,15 @@ export async function processArtwork(bytes: Uint8Array): Promise<ProcessedArtwor
   const expected = sniffed.split("/")[1];
   if (meta.format !== expected) throw new ArtworkError("That image couldn't be read. Try a different file.", 415);
 
+  if ((meta.pages ?? 1) > MAX_GIF_FRAMES) throw new ArtworkError("That GIF has too many frames. Use a shorter GIF.", 413);
+
   const animatedGif = sniffed === "image/gif" && (meta.pages ?? 1) > 1;
   try {
     if (animatedGif) {
       const data = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS, animated: true })
         .resize(STORED_MAX_SIDE, STORED_MAX_SIDE, { fit: "inside", withoutEnlargement: true })
         .gif()
+        .timeout({ seconds: PROCESS_SECONDS })
         .toBuffer();
       if (data.length > MAX_UPLOAD_BYTES) throw new ArtworkError("That GIF is too large. Use a smaller GIF.", 413);
       return finish(data, "image/gif", "gif");
@@ -180,6 +187,7 @@ async function encodeWebp(bytes: Uint8Array, quality: number): Promise<Buffer> {
     .rotate()
     .resize(STORED_MAX_SIDE, STORED_MAX_SIDE, { fit: "inside", withoutEnlargement: true })
     .webp({ quality })
+    .timeout({ seconds: PROCESS_SECONDS })
     .toBuffer();
 }
 
@@ -195,8 +203,8 @@ export function artworkPath(id: string): string {
 
 /** Blocked image ids live in one small JSON list in the artwork store: { "ids": ["..."] }. */
 export const BLOCKED_LIST_PATH = "blocked/ids.json";
-const BLOCKED_CACHE_MS = 60_000;
-const USAGE_CACHE_MS = 5 * 60_000;
+const BLOCKED_CACHE_MS = 10 * 60_000;
+const USAGE_CACHE_MS = 6 * 60 * 60_000;
 
 /** Short public URL stored in token metadata. */
 export function artworkPublicUrl(id: string, origin = "https://okpad.family"): string {
@@ -275,13 +283,19 @@ export async function storeArtwork(store: ArtworkStore, art: ProcessedArtwork, n
     usage = { at: now, count: fresh.count, bytes: fresh.bytes };
     usageCaches.set(store, usage);
   }
-  if (usage.count >= MAX_STORED_IMAGES || usage.bytes + art.data.length > MAX_STORED_BYTES) {
+  if (usage.count >= maxStoredImages() || usage.bytes + art.data.length > MAX_STORED_BYTES) {
     throw new ArtworkError("Image uploads are full right now. Paste an image link instead.", 507);
   }
   await store.save(artworkPath(art.id), art.data, art.contentType);
   usage.count += 1;
   usage.bytes += art.data.length;
   return { id: art.id, existed: false };
+}
+
+/** ARTWORK_MAX_IMAGES raises or lowers the cap, for example after moving to the Pro plan. */
+export function maxStoredImages(): number {
+  const configured = Number(process.env.ARTWORK_MAX_IMAGES);
+  return Number.isSafeInteger(configured) && configured > 0 ? configured : MAX_STORED_IMAGES;
 }
 
 const blockedCaches = new WeakMap<ArtworkStore, { at: number; ids: Set<string> }>();
@@ -333,6 +347,7 @@ async function pipeline(commands: (string | number)[][]): Promise<unknown[]> {
     headers: { Authorization: "Bearer " + config.token, "Content-Type": "application/json" },
     body: JSON.stringify(commands),
     cache: "no-store",
+    signal: AbortSignal.timeout(1_500),
   });
   if (!res.ok) throw new Error("KV pipeline failed: " + res.status);
   const rows = (await res.json()) as { result?: unknown }[];

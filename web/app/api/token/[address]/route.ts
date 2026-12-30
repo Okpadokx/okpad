@@ -4,6 +4,7 @@ import { getTokenSnapshot, SNAPSHOT_CACHE_CONTROL } from "@/lib/snapshotCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export async function GET(request: NextRequest, context: { params: Promise<{ address: string }> }) {
   const { address } = await context.params;

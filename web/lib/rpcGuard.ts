@@ -5,6 +5,8 @@ export const RPC_RATE_LIMIT_MAX_REQUESTS = 120;
 export const RPC_RATE_LIMIT_WINDOW_MS = 60_000;
 export const MAX_RATE_LIMIT_IPS = 2_000;
 
+export const MAX_GET_LOGS_ADDRESSES = 100;
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_QUANTITY_RE = /^0x[0-9a-fA-F]+$/;
 const SAFE_BLOCK_TAGS = new Set(["latest", "pending", "safe", "finalized"]);
 
@@ -92,6 +94,37 @@ export function validateGetLogsParams(
     return { ok: false, error: `eth_getLogs block span exceeds max ${maxSpan.toString()} blocks` };
   }
 
+  return { ok: true };
+}
+
+/**
+ * Extra limits for the other proxied methods: no full blocks, no state overrides, no contract
+ * creation, and bounded fee history. The site itself never needs any of these.
+ */
+export function validateRpcParams(method: string, params: unknown): { ok: true } | { ok: false; error: string } {
+  if (method === "eth_getLogs") {
+    const range = validateGetLogsParams(params);
+    if (!range.ok) return range;
+    // Without a contract address a node has to search every contract on the chain.
+    const { address } = (params as { address?: unknown }[])[0]!;
+    const addresses = Array.isArray(address) ? address : [address];
+    const valid = addresses.length > 0 && addresses.length <= MAX_GET_LOGS_ADDRESSES && addresses.every((a) => typeof a === "string" && ADDRESS_RE.test(a));
+    return valid ? { ok: true } : { ok: false, error: "eth_getLogs requires a contract address" };
+  }
+  if (params !== undefined && !Array.isArray(params)) return { ok: false, error: "params must be a list" };
+  const list = (params ?? []) as unknown[];
+  if (method === "eth_getBlockByNumber" || method === "eth_getBlockByHash") {
+    return list[1] === true ? { ok: false, error: "Full blocks are not available here" } : { ok: true };
+  }
+  if (method === "eth_call" || method === "eth_estimateGas") {
+    const tx = list[0] as { to?: unknown } | null | undefined;
+    if (!tx || typeof tx !== "object" || typeof tx.to !== "string" || !ADDRESS_RE.test(tx.to)) {
+      return { ok: false, error: method + " requires a contract address" };
+    }
+    if (list.length > 2) return { ok: false, error: method + " does not allow overrides" };
+    return { ok: true };
+  }
+  if (method === "eth_feeHistory" && !(Number(list[0]) <= 128)) return { ok: false, error: "eth_feeHistory allows at most 128 blocks" };
   return { ok: true };
 }
 
@@ -255,18 +288,49 @@ export function isCacheableRpcResponse(body: string): boolean {
   }
 }
 
-export function extractClientIp(headers: Pick<Headers, "get">): string {
-  const vercelForwarded = headers.get("x-vercel-forwarded-for");
-  if (vercelForwarded) {
-    const first = vercelForwarded.split(",")[0]?.trim();
-    if (first) return first;
+/** The eight 16-bit groups of an IPv6 address, or null when it is not one. */
+export function expandIpv6(raw: string): number[] | null {
+  let ip = raw.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  const v4 = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (v4) {
+    const b = v4.slice(2).map(Number);
+    if (b.some((n) => n > 255)) return null;
+    ip = v4[1] + ((b[0]! << 8) | b[1]!).toString(16) + ":" + ((b[2]! << 8) | b[3]!).toString(16);
   }
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+  const halves = ip.split("::");
+  if (halves.length > 2) return null;
+  const parse = (part: string) => (part === "" ? [] : part.split(":"));
+  const head = parse(halves[0]!);
+  const tail = halves.length === 2 ? parse(halves[1]!) : [];
+  const gap = 8 - head.length - tail.length;
+  if (halves.length === 2 ? gap < 1 : gap !== 0) return null;
+  const groups = [...head, ...Array<string>(halves.length === 2 ? gap : 0).fill("0"), ...tail];
+  if (!groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => parseInt(g, 16));
+}
+
+/**
+ * Key used to count one visitor. A home or phone connection owns a whole IPv6 /64, so every address
+ * in it counts as the same visitor; otherwise anyone could get a new limit by changing address.
+ */
+export function rateLimitKeyForIp(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const g = expandIpv6(ip);
+  if (!g) return ip;
+  if (g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff) {
+    return [g[6]! >> 8, g[6]! & 255, g[7]! >> 8, g[7]! & 255].join(".");
+  }
+  return g.slice(0, 4).map((n) => n.toString(16)).join(":") + "::/64";
+}
+
+/**
+ * The visitor's address. Vercel sets all three headers itself and discards values sent by the
+ * visitor, so they can only be faked when the site runs somewhere else.
+ */
+export function extractClientIp(headers: Pick<Headers, "get">): string {
+  for (const name of ["x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"]) {
+    const first = headers.get(name)?.split(",")[0]?.trim();
+    if (first) return rateLimitKeyForIp(first.slice(0, 64));
   }
   return "unknown";
 }

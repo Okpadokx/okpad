@@ -3,6 +3,7 @@ import { getLaunchSnapshot, SNAPSHOT_CACHE_CONTROL } from "@/lib/snapshotCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export async function GET(request: NextRequest) {
   const chain = request.nextUrl.searchParams.get("chain") || "mainnet";
