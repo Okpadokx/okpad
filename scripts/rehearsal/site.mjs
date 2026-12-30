@@ -116,7 +116,7 @@ async function tradeOnce(row, side, amountIn, payWithOkb, label) {
   const quoted = await trade.quoteTrade(common);
   const impact = trade.computePriceImpactBps({ side, amountIn, quoteOut: quoted, poolSpot: spot, extraTaxBps: row.extraTaxBps, useHop, hopQuotePerOkb });
   const minOut = trade.computeMinAmountOut(quoted, trade.parseSlippageBps("1"));
-  const hash = await trade.executeTrade({ ...common, walletClient: wallets.trader, account: who, minOut });
+  const { hash } = await trade.executeTrade({ ...common, walletClient: wallets.trader, account: who, minOut });
   const native = isOkb || useHop ? null : row.quote;
   const [inToken, outToken] = side === "buy" ? [native, row.address] : [row.address, native];
   const received = await change(hash, outToken, who);
