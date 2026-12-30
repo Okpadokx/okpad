@@ -38,8 +38,10 @@ export function rememberLocale(locale: Locale) {
 
 export function LocaleProvider({ initialLocale, children }: { initialLocale: Locale; children: React.ReactNode }) {
   const pathname = usePathname();
-  // The address decides the language. After the /zh rewrite the browser address still starts with /zh.
-  const locale = pathname ? localeFromPathname(pathname) : initialLocale;
+  // The address decides the language. On the server, the /zh rewrite makes usePathname() return the
+  // path without /zh, so the language the server already worked out (initialLocale) is used there.
+  // In the browser the address still starts with /zh.
+  const locale = typeof window === "undefined" ? initialLocale : pathname ? localeFromPathname(pathname) : initialLocale;
 
   useEffect(() => {
     document.documentElement.lang = locale;
