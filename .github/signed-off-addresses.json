@@ -166,6 +166,10 @@
       "addresses": 5,
       "sha256": "5cc684ada2c8d9b1eb3f26558ad2d4df81a7de86f4344cbd9904ba9ebf6091c8"
     },
+    "web/lib/codeHashes.ts": {
+      "addresses": 6,
+      "sha256": "4443ac76b64da7461f7f4b30b261a7ac2f8ff291032ebc0946033a359bcb231a"
+    },
     "web/lib/comments.ts": {
       "addresses": 1,
       "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"

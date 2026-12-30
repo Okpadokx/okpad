@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, getAddress, parseAbiParameters, type Abi, type Address, type Hex } from "viem";
@@ -317,5 +317,5 @@ test("config: defaults read the repository manifest, and a bad keeper address is
   assert.equal(loadWatchConfig({ KEEPER_WATCH_KEEPER_ADDRESS: KEEPER.toLowerCase() }).keeper, KEEPER);
   assert.throws(() => loadWatchConfig({ KEEPER_WATCH_KEEPER_ADDRESS: "nope" }), /not an address/);
   const manifest = new URL("../../../deployments/xlayer-196.json", import.meta.url).pathname;
-  assert.equal(loadSuites([manifest])[0]!.label, "V1.5");
+  assert.equal(loadSuites([manifest])[0]!.label, "V" + JSON.parse(readFileSync(manifest, "utf8")).version);
 });

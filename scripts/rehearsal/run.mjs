@@ -231,6 +231,17 @@ async function main() {
   const codeCheck = await sh("node", ["scripts/token-creation-code.mjs", "--check", "--rpc", url]);
   record("V1.5 deployed like the live one", missing.length === 0 && codeCheck.code === 0, `same 7 addresses, first block ${manifest.deploymentBlock}, token bytecode matches the live record`);
 
+  // The site refuses a contract whose code is not the pinned code of the live contracts. This compares a build of the
+  // V1.5 source with those pins, and then pins what runs here, so the check stays on for the whole rehearsal.
+  const pin = async (dir, name) => sh("node", ["scripts/pin-code-hashes.mjs", "--rpc", url, "--rpc", url.replace("127.0.0.1", "localhost"), "--write"], { cwd: dir, name });
+  const pinsOf = (dir) => Object.fromEntries([...fs.readFileSync(path.join(dir, "web/lib/codeHashes.ts"), "utf8").matchAll(/"(0x[0-9a-f]{40})": "(0x[0-9a-f]{64})"/g)].map((m) => [m[1], m[2]]));
+  const livePins = pinsOf(LIVE);
+  const pinned = await pin(LIVE, "pin-v15");
+  const herePins = pinsOf(LIVE);
+  const differs = Object.keys(livePins).filter((a) => livePins[a] !== herePins[a]);
+  record("V1.5 source builds the exact live code", pinned.code === 0 && Object.keys(livePins).length >= 6 && differs.length === 0,
+    pinned.code !== 0 ? pinned.out.slice(-300) : differs.length ? "different code at " + differs.join(", ") : `${Object.keys(livePins).length} contracts match the hashes read from X Layer`);
+
   // ---------- the site today ----------
   const page = fs.readFileSync(path.join(NEXT, "web/components/LaunchApp.tsx"), "utf8").replace(/\s+/g, " ");
   const callInPage = 'const launchArgs = [ cleanName, cleanSymbol, metadataURI, recipient, preset, salt, buyAmount > 0n ? 1n : 0n, quoteAsset.address, taxBps, quoteAsset.kind === "okb" ? 0n : buyAmount, ] as const;';
@@ -281,7 +292,10 @@ async function main() {
   const preview = await sh("node", [...migrate, "--dry-run"], { name: "migrate-preview" });
   const clean = (await git(NEXT, "status", "--porcelain")) === "";
   record("Go-live 11: preview the switch", preview.code === 0 && clean, preview.code === 0 ? "no files changed" : preview.out.slice(-600));
-  const applied = await sh("node", [...migrate, "--test"], { name: "migrate-apply" });
+  const switched = await sh("node", migrate, { name: "migrate-apply" });
+  const repinned = await pin(NEXT, "pin-v16");
+  record("Go-live 11: pin the code of both versions", switched.code === 0 && repinned.code === 0 && Object.keys(pinsOf(NEXT)).length === 11, repinned.out.trim().split("\n").pop());
+  const applied = await sh("node", [...migrate, "--test"], { name: "migrate-test", env: { OKPAD_SKIP_LIVE_TESTS: "1" } });
   const suitesRun = applied.out.split("\n").filter((l) => /^ {2}- [\w-]+: (PASS|FAIL|SKIPPED)/.test(l)).map((l) => l.trim().slice(2));
   record("Go-live 11: apply the switch and run its tests", applied.code === 0, suitesRun.join(", ") || applied.out.slice(-600));
   const syncs = [];

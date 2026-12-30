@@ -58,13 +58,15 @@ Two facts to keep in mind:
 
   ```bash
   node scripts/v16-migrate/migrate-v16.mjs --deployment deployments/xlayer-196-v1-6.json --e2e <results-folder> --dry-run
+  node scripts/v16-migrate/migrate-v16.mjs --deployment deployments/xlayer-196-v1-6.json --e2e <results-folder>
+  node scripts/pin-code-hashes.mjs --rpc https://rpc.xlayer.tech --rpc https://xlayerrpc.okx.com --write
   node scripts/v16-migrate/migrate-v16.mjs --deployment deployments/xlayer-196-v1-6.json --e2e <results-folder> --test
   node scripts/sync-addresses.mjs --write
   node scripts/sync-doc-metrics.mjs --write
   node scripts/ci/address-guard.mjs --write --source-commit <v1.6-sha>
   ```
 
-  Then update by hand the documents it lists at the end. The last command signs off the new addresses: `<v1.6-sha>` is the full commit from step 7, and CI compares the live contracts with a build of it. Run that command again if an address changes later in this pull request. Commit `.github/signed-off-addresses.json` with the rest. That commit must stay on a branch or tag in this repository.
+  The second command pins the code of the contracts, and the site refuses to send anything until it has run. The third changes nothing and runs the tests. Then update by hand the documents it lists at the end. The last command signs off the new addresses: `<v1.6-sha>` is the full commit from step 7, and CI compares the live contracts with a build of it. Run that command again if an address changes later in this pull request. Commit `.github/signed-off-addresses.json` with the rest. That commit must stay on a branch or tag in this repository.
 - [ ] **12. Check custom token addresses.** This must report a match with the deployed `LaunchpadTokenDeployer`:
 
   ```bash

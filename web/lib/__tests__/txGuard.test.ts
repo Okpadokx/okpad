@@ -9,6 +9,8 @@ register("../../scripts/ts-ext-loader.mjs", import.meta.url);
 const guard = await import("../txGuard.ts");
 const { setGuardSession } = await import("../guardSession.ts");
 const { PINNED_CODE_HASHES } = await import("../codeHashes.ts");
+const SHIPPED_PINS = { ...PINNED_CODE_HASHES };
+(await import("./helpers/standInCode.ts")).pinStandInCode(() => "0x6001");
 const { erc20Abi, launchpadAbi, lpLockerAbi, feeRouterAbi, holderDividendPoolAbi } = await import("../abi.ts");
 const { tradeCall, raisedMinOut } = await import("../trade.ts");
 const { CURRENT_SUITE } = await import("../suites.ts");
@@ -344,10 +346,9 @@ test("code: an empty, changed or unlisted contract is refused once hashes are fi
 });
 
 test("once any code hash is pinned, every contract the site uses must be", () => {
-  const pinned = Object.keys(PINNED_CODE_HASHES);
-  if (pinned.length === 0) return;
+  assert.ok(Object.keys(SHIPPED_PINS).length > 0, "the code check must stay on");
   for (const { name, address } of guard.pinnedContracts()) {
-    assert.match(PINNED_CODE_HASHES[address.toLowerCase()] ?? "", /^0x[0-9a-f]{64}$/, `${name}: run scripts/pin-code-hashes.mjs again`);
+    assert.match(SHIPPED_PINS[address.toLowerCase()] ?? "", /^0x[0-9a-f]{64}$/, `${name}: run scripts/pin-code-hashes.mjs again`);
   }
 });
 

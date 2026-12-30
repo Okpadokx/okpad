@@ -28,6 +28,7 @@ const codec = await import("../snapshotCodec.ts");
 const cache = await import("../snapshotCache.ts");
 const holdings = await import("../creatorHoldings.ts");
 const { mergeCollectTokens } = await import("../config.ts");
+(await import("./helpers/standInCode.ts")).pinStandInCode(() => "0x6001");
 const { QUOTE_ASSETS } = await import("../quotes.ts");
 
 const OLD = suites.V1_5_SUITE;

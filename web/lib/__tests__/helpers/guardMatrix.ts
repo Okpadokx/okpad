@@ -20,6 +20,7 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
   const { SITE_CONTRACTS_ID } = await import("../../siteVersion.ts");
   const { erc20Abi, launchpadAbi, lpLockerAbi, feeRouterAbi, holderDividendPoolAbi, swapRouterAbi } = await import("../../abi.ts");
   const suite = pick(suites);
+  (await import("./standInCode.ts")).pinStandInCode((address) => `0x60${address.slice(2).toLowerCase()}` as Hex);
 
   let lanes = lane * 0x100;
   /** A fresh chain with fresh addresses, because the guard remembers what it has read. */

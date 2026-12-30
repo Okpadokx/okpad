@@ -71,7 +71,8 @@ test("the repository's creation code matches the suite in the manifest, and a dr
   assert.match(unproven.stderr, /needs --deployment/);
 });
 
-test("migration updates every place that must change, once", () => {
+const switched = !/^1\.5/.test(manifest.version) && "the repository is already on V1.6";
+test("migration updates every place that must change, once", { skip: switched }, () => {
   const dir = checkout();
   const { dep, e2e, contracts, launches } = inputs(fs.mkdtempSync(path.join(os.tmpdir(), "okpad-migrate-in-")));
   const script = path.join(REPO, "scripts/v16-migrate/migrate-v16.mjs");

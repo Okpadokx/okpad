@@ -60,8 +60,11 @@ test("pinning writes one hash for every contract, twice gives the same file, and
     assert.equal(good.code, 0, good.stderr);
     const saved = readFileSync(file, "utf8");
     const { PINNED_CODE_HASHES } = await import(file);
-    const { MAINNET_DEPLOYMENT, HOLDER_DIVIDEND_FACTORY_ADDRESS } = JSON.parse(await new Promise((done) => execFile("node", ["--input-type=module", "-e", `const c = await import(${JSON.stringify(path.join(dir, "web/lib/config.ts"))}); console.log(JSON.stringify(c, (k, v) => typeof v === "bigint" ? String(v) : v))`], (_e, out) => done(out))));
-    const wanted = [MAINNET_DEPLOYMENT.launchpad, MAINNET_DEPLOYMENT.feeRouter, MAINNET_DEPLOYMENT.lpLocker, MAINNET_DEPLOYMENT.taxRouter, HOLDER_DIVIDEND_FACTORY_ADDRESS, "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA"];
+    // The contracts of every version the site knows, from the suite list rather than from the script under test.
+    const list = `const { ALL_SUITES } = await import(${JSON.stringify(path.join(dir, "web/lib/suites.ts"))}); console.log(JSON.stringify(ALL_SUITES.flatMap((s) => [s.factory, s.feeRouter, s.lpLocker, s.taxRouter, s.dividendFactory])))`;
+    const suites = JSON.parse(await new Promise((done) => execFile("node", ["--input-type=module", "-e", `import { register } from "node:module"; register("./scripts/ts-ext-loader.mjs", ${JSON.stringify("file://" + dir + "/web/")}); ` + list], { cwd: path.join(dir, "web") }, (_e, out) => done(out))));
+    const wanted = [...suites, "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA"];
+    assert.ok(suites.length >= 5);
     for (const address of wanted) assert.equal(PINNED_CODE_HASHES[address.toLowerCase()], keccak256(codeAt(address)), address);
     assert.equal(Object.keys(PINNED_CODE_HASHES).length, wanted.length);
     assert.equal((await run(dir, [a.url, b.url], "--write")).code, 0);

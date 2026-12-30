@@ -391,7 +391,10 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     try {
       launchPools = await listLaunchPools(rpc, config, snapshot);
     } catch (error) {
-      warnings.push(`launch pool listing failed: ${errMsg(error)}`);
+      // Known pools are still served below, but a run that can't see new coins must not count as healthy.
+      const msg = `launch pool listing failed: ${errMsg(error)}`;
+      errors.push(msg);
+      log(msg);
     }
     if (config.growPoolOracles && launchPools.length > 0) {
       try {

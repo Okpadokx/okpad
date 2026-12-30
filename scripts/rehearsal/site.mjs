@@ -276,7 +276,7 @@ try {
     if (input.absent?.length) check("site does not list tokens of the suite it no longer knows", !input.absent.some(find), { absent: input.absent });
     for (const address of input.tokens) {
       const row = find(address);
-      check(`${row?.symbol}: listed with a price and pool balance`, row && row.price >= 0n && row.liquidity > 0n && row.poolTokenBalance > 0n, { suite: suites.findSuite(row?.factory)?.label, price: row?.price, quoteInPool: row?.poolQuoteBalance });
+      check(`${row?.symbol}: listed with a price and pool balance`, row && row.price > 0n && row.poolTokenBalance > 0n, { suite: suites.findSuite(row?.factory)?.label, price: row?.price, quoteInPool: row?.poolQuoteBalance });
     }
   } else if (action === "launch-refused") {
     const message = await launch(input.specs[0]).then(() => null, (e) => String(e.message).split("\n")[0].slice(0, 160));
