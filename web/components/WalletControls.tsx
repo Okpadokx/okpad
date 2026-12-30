@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { formatOkb, pillAddr } from "@/lib/format";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { useWalletSession } from "@/components/WalletSession";

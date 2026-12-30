@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { explorerAddressUrl } from "@/lib/chains";
 import { CURRENT_SUITE, V1_5_SUITE } from "@/lib/suites";
 import { AssetBreakdown } from "./AssetBreakdown";

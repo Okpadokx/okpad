@@ -3,7 +3,7 @@
 import { plainActionError } from "@/lib/formErrors";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import type { Address } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import {

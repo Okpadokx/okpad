@@ -1,10 +1,12 @@
+import { localizedPath } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  return {
   title: "Analytics | " + APP_NAME,
   description: "Trading volume, launches and fees on OKPad, counted from X Layer.",
-  alternates: { canonical: "/analytics" },
+  alternates: { canonical: await localizedPath("/analytics") },
   openGraph: {
     title: "Analytics | " + APP_NAME,
     description: "Trading volume, launches and fees on OKPad, counted from X Layer.",
@@ -19,7 +21,8 @@ export const metadata: Metadata = {
     description: "Trading volume, launches and fees on OKPad, counted from X Layer.",
     images: ["/og.jpg?v=151"],
   },
-};
+  };
+}
 
 export default function AnalyticsLayout({ children }: { children: React.ReactNode }) {
   return children;

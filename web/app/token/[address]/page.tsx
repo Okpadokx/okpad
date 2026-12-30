@@ -1,3 +1,4 @@
+import { localizedPath } from "@/lib/i18n/server";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -83,7 +84,7 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   return {
     title,
     description,
-    alternates: { canonical: url },
+    alternates: { canonical: await localizedPath(url) },
     openGraph: {
       title,
       description,

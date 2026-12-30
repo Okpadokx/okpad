@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { APP_NAME } from "@/lib/config";
 import { useWalletSession } from "@/components/WalletSession";
@@ -8,6 +8,7 @@ import { WalletControls } from "@/components/WalletControls";
 import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { SitePhoneNav } from "@/components/SitePhoneNav";
 
 const APP_NAV = [
@@ -88,6 +89,7 @@ export function SiteHeader({
             >
               {onDocs ? "Docs" : "Docs ↗"}
             </Link>
+            <LanguageSwitch className="mr-1 hidden sm:flex" />
             <ProfileButton />
             <WalletControls />
           </div>
@@ -102,6 +104,7 @@ export function SiteHeader({
           </div>
         ) : null}
         <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs sm:px-3 lg:hidden" aria-label="Quick links">
+          <LanguageSwitch className="px-2 py-1.5 sm:hidden" />
           <Link href="/?tab=burn" className={`rounded px-2 py-1.5 font-semibold text-[#C9CED6] hover:text-ink md:hidden ${focus}`}>
             Burn
           </Link>

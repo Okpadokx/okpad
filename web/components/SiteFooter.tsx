@@ -1,4 +1,6 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
+import { LocaleAnchor } from "@/components/LocaleAnchor";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { BrandMark } from "@/components/BrandMark";
 import { GithubMark } from "@/components/GithubStarButton";
 import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
@@ -109,9 +111,9 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
                       </a>
                     ) : item.href.startsWith("/?") ? (
                       // A full page load: on the home page itself, a client link would not switch the tab.
-                      <a href={item.href} className={rowLink}>
+                      <LocaleAnchor href={item.href} className={rowLink}>
                         {item.label}
-                      </a>
+                      </LocaleAnchor>
                     ) : (
                       <Link href={item.href} className={rowLink}>
                         {item.label}
@@ -130,6 +132,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
             financial, legal or tax advice. Anyone can launch a token, OKPad does not review them, and you can lose
             everything you put in.
           </p>
+          <LanguageSwitch className="shrink-0" />
         </div>
       </div>
     </footer>

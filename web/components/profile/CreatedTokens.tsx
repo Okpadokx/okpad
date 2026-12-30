@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useMemo, useState } from "react";
 import { ghostButton, primaryButton, sectionTitle } from "@/components/earn/styles";
 import { TokenCard } from "@/components/home/TokenCard";

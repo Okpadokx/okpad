@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { ghostButton, pageTitle, primaryButton } from "@/components/earn/styles";
 
 export function NoProfile({ invalid, onConnect }: { invalid: boolean; onConnect: () => void }) {

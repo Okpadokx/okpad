@@ -1,10 +1,12 @@
+import { localizedPath } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  return {
   title: `Profile | ${APP_NAME}`,
   description: "View launched tokens, balances, creator fees, and trading activity for any wallet on OKPad.",
-  alternates: { canonical: "/profile" },
+  alternates: { canonical: await localizedPath("/profile") },
   openGraph: {
     title: `Profile | ${APP_NAME}`,
     description: "View launched tokens, balances, creator fees, and trading activity for any wallet on OKPad.",
@@ -19,7 +21,8 @@ export const metadata: Metadata = {
     description: "View launched tokens, balances, creator fees, and trading activity for any wallet on OKPad.",
     images: ["/og.jpg?v=151"],
   },
-};
+  };
+}
 
 export default function SectionLayout({ children }: { children: React.ReactNode }) {
   return children;

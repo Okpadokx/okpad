@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { AddressLink } from "@/components/AddressLink";
 import { formatQuote, formatRelativeTime, shortAddr } from "@/lib/format";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";

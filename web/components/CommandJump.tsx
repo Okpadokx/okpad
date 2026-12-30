@@ -9,6 +9,7 @@ import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot, searchAllTokens, type SearchHit } from "@/lib/snapshotClient";
 import { isHiddenFromPublicLists } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
   const router = useRouter();
@@ -101,10 +102,12 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
       .slice(0, 8);
   }, [query, tokens, found]);
 
+  const { href: localize } = useLocale();
+
   function go(href: string) {
     setOpen(false);
     setQuery("");
-    router.push(href);
+    router.push(localize(href));
   }
 
   return (

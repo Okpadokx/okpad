@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { BPS_DENOMINATOR } from "@/lib/config";
 import type { FeeSplitConfig, MetricsTotals } from "./types";
 import { formatBpsPercent, formatUsdMetric } from "./formatters";

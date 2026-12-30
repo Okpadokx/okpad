@@ -1,3 +1,4 @@
+import { localizedPath } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 
 export async function generateMetadata({ params }: { params: Promise<{ address: string }> }): Promise<Metadata> {
@@ -5,7 +6,7 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   const raw = typeof address === "string" ? address.trim() : "";
   return {
     alternates: {
-      canonical: /^0x[a-fA-F0-9]{40}$/.test(raw) ? `/profile/${raw}` : "/profile",
+      canonical: await localizedPath(/^0x[a-fA-F0-9]{40}$/.test(raw) ? `/profile/${raw}` : "/profile"),
     },
   };
 }

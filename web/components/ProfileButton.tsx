@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useWalletSession } from "@/components/WalletSession";
 
 export function ProfileButton() {

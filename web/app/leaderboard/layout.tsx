@@ -1,10 +1,12 @@
+import { localizedPath } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  return {
   title: `Leaderboard | ${APP_NAME}`,
   description: "The busiest tokens, creators and traders on OKPad over the last 24 hours.",
-  alternates: { canonical: "/leaderboard" },
+  alternates: { canonical: await localizedPath("/leaderboard") },
   openGraph: {
     title: `Leaderboard | ${APP_NAME}`,
     description: "The busiest tokens, creators and traders on OKPad over the last 24 hours.",
@@ -19,7 +21,8 @@ export const metadata: Metadata = {
     description: "The busiest tokens, creators and traders on OKPad over the last 24 hours.",
     images: ["/og.jpg?v=151"],
   },
-};
+  };
+}
 
 export default function SectionLayout({ children }: { children: React.ReactNode }) {
   return children;

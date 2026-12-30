@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useDividendTokens } from "@/components/home/hooks";
 import { marketCapText } from "@/components/home/TokenCard";
 import { PriceChange } from "@/components/PriceChange";

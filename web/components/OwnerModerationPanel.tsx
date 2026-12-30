@@ -1,5 +1,7 @@
 "use client";
 
+import { LocaleAnchor } from "@/components/LocaleAnchor";
+
 import { useEffect, useState } from "react";
 import { useWalletSession } from "@/components/WalletSession";
 import { buildModerationMessage, MODERATION_OWNER, type ModerationAction, type OwnerAction } from "@/lib/moderation";
@@ -231,9 +233,9 @@ export function OwnerModerationPanel() {
               return (
                 <li key={token} className="py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <a className="break-all text-cobalt hover:underline" href={"/token/" + token}>
+                    <LocaleAnchor className="break-all text-cobalt hover:underline" href={"/token/" + token}>
                       {token}
-                    </a>
+                    </LocaleAnchor>
                     <span className="text-mute">{rows.length} report{rows.length === 1 ? "" : "s"}{isHidden ? ", hidden" : ""}</span>
                     <button
                       type="button"

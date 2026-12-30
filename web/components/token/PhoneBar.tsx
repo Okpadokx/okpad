@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
 
 const TABS: { id: AppTab; label: string }[] = [

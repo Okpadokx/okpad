@@ -1,11 +1,14 @@
+import { localizedPath } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { LegalPage, type LegalSection } from "@/components/LegalPage";
 
-export const metadata: Metadata = {
-  alternates: { canonical: "/terms" },
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+  alternates: { canonical: await localizedPath("/terms") },
   title: "Terms of Use · OKPad",
   description: "Terms for using OKPad, a non-custodial token launchpad interface on X Layer.",
-};
+  };
+}
 
 const sections: LegalSection[] = [
   {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { APP_SITE_URL } from "@/lib/config";
