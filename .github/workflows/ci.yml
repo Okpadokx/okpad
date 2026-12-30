@@ -27,9 +27,9 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
-        with:
-          version: v1.10.1
+      - name: Install checksum-pinned Foundry
+        working-directory: .
+        run: bash scripts/ci/install-foundry.sh
       - run: forge build
       - name: Guard EVM hardfork & X Layer 196 opcode compatibility
         working-directory: .
@@ -101,9 +101,9 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
-        with:
-          version: v1.10.1
+      - name: Install checksum-pinned Foundry
+        working-directory: .
+        run: bash scripts/ci/install-foundry.sh
       - name: Build contracts for ABI check
         working-directory: contracts
         run: forge build
