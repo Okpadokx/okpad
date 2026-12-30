@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { AssetMetricRow } from "./types";
 import { formatTokenAmount, formatUsdMetric, sortAssetsByFees } from "./formatters";
+import { T } from "@/components/T";
 
 const cell = "px-3 py-3 text-right";
 
@@ -12,16 +13,16 @@ export function AssetBreakdown({ assets }: { assets: AssetMetricRow[] }) {
   if (rows.length === 0) return null;
   return (
     <section className="mt-10 border-t border-line pt-7" aria-labelledby="fees-by-pair">
-      <h2 id="fees-by-pair" className="font-display text-lg font-semibold tracking-tight text-ink">Fees by pair</h2>
-      <p className="mt-1.5 text-sm text-mute">Fees are paid in the coin a token is paired with.</p>
+      <h2 id="fees-by-pair" className="font-display text-lg font-semibold tracking-tight text-ink"><T k="analytics_AssetBreakdown.feesByPair" /></h2>
+      <p className="mt-1.5 text-sm text-mute"><T k="analytics_AssetBreakdown.feesArePaidInThe" /></p>
       <div className="mt-4 overflow-hidden rounded-xl border border-line bg-card">
         <table className="w-full text-sm">
           <thead className="border-b border-line text-xs text-mute">
             <tr>
-              <th scope="col" className="px-3 py-2 text-left font-normal">Paired with</th>
-              <th scope="col" className="px-3 py-2 text-right font-normal">Fees collected</th>
-              <th scope="col" className="hidden px-3 py-2 text-right font-normal sm:table-cell">Waiting for buybacks</th>
-              <th scope="col" className="px-3 py-2 text-right font-normal">In dollars</th>
+              <th scope="col" className="px-3 py-2 text-left font-normal"><T k="analytics_AssetBreakdown.pairedWith" /></th>
+              <th scope="col" className="px-3 py-2 text-right font-normal"><T k="analytics_AssetBreakdown.feesCollected" /></th>
+              <th scope="col" className="hidden px-3 py-2 text-right font-normal sm:table-cell"><T k="analytics_AssetBreakdown.waitingForBuybacks" /></th>
+              <th scope="col" className="px-3 py-2 text-right font-normal"><T k="analytics_AssetBreakdown.inDollars" /></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06]">

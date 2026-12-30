@@ -5,6 +5,7 @@ import { formatUsdPrice } from "@/lib/format";
 import { pairCode, pairGroups, pairName } from "@/lib/pairs";
 import { QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
+import { T } from "@/components/T";
 
 const COMMON = ["OKB", "USDT0", "xBTC", "xETH"];
 
@@ -60,7 +61,7 @@ export function PairPicker({ value, usdPrices, onChange }: { value: string; usdP
                 <div className="grid gap-1.5 sm:grid-cols-2">{group.items.map(option)}</div>
               </div>
             ))}
-            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute">No pair matches that. Try a ticker like NVDA.</p> : null}
+            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute"><T k="launch_PairPicker.noPairMatchesThatTry" /></p> : null}
           </div>
         </div>
       ) : (

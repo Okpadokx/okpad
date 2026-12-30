@@ -1,4 +1,5 @@
 import { formatOkb } from "@/lib/format";
+import { T } from "@/components/T";
 
 /** Clear three-step launch guide, always kept visible on the homepage. */
 export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; launchFee: bigint | null; onLaunch: () => void }) {
@@ -24,9 +25,7 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
           type="button"
           onClick={onLaunch}
           className="btn-chrome h-9 shrink-0 rounded-md px-4 font-display text-xs font-bold sm:h-10 sm:text-sm"
-        >
-          Launch a token →
-        </button>
+        ><T k="home_HomeIntro.launchAToken" /></button>
       </div>
       <ol className="mt-4 grid gap-4 md:grid-cols-3 md:gap-6">
         {steps.map((step, i) => (

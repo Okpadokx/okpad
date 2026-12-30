@@ -2,6 +2,7 @@ import Link from "@/components/LocaleLink";
 import { BPS_DENOMINATOR } from "@/lib/config";
 import type { FeeSplitConfig, MetricsTotals } from "./types";
 import { formatBpsPercent, formatUsdMetric } from "./formatters";
+import { T } from "@/components/T";
 
 /** Who gets the pool fee. With totals it shows the amounts, without them only the shares. */
 export function FeeShares({ totals, split }: { totals: MetricsTotals | null; split: FeeSplitConfig }) {
@@ -12,9 +13,7 @@ export function FeeShares({ totals, split }: { totals: MetricsTotals | null; spl
   ];
   return (
     <section className="mt-10 border-t border-line pt-7" aria-labelledby="fee-shares">
-      <h2 id="fee-shares" className="font-display text-lg font-semibold tracking-tight text-ink">
-        Where the {formatBpsPercent(split.feeBps)} pool fee goes
-      </h2>
+      <h2 id="fee-shares" className="font-display text-lg font-semibold tracking-tight text-ink"><T k="analytics_FeeShares.whereThePoolFeeGoes" vars={{ v0: formatBpsPercent(split.feeBps) }} /></h2>
       <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">
         {totals
           ? `${formatUsdMetric(totals.feesUsd)} collected from the pools so far, including any token tax. Fees count here once they are collected, so they can be behind the trading volume.`
@@ -41,9 +40,7 @@ export function FeeShares({ totals, split }: { totals: MetricsTotals | null; spl
       </dl>
       <p className="mt-3 text-sm text-mute">
         {totals ? `OKPad also received ${formatUsdMetric(totals.launchFeesUsd)} in launch fees. ` : null}
-        <Link href="/docs#fee-structure" className="rounded underline decoration-white/20 underline-offset-4 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-cta">
-          Read how fees work
-        </Link>
+        <Link href="/docs#fee-structure" className="rounded underline decoration-white/20 underline-offset-4 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-cta"><T k="analytics_FeeShares.readHowFeesWork" /></Link>
       </p>
     </section>
   );

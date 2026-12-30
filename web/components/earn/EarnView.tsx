@@ -20,6 +20,7 @@ import { plainActionError } from "@/lib/formErrors";
 import { getPublicClient, readCreatorFees, readCreatorQuoteFees, readLaunchpadState, type CreatorOkbFees, type CreatorQuoteFeesResult, type TokenRow } from "@/lib/rpc";
 import { suiteForToken } from "@/lib/suites";
 import { assertSelectedChain, type EthereumProvider } from "@/lib/wallet";
+import { T } from "@/components/T";
 
 /** With no token on the site there is nothing to check. */
 const NO_DIVIDENDS: DividendRead = { rows: [], paying: new Set(), failed: false };
@@ -226,9 +227,7 @@ export function EarnView({
         <ClaimSummary rows={claimable} usdPrices={usdPrices} loading={quoteFees === null} failed={readFailed} note={claimableNote({ ...creatorClaim, failed: false })} />
         <div className="flex flex-wrap gap-2">
           {newcomer ? (
-            <button type="button" onClick={onLaunch} className={primaryButton + " flex-1 sm:flex-none"}>
-              Launch a token
-            </button>
+            <button type="button" onClick={onLaunch} className={primaryButton + " flex-1 sm:flex-none"}><T k="NotFoundPage.launchAToken" /></button>
           ) : (
             <button
               type="button"
@@ -253,9 +252,7 @@ export function EarnView({
           </button>
         </div>
         <div className="md:col-span-2 md:-mt-2">
-          <p className="text-[13px] text-mute">
-            New fees wait in each token&apos;s pool. Collect moves them here, then Claim sends them to your wallet.
-          </p>
+          <p className="text-[13px] text-mute"><T k="earn_EarnView.newFeesWaitInEach" /></p>
           <ActionFeedback note={earnNote} testId="earn-feedback" />
         </div>
       </section>

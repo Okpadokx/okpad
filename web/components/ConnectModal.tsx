@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useWalletSession } from "@/components/WalletSession";
 import { WALLET_OPTIONS, matchWalletId, type DetectedProvider, type WalletId } from "@/lib/wallet";
+import { T } from "@/components/T";
 
 /** Wallet picker for sites that run without Privy. */
 export default function ConnectModal({ onClose }: { onClose: () => void }) {
@@ -79,12 +80,10 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold">Connect Wallet</h2>
-            <p className="mt-1 text-sm text-mute">Pick the wallet you want to use on X Layer.</p>
+            <h2 className="text-base font-semibold"><T k="ConnectModal.connectWallet" /></h2>
+            <p className="mt-1 text-sm text-mute"><T k="ConnectModal.pickTheWalletYouWant" /></p>
           </div>
-          <button className="min-h-10 rounded-lg border border-line px-3 text-xs text-mute hover:text-ink" onClick={onClose}>
-            Close
-          </button>
+          <button className="min-h-10 rounded-lg border border-line px-3 text-xs text-mute hover:text-ink" onClick={onClose}><T k="CommandJump.close" /></button>
         </div>
         {wallet.connectError ? (
           <p className="mt-3 rounded border border-sell/40 bg-raised px-3 py-2 text-sm text-sell" role="alert">
@@ -104,26 +103,18 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
                       
                     </div>
                   </div>
-                  {detected ? <span className="text-xs text-mute">Installed</span> : null}
+                  {detected ? <span className="text-xs text-mute"><T k="ConnectModal.installed" /></span> : null}
                 </div>
                 {detected ? (
-                  <button className="mt-2 min-h-10 w-full rounded-lg bg-ink px-3 text-sm font-medium text-paper" onClick={() => connectDetected(detected.provider)}>
-                    Connect {option.name}
-                  </button>
+                  <button className="mt-2 min-h-10 w-full rounded-lg bg-ink px-3 text-sm font-medium text-paper" onClick={() => connectDetected(detected.provider)}><T k="ConnectModal.connect" vars={{ v0: option.name }} /></button>
                 ) : option.id === "rabby" ? (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.installUrl} target="_blank" rel="noopener noreferrer">
-                      Install Rabby
-                    </a>
+                    <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.installUrl} target="_blank" rel="noopener noreferrer"><T k="ConnectModal.installRabby" /></a>
                   </div>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.deepLink(pageUrl)}>
-                      Open {option.name}
-                    </a>
-                    <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.installUrl} target="_blank" rel="noopener noreferrer">
-                      Install {option.name}
-                    </a>
+                    <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.deepLink(pageUrl)}><T k="ConnectModal.open" vars={{ v0: option.name }} /></a>
+                    <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.installUrl} target="_blank" rel="noopener noreferrer"><T k="ConnectModal.install" vars={{ v0: option.name }} /></a>
                   </div>
                 )}
               </div>
@@ -136,11 +127,9 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
                   {row.name}
                   {row.rdns ? <span className="block text-xs font-normal text-mute">{row.rdns}</span> : null}
                 </div>
-                <span className="text-xs text-mute">Installed</span>
+                <span className="text-xs text-mute"><T k="ConnectModal.installed" /></span>
               </div>
-              <button className="mt-2 min-h-10 w-full rounded-lg bg-ink px-3 text-sm font-medium text-paper" onClick={() => connectDetected(row.provider)}>
-                Connect {row.name}
-              </button>
+              <button className="mt-2 min-h-10 w-full rounded-lg bg-ink px-3 text-sm font-medium text-paper" onClick={() => connectDetected(row.provider)}><T k="ConnectModal.connect" vars={{ v0: row.name }} /></button>
             </div>
           ))}
         </div>

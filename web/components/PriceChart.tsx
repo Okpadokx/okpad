@@ -14,6 +14,7 @@ import type {
 import { formatDexNumber, formatUsdPrice, formatUsdVolume } from "@/lib/format";
 import type { OhlcvCandle, Timeframe } from "@/lib/marketData";
 import type { SwapPoint } from "@/lib/rpc";
+import { T } from "@/components/T";
 
 const TIMEFRAMES: { id: Timeframe; label: string }[] = [
   { id: "1m", label: "1m" },
@@ -374,7 +375,7 @@ export function PriceChart({
     <div className="rounded-2xl border border-line bg-raised p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="font-display text-sm font-medium">Price chart</div>
+          <div className="font-display text-sm font-medium"><T k="PriceChart.priceChart" /></div>
           <div className="flex rounded-lg border border-line p-0.5 text-[11px]" role="group" aria-label="Chart mode">
             <button
               type="button"
@@ -382,17 +383,13 @@ export function PriceChart({
               onClick={() => setMode("candles")}
               disabled={!hasCandles}
               aria-pressed={effectiveMode === "candles"}
-            >
-              Candles
-            </button>
+            ><T k="PriceChart.candles" /></button>
             <button
               type="button"
               className={modeButton(effectiveMode === "line")}
               onClick={() => setMode("line")}
               aria-pressed={effectiveMode === "line"}
-            >
-              Line
-            </button>
+            ><T k="PriceChart.line" /></button>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chart timeframe">
@@ -415,9 +412,7 @@ export function PriceChart({
             onClick={resetView}
             disabled={!hasData}
             title="Reset chart view"
-          >
-            Reset
-          </button>
+          ><T k="PriceChart.reset" /></button>
         </div>
       </div>
 
@@ -430,10 +425,10 @@ export function PriceChart({
               <span>H <span className="text-ink">{formatUsdPrice(active.high)}</span></span>
               <span>L <span className="text-ink">{formatUsdPrice(active.low)}</span></span>
               <span>C <span className={active.up ? "text-cta" : "text-sell"}>{formatUsdPrice(active.close)}</span></span>
-              <span>Vol <span className="text-ink">{formatUsdVolume(active.volumeUsd)}</span></span>
+              <span><T k="PriceChart.vol" vars={{ v0: formatUsdVolume(active.volumeUsd) }} parts={{ t0: <span className="text-ink">{formatUsdVolume(active.volumeUsd)}</span> }} /></span>
             </>
           ) : (
-            <span>Price <span className="text-ink">{formatChartPrice(active.close, false)} {quoteSymbol}</span></span>
+            <span><T k="PriceChart.priceQuote" vars={{ v0: formatChartPrice(active.close, false), v1: quoteSymbol }} parts={{ t0: <span className="text-ink">{formatChartPrice(active.close, false)} {quoteSymbol}</span> }} /></span>
           )}
           {active.timestamp > 0 ? <span>{formatTooltipTime(active.timestamp)}</span> : null}
         </>
@@ -441,13 +436,11 @@ export function PriceChart({
       </div>
 
       {loading && !hasData ? (
-        <div className={PLOT + " flex items-center justify-center text-center text-sm text-mute"} role="status">
-          Loading the chart…
-        </div>
+        <div className={PLOT + " flex items-center justify-center text-center text-sm text-mute"} role="status"><T k="PriceChart.loadingTheChart" /></div>
       ) : !hasData ? (
         <div className={PLOT + " flex flex-col items-center justify-center px-3 text-center"}>
-          <div className="text-sm font-medium">No recent trades</div>
-          <p className="mt-1 text-sm text-mute">The chart fills in when someone trades this token.</p>
+          <div className="text-sm font-medium"><T k="PriceChart.noRecentTrades" /></div>
+          <p className="mt-1 text-sm text-mute"><T k="PriceChart.theChartFillsInWhen" /></p>
         </div>
       ) : (
         <div

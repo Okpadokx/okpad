@@ -12,10 +12,11 @@ import type { TokenRow } from "@/lib/rpc";
 import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
 import { claimWalletDividends } from "@/lib/earningsReads";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
+import { T } from "@/components/T";
 
 /** Plain text label (no badge or dot styling). */
 export function HolderDividendsBadge() {
-  return <span className="text-[11px] font-medium text-chrome">Holder fee sharing on</span>;
+  return <span className="text-[11px] font-medium text-chrome"><T k="HolderDividendsPanel.holderFeeSharingOn" /></span>;
 }
 
 function rewardMeta(state: DividendPoolState, token: TokenRow): { symbol: string; decimals: number } {
@@ -172,17 +173,12 @@ export function HolderDividendsPanel({
   return (
     <section className={"border-t border-white/[0.08] " + (compact ? "pt-3" : "pt-4")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-display text-sm font-semibold text-white">Holder Dividends</h3>
+        <h3 className="font-display text-sm font-semibold text-white"><T k="HolderDividendsPanel.holderDividends" /></h3>
         <HolderDividendsBadge />
       </div>
-      <p className="mt-1 text-xs leading-relaxed text-mute">
-        Fee sharing is on for {token.symbol}. Holders earn automatically just by holding, with no staking.
-        Rewards are paid in rounds based on how much and how long you hold. The keeper pays dividends
-        automatically every 15 minutes, or you can use Claim now to claim manually instead of waiting. Selling
-        everything before a round closes forfeits that round.
-      </p>
+      <p className="mt-1 text-xs leading-relaxed text-mute"><T k="HolderDividendsPanel.feeSharingIsOnFor" vars={{ v0: token.symbol }} /></p>
       {!state.deployed ? (
-        <p className="mt-3 text-xs text-mute">The dividend pool for this token is not deployed yet.</p>
+        <p className="mt-3 text-xs text-mute"><T k="HolderDividendsPanel.theDividendPoolForThis" /></p>
       ) : (
         <>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
@@ -269,19 +265,13 @@ export function HolderDividendsPanel({
 
           {hasFailedPayout && failedExpiry ? (
             <div className="mt-3 border-t border-white/[0.06] pt-3 text-xs">
-              <div className="font-medium text-ink">
-                Undelivered payout: {formatReward(failedAmount, reward.decimals)} {reward.symbol}
-              </div>
-              <p className="mt-0.5 text-mute">
-                An automatic wallet push could not be delivered. {failedExpiry.text} Use Claim now below to pull it directly.
-              </p>
+              <div className="font-medium text-ink"><T k="HolderDividendsPanel.undeliveredPayout" vars={{ v0: formatReward(failedAmount, reward.decimals), v1: reward.symbol }} /></div>
+              <p className="mt-0.5 text-mute"><T k="HolderDividendsPanel.anAutomaticWalletPushCould" vars={{ v0: failedExpiry.text }} /></p>
             </div>
           ) : null}
 
           {account && state.excluded ? (
-            <p className="mt-3 text-xs text-mute">
-              This wallet is excluded from dividends (the token pool, protocol contracts and burn addresses do not earn).
-            </p>
+            <p className="mt-3 text-xs text-mute"><T k="HolderDividendsPanel.thisWalletIsExcludedFrom" /></p>
           ) : null}
 
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
@@ -290,23 +280,17 @@ export function HolderDividendsPanel({
               className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
               disabled={busy || (Boolean(account) && !hasPending)}
               onClick={claimNow}
-            >
-              Claim now
-            </button>
+            ><T k="HolderDividendsPanel.claimNow" /></button>
             <button
               type="button"
               className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
               disabled={busy}
               onClick={syncFees}
-            >
-              Sync fees
-            </button>
+            ><T k="HolderDividendsPanel.syncFees" /></button>
           </div>
           <ActionFeedback note={note} testId="dividends-feedback" />
           <div className="mt-2">
-            <span className="text-[11px] leading-relaxed text-mute">
-              The keeper pays dividends automatically every 15 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool.
-            </span>
+            <span className="text-[11px] leading-relaxed text-mute"><T k="HolderDividendsPanel.theKeeperPaysDividendsAutomatically" /></span>
           </div>
         </>
       )}

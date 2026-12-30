@@ -13,6 +13,7 @@ import { StepReview } from "./StepReview";
 import { StepToken } from "./StepToken";
 import { TokenPreview } from "./TokenPreview";
 import { LAUNCH_HEADING_ID, type LaunchFormState } from "./useLaunchForm";
+import { T } from "@/components/T";
 
 export function LaunchWizard({
   launch,
@@ -92,8 +93,8 @@ export function LaunchWizard({
   return (
     <div className="grid gap-6 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
       <section className="min-w-0 rounded-2xl border border-line bg-card p-4 sm:p-6">
-        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
-        <p className="mt-1 text-sm text-mute">1 billion supply, liquidity locked for good, {LAUNCH_FEE_OKB} OKB to launch.</p>
+        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl"><T k="NotFoundPage.launchAToken" /></h1>
+        <p className="mt-1 text-sm text-mute"><T k="launch_LaunchWizard.n1BillionSupplyLiquidityLocked" vars={{ v0: LAUNCH_FEE_OKB }} /></p>
 
         <nav aria-label="Launch steps" className="mt-5">
           <ol className="grid grid-cols-4 gap-1.5 sm:gap-2">
@@ -117,12 +118,7 @@ export function LaunchWizard({
         </nav>
 
         {launch.restored ? (
-          <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-mute">
-            We kept your draft from last time.
-            <button type="button" className={linkButton} onClick={launch.reset}>
-              Start over
-            </button>
-          </p>
+          <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-mute"><T k="launch_LaunchWizard.weKeptYourDraftFrom" parts={{ t0: <button type="button" className={linkButton} onClick={launch.reset}>Start over</button> }} /></p>
         ) : null}
 
         <form
@@ -135,9 +131,7 @@ export function LaunchWizard({
         >
           <h3 id={LAUNCH_HEADING_ID} tabIndex={-1} className="mb-5 mt-6 font-display text-lg font-semibold text-white outline-none">
             {LAUNCH_STEPS[current]!.title}
-            <span className="sr-only">
-              , step {current + 1} of {LAUNCH_STEPS.length}
-            </span>
+            <span className="sr-only"><T k="launch_LaunchWizard.stepOf" vars={{ v0: current + 1, v1: LAUNCH_STEPS.length }} /></span>
           </h3>
           {/* Every step stays mounted, so moving back and forth never loses what was typed. */}
           {LAUNCH_STEPS.map((item) => (
@@ -148,9 +142,7 @@ export function LaunchWizard({
 
           <div className="mt-7 flex items-center gap-2 border-t border-white/[0.08] pt-4">
             {current > 0 ? (
-              <button type="button" className={quietButton + " px-5 py-2.5"} disabled={launching} onClick={launch.back}>
-                Back
-              </button>
+              <button type="button" className={quietButton + " px-5 py-2.5"} disabled={launching} onClick={launch.back}><T k="launch_LaunchWizard.back" /></button>
             ) : null}
             {step === "review" ? (
               <button
@@ -164,26 +156,18 @@ export function LaunchWizard({
                 {launching ? busyLabel : submitLabel}
               </button>
             ) : (
-              <button type="submit" data-testid="launch-next" className="min-w-0 flex-1 rounded-lg bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink transition-colors hover:bg-cta-hover sm:ml-auto sm:max-w-48">
-                Continue
-              </button>
+              <button type="submit" data-testid="launch-next" className="min-w-0 flex-1 rounded-lg bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink transition-colors hover:bg-cta-hover sm:ml-auto sm:max-w-48"><T k="launch_LaunchWizard.continue" /></button>
             )}
           </div>
           <ActionFeedback note={note} testId="launch-feedback" />
           {pendingHash && !launching ? (
-            <p className="mt-2 text-sm text-mute">
-              A launch you sent earlier hasn&apos;t been confirmed yet.{" "}
-              <a className={linkButton} href={CHAINS[chainKey].explorer + "/tx/" + pendingHash} target="_blank" rel="noopener noreferrer">
-                View transaction
-              </a>
-              {step === "review" ? null : (
+            <p className="mt-2 text-sm text-mute"><T k="launch_LaunchWizard.aLaunchYouSentEarlier" vars={{ v0: step === "review" ? null : (
                 <button type="button" className={linkButton + " ml-3"} onClick={onSubmit}>
                   Check again
                 </button>
-              )}
-            </p>
+              ) }} parts={{ t0: <a className={linkButton} href={CHAINS[chainKey].explorer + "/tx/" + pendingHash} target="_blank" rel="noopener noreferrer">View transaction</a> }} /></p>
           ) : null}
-          {!deployed ? <p className="mt-2 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
+          {!deployed ? <p className="mt-2 text-sm text-mute"><T k="launch_LaunchWizard.launchingIsPausedUntilThe" /></p> : null}
         </form>
       </section>
       <TokenPreview form={form} account={account} usdPrices={usdPrices} />

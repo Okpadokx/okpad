@@ -1,5 +1,6 @@
 import { formatDexNumber, formatRelativeTime, formatUsdVolume } from "@/lib/format";
 import { summarizeFlow, type FlowTrade } from "@/lib/tradeFlow";
+import { T } from "@/components/T";
 
 /** Bought against sold for the trades listed below it. Left out when there are none. */
 export function TradeFlowBar({ trades }: { trades: readonly FlowTrade[] }) {
@@ -10,13 +11,7 @@ export function TradeFlowBar({ trades }: { trades: readonly FlowTrade[] }) {
   const oldest = Math.min(...trades.map((t) => (t.timestamp > 0 ? t.timestamp : Infinity)));
   return (
     <section aria-labelledby="flow-heading" data-testid="trade-flow">
-      <h2 id="flow-heading" className="flex flex-wrap items-baseline justify-between gap-x-3 font-display text-sm font-semibold text-ink">
-        Bought and sold
-        <span className="font-sans text-xs font-normal text-mute">
-          {trades.length === 1 ? "The last trade" : `The last ${trades.length} trades`}
-          {Number.isFinite(oldest) ? `, since ${formatRelativeTime(oldest)}` : ""}
-        </span>
-      </h2>
+      <h2 id="flow-heading" className="flex flex-wrap items-baseline justify-between gap-x-3 font-display text-sm font-semibold text-ink"><T k="token_TradeFlowBar.boughtAndSold" vars={{ v0: trades.length === 1 ? "The last trade" : `The last ${trades.length} trades`, v1: Number.isFinite(oldest) ? `, since ${formatRelativeTime(oldest)}` : "" }} parts={{ t0: <span className="font-sans text-xs font-normal text-mute">{trades.length === 1 ? "The last trade" : `The last ${trades.length} trades`}{Number.isFinite(oldest) ? `, since ${formatRelativeTime(oldest)}` : ""}</span> }} /></h2>
       <div
         className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-sm"
         role="img"
@@ -27,12 +22,12 @@ export function TradeFlowBar({ trades }: { trades: readonly FlowTrade[] }) {
       </div>
       <div className="mt-2 flex justify-between gap-4 text-[13px]">
         <p>
-          <span className="text-emerald">Bought</span> <span className="tabular font-semibold text-ink">{amount(flow.bought)}</span>{" "}
-          <span className="text-mute">in {flow.buys}</span>
+          <span className="text-emerald"><T k="token_TradeFlowBar.bought" /></span> <span className="tabular font-semibold text-ink">{amount(flow.bought)}</span>{" "}
+          <span className="text-mute"><T k="token_TradeFlowBar.in" vars={{ v0: flow.buys }} /></span>
         </p>
         <p className="text-right">
-          <span className="text-sell">Sold</span> <span className="tabular font-semibold text-ink">{amount(flow.sold)}</span>{" "}
-          <span className="text-mute">in {flow.sells}</span>
+          <span className="text-sell"><T k="token_TradeFlowBar.sold" /></span> <span className="tabular font-semibold text-ink">{amount(flow.sold)}</span>{" "}
+          <span className="text-mute"><T k="token_TradeFlowBar.in" vars={{ v0: flow.sells }} /></span>
         </p>
       </div>
     </section>

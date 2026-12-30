@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { formatGwei } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { CHAINS, type ChainKey } from "@/lib/chains";
+import { T } from "@/components/T";
 
 type Reading = {
   chainId: number | null;
@@ -110,7 +111,7 @@ export function NetworkTelemetry({ className }: { className?: string }) {
       {!reading.ok && reading.blockNumber === null ? (
         <>
           <span aria-hidden="true">·</span>
-          <span>RPC unavailable</span>
+          <span><T k="NetworkTelemetry.rpcUnavailable" /></span>
         </>
       ) : null}
     </div>

@@ -8,6 +8,7 @@ import { TAX_PRESETS } from "@/lib/quotes";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { LinkFields } from "./LinkFields";
 import type { LaunchFormState } from "./useLaunchForm";
+import { T } from "@/components/T";
 
 const TARGETS: { id: FeeTarget; title: string; text: string }[] = [
   { id: "self", title: "My wallet", text: "Fees build up for the wallet you launch with. Claim them on the Earn tab." },
@@ -70,10 +71,7 @@ export function StepFees({
       <ChoiceGroup
         legend="Extra tax on trades"
         hint={
-          <>
-            Added on top of the 1% pool fee and split the same way. Fixed forever at launch.{" "}
-            <span data-testid="tax-scope-note">Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.</span>
-          </>
+          <><T k="launch_StepFees.addedOnTopOfThe" parts={{ t0: <span data-testid="tax-scope-note">Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.</span> }} /></>
         }
       >
         <div className="grid grid-cols-6 gap-1.5">
@@ -93,9 +91,7 @@ export function StepFees({
       <div>
         <VanitySaltMiner chainKey={chainKey} creator={account} tokenName={form.name} tokenSymbol={form.symbol} currentSalt={customSalt} onSaltMined={onCustomSalt} />
         {customSaltCleared ? (
-          <p role="status" className="mt-2 text-sm text-mute">
-            The name, ticker or wallet changed, so your custom address no longer applies. Find a new one if you still want it.
-          </p>
+          <p role="status" className="mt-2 text-sm text-mute"><T k="launch_StepFees.theNameTickerOrWallet" /></p>
         ) : null}
       </div>
     </div>

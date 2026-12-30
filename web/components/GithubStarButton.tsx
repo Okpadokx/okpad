@@ -1,4 +1,5 @@
 import { APP_GITHUB_URL } from "@/lib/config";
+import { T } from "@/components/T";
 
 export function GithubMark({ size = 16 }: { size?: number }) {
   return (
@@ -18,7 +19,7 @@ export function GithubStarButton() {
       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-2 text-xs text-ink hover:border-chrome/40 hover:text-chrome"
     >
       <GithubMark size={15} />
-      <span className="hidden sm:inline">Star</span>
+      <span className="hidden sm:inline"><T k="GithubStarButton.star" /></span>
     </a>
   );
 }
@@ -30,9 +31,6 @@ export function GithubFooterLink() {
       href={APP_GITHUB_URL}
       target="_blank"
       rel="noopener noreferrer"
-    >
-      <GithubMark size={13} />
-      GitHub
-    </a>
+    ><T k="GithubStarButton.github" parts={{ t0: <GithubMark size={13} /> }} /></a>
   );
 }

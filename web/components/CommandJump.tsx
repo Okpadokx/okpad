@@ -10,6 +10,7 @@ import { fetchLaunchSnapshot, searchAllTokens, type SearchHit } from "@/lib/snap
 import { isHiddenFromPublicLists } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 import { useLocale } from "@/components/LocaleProvider";
+import { T } from "@/components/T";
 
 export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
   const router = useRouter();
@@ -125,12 +126,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
             <path d="M9.2 9.2 12.2 12.2" stroke="currentColor" strokeWidth="1.4" />
           </svg>
         </span>
-        <span className="hidden items-center gap-1.5 sm:inline-flex">
-          Search
-          <kbd className="rounded border border-line px-1 font-mono text-[10px] leading-4 text-mute" aria-hidden="true">
-            /
-          </kbd>
-        </span>
+        <span className="hidden items-center gap-1.5 sm:inline-flex"><T k="CommandJump.search" parts={{ t0: <kbd className="rounded border border-line px-1 font-mono text-[10px] leading-4 text-mute" aria-hidden="true">/</kbd> }} /></span>
       </button>
       ) : null}
       {open ? (
@@ -148,7 +144,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
             />
             <ul className="mt-2 grid gap-1">
               {results.length === 0 ? (
-                <li className="px-2 py-3 text-sm text-mute">No matching token or address.</li>
+                <li className="px-2 py-3 text-sm text-mute"><T k="CommandJump.noMatchingTokenOrAddress" /></li>
               ) : (
                 results.map((row) => (
                   <li key={`${row.href}-${row.label}`}>
@@ -160,9 +156,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
                 ))
               )}
             </ul>
-            <button className="mt-2 text-xs text-mute" onClick={() => setOpen(false)}>
-              Close
-            </button>
+            <button className="mt-2 text-xs text-mute" onClick={() => setOpen(false)}><T k="CommandJump.close" /></button>
           </div>
         </div>
       ) : null}

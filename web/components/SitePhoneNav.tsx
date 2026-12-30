@@ -3,6 +3,7 @@
 import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
+import { T } from "@/components/T";
 
 const TABS: { id: AppTab; label: string }[] = [
   { id: "explore", label: "Explore" },
@@ -35,7 +36,8 @@ export function SitePhoneNav() {
             <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
             <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="currentColor" strokeWidth="1.4" />
           </svg>
-          Profile
+          
+          <T k="LaunchApp.profile" />
         </Link>
       </div>
     </nav>

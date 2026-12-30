@@ -3,6 +3,7 @@
 import { CHAINS } from "@/lib/chains";
 import type { BuybackMetrics } from "./types";
 import { formatPercent, formatTimestamp, formatTokenAmount, formatUsdMetric, shortenHash } from "./formatters";
+import { T } from "@/components/T";
 
 const link = "tabular rounded text-ink underline decoration-white/20 underline-offset-4 hover:decoration-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cta";
 
@@ -12,23 +13,16 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
   const waiting = (buyback.reserveUsd ?? 0) > 0 ? formatUsdMetric(buyback.reserveUsd) : null;
   return (
     <section className="mt-10 border-t border-line pt-7" aria-labelledby="buybacks">
-      <h2 id="buybacks" className="font-display text-lg font-semibold tracking-tight text-ink">Buybacks</h2>
+      <h2 id="buybacks" className="font-display text-lg font-semibold tracking-tight text-ink"><T k="analytics_BuybackSection.buybacks" /></h2>
       {!buyback.active ? (
-        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute" data-testid="buyback-waiting">
-          Not running yet. OKPad has no official token, so there is nothing to buy back.{" "}
-          {waiting ? `${waiting} is waiting in the fee contract.` : "The buyback share of future fees waits in the fee contract until there is one."}
-        </p>
+        <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute" data-testid="buyback-waiting"><T k="analytics_BuybackSection.notRunningYetOkpadHas" vars={{ v0: waiting ? `${waiting} is waiting in the fee contract.` : "The buyback share of future fees waits in the fee contract until there is one." }} /></p>
       ) : (
         <>
-          <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">
-            The buyback share of the fees buys OKPad&apos;s token
-            {buyback.mainToken ? (
+          <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute"><T k="analytics_BuybackSection.theBuybackShareOfThe" vars={{ v0: buyback.mainToken ? (
               <>
                 {" "}(<a className={link} href={`${explorer}/address/${buyback.mainToken}`} target="_blank" rel="noopener noreferrer">{shortenHash(buyback.mainToken)}</a>)
               </>
-            ) : null}{" "}
-            and sends it to an address nobody controls.
-          </p>
+            ) : null }} /></p>
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
             <Figure term="Spent so far" value={formatUsdMetric(buyback.spentUsd)} />
             <Figure term="Waiting to be spent" value={formatUsdMetric(buyback.reserveUsd)} />
@@ -39,10 +33,10 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
             <table className="mt-5 w-full text-sm">
               <thead className="border-b border-line text-xs text-mute">
                 <tr>
-                  <th scope="col" className="py-2 pr-3 text-left font-normal">When</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-normal">Spent</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-normal">Burned</th>
-                  <th scope="col" className="hidden py-2 text-right font-normal sm:table-cell">Transaction</th>
+                  <th scope="col" className="py-2 pr-3 text-left font-normal"><T k="analytics_BuybackSection.when" /></th>
+                  <th scope="col" className="py-2 pr-3 text-right font-normal"><T k="analytics_BuybackSection.spent" /></th>
+                  <th scope="col" className="py-2 pr-3 text-right font-normal"><T k="analytics_BuybackSection.burned" /></th>
+                  <th scope="col" className="hidden py-2 text-right font-normal sm:table-cell"><T k="analytics_BuybackSection.transaction" /></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
@@ -61,7 +55,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
               </tbody>
             </table>
           ) : (
-            <p className="mt-4 text-sm text-mute">No buyback has run yet.</p>
+            <p className="mt-4 text-sm text-mute"><T k="analytics_BuybackSection.noBuybackHasRunYet" /></p>
           )}
         </>
       )}

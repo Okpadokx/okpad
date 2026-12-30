@@ -1,6 +1,7 @@
 import { pageTitle } from "@/components/earn/styles";
 import { totalUsd, usdOf, type AssetAmount } from "@/lib/earnings";
 import { formatQuote, formatUsdVolume } from "@/lib/format";
+import { T } from "@/components/T";
 
 /** The total ready to claim. In dollars when every asset has a price, otherwise asset by asset. */
 export function ClaimSummary({
@@ -25,8 +26,8 @@ export function ClaimSummary({
   const headline = single ? amount(single) : total !== null ? formatUsdVolume(total) : null;
   return (
     <div className="min-w-0" data-testid="earn-summary">
-      {compact ? null : <h1 id="earn-heading" className={pageTitle + " mb-4"}>Your earnings</h1>}
-      <p className="text-[13px] text-mute">Creator fees ready to claim</p>
+      {compact ? null : <h1 id="earn-heading" className={pageTitle + " mb-4"}><T k="earn_ClaimSummary.yourEarnings" /></h1>}
+      <p className="text-[13px] text-mute"><T k="earn_ClaimSummary.creatorFeesReadyToClaim" /></p>
       {rows.length === 0 ? (
         <p className="mt-1 text-xl font-semibold text-ink">{loading ? "Checking…" : failed ? "Could not be read" : "Nothing to claim yet"}</p>
       ) : (
@@ -50,7 +51,7 @@ export function ClaimSummary({
         </>
       )}
       {note ? <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-mute">{note}</p> : null}
-      {failed ? <p className="mt-2 text-[13px] text-sell">Some balances could not be read, so there may be more. Try again in a moment.</p> : null}
+      {failed ? <p className="mt-2 text-[13px] text-sell"><T k="earn_ClaimSummary.someBalancesCouldNotBe" /></p> : null}
     </div>
   );
 }

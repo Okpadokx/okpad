@@ -12,6 +12,7 @@ import {
   formatUsdMetric,
   getDailyMetricValue,
 } from "./formatters";
+import { T } from "@/components/T";
 
 const METRICS: { id: ChartMetric; label: string; about: string }[] = [
   { id: "volume", label: "Volume", about: "Value of all trades that day" },
@@ -92,7 +93,7 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
 
   return (
     <section className="mt-10" aria-labelledby="daily-heading" data-testid="analytics-chart">
-      <h2 id="daily-heading" className="sr-only">Day by day</h2>
+      <h2 id="daily-heading" className="sr-only"><T k="analytics_DailyChart.dayByDay" /></h2>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 border-b border-line">
         <div className="flex max-w-full flex-wrap gap-x-5" role="group" aria-label="What to show">
           {METRICS.map((m) => (
@@ -124,13 +125,13 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
           ))}
         </div>
       </div>
-      <p className="mt-3 text-[13px] text-mute">{about.about}. Days are in UTC.</p>
+      <p className="mt-3 text-[13px] text-mute"><T k="analytics_DailyChart.daysAreInUtc" vars={{ v0: about.about }} /></p>
 
       <div ref={frame} className="relative mt-3">
         {known.length === 0 ? (
-          <p className="py-16 text-sm text-mute">There is no dollar price for these days, so there is nothing to draw. Launches still works.</p>
+          <p className="py-16 text-sm text-mute"><T k="analytics_DailyChart.thereIsNoDollarPrice" /></p>
         ) : max === 0 ? (
-          <p className="py-16 text-sm text-mute">Nothing in this period.</p>
+          <p className="py-16 text-sm text-mute"><T k="analytics_DailyChart.nothingInThisPeriod" /></p>
         ) : width > 0 ? (
           <>
             <svg
@@ -186,12 +187,12 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
       </div>
 
       <details className="mt-2 text-sm">
-        <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}>Show as a table</summary>
+        <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}><T k="analytics_DailyChart.showAsATable" /></summary>
         <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-line">
           <table className="w-full min-w-[420px] text-sm">
             <thead className="sticky top-0 bg-raised text-xs text-mute">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-normal">Day</th>
+                <th scope="col" className="px-3 py-2 text-left font-normal"><T k="analytics_DailyChart.day" /></th>
                 {METRICS.map((m) => (
                   <th key={m.id} scope="col" className="px-3 py-2 text-right font-normal">{m.label}</th>
                 ))}

@@ -6,6 +6,7 @@ import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { formatUsdVolume } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
 
 /** Top movers of the last 24 hours styled as metallic graded collectible slabs. */
 export function TrendingRow({
@@ -19,9 +20,7 @@ export function TrendingRow({
   const top = tokens.slice(0, 3);
   return (
     <section aria-labelledby="trending-heading" data-testid="trending-row" className="min-w-0">
-      <h2 id="trending-heading" className="font-display text-sm font-bold tracking-tight text-ink sm:text-[15px]">
-        Top movers <span className="ml-1.5 font-sans text-xs font-normal text-mute">by 24h activity</span>
-      </h2>
+      <h2 id="trending-heading" className="font-display text-sm font-bold tracking-tight text-ink sm:text-[15px]"><T k="home_TrendingRow.topMoversBy24hActivity" parts={{ t0: <span className="ml-1.5 font-sans text-xs font-normal text-mute">by 24h activity</span> }} /></h2>
       <ul className="-mx-3 mt-2 flex snap-x scroll-px-3 gap-2.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-4 sm:mt-3 sm:scroll-px-4 sm:px-4 md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden">
         {top.map((token, idx) => {
           const spark = sparks[token.address.toLowerCase()];
@@ -32,9 +31,7 @@ export function TrendingRow({
                 className="flex h-full flex-col overflow-hidden rounded-[10px] border border-chrome/30 bg-card shadow-slab transition-all hover:-translate-y-0.5 hover:border-chrome focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chrome"
               >
                 <span className="slab-plate flex items-center justify-between border-b border-paper px-2.5 py-1 font-mono text-[10px] font-bold sm:px-3 sm:py-1.5 sm:text-[11px]">
-                  <span className="truncate">
-                    #0{idx + 1} · {token.quoteSymbol} PAIR
-                  </span>
+                  <span className="truncate"><T k="home_TrendingRow.n0Pair" vars={{ v0: idx + 1, v1: token.quoteSymbol }} /></span>
                   <span className="shrink-0 pl-2">
                     {token.volume24hUsd > 0 ? `${formatUsdVolume(token.volume24hUsd)} vol` : "LP locked"}
                   </span>

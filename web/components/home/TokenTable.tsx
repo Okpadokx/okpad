@@ -9,6 +9,7 @@ import { formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "@/lib/form
 import { tradeCount } from "@/lib/homeFeed";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
 
 const head = "px-3 py-2 text-right font-normal";
 const cell = "px-3 py-2.5 text-right tabular";
@@ -33,16 +34,16 @@ export function TokenTable({
       <table className="w-full table-fixed text-sm md:table-auto">
         <thead className="border-b border-line text-xs text-mute">
           <tr>
-            <th scope="col" className="px-3 py-2 text-left font-normal">Token</th>
-            <th scope="col" className={head + " w-[34%] md:w-auto"}>Market cap</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>Price</th>
+            <th scope="col" className="px-3 py-2 text-left font-normal"><T k="ReferralsPanel.token" /></th>
+            <th scope="col" className={head + " w-[34%] md:w-auto"}><T k="token_address_opengraphimage.marketCap" /></th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T k="home_TokenTable.price" /></th>
             <th scope="col" className={head + " hidden sm:table-cell"}>24h</th>
-            <th scope="col" className={head + " hidden sm:table-cell"}>24h volume</th>
-            <th scope="col" className={head + " hidden lg:table-cell"}>24h trades</th>
-            <th scope="col" className={head + " hidden lg:table-cell"}>Liquidity in pool</th>
-            {anySpark ? <th scope="col" className={head + " hidden lg:table-cell"}>Last 24h</th> : null}
+            <th scope="col" className={head + " hidden sm:table-cell"}><T k="home_TokenTable.n24hVolume" /></th>
+            <th scope="col" className={head + " hidden lg:table-cell"}><T k="home_TokenTable.n24hTrades" /></th>
+            <th scope="col" className={head + " hidden lg:table-cell"}><T k="home_TokenTable.liquidityInPool" /></th>
+            {anySpark ? <th scope="col" className={head + " hidden lg:table-cell"}><T k="home_TokenTable.last24h" /></th> : null}
             <th scope="col" className="hidden w-[116px] md:table-cell">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only"><T k="home_TokenTable.actions" /></span>
             </th>
           </tr>
         </thead>
@@ -59,9 +60,7 @@ export function TokenTable({
                       <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block truncate font-medium text-ink hover:underline md:max-w-[220px]">
                         {token.name} <span className="font-normal text-mute">{token.symbol}</span>
                       </Link>
-                      <div className="mt-0.5 truncate text-xs text-mute">
-                        {token.quoteSymbol} pair{token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : ""}, <TokenAge createdAt={token.createdAt} />
-                      </div>
+                      <div className="mt-0.5 truncate text-xs text-mute"><T k="home_TokenTable.pair" vars={{ v0: token.quoteSymbol, v1: token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : "" }} parts={{ t0: <TokenAge createdAt={token.createdAt} /> }} /></div>
                     </div>
                   </div>
                 </td>
@@ -95,9 +94,7 @@ export function TokenTable({
                       aria-label={"Trade " + token.name}
                       className="h-8 rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:border-chrome hover:text-chrome"
                       onClick={() => onTrade(token.address)}
-                    >
-                      Trade
-                    </button>
+                    ><T k="home_TokenTable.trade" /></button>
                   </div>
                 </td>
               </tr>

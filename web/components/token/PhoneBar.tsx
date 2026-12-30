@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/LocaleLink";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
+import { T } from "@/components/T";
 
 const TABS: { id: AppTab; label: string }[] = [
   { id: "explore", label: "Explore" },
@@ -34,12 +35,8 @@ export function PhoneBar({ panelId, onTrade }: { panelId: string; onTrade: (side
     >
       {panelVisible ? null : (
         <div className="grid grid-cols-2 gap-2 px-3 pt-2" role="group" aria-label="Trade this token">
-          <button type="button" onClick={() => onTrade("buy")} className="h-11 rounded-lg bg-cta text-sm font-semibold text-cta-ink active:opacity-80">
-            Buy
-          </button>
-          <button type="button" onClick={() => onTrade("sell")} className="h-11 rounded-lg bg-sell text-sm font-semibold text-paper active:opacity-80">
-            Sell
-          </button>
+          <button type="button" onClick={() => onTrade("buy")} className="h-11 rounded-lg bg-cta text-sm font-semibold text-cta-ink active:opacity-80"><T k="token_PhoneBar.buy" /></button>
+          <button type="button" onClick={() => onTrade("sell")} className="h-11 rounded-lg bg-sell text-sm font-semibold text-paper active:opacity-80"><T k="token_PhoneBar.sell" /></button>
         </div>
       )}
       <nav className="grid grid-cols-5" aria-label="App sections">
@@ -54,7 +51,8 @@ export function PhoneBar({ panelId, onTrade }: { panelId: string; onTrade: (side
             <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
             <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="currentColor" strokeWidth="1.4" />
           </svg>
-          Profile
+          
+          <T k="LaunchApp.profile" />
         </Link>
       </nav>
     </div>

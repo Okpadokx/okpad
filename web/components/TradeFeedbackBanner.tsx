@@ -1,6 +1,7 @@
 "use client";
 
 import type { Hex } from "viem";
+import { T } from "@/components/T";
 
 export type TradeFeedback = {
   tone: "info" | "success" | "error";
@@ -36,18 +37,12 @@ export function TradeFeedbackBanner({ feedback, explorer }: { feedback: TradeFee
           target="_blank"
           rel="noopener noreferrer"
           className="mt-1 inline-block text-cobalt underline underline-offset-4"
-        >
-          See the transaction
-        </a>
+        ><T k="TradeFeedbackBanner.seeTheTransaction" /></a>
       ) : null}
       {feedback.needsWalletInstall ? (
         <div className="mt-2 flex flex-wrap gap-2">
-          <a href="https://www.okx.com/download" target="_blank" rel="noopener noreferrer" className={install}>
-            Get OKX Wallet
-          </a>
-          <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer" className={install}>
-            Get MetaMask
-          </a>
+          <a href="https://www.okx.com/download" target="_blank" rel="noopener noreferrer" className={install}><T k="TradeFeedbackBanner.getOkxWallet" /></a>
+          <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer" className={install}><T k="TradeFeedbackBanner.getMetamask" /></a>
         </div>
       ) : null}
     </div>

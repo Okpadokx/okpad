@@ -13,6 +13,7 @@ import {
 } from "@/lib/comments";
 import { shortAddr } from "@/lib/format";
 import { signOkpadMessage } from "@/lib/txGuard";
+import { T } from "@/components/T";
 
 function randomNonce(): string {
   const bytes = new Uint8Array(16);
@@ -126,7 +127,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
   return (
     <section className="panel rounded-2xl p-4" aria-label="Token comments and theses">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-display text-sm font-semibold text-ink">Comments &amp; Theses</h2>
+        <h2 className="font-display text-sm font-semibold text-ink"><T k="TokenComments.commentsAmpTheses" /></h2>
         <span className="tabular text-xs text-mute">
           {comments.length} {comments.length === 1 ? "signed post" : "signed posts"}
         </span>
@@ -147,9 +148,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
           className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="tabular text-xs text-mute">
-            {body.length} / {MAX_COMMENT_LENGTH} · EIP-191 wallet signed
-          </span>
+          <span className="tabular text-xs text-mute"><T k="TokenComments.eip191WalletSigned" vars={{ v0: body.length, v1: MAX_COMMENT_LENGTH }} /></span>
           {wallet.account ? (
             <button
               type="submit"
@@ -163,9 +162,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
               type="button"
               onClick={wallet.openLogin}
               className="rounded-lg border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink hover:border-chrome"
-            >
-              Connect wallet to post
-            </button>
+            ><T k="TokenComments.connectWalletToPost" /></button>
           )}
         </div>
         {permanent ? null : (
@@ -177,11 +174,11 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       </form>
 
       {loading ? (
-        <p className="text-sm text-mute">Loading comments...</p>
+        <p className="text-sm text-mute"><T k="TokenComments.loadingComments" /></p>
       ) : failed && comments.length === 0 ? (
         <p className="text-sm text-mute">Comments couldn&apos;t be loaded right now. Reload the page to try again.</p>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-mute">No comments yet. Connect your wallet to post the first one.</p>
+        <p className="text-sm text-mute"><T k="TokenComments.noCommentsYetConnectYour" /></p>
       ) : (
         <div className="space-y-2.5">
           {comments.map((item) => (

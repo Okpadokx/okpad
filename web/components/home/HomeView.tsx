@@ -14,6 +14,7 @@ import type { ChainKey } from "@/lib/chains";
 import { formatUsdVolume } from "@/lib/format";
 import { DEFAULT_FEED, selectFeed, trendingTokens, type FeedOptions } from "@/lib/homeFeed";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
+import { T } from "@/components/T";
 
 const EAGER_CARDS = 5;
 
@@ -85,7 +86,7 @@ export function HomeView({
               setView={setView}
             />
             {options.show === "dividends" && !dividends.checked ? (
-              <p className="py-10 text-center text-sm text-mute" role="status">Checking which tokens pay holders…</p>
+              <p className="py-10 text-center text-sm text-mute" role="status"><T k="home_HomeView.checkingWhichTokensPayHolders" /></p>
             ) : feed.length === 0 ? (
               <NoMatch options={options} query={query} onReset={() => { setQuery(""); setOptions({ ...DEFAULT_FEED, sort: options.sort }); }} />
             ) : view === "list" ? (
@@ -104,10 +105,7 @@ export function HomeView({
                 ))}
               </ul>
             )}
-            <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
-              {tokens.length} {tokens.length === 1 ? "token" : "tokens"}{volume > 0 ? `, ${formatUsdVolume(volume)} traded in the last 24 hours` : ""}.{" "}
-              Anyone can launch a token here. OKPad does not review them.
-            </p>
+            <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">{volume > 0 ? <T k="home_HomeView.tradedInTheLast24" vars={{ v0: tokens.length, v1: tokens.length === 1 ? "token" : "tokens", v2: formatUsdVolume(volume) }} /> : <T k="home_HomeView.tokensAnyoneCanLaunch" vars={{ v0: tokens.length, v1: tokens.length === 1 ? "token" : "tokens" }} />}</p>
           </section>
           <div className="grid min-w-0 gap-6 pt-2">
             <LatestTrades trades={tape} tokens={tokens} explorer={explorer} />
@@ -118,13 +116,9 @@ export function HomeView({
         <CardSkeletons />
       ) : !online ? (
         <div className="rounded-xl border border-line bg-card px-5 py-10 text-center" role="status">
-          <h2 className="font-display text-lg font-semibold text-ink">Can&apos;t reach X Layer right now</h2>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-mute">
-            The token list could not be loaded. Tokens and balances are not affected. This page tries again every few seconds.
-          </p>
-          <button type="button" onClick={onRetry} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-            Try again now
-          </button>
+          <h2 className="font-display text-lg font-semibold text-ink"><T k="home_HomeView.canTReachXLayer" /></h2>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-mute"><T k="home_HomeView.theTokenListCouldNot" /></p>
+          <button type="button" onClick={onRetry} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25"><T k="home_HomeView.tryAgainNow" /></button>
         </div>
       ) : (
         <LaunchSteps empty launchFee={launchFee} onLaunch={onLaunch} />
@@ -141,9 +135,7 @@ function NoMatch({ options, query, onReset }: { options: FeedOptions; query: str
       <p className="mt-1 text-sm text-mute">
         {plainWatchlist ? "Use the star on a token to keep it here." : "Try another name, ticker or address, or clear the filters."}
       </p>
-      <button type="button" onClick={onReset} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-        Show all tokens
-      </button>
+      <button type="button" onClick={onReset} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25"><T k="home_HomeView.showAllTokens" /></button>
     </div>
   );
 }

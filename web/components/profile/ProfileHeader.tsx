@@ -9,6 +9,7 @@ import { linkLabel } from "@/lib/outsideLink";
 import type { LocalProfile } from "@/lib/profile";
 import type { TokenRow } from "@/lib/rpc";
 import { creatorFeeOnVolume } from "@/lib/tradeFlow";
+import { T } from "@/components/T";
 
 const action =
   "inline-flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-[13px] font-medium text-ink transition-colors hover:border-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald sm:min-h-9";
@@ -67,7 +68,7 @@ export function ProfileHeader({
             {profile.displayName || <span className="tabular tracking-normal">{pillAddr(address)}</span>}
           </h1>
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-mute">
-            {own ? <span>Your profile{owned ? ", ownership verified" : ""}</span> : <span>Wallet on X Layer</span>}
+            {own ? <span><T k="profile_ProfileHeader.yourProfile" vars={{ v0: owned ? ", ownership verified" : "" }} /></span> : <span><T k="profile_ProfileHeader.walletOnXLayer" /></span>}
             {links.map((l) => (
               <a key={l.label} className="text-cobalt hover:underline" href={l.href} target="_blank" rel="noopener noreferrer nofollow">
                 {linkLabel(l.href)}
@@ -97,18 +98,14 @@ export function ProfileHeader({
     return (
       <>
         <CopyAddressButton address={address} label="Copy address" showAddress={Boolean(profile.displayName)} className={action} />
-        <a className={action} href={explorerAddressUrl(chainKey, address)} target="_blank" rel="noopener noreferrer">
-          OKX Explorer
-        </a>
+        <a className={action} href={explorerAddressUrl(chainKey, address)} target="_blank" rel="noopener noreferrer"><T k="WalletControls.okxExplorer" /></a>
         {own ? (
           <button type="button" className={action} aria-expanded={editing} onClick={onEdit}>
             {editing ? "Close editor" : "Edit profile"}
           </button>
         ) : null}
         {own && !owned ? (
-          <button type="button" className={action} onClick={onVerify}>
-            Verify ownership
-          </button>
+          <button type="button" className={action} onClick={onVerify}><T k="profile_ProfileHeader.verifyOwnership" /></button>
         ) : null}
       </>
     );

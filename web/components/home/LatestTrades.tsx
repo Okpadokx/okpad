@@ -3,6 +3,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { formatQuote, formatRelativeTime, shortAddr } from "@/lib/format";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 import { isTradingContract } from "@/lib/tradingContracts";
+import { T } from "@/components/T";
 
 const MAX_ROWS = 6;
 
@@ -16,9 +17,7 @@ export function LatestTrades({ trades, tokens, explorer }: { trades: TradeTapeIt
   if (rows.length === 0) return null;
   return (
     <section aria-labelledby="latest-trades" data-testid="latest-trades" className="min-w-0">
-      <h2 id="latest-trades" className="font-display text-[15px] font-bold tracking-tight text-ink">
-        Latest trades
-      </h2>
+      <h2 id="latest-trades" className="font-display text-[15px] font-bold tracking-tight text-ink"><T k="home_LatestTrades.latestTrades" /></h2>
       <ul className="mt-3 border-t border-line">
         {rows.slice(0, MAX_ROWS).map(({ trade, token }) => (
           <li
@@ -34,9 +33,7 @@ export function LatestTrades({ trades, tokens, explorer }: { trades: TradeTapeIt
                 {token.symbol}
               </Link>{" "}
               {isTradingContract(trade.trader) ? null : (
-                <span className="text-xs text-mute">
-                  by <AddressLink address={trade.trader} className="tabular hover:text-ink" />
-                </span>
+                <span className="text-xs text-mute"><T k="home_LatestTrades.by" parts={{ t0: <AddressLink address={trade.trader} className="tabular hover:text-ink" /> }} /></span>
               )}
             </span>
             <span className="tabular shrink-0 font-semibold text-ink">

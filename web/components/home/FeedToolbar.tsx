@@ -1,5 +1,6 @@
 import { pairOptions, type FeedOptions, type FeedShow, type FeedSort } from "@/lib/homeFeed";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
 
 export type FeedView = "grid" | "list";
 
@@ -64,7 +65,7 @@ export function FeedToolbar({
       <div className="order-1 flex min-w-0 flex-wrap items-center gap-2 md:order-2 md:flex-nowrap md:pb-2">
         <SearchBox query={query} setQuery={setQuery} />
         <select aria-label="Filter by pair" className={select} value={options.pair} onChange={(e) => onOptions({ ...options, pair: e.target.value })}>
-          <option value="all">All pairs</option>
+          <option value="all"><T k="home_FeedToolbar.allPairs" /></option>
           <optgroup label="Families">
             {groups.map((g) => (
               <option key={g.value} value={g.value}>{g.label}</option>
@@ -116,9 +117,7 @@ function SearchBox({ query, setQuery }: { query: string; setQuery: (value: strin
         <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
       </svg>
       {query ? (
-        <button type="button" aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 px-1.5 py-1 text-xs text-mute hover:text-ink" onClick={() => setQuery("")}>
-          Clear
-        </button>
+        <button type="button" aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 px-1.5 py-1 text-xs text-mute hover:text-ink" onClick={() => setQuery("")}><T k="ReferralsPanel.clear" /></button>
       ) : (
         <kbd aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 font-mono text-xs text-mute md:block">
           /

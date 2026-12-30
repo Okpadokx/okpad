@@ -4,6 +4,7 @@ import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { BrandMark } from "@/components/BrandMark";
 import { GithubMark } from "@/components/GithubStarButton";
 import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
+import { T } from "@/components/T";
 
 const SECURITY_URL = `${APP_GITHUB_URL}/blob/main/SECURITY.md`;
 
@@ -73,7 +74,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
               <BrandMark size={30} />
               <span className="font-display text-base font-semibold tracking-tight text-ink">{APP_NAME}</span>
             </div>
-            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-mute">Launch and trade tokens on X Layer.</p>
+            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-mute"><T k="SiteFooter.launchAndTradeTokensOn" /></p>
             <div className="mt-4 flex items-center gap-2">
               <a
                 href={APP_X_URL}
@@ -127,11 +128,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
         </div>
 
         <div className="flex flex-col gap-2 border-t border-line py-5 text-xs leading-5 text-mute md:flex-row md:items-start md:justify-between md:gap-8">
-          <p className="max-w-3xl">
-            © 2026 OKPad. OKPad never holds your funds or signs for you, and nothing here is
-            financial, legal or tax advice. Anyone can launch a token, OKPad does not review them, and you can lose
-            everything you put in.
-          </p>
+          <p className="max-w-3xl"><T k="SiteFooter.n2026OkpadOkpadNeverHolds" /></p>
           <LanguageSwitch className="shrink-0" />
         </div>
       </div>

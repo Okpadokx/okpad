@@ -13,6 +13,7 @@ import {
   mineVanitySalt,
   normalizeVanityHex,
 } from "@/lib/vanity";
+import { T } from "@/components/T";
 
 const TOKEN_DEPLOYER_ABI = [
   {
@@ -204,7 +205,7 @@ export function VanitySaltMiner({
         onClick={() => setOpen((prev) => !prev)}
         className="flex w-full items-center justify-between text-left text-xs font-medium text-ink"
       >
-        <span>Custom token address (optional)</span>
+        <span><T k="VanitySaltMiner.customTokenAddressOptional" /></span>
         <span className="tabular text-mute">{open ? "Hide" : currentSalt ? "Custom ending set" : "Configure"}</span>
       </button>
 
@@ -225,17 +226,13 @@ export function VanitySaltMiner({
                 type="button"
                 onClick={stopMining}
                 className="rounded-lg border border-sell px-3 py-1.5 text-xs font-medium text-sell"
-              >
-                Stop
-              </button>
+              ><T k="VanitySaltMiner.stop" /></button>
             ) : (
               <button
                 type="button"
                 onClick={startMining}
                 className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink"
-              >
-                Find address
-              </button>
+              ><T k="VanitySaltMiner.findAddress" /></button>
             )}
           </div>
 
@@ -263,23 +260,22 @@ export function VanitySaltMiner({
                 onChange={(e) => setCaseSensitive(e.target.checked)}
                 className="accent-chrome"
               />
-              Case-sensitive
+              
+              <T k="VanitySaltMiner.caseSensitive" />
             </label>
           </div>
 
           {mining || attempts > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute tabular">
               <span>{mining ? "Searching locally in your browser…" : "Search complete"}</span>
-              <span>
-                {attempts.toLocaleString()} tries · {ratePerSec.toLocaleString()}/sec
-              </span>
+              <span><T k="VanitySaltMiner.triesSec" vars={{ v0: attempts.toLocaleString(), v1: ratePerSec.toLocaleString() }} /></span>
             </div>
           ) : null}
 
           {predictedAddress && currentSalt ? (
             <div className="space-y-1 rounded-lg border border-line bg-card px-2.5 py-2 font-mono text-[11px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-sans text-mute">Your custom token address</span>
+                <span className="font-sans text-mute"><T k="VanitySaltMiner.yourCustomTokenAddress" /></span>
                 <button
                   type="button"
                   onClick={() => {
@@ -287,9 +283,7 @@ export function VanitySaltMiner({
                     onSaltMined("");
                   }}
                   className="font-sans text-[11px] text-cobalt hover:underline"
-                >
-                  Clear
-                </button>
+                ><T k="ReferralsPanel.clear" /></button>
               </div>
               <div className="break-all text-emerald">{predictedAddress}</div>
               
@@ -298,9 +292,7 @@ export function VanitySaltMiner({
 
           {error ? <p className="text-xs text-sell">{error}</p> : null}
 
-          <p className="text-[11px] text-mute">
-            Up to {MAX_VANITY_HEX_LENGTH} hex characters (0–9, a–f). Runs locally in your browser.
-          </p>
+          <p className="text-[11px] text-mute"><T k="VanitySaltMiner.upToHexCharacters0" vars={{ v0: MAX_VANITY_HEX_LENGTH }} /></p>
         </div>
       ) : null}
     </div>

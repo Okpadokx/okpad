@@ -10,6 +10,7 @@ import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { SitePhoneNav } from "@/components/SitePhoneNav";
+import { T } from "@/components/T";
 
 const APP_NAV = [
   { href: "/?tab=explore", label: "Explore" },
@@ -96,26 +97,17 @@ export function SiteHeader({
         </div>
         <CommandJump trigger={false} />
         {wrongNetwork ? (
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-sell sm:px-4" role="status">
-            Switch back to X Layer 196.
-            <button className={`rounded border border-line px-2 py-0.5 text-xs text-ink ${focus}`} onClick={() => wallet.switchMainnet()}>
-              Switch to 196
-            </button>
-          </div>
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-sell sm:px-4" role="status"><T k="LaunchApp.switchBackToXLayer" parts={{ t0: <button className={`rounded border border-line px-2 py-0.5 text-xs text-ink ${focus}`} onClick={() => wallet.switchMainnet()}>Switch to 196</button> }} /></div>
         ) : null}
         <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs sm:px-3 lg:hidden" aria-label="Quick links">
           <LanguageSwitch className="px-2 py-1.5 sm:hidden" />
-          <Link href="/?tab=burn" className={`rounded px-2 py-1.5 font-semibold text-[#C9CED6] hover:text-ink md:hidden ${focus}`}>
-            Burn
-          </Link>
+          <Link href="/?tab=burn" className={`rounded px-2 py-1.5 font-semibold text-[#C9CED6] hover:text-ink md:hidden ${focus}`}><T k="LaunchApp.burn" /></Link>
           {MORE_NAV.map((item) => (
             <Link key={item.href} href={item.href} aria-current={current(item.href)} className={`rounded px-2 py-1.5 ${tone(item.href)} ${focus}`}>
               {item.label}
             </Link>
           ))}
-          <Link href="/docs" {...docsTab} aria-current={current("/docs")} className={`rounded px-2 py-1.5 ${tone("/docs")} ${focus}`}>
-            Docs {onDocs ? null : <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>}
-          </Link>
+          <Link href="/docs" {...docsTab} aria-current={current("/docs")} className={`rounded px-2 py-1.5 ${tone("/docs")} ${focus}`}><T k="SiteHeader.docs" vars={{ v0: onDocs ? null : <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span> }} /></Link>
         </nav>
       </header>
       {phoneBar ? null : <SitePhoneNav />}

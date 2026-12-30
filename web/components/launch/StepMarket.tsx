@@ -8,6 +8,7 @@ import { pointForComma } from "@/lib/tradeChecks";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { PairPicker } from "./PairPicker";
 import type { LaunchFormState } from "./useLaunchForm";
+import { T } from "@/components/T";
 
 const QUICK_OKB = ["0.1", "0.5", "1"];
 
@@ -65,9 +66,7 @@ export function StepMarket({
           short ? (
             "That plus the launch fee is more OKB than this wallet holds."
           ) : share > 0 ? (
-            <>
-              Gets you {formatShare(share)} of the supply. It happens inside the launch, before anyone else can buy.
-            </>
+            <><T k="launch_StepMarket.getsYouOfTheSupply" vars={{ v0: formatShare(share) }} /></>
           ) : (
             "Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip."
           )
@@ -105,9 +104,7 @@ export function StepMarket({
                       "rounded-lg border px-3 py-1.5 text-sm transition-colors " +
                       (form.devBuy === value ? "border-emerald text-ink" : "border-white/[0.12] text-mute hover:border-white/25 hover:text-ink")
                     }
-                  >
-                    {value} OKB
-                  </button>
+                  ><T k="WalletControls.okb2" vars={{ v0: value }} /></button>
                 ))}
               </div>
             ) : null}

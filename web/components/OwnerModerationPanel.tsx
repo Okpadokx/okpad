@@ -7,6 +7,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { buildModerationMessage, MODERATION_OWNER, type ModerationAction, type OwnerAction } from "@/lib/moderation";
 import { MAX_NOTICE_LENGTH, NO_CONTROL, parseSiteControl, siteControlDetail, type SiteControl } from "@/lib/siteControl";
 import { signOkpadMessage } from "@/lib/txGuard";
+import { T } from "@/components/T";
 
 type Report = { id: string; tokenAddress: string; reason: string; details: string; reporter: string | null; createdAt: number };
 
@@ -105,29 +106,20 @@ export function OwnerModerationPanel() {
 
   return (
     <div className="grid gap-4 text-sm" data-testid="owner-moderation">
-      <p className="text-mute">
-        Connected wallet: <span className="text-ink">{wallet.account ?? "none"}</span>
-        {wallet.account && !isOwner ? ". This is not the OKPad owner wallet, so actions will be rejected." : ""}
-      </p>
+      <p className="text-mute"><T k="OwnerModerationPanel.connectedWallet" vars={{ v0: wallet.account ?? "none", v1: wallet.account && !isOwner ? ". This is not the OKPad owner wallet, so actions will be rejected." : "" }} parts={{ t0: <span className="text-ink">{wallet.account ?? "none"}</span> }} /></p>
       <div className="flex flex-wrap gap-2">
         {!wallet.account ? (
-          <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-ink" onClick={() => wallet.openLogin?.()}>
-            Connect wallet
-          </button>
+          <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-ink" onClick={() => wallet.openLogin?.()}><T k="OwnerModerationPanel.connectWallet" /></button>
         ) : null}
-        <button type="button" disabled={busy || !wallet.account} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void load()}>
-          Load reports (sign)
-        </button>
+        <button type="button" disabled={busy || !wallet.account} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void load()}><T k="OwnerModerationPanel.loadReportsSign" /></button>
       </div>
 
       <section className="border-t border-white/[0.06] pt-3" data-testid="site-control">
-        <h2 className="font-medium text-ink">Emergency switch</h2>
-        <p className="mt-1 text-mute">
-          This changes what okpad.family offers, nothing else. The contracts on X Layer keep running, and anyone can still launch and buy
-          through a block explorer or another app. Selling and claiming stay available here.
-        </p>
+        <h2 className="font-medium text-ink"><T k="OwnerModerationPanel.emergencySwitch" /></h2>
+        <p className="mt-1 text-mute"><T k="OwnerModerationPanel.thisChangesWhatOkpadFamily" /></p>
         <label className="mt-2 block text-mute">
-          Notice on every page (plain text)
+          
+          <T k="OwnerModerationPanel.noticeOnEveryPagePlain" />
           <textarea
             className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink"
             rows={2}
@@ -138,35 +130,31 @@ export function OwnerModerationPanel() {
         </label>
         <label className="mt-2 flex items-center gap-2 text-ink">
           <input type="checkbox" checked={control.pauseLaunch} onChange={(e) => setControl({ ...control, pauseLaunch: e.target.checked })} />
-          Pause launching
+          
+          <T k="OwnerModerationPanel.pauseLaunching" />
         </label>
         <label className="mt-1 flex items-center gap-2 text-ink">
           <input type="checkbox" checked={control.pauseBuy} onChange={(e) => setControl({ ...control, pauseBuy: e.target.checked })} />
-          Pause buying
+          
+          <T k="OwnerModerationPanel.pauseBuying" />
         </label>
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" disabled={busy || !wallet.account || !controlKnown} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void saveControl(control)}>
-            Save (sign)
-          </button>
+          <button type="button" disabled={busy || !wallet.account || !controlKnown} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void saveControl(control)}><T k="OwnerModerationPanel.saveSign" /></button>
           <button
             type="button"
             disabled={busy || !wallet.account}
             className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50"
             onClick={() => void saveControl({ ...control, pauseLaunch: true, pauseBuy: true })}
-          >
-            Pause launching and buying now (sign)
-          </button>
+          ><T k="OwnerModerationPanel.pauseLaunchingAndBuyingNow" /></button>
         </div>
         {controlKnown ? null : (
-          <p className="mt-2 text-mute">The current settings couldn&apos;t be loaded, so Save is off. Pausing works. Reload the page to try again.</p>
+          <p className="mt-2 text-mute"><T k="OwnerModerationPanel.theCurrentSettingsCouldnT" /></p>
         )}
-        <p className="mt-2 text-xs text-mute">
-          A pause set with OKPAD_SITE_CONTROL in Vercel stays on until you remove that variable there and redeploy.
-        </p>
+        <p className="mt-2 text-xs text-mute"><T k="OwnerModerationPanel.aPauseSetWithOkpad" /></p>
       </section>
 
       <section className="border-t border-white/[0.06] pt-3">
-        <h2 className="font-medium text-ink">Hide a token by address</h2>
+        <h2 className="font-medium text-ink"><T k="OwnerModerationPanel.hideATokenByAddress" /></h2>
         <div className="mt-2 flex flex-wrap gap-2">
           <input
             className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink"
@@ -175,17 +163,13 @@ export function OwnerModerationPanel() {
             onChange={(e) => setManual(e.target.value)}
             aria-label="Token address"
           />
-          <button type="button" disabled={busy || !wallet.account || !manual} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void change("hide", manual)}>
-            Hide
-          </button>
-          <button type="button" disabled={busy || !wallet.account || !manual} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void change("unhide", manual)}>
-            Unhide
-          </button>
+          <button type="button" disabled={busy || !wallet.account || !manual} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void change("hide", manual)}><T k="OwnerModerationPanel.hide" /></button>
+          <button type="button" disabled={busy || !wallet.account || !manual} className="rounded-lg border border-line px-3 py-1.5 text-ink disabled:opacity-50" onClick={() => void change("unhide", manual)}><T k="OwnerModerationPanel.unhide" /></button>
         </div>
       </section>
 
       <section className="border-t border-white/[0.06] pt-3">
-        <h2 className="font-medium text-ink">Remove a comment or an uploaded image</h2>
+        <h2 className="font-medium text-ink"><T k="OwnerModerationPanel.removeACommentOrAn" /></h2>
         <div className="mt-2 flex flex-wrap gap-2">
           <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Token 0x…" value={commentToken} onChange={(e) => setCommentToken(e.target.value)} aria-label="Token of the comment" />
           <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Comment id" value={commentId} onChange={(e) => setCommentId(e.target.value)} aria-label="Comment id" />
@@ -199,11 +183,9 @@ export function OwnerModerationPanel() {
                 setMessage("Comment removed.");
               })
             }
-          >
-            Remove comment
-          </button>
+          ><T k="OwnerModerationPanel.removeComment" /></button>
         </div>
-        <p className="mt-1 text-xs text-mute">Comment ids are listed at /api/comments?token=0x…</p>
+        <p className="mt-1 text-xs text-mute"><T k="OwnerModerationPanel.commentIdsAreListedAt" /></p>
         <div className="mt-2 flex flex-wrap gap-2">
           <input className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2 py-1.5 text-ink" placeholder="Image id: the 12 characters after /i/" value={imageId} onChange={(e) => setImageId(e.target.value)} aria-label="Image id" />
           <button
@@ -216,16 +198,14 @@ export function OwnerModerationPanel() {
                 setMessage("Image blocked. Purge the CDN cache in Vercel to remove copies that are already cached.");
               })
             }
-          >
-            Block image
-          </button>
+          ><T k="OwnerModerationPanel.blockImage" /></button>
         </div>
       </section>
 
       {reports ? (
         <section className="border-t border-white/[0.06] pt-3">
-          <h2 className="font-medium text-ink">Reported tokens</h2>
-          {reportedTokens.length === 0 ? <p className="mt-1 text-mute">No reports.</p> : null}
+          <h2 className="font-medium text-ink"><T k="OwnerModerationPanel.reportedTokens" /></h2>
+          {reportedTokens.length === 0 ? <p className="mt-1 text-mute"><T k="OwnerModerationPanel.noReports" /></p> : null}
           <ul className="mt-2 divide-y divide-white/[0.06]">
             {reportedTokens.map((token) => {
               const rows = reports.filter((r) => r.tokenAddress.toLowerCase() === token);
@@ -236,7 +216,7 @@ export function OwnerModerationPanel() {
                     <LocaleAnchor className="break-all text-cobalt hover:underline" href={"/token/" + token}>
                       {token}
                     </LocaleAnchor>
-                    <span className="text-mute">{rows.length} report{rows.length === 1 ? "" : "s"}{isHidden ? ", hidden" : ""}</span>
+                    <span className="text-mute"><T k="OwnerModerationPanel.report" vars={{ v0: rows.length, v1: rows.length === 1 ? "" : "s", v2: isHidden ? ", hidden" : "" }} /></span>
                     <button
                       type="button"
                       disabled={busy}
@@ -263,7 +243,7 @@ export function OwnerModerationPanel() {
 
       {hidden.length > 0 ? (
         <section className="border-t border-white/[0.06] pt-3">
-          <h2 className="font-medium text-ink">Hidden by owner</h2>
+          <h2 className="font-medium text-ink"><T k="OwnerModerationPanel.hiddenByOwner" /></h2>
           <ul className="mt-1 text-xs text-mute">
             {hidden.map((h) => (
               <li key={h} className="break-all">{h}</li>

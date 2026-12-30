@@ -87,13 +87,12 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+import { T } from "@/components/T";
 
 /** Each tab brings its own code, so opening Explore does not download the trade panel. */
 const TradeTab = dynamic(() => import("@/components/token/TradeTab").then((m) => m.TradeTab), {
   loading: () => (
-    <p className="min-h-[430px] pt-6 text-sm text-mute" role="status">
-      Loading…
-    </p>
+    <p className="min-h-[430px] pt-6 text-sm text-mute" role="status"><T k="LaunchApp.loading" /></p>
   ),
 });
 
@@ -323,9 +322,7 @@ export default function LaunchApp({
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <a href="#main" className="skip-link">
-        Skip to the page
-      </a>
+      <a href="#main" className="skip-link"><T k="LaunchApp.skipToThePage" /></a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
@@ -344,21 +341,15 @@ export default function LaunchApp({
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Analytics
-            </Link>
-            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Leaderboard
-            </Link>
+            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"><T k="LaunchApp.analytics" /></Link>
+            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"><T k="LaunchApp.leaderboard" /></Link>
             <Link
               href="/docs"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Docs (opens in a new tab)"
               className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"
-            >
-              Docs ↗
-            </Link>
+            ><T k="LaunchApp.docs" /></Link>
             <LanguageSwitch className="mr-1 hidden sm:flex" />
             <ProfileButton />
             <WalletControls />
@@ -371,34 +362,21 @@ export default function LaunchApp({
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
             onClick={() => setTab("burn")}
-          >
-            Burn
-          </button>
-          <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink">
-            Analytics
-          </Link>
-          <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink">
-            Leaderboard
-          </Link>
-          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink">
-            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
-          </Link>
+          ><T k="LaunchApp.burn" /></button>
+          <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink"><T k="LaunchApp.analytics" /></Link>
+          <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink"><T k="LaunchApp.leaderboard" /></Link>
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink"><T k="LaunchApp.docs2" parts={{ t0: <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span> }} /></Link>
         </div>
       </header>
 
       <main id="main" className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
         {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
-          <p className="mb-2 text-xs text-mute">Reading live markets.</p>
+          <p className="mb-2 text-xs text-mute"><T k="LaunchApp.readingLiveMarkets" /></p>
         ) : !deployed ? (
-          <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
+          <p className="mb-2 text-xs text-mute"><T k="LaunchApp.awaitingDeploymentCountersStayAt" /></p>
         ) : null}
         {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
-          <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
-            Switch back to X Layer 196.
-            <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>
-              Switch to 196
-            </button>
-          </p>
+          <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status"><T k="LaunchApp.switchBackToXLayer" parts={{ t0: <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>Switch to 196</button> }} /></p>
         ) : null}
         {bannerStatus ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">
@@ -512,7 +490,8 @@ export default function LaunchApp({
               <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
               <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
             </svg>
-            Profile
+            
+            <T k="LaunchApp.profile" />
           </Link>
         </div>
       </nav>

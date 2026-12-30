@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useWalletSession } from "@/components/WalletSession";
+import { T } from "@/components/T";
 
 const REASONS: { id: string; label: string }[] = [
   { id: "scam", label: "Scam or rug" },
@@ -70,9 +71,7 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
         className="rounded border border-line px-2 py-0.5 text-xs text-mute hover:text-ink"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-      >
-        Report
-      </button>
+      ><T k="ReportTokenButton.report" /></button>
       {open ? (
         <div
           role="dialog"
@@ -80,9 +79,10 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
           data-testid="report-token-form"
           className="mt-2 w-full rounded-lg border border-white/[0.08] p-3 text-sm"
         >
-          <p className="font-medium text-ink">Report this token</p>
+          <p className="font-medium text-ink"><T k="ReportTokenButton.reportThisToken" /></p>
           <label className="mt-2 block text-xs text-mute">
-            Reason
+            
+            <T k="ReportTokenButton.reason" />
             <select
               className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-sm text-ink"
               value={reason}
@@ -96,7 +96,8 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
             </select>
           </label>
           <label className="mt-2 block text-xs text-mute">
-            Details (optional)
+            
+            <T k="ReportTokenButton.detailsOptional" />
             <textarea
               className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-sm text-ink"
               rows={3}
@@ -114,9 +115,7 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
             >
               {busy ? "Sending…" : "Send report"}
             </button>
-            <button type="button" onClick={() => setOpen(false)} className="px-2 py-1.5 text-xs text-mute hover:text-ink">
-              Close
-            </button>
+            <button type="button" onClick={() => setOpen(false)} className="px-2 py-1.5 text-xs text-mute hover:text-ink"><T k="CommandJump.close" /></button>
           </div>
           {message ? (
             <p className={"mt-2 text-xs " + (message.tone === "ok" ? "text-ink" : "text-sell")} role="status" data-testid="report-token-message">

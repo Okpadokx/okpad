@@ -11,6 +11,7 @@ import { tokenPriceText } from "@/lib/format";
 import { isTelegramLink, isXLink, type TokenMeta } from "@/lib/metadata";
 import { linkLabel } from "@/lib/outsideLink";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
 
 const action =
   "tap inline-flex items-center rounded-lg border border-line px-3 text-xs sm:min-h-8 font-medium text-ink transition-colors hover:border-white/25";
@@ -48,12 +49,8 @@ export function TokenHero({
       <>
         <div className="flex flex-wrap items-center gap-2">
           <CopyAddressButton address={token.address} label="Copy address" showAddress className={action + " gap-2"} />
-          <button type="button" className={action} onClick={onShare}>
-            Share
-          </button>
-          <a className={action} href={xShareUrl} target="_blank" rel="noopener noreferrer">
-            Post on X
-          </a>
+          <button type="button" className={action} onClick={onShare}><T k="ReferralsPanel.share" /></button>
+          <a className={action} href={xShareUrl} target="_blank" rel="noopener noreferrer"><T k="token_TokenHero.postOnX" /></a>
           <ReportTokenButton tokenAddress={token.address} />
         </div>
         <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center sm:mt-2.5 sm:[&>a]:min-h-0">
@@ -63,9 +60,7 @@ export function TokenHero({
             </a>
           ))}
           {meta?.website ? <OutsideLink href={meta.website} className="min-h-10 text-cobalt hover:underline sm:min-h-0" /> : null}
-          <a className="text-cobalt hover:underline" href={explorerAddressUrl(chainKey, token.address)} target="_blank" rel="noopener noreferrer">
-            OKX Explorer
-          </a>
+          <a className="text-cobalt hover:underline" href={explorerAddressUrl(chainKey, token.address)} target="_blank" rel="noopener noreferrer"><T k="WalletControls.okxExplorer" /></a>
         </p>
       </>
   );
@@ -87,35 +82,27 @@ export function TokenHero({
             </p>
           ) : null}
           <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-mute">
-            <span>
-              Created by <AddressLink address={token.creator} className="tabular text-ink hover:underline" />
-            </span>
-            <span>
-              Launched <TokenAge createdAt={token.createdAt} />
-            </span>
-            <span>{token.quoteSymbol} pair</span>
+            <span><T k="token_TokenHero.createdBy" parts={{ t0: <AddressLink address={token.creator} className="tabular text-ink hover:underline" /> }} /></span>
+            <span><T k="token_TokenHero.launched" parts={{ t0: <TokenAge createdAt={token.createdAt} /> }} /></span>
+            <span><T k="token_TokenHero.pair" vars={{ v0: token.quoteSymbol }} /></span>
           </p>
         </div>
         <div className="col-span-2 min-w-0 sm:col-span-1">{actions}</div>
       </div>
       <div className="md:text-right">
-        <p className="text-[13px] text-mute">Market cap</p>
+        <p className="text-[13px] text-mute"><T k="token_address_opengraphimage.marketCap" /></p>
         <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3 md:justify-end" data-testid="token-market-cap">
           <span className="tabular text-[40px] font-semibold leading-none tracking-tight text-ink sm:text-[52px]">{marketCapText(token)}</span>
         </p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm md:justify-end">
           <PriceChange value={change24h} className="font-semibold" />
-          {change24h !== null ? <span className="text-mute">in 24 hours</span> : null}
+          {change24h !== null ? <span className="text-mute"><T k="token_TokenHero.in24Hours" /></span> : null}
           <span className="tabular text-ink">{tokenPriceText(token)}</span>
-          <span className="text-mute">per token</span>
+          <span className="text-mute"><T k="token_TokenHero.perToken" /></span>
         </p>
         <div className="mt-3.5 hidden gap-2 md:flex md:justify-end">
-          <button type="button" onClick={() => onTrade("buy")} className="h-10 w-28 rounded-lg bg-cta text-sm font-semibold text-cta-ink hover:bg-cta-hover">
-            Buy
-          </button>
-          <button type="button" onClick={() => onTrade("sell")} className="h-10 w-28 rounded-lg border border-line text-sm font-semibold text-ink hover:border-white/25">
-            Sell
-          </button>
+          <button type="button" onClick={() => onTrade("buy")} className="h-10 w-28 rounded-lg bg-cta text-sm font-semibold text-cta-ink hover:bg-cta-hover"><T k="token_PhoneBar.buy" /></button>
+          <button type="button" onClick={() => onTrade("sell")} className="h-10 w-28 rounded-lg border border-line text-sm font-semibold text-ink hover:border-white/25"><T k="token_PhoneBar.sell" /></button>
         </div>
       </div>
     </header>

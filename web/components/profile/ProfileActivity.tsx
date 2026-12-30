@@ -3,6 +3,7 @@ import { sectionTitle } from "@/components/earn/styles";
 import { TokenAge } from "@/components/home/TokenCard";
 import { formatDexNumber, formatQuote, formatRelativeTime, quoteUnits } from "@/lib/format";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
+import { T } from "@/components/T";
 
 const MAX_ROWS = 10;
 
@@ -28,7 +29,7 @@ export function ProfileActivity({
   const launches = [...created].sort((a, b) => Number(b.createdAt - a.createdAt)).slice(0, Math.max(0, MAX_ROWS - recent.length));
   return (
     <section aria-labelledby="profile-activity" data-testid="profile-activity" className="min-w-0">
-      <h2 id="profile-activity" className={sectionTitle}>Recent activity</h2>
+      <h2 id="profile-activity" className={sectionTitle}><T k="profile_ProfileActivity.recentActivity" /></h2>
       {recent.length === 0 && launches.length === 0 ? (
         <p className="mt-2 text-sm text-mute">{ready ? "Nothing in the last few minutes. New trades and launches show up here." : "Loading activity…"}</p>
       ) : (
@@ -51,7 +52,7 @@ export function ProfileActivity({
           ))}
           {launches.map((token) => (
             <li key={token.address} className="flex items-center justify-between gap-4 py-3">
-              <TokenLabel token={token}>Launched with {token.quoteSymbol}</TokenLabel>
+              <TokenLabel token={token}><T k="profile_ProfileActivity.launchedWith" vars={{ v0: token.quoteSymbol }} /></TokenLabel>
               <span className="tabular shrink-0 text-xs text-mute">
                 <TokenAge createdAt={token.createdAt} />
               </span>

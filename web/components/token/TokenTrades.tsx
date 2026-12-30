@@ -2,6 +2,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { formatDexNumber, formatRelativeTime, formatUsdVolume, shortAddr } from "@/lib/format";
 import type { FlowTrade } from "@/lib/tradeFlow";
 import { isTradingContract } from "@/lib/tradingContracts";
+import { T } from "@/components/T";
 
 const MAX_ROWS = 15;
 
@@ -18,17 +19,17 @@ export function TokenTrades({
 }) {
   return (
     <section aria-labelledby="trades-heading">
-      <h2 id="trades-heading" className="font-display text-sm font-semibold text-ink">Recent trades</h2>
+      <h2 id="trades-heading" className="font-display text-sm font-semibold text-ink"><T k="token_TokenTrades.recentTrades" /></h2>
       {trades.length === 0 ? (
         <p className="mt-2 text-sm text-mute">{loading ? "Loading trades…" : "No recent trades."}</p>
       ) : (
         <table className="mt-1.5 w-full text-[13px]">
           <thead className="sr-only">
             <tr>
-              <th scope="col">Trade</th>
-              <th scope="col">Value</th>
-              <th scope="col">Trader</th>
-              <th scope="col">Time and transaction</th>
+              <th scope="col"><T k="home_TokenTable.trade" /></th>
+              <th scope="col"><T k="token_TokenTrades.value" /></th>
+              <th scope="col"><T k="token_TokenTrades.trader" /></th>
+              <th scope="col"><T k="token_TokenTrades.timeAndTransaction" /></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06]">

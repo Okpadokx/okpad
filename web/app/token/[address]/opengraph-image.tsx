@@ -9,6 +9,7 @@ import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
+import { T } from "@/components/T";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,7 +117,7 @@ function Card({ token, art, address }: { token: TokenRow | null; art: string | n
           </div>
           {cap ? (
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 28, color: MUTE }}>Market cap</span>
+              <span style={{ fontSize: 28, color: MUTE }}><T k="token_address_opengraphimage.marketCap" /></span>
               <span style={{ fontSize: cap.length > 9 ? 72 : 104, fontWeight: 700, lineHeight: 1.05, letterSpacing: "-0.03em" }}>{cap}</span>
             </div>
           ) : null}

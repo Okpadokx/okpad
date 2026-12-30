@@ -10,6 +10,7 @@ import { DailyChart } from "./DailyChart";
 import { FeeShares } from "./FeeShares";
 import { formatCount, formatTimestamp, formatUsdMetric, hasActivity, sumUsd } from "./formatters";
 import { parseMetricsResponse, type MetricsResponse } from "./types";
+import { T } from "@/components/T";
 
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 const quietButton = `h-9 rounded-lg border border-line px-3 text-sm text-ink transition-colors hover:border-white/25 disabled:opacity-50 ${focus}`;
@@ -46,18 +47,11 @@ export function AnalyticsView() {
     <main className="mx-auto max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-2xl">
-          <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Analytics</h1>
-          <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope">
-            Everything launched and traded on{" "}
-            <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", CURRENT_SUITE.factory)} target="_blank" rel="noopener noreferrer">
-              {CONTRACTS_NAME}
-            </a>{" "}
-            since they went live at block {Number(CURRENT_SUITE.deployBlock).toLocaleString("en-US")}. Read from X Layer. OKPad&apos;s own test tokens
-            are left out.
-          </p>
+          <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]"><T k="LaunchApp.analytics" /></h1>
+          <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope"><T k="analytics_AnalyticsView.everythingLaunchedAndTradedOn" vars={{ v0: CONTRACTS_NAME, v1: Number(CURRENT_SUITE.deployBlock).toLocaleString("en-US") }} parts={{ t0: <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", CURRENT_SUITE.factory)} target="_blank" rel="noopener noreferrer">{CONTRACTS_NAME}</a> }} /></p>
         </div>
         <div className="flex items-center gap-3">
-          {data?.updatedAt ? <span className="text-xs text-mute">Updated {formatTimestamp(data.updatedAt)}</span> : null}
+          {data?.updatedAt ? <span className="text-xs text-mute"><T k="analytics_AnalyticsView.updated" vars={{ v0: formatTimestamp(data.updatedAt) }} /></span> : null}
           <button type="button" onClick={() => void load()} disabled={busy} className={quietButton}>
             {busy ? "Loading" : "Refresh"}
           </button>
@@ -68,17 +62,13 @@ export function AnalyticsView() {
         <Loading />
       ) : !data ? (
         <Notice title="The numbers didn't load">
-          <p role="alert">OKPad couldn&apos;t read them from X Layer just now. Your tokens and funds are not affected.</p>
-          <button type="button" onClick={() => void load()} className={quietButton + " mt-4"}>
-            Try again
-          </button>
+          <p role="alert"><T k="analytics_AnalyticsView.okpadCouldnTReadThem" /></p>
+          <button type="button" onClick={() => void load()} className={quietButton + " mt-4"}><T k="analytics_AnalyticsView.tryAgain" /></button>
         </Notice>
       ) : (
         <div className={busy ? "opacity-60 transition-opacity" : ""}>
           {failed ? (
-            <p role="status" className="mt-5 text-sm text-mute">
-              The refresh didn&apos;t work, so these are the numbers from {formatTimestamp(data.updatedAt)}.
-            </p>
+            <p role="status" className="mt-5 text-sm text-mute"><T k="analytics_AnalyticsView.theRefreshDidnTWork" vars={{ v0: formatTimestamp(data.updatedAt) }} /></p>
           ) : null}
           {hasActivity(data) ? <Filled data={data} /> : <Quiet data={data} />}
         </div>
@@ -94,13 +84,11 @@ function Filled({ data }: { data: MetricsResponse }) {
   return (
     <>
       {partial ? (
-        <p role="status" className="mt-5 text-sm text-ink" data-testid="analytics-partial">
-          Still counting: {partial.percentScanned.toFixed(0)}% of the blocks are read, so the real totals can be higher.
-        </p>
+        <p role="status" className="mt-5 text-sm text-ink" data-testid="analytics-partial"><T k="analytics_AnalyticsView.stillCountingOfTheBlocks" vars={{ v0: partial.percentScanned.toFixed(0) }} /></p>
       ) : null}
       <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-6 sm:mt-8 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:items-end" data-testid="analytics-totals">
         <div className="col-span-2 min-w-0 lg:col-span-1">
-          <dt className="text-[13px] text-mute">Traded in total</dt>
+          <dt className="text-[13px] text-mute"><T k="analytics_AnalyticsView.tradedInTotal" /></dt>
           <dd className="mt-1 font-display text-4xl font-semibold leading-none tracking-tight text-ink sm:text-5xl">
             {formatUsdMetric(totals.volumeUsd, true)}
           </dd>
@@ -148,12 +136,8 @@ function Quiet({ data }: { data: MetricsResponse }) {
             : "Nobody has launched a token on these contracts yet. Totals and a daily chart appear here after the first launch."}
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}>
-            Launch a token
-          </Link>
-          <Link href="/docs#fee-structure" className={"text-sm text-mute hover:text-ink " + textLink}>
-            How the fees work
-          </Link>
+          <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}><T k="NotFoundPage.launchAToken" /></Link>
+          <Link href="/docs#fee-structure" className={"text-sm text-mute hover:text-ink " + textLink}><T k="analytics_AnalyticsView.howTheFeesWork" /></Link>
         </div>
       </Notice>
       <FeeShares totals={null} split={data.split} />
@@ -174,7 +158,7 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
 function Loading() {
   return (
     <div className="mt-8" aria-busy="true">
-      <p className="sr-only" role="status">Loading the numbers</p>
+      <p className="sr-only" role="status"><T k="analytics_AnalyticsView.loadingTheNumbers" /></p>
       <div className="grid grid-cols-2 gap-6 lg:grid-cols-[1.5fr_1fr_1fr_1fr]" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={i === 0 ? "col-span-2 lg:col-span-1" : ""}>

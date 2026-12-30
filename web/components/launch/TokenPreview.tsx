@@ -4,6 +4,7 @@ import { pillAddr } from "@/lib/format";
 import { quoteFor, type LaunchForm } from "@/lib/launchForm";
 import { pairCode } from "@/lib/pairs";
 import { startingMcLabel } from "@/lib/prices";
+import { T } from "@/components/T";
 
 export function feeTargetLabel(form: LaunchForm, account: string | null): string {
   if (form.feeTarget === "holders") return "Token holders";
@@ -24,7 +25,7 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
   ];
   return (
     <aside aria-label="Preview of your token" className="min-w-0 md:sticky md:top-20 md:self-start">
-      <h3 className="mb-2.5 text-sm text-mute">Preview</h3>
+      <h3 className="mb-2.5 text-sm text-mute"><T k="launch_TokenPreview.preview" /></h3>
       <div className="rounded-2xl border border-line bg-card p-4">
         <div className="flex items-center gap-3">
           <TokenAvatar key={form.image} symbol={form.symbol || "TKN"} image={form.image} size={56} />
@@ -43,10 +44,7 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
             </div>
           ))}
         </dl>
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-mute">
-          <ShieldIcon />
-          Liquidity locked from the first block
-        </p>
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-mute"><T k="launch_TokenPreview.liquidityLockedFromTheFirst" parts={{ t0: <ShieldIcon /> }} /></p>
       </div>
     </aside>
   );

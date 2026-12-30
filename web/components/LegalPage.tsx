@@ -1,6 +1,7 @@
 import Link from "@/components/LocaleLink";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { T } from "@/components/T";
 
 export type LegalSection = {
   id: string;
@@ -28,7 +29,7 @@ export function LegalPage({
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-4 sm:py-10">
         <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
-            <p className="text-sm font-semibold text-ink">On this page</p>
+            <p className="text-sm font-semibold text-ink"><T k="docs_DocsComponents.onThisPage" /></p>
             <nav aria-label={`${title} sections`} className="mt-3 border-l border-line">
               <ol className="grid grid-cols-2 gap-x-4 sm:grid-cols-3 lg:flex lg:flex-col">
                 {sections.map((section) => (
@@ -50,7 +51,7 @@ export function LegalPage({
 
           <article className="min-w-0 max-w-3xl">
             <h1 className="font-display text-[26px] font-semibold leading-tight sm:text-3xl tracking-tight text-ink">{title}</h1>
-            <p className="mt-2 text-sm text-mute">Last updated {updated}</p>
+            <p className="mt-2 text-sm text-mute"><T k="LegalPage.lastUpdated" vars={{ v0: updated }} /></p>
             <p className="mt-5 text-[15px] leading-7 text-ink/90">{intro}</p>
 
             <div className="mt-8 flex flex-col divide-y divide-line border-t border-line">

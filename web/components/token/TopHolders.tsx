@@ -1,15 +1,13 @@
 import { AddressLink } from "@/components/AddressLink";
 import { formatTokens } from "@/lib/format";
+import { T } from "@/components/T";
 
 export type HolderRow = { address: string; balance: string; pct: number; label: string | null };
 
 export function TopHolders({ holders, top10Pct, loading }: { holders: readonly HolderRow[]; top10Pct: string; loading: boolean }) {
   return (
     <section aria-labelledby="holders-heading">
-      <h2 id="holders-heading" className="flex items-baseline justify-between gap-3 font-display text-sm font-semibold text-ink">
-        Top holders
-        <span className="font-sans text-xs font-normal text-mute">Top 10 hold {top10Pct}%, without the pool</span>
-      </h2>
+      <h2 id="holders-heading" className="flex items-baseline justify-between gap-3 font-display text-sm font-semibold text-ink"><T k="token_TopHolders.topHoldersTop10Hold" vars={{ v0: top10Pct }} parts={{ t0: <span className="font-sans text-xs font-normal text-mute">Top 10 hold {top10Pct}%, without the pool</span> }} /></h2>
       {holders.length === 0 ? (
         <p className="mt-2 text-sm text-mute">{loading ? "Loading holders…" : "No holder balances found."}</p>
       ) : (

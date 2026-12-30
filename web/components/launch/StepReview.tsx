@@ -12,6 +12,7 @@ import { startingMcLabel } from "@/lib/prices";
 import { readTelemetry } from "@/lib/rpc";
 import { linkButton } from "./fields";
 import type { LaunchFormState } from "./useLaunchForm";
+import { T } from "@/components/T";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -28,9 +29,7 @@ function Section({ title, onEdit, children }: { title: string; onEdit?: () => vo
       <div className="flex items-baseline justify-between gap-3">
         <h4 className="text-sm font-medium text-ink">{title}</h4>
         {onEdit ? (
-          <button type="button" className={linkButton} onClick={onEdit}>
-            Edit<span className="sr-only"> {title.toLowerCase()}</span>
-          </button>
+          <button type="button" className={linkButton} onClick={onEdit}><T k="launch_StepReview.edit" vars={{ v0: title.toLowerCase() }} parts={{ t0: <span className="sr-only">{title.toLowerCase()}</span> }} /></button>
         ) : null}
       </div>
       {children}
@@ -86,32 +85,29 @@ export function StepReview({
       <Section title="What you pay">
         <dl className="mt-2 rounded-lg border border-white/[0.12] px-3.5" data-testid="launch-cost">
           <Row label="Launch fee">
-            <span className="tabular">{formatEther(cost.feeOkb)} OKB</span>
+            <span className="tabular"><T k="WalletControls.okb2" vars={{ v0: formatEther(cost.feeOkb) }} /></span>
           </Row>
           {cost.buyAmount > 0n ? (
             <Row label="Your first buy">
               <span className="tabular">
                 {formatUnits(cost.buyAmount, quote.kind === "okb" ? 18 : quote.decimals)} {quote.symbol}
               </span>
-              <span className="block text-mute">{formatShare(firstBuyShare(cost.buyAmount, preset.amount))} of the supply</span>
+              <span className="block text-mute"><T k="launch_StepReview.ofTheSupply" vars={{ v0: formatShare(firstBuyShare(cost.buyAmount, preset.amount)) }} /></span>
             </Row>
           ) : null}
           <Row label="Network gas">
             {gasPrice !== null ? (
-              <span className="tabular">up to {formatDexNumber(Number(formatEther(gasPrice * LAUNCH_GAS_CAP)), 6)} OKB</span>
+              <span className="tabular"><T k="launch_StepReview.upToOkb" vars={{ v0: formatDexNumber(Number(formatEther(gasPrice * LAUNCH_GAS_CAP)), 6) }} /></span>
             ) : (
               "Shown in your wallet"
             )}
           </Row>
           <Row label="Total before gas">
-            <span className="tabular font-semibold" data-testid="launch-total">
-              {formatEther(cost.totalOkb)} OKB
-              {buysWithOther ? " + " + formatUnits(cost.buyAmount, quote.decimals) + " " + quote.symbol : ""}
-            </span>
+            <span className="tabular font-semibold" data-testid="launch-total"><T k="launch_StepReview.okb" vars={{ v0: formatEther(cost.totalOkb), v1: buysWithOther ? " + " + formatUnits(cost.buyAmount, quote.decimals) + " " + quote.symbol : "" }} /></span>
             {buysWithOther ? null : usd(cost.totalOkb, "OKB")}
           </Row>
         </dl>
-        {buysWithOther ? <p className="mt-2 text-sm text-mute">Your wallet will ask you to approve {quote.symbol} first, then to confirm the launch.</p> : null}
+        {buysWithOther ? <p className="mt-2 text-sm text-mute"><T k="launch_StepReview.yourWalletWillAskYou" vars={{ v0: quote.symbol }} /></p> : null}
       </Section>
 
       <Section title="Token" onEdit={edit("token")}>
@@ -149,15 +145,13 @@ export function StepReview({
           <Row label="X">{withoutScheme(form.twitter.trim()) || "None"}</Row>
           <Row label="Telegram">{withoutScheme(form.telegram.trim()) || "None"}</Row>
           <Row label="Website">{withoutScheme(form.website.trim()) || "None"}</Row>
-          {hasCustomAddress ? <Row label="Token address">Custom ending</Row> : null}
+          {hasCustomAddress ? <Row label="Token address"><T k="launch_StepReview.customEnding" /></Row> : null}
         </dl>
       </Section>
 
       <section className="rounded-lg border border-white/[0.12] p-3.5">
-        <h4 className="text-sm font-medium text-ink">This is permanent</h4>
-        <p className="mt-1.5 text-sm leading-relaxed text-mute">
-          Nobody, including OKPad, can edit anything above once the token is live. The supply stays at 1 billion, the liquidity can never be withdrawn, and the launch fee isn&apos;t refunded.
-        </p>
+        <h4 className="text-sm font-medium text-ink"><T k="launch_StepReview.thisIsPermanent" /></h4>
+        <p className="mt-1.5 text-sm leading-relaxed text-mute"><T k="launch_StepReview.nobodyIncludingOkpadCanEdit" /></p>
       </section>
     </div>
   );

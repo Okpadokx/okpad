@@ -148,7 +148,7 @@ test("identicons are stable, mirrored and never near-empty", () => {
 
 test("home and token pages keep their trust notes and avoid claims OKPad cannot back", () => {
   const read = (path: string) => readFileSync(new URL("../../" + path, import.meta.url), "utf8");
-  const view = read("components/TokenView.tsx");
+  const view = read("components/TokenView.tsx") + read("messages/en.ts");
   for (const note of ["LP Locked Forever", "No Mint", "No Pause", "Launched on OKPad", "Not a review of this token.", "TokenCopycatWarning", "CreatorHoldings"]) {
     assert.ok(view.includes(note), note);
   }

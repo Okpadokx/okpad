@@ -1,5 +1,6 @@
 import Link from "@/components/LocaleLink";
 import { ghostButton, pageTitle, primaryButton } from "@/components/earn/styles";
+import { T } from "@/components/T";
 
 export function NoProfile({ invalid, onConnect }: { invalid: boolean; onConnect: () => void }) {
   return (
@@ -11,11 +12,9 @@ export function NoProfile({ invalid, onConnect }: { invalid: boolean; onConnect:
           : "Connect your wallet to see the tokens you launched, what you hold and the fees you can claim."}
       </p>
       {invalid ? (
-        <Link href="/" className={ghostButton + " mt-5 w-full sm:w-auto"}>Back to Explore</Link>
+        <Link href="/" className={ghostButton + " mt-5 w-full sm:w-auto"}><T k="TokenView.backToExplore" /></Link>
       ) : (
-        <button type="button" onClick={onConnect} data-testid="profile-connect" className={primaryButton + " mt-5 w-full sm:w-auto sm:px-7"}>
-          Connect wallet
-        </button>
+        <button type="button" onClick={onConnect} data-testid="profile-connect" className={primaryButton + " mt-5 w-full sm:w-auto sm:px-7"}><T k="OwnerModerationPanel.connectWallet" /></button>
       )}
     </section>
   );

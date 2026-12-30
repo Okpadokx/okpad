@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { T } from "@/components/T";
 
 export type TocItem = {
   id: string;
@@ -158,10 +159,10 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-white/[0.08] text-xs text-mute">
-              <th className="w-[38%] py-3 pr-4 font-medium">Contract</th>
+              <th className="w-[38%] py-3 pr-4 font-medium"><T k="docs_DocsComponents.contract" /></th>
               <th className="py-3 pl-4 font-medium">
                 <div className="flex flex-wrap items-center gap-x-8 gap-y-1">
-                  <span>Address on X Layer</span>
+                  <span><T k="docs_DocsComponents.addressOnXLayer" /></span>
                 </div>
               </th>
             </tr>
@@ -189,17 +190,13 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                       target="_blank"
                       rel="noopener noreferrer"
                       className={explorerLink}
-                    >
-                      OKLink &#8599;
-                    </a>
+                    ><T k="docs_DocsComponents.oklink" /></a>
                     <a
                       href={"https://repo.sourcify.dev/196/" + c.address}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={explorerLink}
-                    >
-                      Source code &#8599;
-                    </a>
+                    ><T k="docs_DocsComponents.sourceCode" /></a>
                   </div>
                 </td>
               </tr>
@@ -230,17 +227,13 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                 target="_blank"
                 rel="noopener noreferrer"
                 className={explorerLink}
-              >
-                OKLink &#8599;
-              </a>
+              ><T k="docs_DocsComponents.oklink" /></a>
               <a
                 href={"https://repo.sourcify.dev/196/" + c.address}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={explorerLink}
-              >
-                Source code &#8599;
-              </a>
+              ><T k="docs_DocsComponents.sourceCode" /></a>
             </div>
           </div>
         ))}
@@ -293,10 +286,8 @@ export function MobileToc({ items }: { items: TocItem[] }) {
         className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm font-medium text-ink"
       >
         <span className="flex items-center gap-2">
-          <span className="text-sm font-medium text-ink">
-            On this page
-          </span>
-          <span className="text-xs text-mute">({items.length} sections)</span>
+          <span className="text-sm font-medium text-ink"><T k="docs_DocsComponents.onThisPage" /></span>
+          <span className="text-xs text-mute"><T k="docs_DocsComponents.sections" vars={{ v0: items.length }} /></span>
         </span>
         <span className="text-xs text-mute">
           {open ? "Hide" : "Show"}
@@ -366,15 +357,11 @@ export function DesktopToc({
 
   return (
     <aside className="hidden min-w-0 lg:sticky lg:top-28 lg:block lg:self-start">
-      <div className="mb-4 text-sm font-semibold text-ink">
-        On this page
-      </div>
+      <div className="mb-4 text-sm font-semibold text-ink"><T k="docs_DocsComponents.onThisPage" /></div>
 
       <nav aria-label="Documentation table of contents" className="space-y-4">
         <div>
-          <div className="mb-2 text-xs font-medium text-ink">
-            Guide
-          </div>
+          <div className="mb-2 text-xs font-medium text-ink"><T k="docs_DocsComponents.guide" /></div>
           <ul className="space-y-0.5 border-l border-white/[0.08]">
             {traderItems.map((item) => {
               const active = activeId === item.id;
@@ -399,9 +386,7 @@ export function DesktopToc({
         </div>
 
         <div>
-          <div className="mb-2 text-xs font-medium text-ink">
-            Reference
-          </div>
+          <div className="mb-2 text-xs font-medium text-ink"><T k="docs_DocsComponents.reference" /></div>
           <ul className="space-y-0.5 border-l border-white/[0.08]">
             {protocolItems.map((item) => {
               const active = activeId === item.id;
@@ -427,9 +412,7 @@ export function DesktopToc({
       </nav>
 
       <div className="mt-6 border-t border-white/[0.06] pt-5">
-        <div className="mb-2 text-xs font-medium text-ink">
-          Resources
-        </div>
+        <div className="mb-2 text-xs font-medium text-ink"><T k="docs_DocsComponents.resources" /></div>
         <div className="flex flex-col gap-1.5 text-xs">
           <a
             href={xUrl}
@@ -444,9 +427,7 @@ export function DesktopToc({
             target="_blank"
             rel="noopener noreferrer"
             className="text-mute transition-colors hover:text-ink"
-          >
-            GitHub Repository &#8599;
-          </a>
+          ><T k="docs_DocsComponents.githubRepository" /></a>
         </div>
       </div>
     </aside>
