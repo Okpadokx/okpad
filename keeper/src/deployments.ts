@@ -10,12 +10,24 @@
  *
  * With only V1.5 deployed (no previousV1_5), the plan is a single run with the
  * unchanged environment and the existing state file.
+ *
+ * One-shot runs (not --daemon) also get:
+ *  - a time limit each (KEEPER_RUN_TIMEOUT_MS, default 8 minutes), so a hung run cannot block the next one;
+ *  - one shared gas budget (KEEPER_RUN_GAS_BUDGET): every run may use an equal share of what is left, so an
+ *    earlier run always leaves room for the later ones and they can use whatever it did not spend;
+ *  - one heartbeat for the whole job, sent after the last run: success only if every run succeeded, else /fail.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAddress, isAddress } from "viem";
+import { Alerter, loadAlertConfig, sendHeartbeat } from "./alerts.js";
+import { CHAIN_ID, loadConfig } from "./config.js";
+import { loadState, saveState } from "./state.js";
+
+export const DEFAULT_RUN_TIMEOUT_MS = 8 * 60_000;
 
 export interface PlannedRun {
   label: string;
@@ -120,46 +132,119 @@ export function planKeeperRuns(env: Record<string, string | undefined> = process
   ];
 }
 
-export type RunOne = (run: PlannedRun, env: Record<string, string | undefined>) => number;
+export interface RunResult {
+  code: number;
+  /** Gas this run reserved, or null when it did not report it (it crashed or was stopped). */
+  gasUsed: bigint | null;
+}
 
-/** Runs each planned deployment strictly one after another. Returns non-zero if any run failed. */
+export type RunOne = (run: PlannedRun, env: Record<string, string | undefined>) => number | RunResult;
+
+/**
+ * Runs each planned deployment strictly one after another. Returns non-zero if any run failed.
+ * With gasBudget, a run gets the unspent budget divided by the number of runs still to come, itself included.
+ */
 export function runSequentially(
   plan: PlannedRun[],
   baseEnv: Record<string, string | undefined>,
   runOne: RunOne,
   log: (m: string) => void = (m) => console.error(m),
+  gasBudget?: bigint,
 ): number {
   let failed = 0;
-  for (const run of plan) {
+  let gasLeft = gasBudget;
+  plan.forEach((run, index) => {
+    const share = gasLeft === undefined ? undefined : gasLeft / BigInt(plan.length - index);
     if (plan.length > 1) log(`keeper: starting ${run.label} (state ${run.statePath})`);
-    const code = runOne(run, { ...baseEnv, ...run.env });
+    const env = { ...baseEnv, ...run.env, ...(share === undefined ? {} : { KEEPER_RUN_GAS_BUDGET: share.toString() }) };
+    const outcome = runOne(run, env);
+    const { code, gasUsed } = typeof outcome === "number" ? { code: outcome, gasUsed: null } : outcome;
+    if (gasLeft !== undefined && share !== undefined) {
+      const spent = gasUsed === null || gasUsed > share ? share : gasUsed; // unknown counts as all of it
+      gasLeft -= spent;
+    }
     if (plan.length > 1) log(`keeper: finished ${run.label} with exit code ${code}`);
     if (code !== 0) failed = code;
-  }
+  });
   return failed;
 }
 
-function main(): void {
+function runTimeoutMs(env: Record<string, string | undefined>): number {
+  const raw = env.KEEPER_RUN_TIMEOUT_MS?.trim();
+  if (!raw) return DEFAULT_RUN_TIMEOUT_MS;
+  const v = Number(raw);
+  if (!Number.isInteger(v) || v <= 0) throw new Error(`Invalid KEEPER_RUN_TIMEOUT_MS: ${raw}`);
+  return v;
+}
+
+/** A run that was stopped cannot count itself as failed, so do it here. Same rules and cooldown as its own alerts. */
+async function recordStoppedRun(env: Record<string, string | undefined>, reason: string): Promise<void> {
+  try {
+    const config = loadConfig(env);
+    const state = loadState(config.statePath, CHAIN_ID, config.addresses.factory);
+    const alerter = new Alerter(loadAlertConfig(env, config.statePath), (m) => console.error(m), undefined, undefined, state.alerts);
+    await alerter.recordFailure(reason);
+    state.alerts = alerter.snapshot();
+    saveState(config.statePath, state);
+  } catch (error) {
+    console.error("keeper: could not record the stopped run: " + (error instanceof Error ? error.message : String(error)));
+  }
+}
+
+async function main(): Promise<void> {
   const cliArgs = process.argv.slice(2);
   const plan = planKeeperRuns(process.env);
   const cli = resolve(dirname(fileURLToPath(import.meta.url)), "cli.js");
-  const code = runSequentially(plan, process.env, (_run, env) => {
-    // spawnSync blocks until the child exits, so the next deployment never overlaps this one.
-    const r = spawnSync(process.execPath, [cli, ...cliArgs], { stdio: "inherit", env: env as NodeJS.ProcessEnv });
-    if (r.error) {
-      console.error(`keeper: failed to start: ${r.error.message}`);
-      return 1;
-    }
-    return r.status ?? 1;
-  });
+  if (cliArgs.includes("--daemon")) {
+    // A daemon never ends, so a second deployment behind it would never be served.
+    if (plan.length > 1) throw new Error("--daemon serves one deployment; use run --once, or start one daemon per deployment with cli.js");
+    process.exitCode = spawnSync(process.execPath, [cli, ...cliArgs], { stdio: "inherit" }).status ?? 1;
+    return;
+  }
+
+  const timeout = runTimeoutMs(process.env);
+  const { runGasBudget, dryRun } = loadConfig(process.env, { execute: cliArgs.includes("--execute") });
+  const scratch = mkdtempSync(join(tmpdir(), "okpad-keeper-"));
+  const stopped: { env: Record<string, string | undefined>; reason: string }[] = [];
+  let code = 1;
+  try {
+    code = runSequentially(
+      plan,
+      { ...process.env, KEEPER_HEARTBEAT_URL: "" }, // sent once below, for the whole job
+      (run, env) => {
+        const gasFile = join(scratch, run.label + ".gas");
+        // spawnSync blocks until the child exits, so the next deployment never overlaps this one. SIGKILL because
+        // the CLI treats SIGTERM as "finish the current run first", which a hung run never does.
+        const r = spawnSync(process.execPath, [cli, ...cliArgs], {
+          stdio: "inherit",
+          env: { ...env, KEEPER_GAS_REPORT_PATH: gasFile } as NodeJS.ProcessEnv,
+          timeout,
+          killSignal: "SIGKILL",
+        });
+        if (r.error) {
+          const timedOut = (r.error as NodeJS.ErrnoException).code === "ETIMEDOUT";
+          const reason = timedOut ? `${run.label} run stopped after ${Math.round(timeout / 1000)}s without finishing` : `failed to start: ${r.error.message}`;
+          console.error(`keeper: ${reason}`);
+          stopped.push({ env, reason });
+          return { code: 1, gasUsed: null };
+        }
+        const gasUsed = existsSync(gasFile) ? BigInt(readFileSync(gasFile, "utf8")) : null;
+        return { code: r.status ?? 1, gasUsed };
+      },
+      undefined,
+      runGasBudget,
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
   process.exitCode = code;
+  for (const s of stopped) await recordStoppedRun(s.env, s.reason);
+  await sendHeartbeat(loadAlertConfig(process.env, plan[0]!.statePath), { at: new Date().toISOString(), failed: code !== 0, dryRun, runs: plan.length });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
-  }
+  });
 }

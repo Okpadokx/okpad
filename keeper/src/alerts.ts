@@ -69,6 +69,35 @@ export function loadAlertConfig(env: Record<string, string | undefined>, statePa
   };
 }
 
+async function postJson(url: string, body: unknown, timeoutMs: number, log: (m: string) => void, fetchFn: FetchLike): Promise<void> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) log("alert delivery failed: HTTP " + res.status);
+  } catch {
+    log("alert delivery failed: network error or timeout");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Pings the heartbeat monitor: the plain URL when all is well, the URL plus /fail otherwise. */
+export async function sendHeartbeat(
+  cfg: Pick<AlertConfig, "heartbeatUrl" | "timeoutMs">,
+  body: { failed: boolean } & Record<string, unknown>,
+  log: (m: string) => void = (m) => console.error(m),
+  fetchFn: FetchLike = (u, i) => fetch(u, i),
+): Promise<void> {
+  if (!cfg.heartbeatUrl) return;
+  await postJson(body.failed ? cfg.heartbeatUrl.replace(/\/$/, "") + "/fail" : cfg.heartbeatUrl, body, cfg.timeoutMs, log, fetchFn);
+}
+
 export class Alerter {
   consecutiveFailures = 0;
   private active = new Map<AlertKind, number>();
@@ -101,22 +130,8 @@ export class Alerter {
     return { consecutiveFailures: this.consecutiveFailures, active };
   }
 
-  private async post(url: string, body: unknown): Promise<void> {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), this.cfg.timeoutMs);
-    try {
-      const res = await this.fetchFn(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-        signal: ctrl.signal,
-      });
-      if (!res.ok) this.log("alert delivery failed: HTTP " + res.status);
-    } catch {
-      this.log("alert delivery failed: network error or timeout");
-    } finally {
-      clearTimeout(timer);
-    }
+  private post(url: string, body: unknown): Promise<void> {
+    return postJson(url, body, this.cfg.timeoutMs, this.log, this.fetchFn);
   }
 
   async alert(kind: AlertKind, message: string, details: Record<string, unknown> = {}): Promise<boolean> {
@@ -146,6 +161,20 @@ export class Alerter {
     }
   }
 
+  private async alertRepeatedFailure(reason?: string): Promise<void> {
+    await this.alert(
+      "repeated_failure",
+      this.consecutiveFailures + " keeper runs failed in a row" + (reason ? ": " + reason : ""),
+      { consecutiveFailures: this.consecutiveFailures },
+    );
+  }
+
+  /** For a run that was stopped before it could report: counts the failure and leaves other alerts as they are. */
+  async recordFailure(reason: string): Promise<void> {
+    this.consecutiveFailures++;
+    if (this.consecutiveFailures >= this.cfg.afterFailures) await this.alertRepeatedFailure(reason);
+  }
+
   /** Call after every tick (or failed tick). */
   async onTick(s: TickSummary): Promise<void> {
     if (s.failed) this.consecutiveFailures++;
@@ -160,11 +189,7 @@ export class Alerter {
     }
 
     if (this.consecutiveFailures >= this.cfg.afterFailures) {
-      await this.alert(
-        "repeated_failure",
-        this.consecutiveFailures + " keeper runs failed in a row" + (s.failureReason ? ": " + s.failureReason : ""),
-        { consecutiveFailures: this.consecutiveFailures },
-      );
+      await this.alertRepeatedFailure(s.failureReason);
     } else if (!s.failed) {
       await this.clear("repeated_failure");
     }
@@ -189,11 +214,7 @@ export class Alerter {
     } catch {
       // Heartbeat file is best-effort.
     }
-    if (this.cfg.heartbeatUrl && !s.failed) {
-      await this.post(this.cfg.heartbeatUrl, hb);
-    } else if (this.cfg.heartbeatUrl && s.failed) {
-      await this.post(this.cfg.heartbeatUrl.replace(/\/$/, "") + "/fail", hb);
-    }
+    await sendHeartbeat(this.cfg, hb, this.log, this.fetchFn);
   }
 
   async onStop(reason: string): Promise<void> {
