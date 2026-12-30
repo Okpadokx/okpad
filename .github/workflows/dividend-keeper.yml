@@ -24,8 +24,9 @@ jobs:
   run-keeper:
     name: Run OKPad Dividend Keeper (X Layer 196)
     runs-on: ubuntu-latest
-    # Two sequential deployment runs after a later deployment exists; one run today.
-    timeout-minutes: 20
+    # Up to two deployment runs, one after the other, stopped after 8 minutes each (keeper/src/deployments.ts),
+    # plus setup and saving the state.
+    timeout-minutes: 25
     # Keeper key lives in the "keeper" environment, restricted to the main branch.
     # The repository secret of the same name is kept until this workflow reaches main.
     environment: keeper

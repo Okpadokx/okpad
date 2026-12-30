@@ -21,7 +21,7 @@ import { reportHasFailure, runOnce } from "./runner.js";
 import { loadKeeperAccount, TxExecutor } from "./tx.js";
 import { Alerter, loadAlertConfig } from "./alerts.js";
 import { loadState, saveState } from "./state.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 function usage(): never {
   console.log(
@@ -174,6 +174,8 @@ async function main(): Promise<void> {
       try {
         const report = await runOnce({ rpc, config, adapter, executor, log: (m) => console.error(m) });
         console.log(json(report));
+        // Lets deployments.ts give the next deployment what this one left of the shared gas budget.
+        if (process.env.KEEPER_GAS_REPORT_PATH) writeFileSync(process.env.KEEPER_GAS_REPORT_PATH, report.gasUsed);
         aborted = Boolean(report.aborted);
         tickFailed = reportHasFailure(report);
         keeperBalanceWei = report.keeperBalanceWei;

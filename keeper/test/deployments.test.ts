@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
-import { symlinkSync } from "node:fs";
-import { laterStatePath, planKeeperRuns, runSequentially } from "../src/deployments.js";
+import { dirname, join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { DEFAULT_RUN_TIMEOUT_MS, laterStatePath, planKeeperRuns, runSequentially } from "../src/deployments.js";
 
 const keeperRoot = resolve(import.meta.dirname, "..", "..");
 const repoRoot = resolve(keeperRoot, "..");
@@ -43,7 +44,11 @@ test("workflow: keeper job uses the keeper environment and runs deployments thro
   assert.match(workflow, /^  group: dividend-keeper-xlayer-196$/m);
 });
 
-const v15 = JSON.parse(readFileSync(join(repoRoot, "deployments", "xlayer-196.json"), "utf8"));
+// The V1.5 manifest as it was before the switch, so these tests also pass on a repository that already moved to V1.6.
+const v15 = (() => {
+  const { previousV1_5, ...current } = JSON.parse(readFileSync(join(repoRoot, "deployments", "xlayer-196.json"), "utf8"));
+  return previousV1_5 ? { ...current, ...previousV1_5 } : current;
+})();
 
 function migratedManifest() {
   // Shape written by scripts/v16-migrate/migrate-v16.mjs: current = V1.6, V1.5 archived as previousV1_5.
@@ -76,9 +81,8 @@ function writeManifest(data: unknown): string {
 }
 
 test("plan: only V1.5 deployed gives one run with no overrides and the existing state file", () => {
-  assert.equal(v15.previousV1_5, undefined);
   const plan = planKeeperRuns({
-    KEEPER_DEPLOYMENT_PATH: join(repoRoot, "deployments", "xlayer-196.json"),
+    KEEPER_DEPLOYMENT_PATH: writeManifest(v15),
     KEEPER_STATE_PATH: "keeper-data/state.json",
   });
   assert.deepEqual(plan, [{ label: "current", env: {}, statePath: "keeper-data/state.json" }]);
@@ -146,19 +150,21 @@ test("sequential: the second deployment starts only after the first has finished
  * Runs the compiled deployments.js with a stub cli.js that records start/end times,
  * pid, args and the deployment env, and exits 4 when asked (STUB_FAIL_FACTORY).
  */
-function runEntrypoint(manifest: unknown, extraEnv: Record<string, string> = {}) {
+async function runEntrypoint(manifest: unknown, extraEnv: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "keeper-entry-"));
   mkdirSync(join(dir, "dist"));
   symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"));
-  copyFileSync(built, join(dir, "dist", "deployments.js"));
+  cpSync(dirname(built), join(dir, "dist"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(
     join(dir, "dist", "cli.js"),
     [
-      'import { appendFileSync } from "node:fs";',
+      'import { appendFileSync, writeFileSync } from "node:fs";',
       "const e = process.env;",
-      "const rec = (phase) => appendFileSync(e.STUB_LOG, JSON.stringify({ phase, t: Date.now(), pid: process.pid, args: process.argv.slice(2), factory: e.KEEPER_FACTORY ?? null, state: e.KEEPER_STATE_PATH ?? null, start: e.KEEPER_START_BLOCK ?? null }) + \"\\n\");",
+      "const rec = (phase) => appendFileSync(e.STUB_LOG, JSON.stringify({ phase, t: Date.now(), pid: process.pid, args: process.argv.slice(2), factory: e.KEEPER_FACTORY ?? null, state: e.KEEPER_STATE_PATH ?? null, start: e.KEEPER_START_BLOCK ?? null, gas: e.KEEPER_RUN_GAS_BUDGET ?? null, heartbeat: e.KEEPER_HEARTBEAT_URL ?? null }) + \"\\n\");",
       'rec("start");',
+      'if (e.STUB_HANG_FACTORY && e.STUB_HANG_FACTORY === e.KEEPER_FACTORY) { process.on("SIGTERM", () => {}); while (true) {} }',
+      "if (e.STUB_GAS_USED) writeFileSync(e.KEEPER_GAS_REPORT_PATH, e.STUB_GAS_USED);",
       "const end = Date.now() + 300; while (Date.now() < end) {}",
       'rec("end");',
       "process.exit(e.STUB_FAIL_FACTORY && e.STUB_FAIL_FACTORY === e.KEEPER_FACTORY ? 4 : 0);",
@@ -174,14 +180,39 @@ function runEntrypoint(manifest: unknown, extraEnv: Record<string, string> = {})
     STUB_LOG: log,
     ...extraEnv,
   };
-  const r = spawnSync(process.execPath, [join(dir, "dist", "deployments.js"), "run", "--once"], { env, encoding: "utf8" });
+  // Local stand-in for the heartbeat monitor and the alert webhook.
+  const pings: string[] = [];
+  const alerts: { kind: string; message: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      if (req.url!.startsWith("/ping")) pings.push(req.url!);
+      else alerts.push(JSON.parse(body));
+      res.end("ok");
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  env.KEEPER_HEARTBEAT_URL = base + "/ping";
+  env.KEEPER_ALERT_WEBHOOK_URL = base + "/alert";
+  const run = () =>
+    new Promise<{ status: number | null; stderr: string }>((done) => {
+      const child = spawn(process.execPath, [join(dir, "dist", "deployments.js"), "run", "--once"], { env, cwd: dir });
+      let stderr = "";
+      child.stderr.on("data", (d) => (stderr += d));
+      child.on("close", (status) => done({ status, stderr }));
+    });
+  let r = await run();
+  if (extraEnv.STUB_RUN_TWICE) r = await run();
+  server.close();
   const lines = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
-  return { status: r.status, lines, stderr: r.stderr };
+  return { status: r.status, lines, stderr: r.stderr, pings, alerts };
 }
 
-test("entrypoint: V1.5-only manifest starts exactly one keeper process with the unchanged env and state path", () => {
+test("entrypoint: V1.5-only manifest starts exactly one keeper process with the unchanged env and state path", async () => {
   assert.ok(existsSync(built), "compiled deployments.js missing");
-  const { status, lines } = runEntrypoint(v15);
+  const { status, lines } = await runEntrypoint(v15);
   assert.equal(status, 0);
   assert.equal(lines.length, 2);
   assert.deepEqual(lines[0].args, ["run", "--once"]);
@@ -189,8 +220,8 @@ test("entrypoint: V1.5-only manifest starts exactly one keeper process with the 
   assert.equal(lines[0].state, "keeper-data/state.json");
 });
 
-test("entrypoint: migrated manifest runs V1.5 then V1.6 as separate processes that never overlap", () => {
-  const { status, lines } = runEntrypoint(migratedManifest());
+test("entrypoint: migrated manifest runs V1.5 then V1.6 as separate processes that never overlap", async () => {
+  const { status, lines } = await runEntrypoint(migratedManifest());
   assert.equal(status, 0);
   assert.equal(lines.length, 4);
   assert.deepEqual(lines.map((l) => l.phase), ["start", "end", "start", "end"]);
@@ -204,9 +235,55 @@ test("entrypoint: migrated manifest runs V1.5 then V1.6 as separate processes th
   assert.deepEqual(lines[2].args, ["run", "--once"]);
 });
 
-test("entrypoint: a failed V1.5 run does not skip V1.6, and the job still exits non-zero", () => {
-  const { status, lines } = runEntrypoint(migratedManifest(), { STUB_FAIL_FACTORY: v15.contracts.DirectLaunchFactory });
+test("entrypoint: a failed V1.5 run does not skip V1.6, and the job still exits non-zero", async () => {
+  const { status, lines } = await runEntrypoint(migratedManifest(), { STUB_FAIL_FACTORY: v15.contracts.DirectLaunchFactory });
   assert.equal(status, 4);
   assert.equal(lines.length, 4);
   assert.equal(lines[2].state, "keeper-data/state-v1.6.json");
+});
+
+test("entrypoint: a hung V1.5 run is stopped at the time limit, V1.6 still runs, and the job reports failure once", async () => {
+  const t0 = Date.now();
+  const { status, lines, pings, stderr } = await runEntrypoint(migratedManifest(), {
+    STUB_HANG_FACTORY: v15.contracts.DirectLaunchFactory,
+    KEEPER_RUN_TIMEOUT_MS: "1500",
+  });
+  assert.notEqual(status, 0);
+  assert.ok(Date.now() - t0 < 15_000);
+  assert.deepEqual(lines.map((l) => l.phase), ["start", "start", "end"]);
+  assert.equal(lines[1].state, "keeper-data/state-v1.6.json");
+  assert.match(stderr, /v1\.5 run stopped after/);
+  assert.deepEqual(pings, ["/ping/fail"]);
+});
+
+test("entrypoint: two hung runs in a row raise one alert that says why", async () => {
+  const { alerts } = await runEntrypoint(migratedManifest(), {
+    STUB_HANG_FACTORY: v15.contracts.DirectLaunchFactory,
+    KEEPER_RUN_TIMEOUT_MS: "1000",
+    STUB_RUN_TWICE: "1",
+  });
+  assert.deepEqual(alerts.map((a) => a.kind), ["repeated_failure"]);
+  assert.match(alerts[0]!.message, /2 keeper runs failed in a row: v1\.5 run stopped/);
+});
+
+test("entrypoint: one heartbeat per job, a success only when every deployment succeeded", async () => {
+  const good = await runEntrypoint(migratedManifest());
+  assert.deepEqual(good.pings, ["/ping"]);
+  assert.ok(good.lines.every((l) => l.heartbeat === ""), "the runs themselves must not ping");
+  assert.deepEqual((await runEntrypoint(v15)).pings, ["/ping"]);
+  // The first run fails and the second succeeds: the later success must not hide the failure.
+  const bad = await runEntrypoint(migratedManifest(), { STUB_FAIL_FACTORY: v15.contracts.DirectLaunchFactory });
+  assert.deepEqual(bad.pings, ["/ping/fail"]);
+});
+
+test("entrypoint: the runs share one gas budget", async () => {
+  const starts = async (env: Record<string, string>) =>
+    (await runEntrypoint(migratedManifest(), { KEEPER_RUN_GAS_BUDGET: "30000000", ...env })).lines.filter((l) => l.phase === "start").map((l) => l.gas);
+  assert.deepEqual(await starts({ STUB_GAS_USED: "4000000" }), ["15000000", "26000000"], "V1.6 gets what V1.5 left");
+  assert.deepEqual(await starts({}), ["15000000", "15000000"], "an unreported run counts as its full share");
+});
+
+test("workflow: the job time limit leaves room for two runs at the default time limit", () => {
+  const minutes = Number(/^    timeout-minutes: (\d+)$/m.exec(workflow)![1]);
+  assert.ok(minutes * 60_000 >= 2 * DEFAULT_RUN_TIMEOUT_MS + 5 * 60_000);
 });
