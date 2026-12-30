@@ -178,6 +178,10 @@
       "addresses": 11,
       "sha256": "64730505544403938e7a046585ea6d6999100f9bea5c6573af6d37482f854ea7"
     },
+    "web/lib/hopPath.ts": {
+      "addresses": 1,
+      "sha256": "2429d19bfbda56927e9a879f9913e4bc1ea69c415d7a2f5b16c70187837aebf1"
+    },
     "web/lib/impersonation.ts": {
       "addresses": 1,
       "sha256": "94251dea423a82003914119e4ddff579415801b4d4ed4094b3ab30c3bfabafb7"
@@ -207,8 +211,8 @@
       "sha256": "48d46d3f499d243c2dd6f2375b437b330580e9079b97bbe085a3e1ac01dd7e02"
     },
     "web/lib/rpc.ts": {
-      "addresses": 7,
-      "sha256": "98960c2df03ee452eb76df3672a87b640be29d921157b23ccbc3f9abcafa0cc2"
+      "addresses": 6,
+      "sha256": "6aa0e8ef15c3fe6b8a1241abdf90f24072baf044e68c2539f308bd986963db9b"
     },
     "web/lib/suites.ts": {
       "addresses": 5,
@@ -219,12 +223,16 @@
       "sha256": "a9d3516a2a9455d2995e0d75e75f1fbc77dc3c7195908d38d3f87f61b95e45f2"
     },
     "web/lib/trade.ts": {
-      "addresses": 2,
-      "sha256": "9489df5beb404412dff08ddc1502408af1bed57ae49b60c897ce26634c484237"
+      "addresses": 1,
+      "sha256": "a153a3c45aa9081910bd72e92bff0025cc100633b948079e270fa978a7a695a5"
     },
     "web/lib/tradeMath.ts": {
       "addresses": 1,
       "sha256": "2429d19bfbda56927e9a879f9913e4bc1ea69c415d7a2f5b16c70187837aebf1"
+    },
+    "web/lib/txGuard.ts": {
+      "addresses": 1,
+      "sha256": "a153a3c45aa9081910bd72e92bff0025cc100633b948079e270fa978a7a695a5"
     },
     "web/lib/vanity.ts": {
       "addresses": 1,
