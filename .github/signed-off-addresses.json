@@ -46,6 +46,10 @@
       "addresses": 58,
       "sha256": "d71d86f425ad2c24d43317c6d4e32ae6414bb10c9aeee01ccfb34e3dcd36a4bd"
     },
+    "deployments/xlayer-196-v1-6.json": {
+      "addresses": 95,
+      "sha256": "28f5886643a5527f354e28cc4075983c388acb1b0d49deebaa13c709d4068695"
+    },
     "deployments/xlayer-196.json": {
       "addresses": 114,
       "sha256": "fe08bc0b7328e372d102f53614b6bde27a04eac69327296fba986b961371f96e"
