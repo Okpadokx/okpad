@@ -1,5 +1,5 @@
 import { parseTradeAmount } from "./format.ts";
-import { SENT_NOT_CONFIRMED_MESSAGE, isGuardRefusal, isRevertError, plainActionError } from "./formErrors.ts";
+import { REPLACED_CODE, SENT_NOT_CONFIRMED_MESSAGE, isGuardRefusal, isRevertError, plainActionError } from "./formErrors.ts";
 
 /** What a trade is waiting for. "sent" means the transaction is out and can no longer be taken back. */
 export type TradeStage = "check" | "switch" | "approve" | "approving" | "sign" | "sent";
@@ -114,8 +114,6 @@ export function balanceProblem(opts: {
 export const NO_GAS_MESSAGE = "You need a little OKB in this wallet to pay the network fee. Add some OKB on X Layer, then try again.";
 /** Thrown by lib/trade.ts when the pool runs out before the whole amount is sold. */
 export const POOL_EMPTY_CODE = "POOL_EMPTY";
-/** Thrown when the wallet replaced or cancelled the transaction after it was sent. */
-export const REPLACED_CODE = "TX_REPLACED";
 
 export function poolEmptyMessage(symbol: string, payout: string): string {
   return `The pool doesn't have enough ${payout} left to buy that much ${symbol}. Sell a smaller amount, or wait until someone buys.`;

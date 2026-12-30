@@ -441,7 +441,7 @@ type LaunchpadStateResult = {
   feeRouter: FeeRouterState | null;
   launchFee: bigint;
   deployed: boolean;
-  /** Factories of earlier suites whose token list could not be read in full. Absent when complete. */
+  /** Factories whose token list could not be read in full. Absent when complete. */
   incompleteSuites?: Address[];
   /** True while there are launches this server has not read yet. The next read continues. */
   catchingUp?: boolean;
@@ -471,9 +471,14 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
       ...LEGACY_SUITES.map((suite) => readLegacySuiteTokens(chainKey, suite, currentRead)),
     ]);
     const { tokens, feeRouter, launchFee } = current;
+    // "No launches yet" and "couldn't ask" are different answers. Only the factory's own count is the first one.
+    if (current.count === null && tokens.length === 0 && legacy.every((row) => row.tokens.length === 0)) throw new Error("The token list could not be read");
     const catchingUp = current.count !== null && current.count <= BigInt(MAX_LISTED_TOKENS) && BigInt(tokens.length) < current.count;
     if (legacy.length === 0) return { tokens, feeRouter, launchFee, deployed: true, catchingUp };
-    const incompleteSuites = LEGACY_SUITES.filter((_, index) => !legacy[index].complete).map((suite) => suite.factory);
+    const incompleteSuites = [
+      ...(current.count === null ? [CURRENT_SUITE.factory] : []),
+      ...LEGACY_SUITES.filter((_, index) => !legacy[index].complete).map((suite) => suite.factory),
+    ];
     return {
       tokens: mergeSuiteTokens([tokens, ...legacy.map((row) => row.tokens)]),
       feeRouter,
