@@ -11,6 +11,8 @@ Repository maintenance and verification scripts. All of them run on Node 20+ wit
 | `check-rpc-health.mjs` | Checks X Layer RPC endpoint health. |
 | `verify-live-mainnet.mjs` | Read-only on-chain checks of the X Layer Mainnet (196) deployment. |
 | `verify-production.mjs` | End-to-end verification of the live website and its APIs after a deployment. |
+| `launch-day/rehearse.mjs` | Fork rehearsal of the official-token launch and `setAndLockMainToken` lock. Writes only to local anvil. |
+| `launch-day/verify-main-token.mjs` | Read-only check that FeeRouter and the site report the locked main token. |
 
 ## verify-production.mjs
 
