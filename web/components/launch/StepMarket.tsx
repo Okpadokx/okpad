@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { firstBuyShare, formatShare, launchCost, quoteFor } from "@/lib/launchForm";

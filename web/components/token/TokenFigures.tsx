@@ -1,3 +1,4 @@
+import { T } from "@/components/T";
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 import { formatUsdVolume, volumeText } from "@/lib/format";
 import type { PoolReserves } from "@/lib/poolReserves";
@@ -42,7 +43,7 @@ export function TokenFigures({
       />
       {pool ? (
         <div className="col-span-full border-t border-white/[0.06] pt-4" data-testid="pool-reserves">
-          <dt className="text-[13px] text-mute">In the pool</dt>
+          <dt className="text-[13px] text-mute"><T k="token_TokenFigures.inThePool" /></dt>
           <dd className="mt-0.5 text-[15px] leading-relaxed text-ink">
             <span className="tabular">{pool.quote}</span> and <span className="tabular">{pool.tokens}</span>
             {pool.total ? <span className="text-mute">, {pool.total} in total at the current price</span> : null}

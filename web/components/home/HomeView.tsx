@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import { useMemo, useRef } from "react";
 import type { Address } from "viem";
 import { FeedToolbar } from "@/components/home/FeedToolbar";
@@ -97,7 +99,7 @@ export function HomeView({
             />
             <SearchNote search={search} />
             {options.show === "dividends" && !dividends.checked ? (
-              <p className="py-10 text-center text-sm text-mute" role="status">Checking which tokens pay holders…</p>
+              <p className="py-10 text-center text-sm text-mute" role="status"><T k="home_HomeView.checkingWhichTokensPayHolders" /></p>
             ) : feed.length === 0 && search.loading ? null : feed.length === 0 ? (
               <NoMatch options={options} query={query} onReset={() => { setQuery(""); setOptions({ ...DEFAULT_FEED, sort: options.sort }); }} />
             ) : view === "list" ? (
@@ -130,12 +132,12 @@ export function HomeView({
         <CardSkeletons />
       ) : !online ? (
         <div className="rounded-xl border border-line bg-card px-5 py-10 text-center" role="status">
-          <h2 className="font-display text-lg font-semibold text-ink">Can&apos;t reach X Layer right now</h2>
+          <h2 className="font-display text-lg font-semibold text-ink"><T k="home_HomeView.canTReachXLayer" /></h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-mute">
-            The token list could not be loaded. Tokens and balances are not affected. This page tries again every few seconds.
+            <T k="home_HomeView.theTokenListCouldNot" />
           </p>
           <button type="button" onClick={onRetry} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-            Try again now
+            <T k="home_HomeView.tryAgainNow" />
           </button>
         </div>
       ) : (
@@ -154,7 +156,7 @@ function NoMatch({ options, query, onReset }: { options: FeedOptions; query: str
         {plainWatchlist ? "Use the star on a token to keep it here." : "Try another name, ticker or address, or clear the filters."} <OpenAddress query={query} />
       </p>
       <button type="button" onClick={onReset} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-        Show all tokens
+        <T k="home_HomeView.showAllTokens" />
       </button>
     </div>
   );

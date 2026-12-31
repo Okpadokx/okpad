@@ -1,3 +1,4 @@
+import { T } from "@/components/T";
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
 import { CREATOR_BPS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
@@ -26,11 +27,11 @@ export function HomeIntro({
           </em>
         </h1>
         <p className="mt-2.5 hidden max-w-xl text-[15px] leading-relaxed text-mute sm:block">
-          Launch and trade tokens on X Layer paired with OKB, stablecoins, or wrapped stocks. Liquidity locks forever, with optional holder rewards.
+          <T k="home_HomeIntro.launchAndTradeTokensOn" />
         </p>
         <dl className="mt-4 hidden flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-mute sm:flex">
           <div className="flex items-baseline gap-1">
-            <dt className="sr-only">Liquidity</dt>
+            <dt className="sr-only"><T k="home_HomeIntro.liquidity" /></dt>
             <dd>
               <a
                 className="font-semibold text-ink underline decoration-white/25 underline-offset-4 hover:decoration-white/70"
@@ -38,31 +39,31 @@ export function HomeIntro({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                LP locked forever
+                <T k="home_HomeIntro.lpLockedForever" />
               </a>
             </dd>
           </div>
           <div>
-            <dt className="sr-only">Creators earn</dt>
+            <dt className="sr-only"><T k="home_HomeIntro.creatorsEarn" /></dt>
             <dd>
               <strong className="font-semibold text-ink">{CREATOR_BPS / 100}%</strong> of {POOL_FEE / 10_000}% fee to creators
             </dd>
           </div>
           <div>
-            <dt className="sr-only">Holder rewards</dt>
+            <dt className="sr-only"><T k="home_HomeIntro.holderRewards" /></dt>
             <dd>
               <strong className="font-semibold text-ink">Optional</strong> holder rewards
             </dd>
           </div>
           <div>
-            <dt className="sr-only">Pairs</dt>
+            <dt className="sr-only"><T k="home_HomeIntro.pairs" /></dt>
             <dd>
               <strong className="font-semibold text-ink">{FIXED_QUOTE_ASSETS.length}</strong> pairs
             </dd>
           </div>
           {launchFee !== null ? (
             <div>
-              <dt className="sr-only">Launch fee</dt>
+              <dt className="sr-only"><T k="home_HomeIntro.launchFee" /></dt>
               <dd className="tabular">
                 <strong className="font-semibold text-ink">{formatOkb(launchFee)} OKB</strong> launch
               </dd>
@@ -76,7 +77,7 @@ export function HomeIntro({
           onClick={onLaunch}
           className="btn-chrome h-10 shrink-0 whitespace-nowrap rounded-md px-3.5 font-display text-[13px] font-bold tracking-tight sm:h-12 sm:px-6 sm:text-[15px]"
         >
-          Launch a token →
+          <T k="home_HomeIntro.launchAToken" />
         </button>
       ) : null}
     </section>

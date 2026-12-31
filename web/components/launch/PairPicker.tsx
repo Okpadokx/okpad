@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import { useState } from "react";
 import { formatUsdPrice } from "@/lib/format";
 import { pairCode, pairGroups, pairName } from "@/lib/pairs";
@@ -71,7 +73,7 @@ export function PairPicker({
                 <div className="grid gap-1.5 sm:grid-cols-2">{group.items.map(option)}</div>
               </div>
             ))}
-            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute">No pair matches that. Try a ticker like NVDA.</p> : null}
+            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute"><T k="launch_PairPicker.noPairMatchesThatTry" /></p> : null}
           </div>
         </div>
       ) : (

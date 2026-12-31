@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { T } from "@/components/T";
+import Link from "@/components/LocaleLink";
 import { BUILD_PAGE_ENABLED } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 
@@ -27,7 +28,7 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
           onClick={onLaunch}
           className="btn-chrome h-9 shrink-0 rounded-md px-4 font-display text-xs font-bold sm:h-10 sm:text-sm"
         >
-          Launch a token →
+          <T k="home_HomeIntro.launchAToken" />
         </button>
       </div>
       <ol className="mt-4 grid gap-4 md:grid-cols-3 md:gap-6">

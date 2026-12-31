@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { T } from "@/components/T";
+import Link from "@/components/LocaleLink";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 
@@ -28,7 +29,7 @@ export function LegalPage({
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-4 sm:py-10">
         <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
-            <p className="text-sm font-semibold text-ink">On this page</p>
+            <p className="text-sm font-semibold text-ink"><T k="docs_DocsComponents.onThisPage" /></p>
             <nav aria-label={`${title} sections`} className="mt-3 border-l border-line">
               <ol className="grid grid-cols-2 gap-x-4 sm:grid-cols-3 lg:flex lg:flex-col">
                 {sections.map((section) => (

@@ -1,5 +1,8 @@
-import Link from "next/link";
+import { T } from "@/components/T";
+import Link from "@/components/LocaleLink";
 import { BrandMark } from "@/components/BrandMark";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
+import { Tx } from "@/components/T";
 import { GithubMark } from "@/components/GithubStarButton";
 import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL, BUILD_PAGE_ENABLED } from "@/lib/config";
 
@@ -72,7 +75,7 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
               <BrandMark size={30} />
               <span className="font-display text-base font-semibold tracking-tight text-ink">{APP_NAME}</span>
             </div>
-            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-mute">Launch and trade tokens on X Layer.</p>
+            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-mute"><T k="SiteFooter.launchAndTradeTokensOn" /></p>
             <div className="mt-4 flex items-center gap-2">
               <a
                 href={APP_X_URL}
@@ -99,23 +102,23 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
 
           {GROUPS.map((group) => (
             <nav key={group.title} aria-label={group.title} className="min-w-0">
-              <p className="text-sm font-semibold text-ink">{group.title}</p>
+              <p className="text-sm font-semibold text-ink"><Tx text={group.title} /></p>
               <ul className="mt-2 flex flex-col">
                 {group.links.map((item) => (
                   <li key={item.label}>
                     {item.external ? (
                       <a href={item.href} target="_blank" rel="noopener noreferrer" className={rowLink}>
-                        {item.label}
+                        <Tx text={item.label} />
                         <ExternalArrow />
                       </a>
                     ) : item.href.startsWith("/?") ? (
                       // A full page load: on the home page itself, a client link would not switch the tab.
                       <a href={item.href} className={rowLink}>
-                        {item.label}
+                        <Tx text={item.label} />
                       </a>
                     ) : (
                       <Link href={item.href} className={rowLink}>
-                        {item.label}
+                        <Tx text={item.label} />
                       </Link>
                     )}
                   </li>
@@ -125,11 +128,10 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
           ))}
         </div>
 
+        <LanguageSwitch className="mb-3" />
         <div className="flex flex-col gap-2 border-t border-line py-5 text-xs leading-5 text-mute md:flex-row md:items-start md:justify-between md:gap-8">
           <p className="max-w-3xl">
-            © 2026 OKPad. OKPad never holds your funds or signs for you, and nothing here is
-            financial, legal or tax advice. Anyone can launch a token, OKPad does not review them, and you can lose
-            everything you put in.
+            <T k="SiteFooter.n2026OkpadOkpadNeverHolds" />
           </p>
         </div>
       </div>

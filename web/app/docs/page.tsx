@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { T } from "@/components/T";
+import Link from "@/components/LocaleLink";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -195,7 +196,7 @@ export default function DocsPage() {
 
           <article className="min-w-0 max-w-3xl">
             <SectionCard id="real-site" title="Check you're on the real site">
-              <P>People copy crypto sites to steal from visitors. Before you connect a wallet, compare what you see with this list.</P>
+              <P><T k="docs_page.peopleCopyCryptoSitesTo" /></P>
               <Facts
                 rows={[
                   { term: "Web address", children: `${APP_DOMAIN}, spelled exactly like that in the address bar.` },
@@ -204,7 +205,7 @@ export default function DocsPage() {
                     term: "Contracts",
                     children: (
                       <>
-                        Every address is under <a className={linkClass} href="#mainnet-contracts">Contract addresses</a>. Before your wallet opens, OKPad
+                        Every address is under <a className={linkClass} href="#mainnet-contracts"><T k="docs_page.contractAddresses" /></a>. Before your wallet opens, OKPad
                         shows which contract you are about to use. It should match the one in your wallet.
                       </>
                     ),
@@ -231,12 +232,11 @@ export default function DocsPage() {
                 href="/?tab=launch"
                 className="inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta"
               >
-                Open the launch form
+                <T k="docs_page.openTheLaunchForm" />
               </Link>
               <Sub title="What can never change after launch">
                 <p>
-                  The name, ticker, artwork, links, pair, tax and who earns the fees. The supply starts at 1,000,000,000 and can never
-                  grow. The token has no owner, and nobody can pause it or block a wallet.
+                  <T k="docs_page.theNameTickerArtworkLinks" />
                 </p>
               </Sub>
             </SectionCard>
@@ -259,17 +259,14 @@ export default function DocsPage() {
                 people trade the token.
               </P>
               <P>
-                For example, $10,000 of trading makes $100 in pool fees. $70 of that is for the creator, $20 is set aside for buybacks and $10 goes to
-                OKPad.
+                <T k="docs_page.forExample10000Of" />
               </P>
               <Sub title="Getting paid">
                 <p>
-                  Fees build up in the pool until someone collects them. On the Earn tab, press Collect pool fees, then Claim creator fees. Each one
-                  is a transaction. OKB pairs pay in OKB. Other pairs pay in the coin the token is paired with.
+                  <T k="docs_page.feesBuildUpInThe" />
                 </p>
                 <p>
-                  Some fees arrive as your own token. The contract sells them for the paired coin, but only at a fair recent price. If it can&apos;t
-                  check the price, or there isn&apos;t enough in the pool, that part waits and is tried again later.
+                  <T k="docs_page.someFeesArriveAsYour" />
                 </p>
               </Sub>
             </SectionCard>
@@ -293,12 +290,10 @@ export default function DocsPage() {
               </P>
               <Sub title="How a payout is worked out">
                 <p>
-                  Fees are paid in rounds. Your part of a round depends on how many tokens you hold and for how long. Someone who holds 1,000 tokens
-                  for the full round gets the same as someone who holds 2,000 for half of it.
+                  <T k="docs_page.feesArePaidInRounds" />
                 </p>
                 <p>
-                  A round lasts at least 5 minutes and stays open until enough fees have come in. OKPad&apos;s bot closes rounds and sends the money,
-                  usually once a round has about $1.50 in it and your part is at least about $0.15. Smaller amounts wait and add up.
+                  <T k="docs_page.aRoundLastsAtLeast" />
                 </p>
               </Sub>
               <Sub title="Limits to know about">
@@ -316,12 +311,11 @@ export default function DocsPage() {
 
             <SectionCard id="locked-liquidity" title="What LP locked means">
               <P>
-                LP is the liquidity: the tokens and coins in the pool that people trade against. On many launchpads the creator can take it out and
-                leave holders with nothing to sell into.
+                <T k="docs_page.lpIsTheLiquidityThe" />
               </P>
               <P>
                 On {APP_NAME}, the pool position goes to a contract called{" "}
-                <Out href={address(LP_LOCKER_ADDRESS)}>LpLocker</Out> during the launch. That contract has no function to withdraw it or move it, for
+                <Out href={address(LP_LOCKER_ADDRESS)}><T k="docs_page.lplocker" /></Out> during the launch. That contract has no function to withdraw it or move it, for
                 the creator or for OKPad. It can only collect the trading fees.
               </P>
               <Sub title="What it does not mean">
@@ -337,8 +331,7 @@ export default function DocsPage() {
 
             <SectionCard id="how-trading-works" title="Buying and selling">
               <P>
-                Tokens trade on Uniswap V3 from the first block. There is no bonding curve to fill and no later move to another exchange. You can use
-                the Trade tab, a token&apos;s own page, or any app that supports Uniswap V3 on X Layer.
+                <T k="docs_page.tokensTradeOnUniswapV3" />
               </P>
               <Facts
                 rows={[
@@ -415,12 +408,12 @@ export default function DocsPage() {
                 ]}
               />
               {mainTokenUnset(MAIN_TOKEN_ADDRESS) ? (
-                <P>If someone offers you an official OKPad token today, it is not real.</P>
+                <P><T k="docs_page.ifSomeoneOffersYouAn" /></P>
               ) : (
                 <AddressTile label="Official OKPad token" value={MAIN_TOKEN_ADDRESS} href={address(MAIN_TOKEN_ADDRESS)} />
               )}
               <P>
-                Referrals are not active. Nothing is paid for inviting people. <Link className={linkClass} href="/analytics">Analytics</Link> shows the
+                Referrals are not active. Nothing is paid for inviting people. <Link className={linkClass} href="/analytics"><T k="LaunchApp.analytics" /></Link> shows the
                 fees collected so far.
               </P>
             </SectionCard>
@@ -432,8 +425,7 @@ export default function DocsPage() {
                   : "New tokens launch on OKPad's current contracts, listed below. Tokens launched earlier may be on V1.5."}
               </P>
               <P>
-                Contracts can&apos;t be edited after they are deployed, so a token stays on the version that launched it. Older tokens keep trading,
-                their liquidity stays locked, and their fees and payouts can still be claimed here. OKPad picks the right contracts for each token.
+                <T k="docs_page.contractsCanTBeEdited" />
               </P>
               {onV15 ? null : (
                 <div className="border-t border-white/[0.06]">
@@ -451,7 +443,7 @@ export default function DocsPage() {
             >
               <ContractDirectoryTable contracts={VERIFIED_CONTRACTS} />
               <details className="group border-b border-white/[0.06]">
-                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink">Network, Uniswap and treasury addresses</summary>
+                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink"><T k="docs_page.networkUniswapAndTreasuryAddresses" /></summary>
                 <div className="border-t border-white/[0.06]">
                   <AddressTile label="Chain ID" value="196" />
                   <AddressTile label="RPC" value={CHAINS.mainnet.rpcUrl} />
@@ -488,7 +480,7 @@ export default function DocsPage() {
               <CodeBlock title="Command line" language="bash" code={CLI_SNIPPET} />
               <CodeBlock title="MCP server" language="JSON" code={MCP_SNIPPET} />
               <P>
-                Full guides: <Out href={REPO_DOCS + "integrate.md"}>Integrate</Out>, <Out href={REPO_DOCS + "contracts.md"}>Contracts</Out> and{" "}
+                Full guides: <Out href={REPO_DOCS + "integrate.md"}>Integrate</Out>, <Out href={REPO_DOCS + "contracts.md"}><T k="docs_page.contracts" /></Out> and{" "}
                 <Out href={REPO_DOCS + "dividends.md"}>Holder dividends</Out>.
                 {BUILD_PAGE_ENABLED ? (
                   <>

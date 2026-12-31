@@ -1,7 +1,9 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useDividendTokens } from "@/components/home/hooks";
 import { marketCapText } from "@/components/home/TokenCard";
 import { PriceChange } from "@/components/PriceChange";
@@ -91,9 +93,9 @@ export function LeaderboardView() {
 
   return (
     <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
-      <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Leaderboard</h1>
+      <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]"><T k="LaunchApp.leaderboard" /></h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mute">
-        The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.
+        <T k="leaderboard_LeaderboardView.theBusiestTokensCreatorsAnd" />
       </p>
       {tokens && incomplete ? (
         <p role="status" className="mt-3 max-w-2xl text-sm text-ink" data-testid="board-incomplete">{INCOMPLETE_LIST_TEXT}</p>
@@ -101,32 +103,31 @@ export function LeaderboardView() {
 
       {!tokens && failed ? (
         <Notice title="The rankings didn't load">
-          <p role="alert">OKPad couldn&apos;t read the tokens from X Layer just now.</p>
-          <button type="button" onClick={() => void load()} className={quietButton + " mt-5"}>Try again</button>
+          <p role="alert"><T k="leaderboard_LeaderboardView.okpadCouldnTReadThe" /></p>
+          <button type="button" onClick={() => void load()} className={quietButton + " mt-5"}><T k="analytics_AnalyticsView.tryAgain" /></button>
         </Notice>
       ) : !tokens ? (
         <div className="mt-8" aria-busy="true">
-          <p className="sr-only" role="status">Loading the rankings</p>
+          <p className="sr-only" role="status"><T k="leaderboard_LeaderboardView.loadingTheRankings" /></p>
           {[0, 1, 2, 3, 4].map((i) => <div key={i} aria-hidden="true" className="mb-2 h-14 animate-pulse rounded-xl bg-white/[0.04]" />)}
         </div>
       ) : tokens.length === 0 ? (
         <Notice title="Nobody is on the board yet">
           <p>
-            Tokens are ranked here from their first trade, next to the creators who earn the most and the wallets that buy the most. Launch the
-            first token and the top spot is yours until someone takes it.
+            <T k="leaderboard_LeaderboardView.tokensAreRankedHereFrom" />
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}>
-              Launch a token
+              <T k="NotFoundPage.launchAToken" />
             </Link>
-            <Link href="/docs#quick-start" className={quietButton + " inline-flex items-center"}>How launching works</Link>
+            <Link href="/docs#quick-start" className={quietButton + " inline-flex items-center"}><T k="leaderboard_LeaderboardView.howLaunchingWorks" /></Link>
           </div>
         </Notice>
       ) : (
         <>
           <section className="mt-7" aria-labelledby="top-tokens">
             <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-line">
-              <h2 id="top-tokens" className="pb-2 font-display text-lg font-semibold text-ink">Top tokens</h2>
+              <h2 id="top-tokens" className="pb-2 font-display text-lg font-semibold text-ink"><T k="leaderboard_LeaderboardView.topTokens" /></h2>
               <div className="flex flex-wrap gap-x-5" role="group" aria-label="Rank tokens by">
                 {SORTS.map((s) => (
                   <button
@@ -190,15 +191,15 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
           <tr>
             <th scope="col" className="w-11 py-2 pl-3 text-left font-normal sm:w-14">
               <span aria-hidden="true">#</span>
-              <span className="sr-only">Rank</span>
+              <span className="sr-only"><T k="leaderboard_LeaderboardView.rank" /></span>
             </th>
-            <th scope="col" className="px-2 py-2 text-left font-normal">Token</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>Market cap</th>
+            <th scope="col" className="px-2 py-2 text-left font-normal"><T k="ReferralsPanel.token" /></th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T k="token_address_opengraphimage.marketCap" /></th>
             <th scope="col" className={head + " w-[34%] md:hidden"}>{SORTS.find((s) => s.id === sort)!.label}</th>
             <th scope="col" className={head + " hidden md:table-cell"}>24h</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>24h volume</th>
-            <th scope="col" className={head + " hidden lg:table-cell"}>24h trades</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>Creator earned, 24h</th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T k="home_TokenTable.n24hVolume" /></th>
+            <th scope="col" className={head + " hidden lg:table-cell"}><T k="home_TokenTable.n24hTrades" /></th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T k="leaderboard_LeaderboardView.creatorEarned24h" /></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-white/[0.06]">
@@ -231,7 +232,7 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
                 <td className={cell + " hidden md:table-cell" + strong("volume")}>{volumeText(token.volume24hUsd, tradeCount(token))}</td>
                 <td className={cell + " hidden lg:table-cell" + strong("trades")}>{tradeCount(token)}</td>
                 <td className={cell + " hidden text-ink/80 md:table-cell"}>
-                  {toHolders ? <span className="font-sans text-mute">Goes to holders</span> : earned > 0 ? "~" + formatUsdVolume(earned) : formatUsdVolume(0)}
+                  {toHolders ? <span className="font-sans text-mute"><T k="leaderboard_LeaderboardView.goesToHolders" /></span> : earned > 0 ? "~" + formatUsdVolume(earned) : formatUsdVolume(0)}
                 </td>
               </tr>
             );
@@ -243,7 +244,7 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
 }
 
 function Change({ value }: { value: number | null }) {
-  return value === null || !Number.isFinite(value) ? <span className="font-sans font-normal text-mute">New</span> : <PriceChange value={value} />;
+  return value === null || !Number.isFinite(value) ? <span className="font-sans font-normal text-mute"><T k="leaderboard_LeaderboardView.new" /></span> : <PriceChange value={value} />;
 }
 
 function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: {
@@ -262,7 +263,7 @@ function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: 
       <h2 id={id} className="font-display text-lg font-semibold text-ink">{title}</h2>
       <p className="mt-1 text-[13px] leading-relaxed text-mute">{note}</p>
       {rows === null ? (
-        <p role="status" className="mt-4 text-sm text-mute">Loading trades.</p>
+        <p role="status" className="mt-4 text-sm text-mute"><T k="leaderboard_LeaderboardView.loadingTrades" /></p>
       ) : rows.length === 0 ? (
         problem ? null : <p className="mt-4 text-sm text-ink">{empty}</p>
       ) : (
@@ -283,7 +284,7 @@ function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: 
         <p role="status" className="mt-4 text-sm text-ink">
           {problem}{" "}
           <button type="button" onClick={onRetry} className={`rounded underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`}>
-            Try again
+            <T k="analytics_AnalyticsView.tryAgain" />
           </button>
         </p>
       ) : null}

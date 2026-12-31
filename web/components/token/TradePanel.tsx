@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import type { RefObject } from "react";
 import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
 import { useTrade } from "@/components/token/useTrade";
@@ -78,7 +80,7 @@ export function TradePanel({
           className={`tap rounded-lg px-3 text-sm font-semibold transition-colors ${buying ? "bg-cta text-cta-ink" : "text-mute hover:text-ink"}`}
           onClick={() => pickSide("buy")}
         >
-          Buy
+          <T k="token_PhoneBar.buy" />
         </button>
         <button
           type="button"
@@ -87,7 +89,7 @@ export function TradePanel({
           className={`tap rounded-lg px-3 text-sm font-semibold transition-colors ${buying ? "text-mute hover:text-ink" : "bg-sell text-paper"}`}
           onClick={() => pickSide("sell")}
         >
-          Sell
+          <T k="token_PhoneBar.sell" />
         </button>
       </div>
 
@@ -173,21 +175,21 @@ export function TradePanel({
 
       <dl className="mt-4 grid gap-1.5 text-[13px]" aria-live="polite" aria-atomic="true">
         <div className="flex items-baseline justify-between gap-3">
-          <dt className="shrink-0 text-mute">You get about</dt>
+          <dt className="shrink-0 text-mute"><T k="token_TradePanel.youGetAbout" /></dt>
           <dd className="tabular min-w-0 truncate text-right text-[15px] font-semibold text-ink" data-testid="quote-output">
             {trade.quoteLoading ? "Checking…" : trade.quoteOut > 0n ? trade.outText(trade.quoteOut) : "-"}
           </dd>
         </div>
         <div className="flex items-baseline justify-between gap-3">
-          <dt className="shrink-0 text-mute">At least</dt>
+          <dt className="shrink-0 text-mute"><T k="token_TradePanel.atLeast" /></dt>
           <dd className="tabular min-w-0 truncate text-right text-ink">{trade.minOut > 0n ? trade.outText(trade.minOut) : "-"}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-mute">Price impact</dt>
+          <dt className="text-mute"><T k="token_TradePanel.priceImpact" /></dt>
           <dd className="tabular text-ink">{impact !== null ? (impact / 100).toFixed(2) + "%" : "-"}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-mute">Fees included</dt>
+          <dt className="text-mute"><T k="token_TradePanel.feesIncluded" /></dt>
           <dd className="tabular text-ink">
             {payWithOkb && pairCoinOf(token) ? "1% in each of 2 pools" : "1% pool fee"}{token.extraTaxBps > 0 ? ` and ${token.extraTaxBps / 100}% token tax` : ""}
           </dd>
@@ -206,12 +208,12 @@ export function TradePanel({
 
       <details className="group mt-3 text-[13px]">
         <summary className="tap flex cursor-pointer list-none items-center justify-between gap-3 text-mute hover:text-ink sm:min-h-8 [&::-webkit-details-marker]:hidden">
-          <span>Slippage</span>
+          <span><T k="token_TradePanel.slippage" /></span>
           <span className="tabular text-ink">
-            {slippage || "0"}% <span className="ml-1.5 font-sans text-mute underline underline-offset-4">Change</span>
+            {slippage || "0"}% <span className="ml-1.5 font-sans text-mute underline underline-offset-4"><T k="ArtworkField.change" /></span>
           </span>
         </summary>
-        <p className="mt-1 text-xs leading-relaxed text-mute">How much worse the price may get before the trade is cancelled.</p>
+        <p className="mt-1 text-xs leading-relaxed text-mute"><T k="token_TradePanel.howMuchWorseThePrice" /></p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Slippage">
           {["0.5", "1", "2", "5"].map((value) => (
             <button
@@ -225,7 +227,7 @@ export function TradePanel({
             </button>
           ))}
           <label className="flex items-center gap-1 text-xs text-mute">
-            <span className="sr-only">Custom slippage percent</span>
+            <span className="sr-only"><T k="token_TradePanel.customSlippagePercent" /></span>
             <input
               type="text"
               inputMode="decimal"
@@ -271,7 +273,7 @@ export function TradePanel({
           <p className="mt-2 text-[13px] leading-relaxed text-mute">
             {stage === "sent" || stage === "approving" ? "This is taking longer than usual." : "Nothing happens until you answer in your wallet. Can't see the request? Open the wallet app or extension."}{" "}
             <button type="button" className="text-cobalt underline underline-offset-4" onClick={trade.stopWaiting} data-testid="stop-waiting">
-              Stop waiting
+              <T k="token_TradePanel.stopWaiting" />
             </button>
           </p>
         ) : null}

@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { T } from "@/components/T";
+import Link from "@/components/LocaleLink";
 import { AddressLink } from "@/components/AddressLink";
 import { ghostButton, pageTitle, sectionTitle } from "@/components/earn/styles";
 import { BURN_MAP_ENABLED } from "@/lib/burnMapConfig";
@@ -38,7 +39,7 @@ export function BurnView({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-9 pb-8 pt-2 sm:pt-4">
       <section>
-        <h1 className={pageTitle}>Buyback and burn</h1>
+        <h1 className={pageTitle}><T k="burn_BurnView.buybackAndBurn" /></h1>
         <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-mute" data-testid="burn-explainer">
           {stage === "running" ? (
             <>
@@ -70,7 +71,7 @@ export function BurnView({
             ))}
           </dl>
         ) : null}
-        {ready && stage === "unknown" ? <p className="mt-4 text-sm text-mute" role="status">The fee contract could not be read right now. This page tries again every few seconds.</p> : null}
+        {ready && stage === "unknown" ? <p className="mt-4 text-sm text-mute" role="status"><T k="burn_BurnView.theFeeContractCouldNot" /></p> : null}
       </section>
 
       <section aria-labelledby="burn-split">
@@ -89,7 +90,7 @@ export function BurnView({
 
       {burns.length > 0 ? (
         <section aria-labelledby="burn-latest">
-          <h2 id="burn-latest" className={sectionTitle}>Latest burns</h2>
+          <h2 id="burn-latest" className={sectionTitle}><T k="burn_BurnView.latestBurns" /></h2>
           <ul className="mt-2 divide-y divide-white/[0.06] border-t border-line text-sm">
             {burns.map((b) => (
               <li key={b.txHash} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
@@ -117,7 +118,7 @@ export function BurnView({
 
       <div>
         <a className={ghostButton + " w-full sm:w-auto"} href={explorerAddressUrl(chainKey, FEE_ROUTER_ADDRESS)} target="_blank" rel="noopener noreferrer">
-          See the fee contract on OKX Explorer
+          <T k="burn_BurnView.seeTheFeeContractOn" />
         </a>
       </div>
     </div>

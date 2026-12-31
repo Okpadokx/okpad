@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLocale } from "@/components/LocaleProvider";
 
 type ToastItem = { id: number; message: string };
 
@@ -18,6 +19,7 @@ export function useToast(): ToastContextValue {
 
 /** Lightweight monochrome toast host. Mounted once in AppProviders. */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const { tx } = useLocale();
   const [items, setItems] = useState<ToastItem[]>([]);
   const counter = useRef(0);
   const timers = useRef<number[]>([]);
@@ -55,7 +57,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             role="status"
             className="tabular max-w-[calc(100vw-1.5rem)] truncate rounded-md border border-hairline bg-card px-3 py-2 text-xs text-ink shadow-lg"
           >
-            {item.message}
+            {tx(item.message)}
           </div>
         ))}
       </div>

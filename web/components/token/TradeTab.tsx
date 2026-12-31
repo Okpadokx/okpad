@@ -1,7 +1,9 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import type { Address } from "viem";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
@@ -187,7 +189,7 @@ function NoTokens({ ready, online, onLaunch, onRetry }: { ready: boolean; online
   if (!ready) {
     return (
       <p className="min-h-[430px] pt-6 text-sm text-mute" role="status">
-        Loading tokens…
+        <T k="token_TradeTab.loadingTokens" />
       </p>
     );
   }
@@ -196,25 +198,25 @@ function NoTokens({ ready, online, onLaunch, onRetry }: { ready: boolean; online
     <section className="max-w-xl pt-4 sm:pt-8" data-testid="trade-empty">
       {online ? (
         <>
-          <h1 className="font-display text-[22px] font-semibold leading-tight text-ink sm:text-[28px]">There is nothing to trade yet</h1>
+          <h1 className="font-display text-[22px] font-semibold leading-tight text-ink sm:text-[28px]"><T k="token_TradeTab.thereIsNothingToTrade" /></h1>
           <p className="mt-2 text-[15px] leading-relaxed text-mute">
-            Every token launched on OKPad can be bought and sold here within seconds. No one has launched one yet, so yours would be the first on this page.
+            <T k="token_TradeTab.everyTokenLaunchedOnOkpad" />
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className={action + " bg-cta text-cta-ink hover:bg-cta-hover"} onClick={onLaunch}>
-              Launch a token
+              <T k="NotFoundPage.launchAToken" />
             </button>
             <Link href="/docs" className={action + " inline-flex items-center border border-line text-ink hover:border-white/25"}>
-              How it works
+              <T k="ReferralsPanel.howItWorks" />
             </Link>
           </div>
         </>
       ) : (
         <>
-          <h1 className="font-display text-[22px] font-semibold leading-tight text-ink sm:text-[28px]">Tokens can&apos;t be loaded right now</h1>
-          <p className="mt-2 text-[15px] leading-relaxed text-mute">X Layer isn&apos;t answering. This page keeps trying, or you can try again now.</p>
+          <h1 className="font-display text-[22px] font-semibold leading-tight text-ink sm:text-[28px]"><T k="token_TradeTab.tokensCanTBeLoaded" /></h1>
+          <p className="mt-2 text-[15px] leading-relaxed text-mute"><T k="token_TradeTab.xLayerIsnTAnswering" /></p>
           <button type="button" className={action + " mt-5 border border-line text-ink hover:border-white/25"} onClick={onRetry}>
-            Try again
+            <T k="analytics_AnalyticsView.tryAgain" />
           </button>
         </>
       )}
