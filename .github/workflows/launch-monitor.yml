@@ -1,0 +1,95 @@
+name: Launch monitor
+
+# Read-only launch-day checks. No private key and no paid service.
+# The check job can only read. The alert job can open or close one GitHub issue.
+
+on:
+  schedule:
+    # Every 10 minutes, away from the keeper and security-watch minutes.
+    - cron: "4,14,24,34,44,54 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launch-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Run launch checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.run.outputs.ok }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+
+      - name: Run checks
+        id: run
+        run: |
+          set +e
+          node scripts/launch-monitor.mjs --json --out monitor-result.json
+          code=$?
+          set -e
+          if [ ! -s monitor-result.json ]; then
+            echo '{"ok":false,"checkedAt":"","failed":["monitor"],"checks":[{"name":"monitor","ok":false,"detail":"check script produced no result"}]}' > monitor-result.json
+          fi
+          if [ "$code" -eq 0 ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+          node -e 'const r=require("./monitor-result.json"); for (const c of r.checks) console.log((c.ok?"PASS":"FAIL")+"  "+c.name+": "+c.detail)'
+          exit "$code"
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: launch-monitor-result
+          path: monitor-result.json
+          if-no-files-found: error
+          retention-days: 2
+          overwrite: true
+
+  alert:
+    name: Sync monitor issue
+    needs: check
+    if: always() && github.ref == 'refs/heads/main' && needs.check.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+
+      - name: Download result
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: launch-monitor-result
+
+      - name: Open, update, or close the monitor issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/launch-monitor-issue.mjs --result monitor-result.json

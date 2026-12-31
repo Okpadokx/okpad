@@ -10,6 +10,7 @@ Repository maintenance and verification scripts. All of them run on Node 20+ wit
 | `check-rpc-health.mjs` | Checks X Layer RPC endpoint health. |
 | `verify-live-mainnet.mjs` | Read-only on-chain checks of the X Layer Mainnet (196) deployment. |
 | `verify-production.mjs` | End-to-end verification of the live website and its APIs after a deployment. |
+| `launch-monitor.mjs` | Read-only launch-day checks of the site, APIs, RPCs, V1.6 FeeRouter, and keeper wallet. |
 
 ## verify-production.mjs
 
@@ -62,3 +63,16 @@ Transient network errors and HTTP 502/503/504 responses are retried twice before
 | 0 | Every required check passed (`PENDING` items do not fail a baseline run). |
 | 1 | At least one required check failed. |
 | 2 | Bad command-line arguments. |
+
+## launch-monitor.mjs
+
+Read-only checks for launch day. No key and no paid service.
+
+```bash
+node scripts/launch-monitor.mjs
+node scripts/launch-monitor.mjs --json
+```
+
+It checks that `https://okpad.family` loads, that `/api/snapshot`, `/api/site-status`, `/api/metrics`, and `/api/search` return sane JSON, that both public X Layer RPCs answer on chain 196, that the V1.6 FeeRouter responds, and that the keeper wallet has sent a transaction in the last 12 hours and holds at least the 0.0005 OKB gas reserve. A high keeper balance never fails. The scheduled workflow `.github/workflows/launch-monitor.yml` runs the same checks every 10 minutes and keeps a single GitHub issue labeled `monitor`.
+
+Exit 0 when every check passed, 1 when any check failed, 2 on bad arguments.

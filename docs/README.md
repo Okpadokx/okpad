@@ -19,6 +19,7 @@ Use this index to find the right document for your role.
 | --- | --- | --- |
 | [Integrate](./integrate.md) | Integrators and AI agents | Building `@okpad/sdk`, `@okpad/cli`, and `@okpad/mcp` from source, plus the HTTP API |
 | [Run the Bot](./run-the-bot.md) | Operators | Dividend keeper operation, gas wallet sizing, alerting, and permissionless fallback |
+| [Launch monitor](./launch-monitor.md) | Operators | Free scheduled checks of the site, APIs, RPCs, V1.6 FeeRouter, and keeper wallet |
 | [Deploy and Release](./deploy.md) | Maintainers | Mainnet deployment steps, Sourcify verification, and release policy |
 | [V1.6 Go-Live and Rollback](./go-live-v1-6.md) | Owner and maintainers | Ordered go-live checklist, rollback runbook, and which steps only the owner can do |
 | [Testing and Benchmarks](./testing.md) | Contributors and reviewers | Running tests, real test counts, and measured gas baselines |

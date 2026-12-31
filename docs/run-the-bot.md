@@ -65,3 +65,7 @@ If the bot stops, **holder funds are not stuck**. Any wallet can call `syncRewar
 Serious alerts also turn the run red. Set the repository variable `KEEPER_WATCH_KEEPER_ADDRESS` to the bot's public address. The first run trusts what it finds, so check the owner it reports. To run it yourself: `cd keeper && npm ci && npm run build && npm run watch`.
 
 GitHub can start scheduled runs late, so this is a smoke alarm and not a guard. What to do about an alert: [Incident Response](./incident-response.md).
+
+## Launch monitor
+
+[`launch-monitor.yml`](../.github/workflows/launch-monitor.yml) checks the live site, key APIs, both public RPCs, the V1.6 FeeRouter, and the keeper wallet every 10 minutes. It needs no key. Details: [Launch monitor](./launch-monitor.md).

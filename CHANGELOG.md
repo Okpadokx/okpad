@@ -2,6 +2,10 @@
 
 All notable changes to OKPad are documented in this file.
 
+## Unreleased
+
+- Launch-day monitor: a scheduled read-only workflow checks the live site, key APIs, both X Layer RPCs, the V1.6 FeeRouter, and the keeper wallet, and keeps a single GitHub issue labeled `monitor`.
+
 ## [1.8.0] - 2026-12-29
 
 ### OKPad V1.5 on X Layer Mainnet 196
