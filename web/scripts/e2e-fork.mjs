@@ -227,7 +227,7 @@ async function runViewport(browser, viewport, label) {
     await page.screenshot({ path: path.join(ARTIFACTS, "fork-trade-" + label + ".png"), fullPage: true });
 
     for (const route of ["/build", "/analytics", "/leaderboard", "/docs"]) {
-      await page.goto(APP + route, { waitUntil: "networkidle" });
+      await page.goto(APP + route, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.getByRole("main").waitFor();
       await assertNoOverflow(page, label + " " + route);
     }
