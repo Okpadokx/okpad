@@ -33,3 +33,9 @@ test("address-specific picker guidance requires explicit enablement", () => {
   }
   assert.equal(pairAddressSearchEnabled("true"), true);
 });
+
+test("disabled address search keeps name and ticker search available", () => {
+  assert.deepEqual(pairGroups(okb.address, new Set(), false), []);
+  assert.ok(pairGroups("OKB", new Set(), false).flatMap((group) => group.items).some((asset) => asset.id === okb.id));
+  assert.ok(pairGroups(okb.address, new Set(), true).flatMap((group) => group.items).some((asset) => asset.id === okb.id));
+});
