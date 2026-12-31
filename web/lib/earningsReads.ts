@@ -4,7 +4,7 @@ import { erc20Abi, holderDividendFactoryAbi, holderDividendPoolAbi, lpLockerAbi,
 import { viemChainFor, type ChainKey } from "./chains";
 import { NONFUNGIBLE_POSITION_MANAGER_ADDRESS, ZERO_ADDRESS } from "./config";
 import { creatorShareOf, dividendPoolFor } from "./earnings";
-import { dividendWalletAmounts } from "./dividendClaims";
+import { dividendWalletAmounts, singleDividendClaim } from "./dividendClaims";
 import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { quoteByAddress } from "./quotes";
@@ -152,6 +152,7 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
 
 /** Sends a holder's own dividends to their wallet. Same checks as Claim now on the token page. */
 export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClient: WalletClient; account: Address; pool: Address; onConfirm?: (summary: string) => void }): Promise<void> {
+  return singleDividendClaim(`${ctx.chainKey}:${ctx.account}:${ctx.pool}`, async () => {
   const client = getPublicClient(ctx.chainKey);
   const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
   await preflightContract(client, request);
@@ -162,4 +163,5 @@ export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClie
     gas,
   });
   await waitForSuccessfulReceipt(client, hash, "Claim");
+  });
 }
