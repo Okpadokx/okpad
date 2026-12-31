@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { assertAnvilRunning, waitForAnvil, watchAnvil } from "../launch-day/anvil-guard.mjs";
+import { startAnvilFork } from "../launch-day/lib.mjs";
 
 function childProcess() {
   return Object.assign(new EventEmitter(), {
@@ -47,4 +48,10 @@ test("spawn errors and exit during readiness fail closed", async () => {
     /not running/,
   );
   child.stdout.end();
+});
+
+test("invalid ports are rejected before starting a process", () => {
+  for (const port of [0, -1, 65536, NaN]) {
+    assert.throws(() => startAnvilFork({ port, forkUrl: "http://localhost", logFile: "" }), /Invalid Anvil port/);
+  }
 });
