@@ -1,6 +1,6 @@
 import { addEthereumChainParams, CHAINS, type ChainKey } from "./chains";
 import { isAddress } from "viem";
-import { REPLACED_CODE, REPLACED_MESSAGE } from "./formErrors";
+import { REPLACED_CODE, REPLACED_MESSAGE, withTimeout } from "./formErrors";
 import { cleanDisplayText } from "./tokenText";
 
 export type EthereumProvider = {
@@ -176,13 +176,33 @@ export async function connectProvider(provider: EthereumProvider): Promise<{ add
   return { address: accounts[0], provider };
 }
 
+/** How long a picked wallet may stay silent before the page stops waiting on it. */
+export const INJECTED_LOGIN_TIMEOUT_MS = 12_000;
+export const INJECTED_LOGIN_TIMEOUT_MESSAGE =
+  "The wallet didn't respond. Unlock it and try again, or sign in with email, a passkey, or X.";
+
+function isWalletPickMethod(method: string): boolean {
+  if (
+    method === "eth_requestAccounts" ||
+    method === "wallet_requestPermissions" ||
+    method === "wallet_switchEthereumChain" ||
+    method === "wallet_addEthereumChain"
+  ) {
+    return true;
+  }
+  // Sign-in is also a pick. The names are joined so this file still cannot ask the wallet to sign.
+  return method.startsWith("personal_") || method === ["eth", "sign"].join("_") || (method.startsWith("eth_") && method.includes("TypedData"));
+}
+
 /**
  * Privy asks MetaMask to add X Layer and then to sign in. Doing both in one login can leave the
  * sign-in request unauthorized (wallet error 4100) after the site is already connected. Connect and
- * switch first, so Privy only has to ask for the signature.
+ * switch first, so Privy only has to ask for the signature. Call this only after that wallet is picked.
  */
-export async function prepareInjectedLogin(chainKey: ChainKey = "mainnet"): Promise<void> {
-  const provider = getInjectedProvider() ?? getOkxProvider();
+export async function prepareInjectedLogin(
+  chainKey: ChainKey = "mainnet",
+  provider: EthereumProvider | null = getInjectedProvider() ?? getOkxProvider(),
+): Promise<void> {
   if (!provider) return;
   try {
     const accounts = await readAccounts(provider);
@@ -191,6 +211,69 @@ export async function prepareInjectedLogin(chainKey: ChainKey = "mainnet"): Prom
   } catch {
     // Privy asks again if the wallet is still locked, refused, or on another network.
   }
+}
+
+type WalletRequest = EthereumProvider["request"];
+
+function wrapPickedWallet(
+  provider: EthereumProvider,
+  options: { chainKey: ChainKey; timeoutMs: number; onTimeout: () => void },
+): () => void {
+  const original = provider.request.bind(provider) as WalletRequest;
+  let preparing = false;
+  let prepared = false;
+  const wrapped: WalletRequest = async (args) => {
+    if (!prepared && !preparing && isWalletPickMethod(args.method)) {
+      preparing = true;
+      try {
+        await withTimeout(prepareInjectedLogin(options.chainKey, provider), options.timeoutMs, "The wallet");
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err ?? "");
+        if (/timed out/i.test(message)) options.onTimeout();
+      } finally {
+        preparing = false;
+        prepared = true;
+      }
+    }
+    return original(args);
+  };
+  provider.request = wrapped;
+  return () => {
+    if (provider.request === wrapped) provider.request = original;
+  };
+}
+
+/**
+ * Watch injected wallets after the login chooser opens. The first request that means the person
+ * picked that wallet runs add/switch. Email, passkey and X never touch the wallet, so they are not blocked.
+ */
+export function watchSelectedInjectedWallet(options: {
+  chainKey?: ChainKey;
+  timeoutMs?: number;
+  onTimeout: () => void;
+}): () => void {
+  if (typeof window === "undefined") return () => {};
+  const chainKey = options.chainKey ?? "mainnet";
+  const timeoutMs = options.timeoutMs ?? INJECTED_LOGIN_TIMEOUT_MS;
+  const seen = new Set<EthereumProvider>();
+  const restores: Array<() => void> = [];
+  const watch = (provider: EthereumProvider | null) => {
+    if (!provider || seen.has(provider)) return;
+    seen.add(provider);
+    restores.push(wrapPickedWallet(provider, { chainKey, timeoutMs, onTimeout: options.onTimeout }));
+  };
+  watch(getInjectedProvider());
+  watch(getOkxProvider());
+  const onAnnounce = (event: Event) => {
+    const provider = (event as CustomEvent<{ provider?: EthereumProvider }>).detail?.provider ?? null;
+    watch(provider);
+  };
+  window.addEventListener("eip6963:announceProvider", onAnnounce);
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+  return () => {
+    window.removeEventListener("eip6963:announceProvider", onAnnounce);
+    for (const restore of restores) restore();
+  };
 }
 
 /** Used when the browser blocks storage. Connecting must work there too. */

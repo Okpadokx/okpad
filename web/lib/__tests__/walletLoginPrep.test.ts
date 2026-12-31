@@ -81,9 +81,12 @@ test("login prep leaves a wallet that is already on X Layer alone", async () => 
   );
 });
 
-test("the sign-in window waits until the wallet is prepared", async () => {
+test("the sign-in window opens without waiting for an injected wallet", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../../components/WalletSessionHost.tsx", import.meta.url), "utf8");
-  assert.match(src, /prepareInjectedLogin\("mainnet"\)/);
-  assert.match(src, /prepareInjectedLogin\("mainnet"\)\.finally\(\(\) => setLoginWanted\(true\)\)/);
+  assert.match(src, /setLoginWanted\(true\)/);
+  assert.match(src, /watchSelectedInjectedWallet\(/);
+  assert.doesNotMatch(src, /prepareInjectedLogin\("mainnet"\)\.finally\(\(\) => setLoginWanted\(true\)\)/);
+  const open = src.slice(src.indexOf("const openLogin"), src.indexOf("const onLoginOpened"));
+  assert.ok(open.indexOf("setLoginWanted(true)") < open.indexOf("watchSelectedInjectedWallet"));
 });
