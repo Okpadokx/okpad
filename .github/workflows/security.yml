@@ -193,7 +193,10 @@ jobs:
           slither . --filter-paths "lib|test|script" --json slither-report.json > slither-report.txt 2>&1 || true
           cat slither-report.txt
       - name: Summarize Slither findings and gate on High/Critical
-        run: python ../scripts/slither_summary.py slither-report.json slither-reviewed.json | tee slither-summary.md
+        shell: bash
+        run: |
+          set -o pipefail
+          python ../scripts/slither_summary.py slither-report.json slither-reviewed.json | tee slither-summary.md
       - name: Upload Slither report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
