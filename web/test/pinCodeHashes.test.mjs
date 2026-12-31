@@ -6,6 +6,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { keccak256 } from "viem";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
@@ -26,14 +27,14 @@ async function node(answer = codeAt, chainId = "0xc4") {
 }
 
 function copy() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "okpad-pins-"));
+  const dir = mkdtempSync(path.join(REPO, "web/test/.pins-"));
   mkdirSync(path.join(dir, "scripts"));
   mkdirSync(path.join(dir, "web/scripts"), { recursive: true });
   cpSync(path.join(REPO, "scripts/pin-code-hashes.mjs"), path.join(dir, "scripts/pin-code-hashes.mjs"));
   cpSync(path.join(REPO, "web/scripts/ts-ext-loader.mjs"), path.join(dir, "web/scripts/ts-ext-loader.mjs"));
   cpSync(path.join(REPO, "web/lib"), path.join(dir, "web/lib"), { recursive: true });
   cpSync(path.join(REPO, "web/package.json"), path.join(dir, "web/package.json"));
-  symlinkSync(path.join(REPO, "web/node_modules"), path.join(dir, "web/node_modules"));
+  symlinkSync(path.join(REPO, "web/node_modules"), path.join(dir, "web/node_modules"), process.platform === "win32" ? "junction" : "dir");
   return dir;
 }
 const run = (dir, urls, ...more) =>
@@ -59,10 +60,10 @@ test("pinning writes one hash for every contract, twice gives the same file, and
     const good = await run(dir, [a.url, b.url], "--write");
     assert.equal(good.code, 0, good.stderr);
     const saved = readFileSync(file, "utf8");
-    const { PINNED_CODE_HASHES } = await import(file);
+    const { PINNED_CODE_HASHES } = await import(pathToFileURL(file).href);
     // The contracts of every version the site knows, from the suite list rather than from the script under test.
-    const list = `const { ALL_SUITES } = await import(${JSON.stringify(path.join(dir, "web/lib/suites.ts"))}); console.log(JSON.stringify(ALL_SUITES.flatMap((s) => [s.factory, s.feeRouter, s.lpLocker, s.taxRouter, s.dividendFactory])))`;
-    const suites = JSON.parse(await new Promise((done) => execFile("node", ["--input-type=module", "-e", `import { register } from "node:module"; register("./scripts/ts-ext-loader.mjs", ${JSON.stringify("file://" + dir + "/web/")}); ` + list], { cwd: path.join(dir, "web") }, (_e, out) => done(out))));
+    const list = `const { ALL_SUITES } = await import(${JSON.stringify(pathToFileURL(path.join(dir, "web/lib/suites.ts")).href)}); console.log(JSON.stringify(ALL_SUITES.flatMap((s) => [s.factory, s.feeRouter, s.lpLocker, s.taxRouter, s.dividendFactory])))`;
+    const suites = JSON.parse(await new Promise((done) => execFile("node", ["--input-type=module", "-e", `import { register } from "node:module"; register("./scripts/ts-ext-loader.mjs", ${JSON.stringify(pathToFileURL(path.join(dir, "web") + path.sep).href)}); ` + list], { cwd: path.join(dir, "web") }, (_e, out) => done(out))));
     const wanted = [...suites, "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA"];
     assert.ok(suites.length >= 5);
     for (const address of wanted) assert.equal(PINNED_CODE_HASHES[address.toLowerCase()], keccak256(codeAt(address)), address);
