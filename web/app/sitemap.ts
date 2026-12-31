@@ -1,4 +1,6 @@
 import type { MetadataRoute } from "next";
+import { CHINESE_SITE_ENABLED } from "@/lib/features";
+import { pageLanguageUrls } from "@/lib/i18n/sitemap";
 import { APP_SITE_URL, BUILD_PAGE_ENABLED } from "@/lib/config";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -14,10 +16,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/terms", changeFrequency: "monthly", priority: 0.3 },
     { path: "/privacy", changeFrequency: "monthly", priority: 0.3 },
   ];
-  return routes.map((route) => ({
-    url: route.path === "/" ? `${APP_SITE_URL}/` : `${APP_SITE_URL}${route.path}`,
-    lastModified,
-    changeFrequency: route.changeFrequency,
-    priority: route.priority,
-  }));
+  return routes.flatMap((route) => {
+    const languages = pageLanguageUrls(route.path, APP_SITE_URL, CHINESE_SITE_ENABLED);
+    const entry = { lastModified, changeFrequency: route.changeFrequency, priority: route.priority };
+    if ("zh-CN" in languages && languages["zh-CN"]) {
+      return [languages.en, languages["zh-CN"]].map((url) => ({ ...entry, url, alternates: { languages } }));
+    }
+    return [{ ...entry, url: languages.en }];
+  });
 }
