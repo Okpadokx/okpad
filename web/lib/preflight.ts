@@ -212,3 +212,18 @@ export async function preflightContract(
   }
 }
 
+/** One unread check is retried. A contract revert is not. */
+export async function preflightContractRetry(
+  client: PublicClient,
+  request: Parameters<typeof preflightContract>[1],
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+) {
+  try {
+    await preflightContract(client, request);
+  } catch (err) {
+    if (!isPreflightUnread(err)) throw err;
+    await wait(400);
+    await preflightContract(client, request);
+  }
+}
+

@@ -38,7 +38,7 @@ import { ActionFeedback } from "@/components/ActionFeedback";
 import { useSiteControl } from "@/components/useSiteControl";
 import { useWalletSession } from "@/components/WalletSession";
 import { pauseReason } from "@/lib/siteControl";
-import { isPreflightUnread, PREFLIGHT_UNREAD, preflightContract } from "@/lib/preflight";
+import { isPreflightUnread, PREFLIGHT_UNREAD, preflightContractRetry } from "@/lib/preflight";
 import {
   READ_TIMEOUT_MS,
   countLaunchErrors,
@@ -941,7 +941,7 @@ function LaunchView({
       ] as const;
       setNote({ tone: "info", message: "Checking the launch with the network…" });
       try {
-        await withTimeout(preflightContract(client, {
+        await withTimeout(preflightContractRetry(client, {
           account,
           address: LAUNCHPAD_ADDRESS as Address,
           abi: launchpadAbi,
