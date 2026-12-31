@@ -122,6 +122,9 @@ function safeUrl(value?: unknown): string {
 
 export class LinkError extends Error {}
 
+/** Longest social link or handle the launch form accepts. */
+export const MAX_SOCIAL_LINK = 200;
+
 const X_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"]);
 const TELEGRAM_HOSTS = new Set(["t.me", "www.t.me", "telegram.me", "www.telegram.me"]);
 const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
@@ -162,6 +165,7 @@ function pathParts(url: URL): string[] {
 export function tryNormalizeXLink(raw: string): string | null {
   const value = stripControls(raw);
   if (!value) return "";
+  if (value.length > MAX_SOCIAL_LINK) return null;
   const handle = value.startsWith("@") ? value.slice(1) : value;
   if (X_HANDLE.test(handle) && !value.includes(".") && !value.includes("/")) {
     return "https://x.com/" + handle;
@@ -201,6 +205,7 @@ export function normalizeXLink(raw: string): string {
 export function tryNormalizeTelegramLink(raw: string): string | null {
   const value = stripControls(raw);
   if (!value) return "";
+  if (value.length > MAX_SOCIAL_LINK) return null;
   const handle = value.startsWith("@") ? value.slice(1) : value;
   if (TELEGRAM_NAME.test(handle) && !value.includes(".") && !value.includes("/")) {
     return "https://t.me/" + handle;
@@ -241,7 +246,7 @@ const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 export function tryNormalizeWebsite(raw: string): string | null {
   const value = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   if (!value) return "";
-  if (/\s/.test(value) || UNSAFE.test(value)) return null;
+  if (value.length > MAX_SOCIAL_LINK || /\s/.test(value) || UNSAFE.test(value)) return null;
   const url = looseUrl(value);
   if (!url || url.protocol !== "https:") return null;
   const host = url.hostname.toLowerCase();
