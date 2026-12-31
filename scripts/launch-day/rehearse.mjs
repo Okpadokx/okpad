@@ -9,6 +9,7 @@
  *   node scripts/launch-day/rehearse.mjs --fork-url https://rpc.xlayer.tech --port 18547
  */
 import { spawnSync } from "node:child_process";
+import { assertAnvilRunning, waitForAnvil } from "./anvil-guard.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,7 +39,6 @@ import {
   rpc,
   sameAddr,
   startAnvilFork,
-  waitForRpc,
 } from "./lib.mjs";
 
 const foundryBin = path.join(process.env.HOME || "", ".foundry/bin");
@@ -115,14 +115,14 @@ async function sendLocal(from, to, data, valueWei = 0n) {
   };
   let gas = 12_000_000n;
   try {
-    const estimated = BigInt(await rpc(LOCAL, "eth_estimateGas", [tx]));
+    const estimated = BigInt(await localRpc("eth_estimateGas", [tx]));
     gas = estimated + estimated / 2n + 100_000n;
   } catch (e) {
     throw new Error(`estimateGas failed for ${to}: ${e.message}`);
   }
-  const hash = await rpc(LOCAL, "eth_sendTransaction", [{ ...tx, gas: "0x" + gas.toString(16) }]);
+  const hash = await localRpc("eth_sendTransaction", [{ ...tx, gas: "0x" + gas.toString(16) }]);
   for (let i = 0; i < 80; i++) {
-    const receipt = await rpc(LOCAL, "eth_getTransactionReceipt", [hash]);
+    const receipt = await localRpc("eth_getTransactionReceipt", [hash]);
     if (receipt) {
       if (receipt.status !== "0x1") {
         const call = await ethCallResult(LOCAL, to, data, from);
@@ -157,6 +157,10 @@ async function launchToken({ from, name, symbol, salt, buyWei }) {
 }
 
 let anvil;
+async function localRpc(method, params = []) {
+  assertAnvilRunning(anvil);
+  return rpc(LOCAL, method, params);
+}
 const stop = () => {
   if (anvil && anvil.exitCode === null) anvil.kill("SIGKILL");
 };
@@ -166,8 +170,8 @@ for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
 try {
   console.log(`Starting anvil fork of ${FORK_URL} on ${LOCAL}`);
   anvil = startAnvilFork({ forkUrl: FORK_URL, port: PORT, logFile: LOG });
-  await waitForRpc(LOCAL);
-  const chainId = Number(BigInt(await rpc(LOCAL, "eth_chainId")));
+  await waitForAnvil(anvil, LOCAL, (url) => rpc(url, "eth_chainId"));
+  const chainId = Number(BigInt(await localRpc("eth_chainId")));
   if (chainId !== CHAIN_ID) fail("fork chain id", `got ${chainId}`);
   record("fork chain id", true, String(chainId));
 
@@ -193,14 +197,14 @@ try {
     fail("precondition", "main token is already set on this fork; rehearsal needs an unset lock");
   }
 
-  await rpc(LOCAL, "anvil_impersonateAccount", [OWNER]);
-  await rpc(LOCAL, "anvil_setBalance", [OWNER, "0x" + (50n * 10n ** 18n).toString(16)]);
+  await localRpc("anvil_impersonateAccount", [OWNER]);
+  await localRpc("anvil_setBalance", [OWNER, "0x" + (50n * 10n ** 18n).toString(16)]);
   const trader = "0x00000000000000000000000000000000000000b7";
   const stranger = "0x00000000000000000000000000000000000000a1";
-  await rpc(LOCAL, "anvil_impersonateAccount", [trader]);
-  await rpc(LOCAL, "anvil_impersonateAccount", [stranger]);
-  await rpc(LOCAL, "anvil_setBalance", [trader, "0x" + (20n * 10n ** 18n).toString(16)]);
-  await rpc(LOCAL, "anvil_setBalance", [stranger, "0x" + (1n * 10n ** 18n).toString(16)]);
+  await localRpc("anvil_impersonateAccount", [trader]);
+  await localRpc("anvil_impersonateAccount", [stranger]);
+  await localRpc("anvil_setBalance", [trader, "0x" + (20n * 10n ** 18n).toString(16)]);
+  await localRpc("anvil_setBalance", [stranger, "0x" + (1n * 10n ** 18n).toString(16)]);
   record("impersonate owner", true, OWNER);
 
   const stamp = Date.now().toString(16).padStart(16, "0");
