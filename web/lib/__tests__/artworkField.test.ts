@@ -145,3 +145,57 @@ test("the picker can launch with no image", async (t) => {
   const metadata = JSON.parse(encodeMetadata({ description: "", image: launch.image, twitter: "", telegram: "", website: "" }));
   assert.equal(metadata.image, "");
 });
+
+test("upload controls stay hidden until the capability check finishes", async (t) => {
+  const realFetch = globalThis.fetch;
+  let release: (value: Response) => void = () => undefined;
+  const pending = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const posts: string[] = [];
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const href = String(input);
+    if (init?.method === "POST") posts.push(href);
+    if (href === "/api/token-images" && (!init || !init.method || init.method === "GET")) return pending;
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+
+  const view = render(ArtworkField, { value: "", onChange: () => undefined });
+  t.after(view.unmount);
+  await settle();
+  assert.match(text(view.tree), /Checking image uploads/);
+  assert.equal(fileInput(view.tree), undefined);
+  assert.equal(posts.length, 0);
+
+  release(Response.json({ picker: true, configured: true }));
+  await settle();
+  assert.match(text(view.tree), /Choose an image, or drag one here/);
+  assert.ok(fileInput(view.tree));
+});
+
+test("an existing image can be removed when uploads are unavailable", async (t) => {
+  const realFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  globalThis.fetch = (async () => Response.json({ picker: false })) as typeof fetch;
+  let image = "https://example.com/old.png";
+  let view: ReturnType<typeof render<Parameters<typeof ArtworkField>[0], unknown>>;
+  const onChange = (next: string) => {
+    image = next;
+    view.update({ value: image, onChange });
+  };
+  view = render(ArtworkField, { value: image, onChange });
+  t.after(view.unmount);
+  await settle();
+  assert.match(text(view.tree), /Image uploads aren't available right now/);
+  assert.equal(text(view.tree).includes("Image link"), false);
+  const remove = button(view.tree, "Remove");
+  assert.ok(remove, "Remove is missing for an existing image");
+  (remove!.props.onClick as () => void)();
+  await settle();
+  assert.equal(image, "");
+});
