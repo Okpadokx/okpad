@@ -24,6 +24,7 @@ import { erc20Abi, feeRouterAbi } from "./abis.js";
 import { WOKB, type KeeperConfig } from "./config.js";
 import type { DividendToken } from "./enumerate.js";
 import { chunk } from "./allocate.js";
+import { minPayoutCoveringGas } from "./gas.js";
 import { estimateUncollectedLpFees } from "./lpfees.js";
 import {
   loadThresholds,
@@ -339,7 +340,9 @@ export class AutoDividendAdapter implements DividendAdapter {
   async planPayouts(ctx: AdapterContext, t: DividendToken, asset: RewardAsset, holders: { address: Address; balance: bigint }[]): Promise<PayoutPlan> {
     const candidates = holders.map((h) => h.address);
     const pending = await this.pendingFor(ctx, t, candidates);
-    const min = await this.minPayoutFor(ctx, asset);
+    const threshold = await this.minPayoutFor(ctx, asset);
+    const gasPrice = await ctx.rpc.getGasPrice();
+    const min = minPayoutCoveringGas(threshold, gasPrice, asset === NATIVE);
     const payable_ = candidates.filter((a) => {
       const p = pending.get(a.toLowerCase()) ?? 0n;
       return p > 0n && p >= min;
@@ -350,6 +353,10 @@ export class AutoDividendAdapter implements DividendAdapter {
       String(asset) + ": candidates=" + candidates.length + " withPending=" + withPending + " payable=" + payable_.length +
         " holderPayoutThreshold=" + min + " totalToPush=" + total,
     ];
+    if (payable_.length === 0) {
+      notes.push(String(asset) + ": nothing owed at or above the payout floor; skipping holder payouts");
+      return { calls: [], notes };
+    }
     const calls: PlannedCall[] = chunk(payable_, this.config.batchSize).map((batch, i) => ({
       kind: "payout" as const,
       label: "batchClaimFor " + t.distributor + " batch " + (i + 1) + " (" + batch.length + " holders)",

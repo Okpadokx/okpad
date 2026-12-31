@@ -4,7 +4,7 @@ import { encodeFunctionResult, parseAbi, pad, type Address, type Hex } from "vie
 import { RpcClient, backoffDelay, isRangeLimitError, RpcError } from "../src/rpc.js";
 import { allocate, chunk } from "../src/allocate.js";
 import { applyTransfers, candidatesFromSeen, excludedSet, holdersFromBalances, scanHolders, emptyScanState } from "../src/holders.js";
-import { GasBudget, gasLimitFor, payoutCostWei } from "../src/gas.js";
+import { GasBudget, gasLimitFor, minPayoutCoveringGas, payoutCostWei } from "../src/gas.js";
 import { loadConfig, parseMinPayouts } from "../src/config.js";
 import { loadKeeperAccount } from "../src/tx.js";
 import { enumerateDividendTokens } from "../src/enumerate.js";
@@ -198,6 +198,14 @@ test("gas budget enforces run budget, per-tx max, price ceiling and keeper reser
   assert.match(expensive.check(1n)!, /gas price/);
   const poor = new GasBudget(policy, 10n, 2000n);
   assert.match(poor.check(200n)!, /keeper balance too low/);
+});
+
+test("native min payout rises to the gas cost of one payment", () => {
+  const gasPrice = 20_000_000n;
+  const floor = minPayoutCoveringGas(1n, gasPrice, true);
+  assert.ok(floor > 1n);
+  assert.equal(minPayoutCoveringGas(floor + 1n, gasPrice, true), floor + 1n);
+  assert.equal(minPayoutCoveringGas(5n, gasPrice, false), 5n);
 });
 
 test("payout cost model for 100 holders", () => {

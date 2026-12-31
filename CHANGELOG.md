@@ -12,6 +12,8 @@ All notable changes to OKPad are documented in this file.
 - Top Traders leaves out the contracts of both versions, and Analytics says that it counts the current contracts only.
 
 ### Web, Tools & Docs
+- **Faster keeper payouts (after launch):** native holder payouts skip amounts below the gas cost of paying them, empty rounds send nothing, a high keeper balance only warns, and a prepared transaction is saved before broadcast so a retry cannot pay twice. The always-on default tick is 5 minutes. The GitHub schedule stays every 15 minutes until the owner changes it.
+
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.
 
 - **Analytics across contract versions:** volume, fees, launches and buybacks are counted over every OKPad contract set, each once, and stay counted after the site moves to newer contracts. When one set can't be read, `/analytics`, the leaderboard and the home page say so. The published history file keeps one history per contract set.

@@ -71,6 +71,16 @@ export function estimatePayoutGas(recipients: number, native: boolean, model: Co
   return model.baseGas + BigInt(recipients) * (native ? model.perRecipientNative : model.perRecipientErc20);
 }
 
+/**
+ * Native OKB payouts must be at least the gas cost of sending that one payment.
+ * ERC-20 rewards are not denominated in OKB, so the configured threshold stays in force.
+ */
+export function minPayoutCoveringGas(threshold: bigint, gasPrice: bigint, native: boolean, model: CostModel = DEFAULT_COST_MODEL): bigint {
+  if (!native || gasPrice <= 0n) return threshold;
+  const gasCost = estimatePayoutGas(1, true, model) * gasPrice;
+  return threshold > gasCost ? threshold : gasCost;
+}
+
 export function payoutCostWei(holders: number, batchSize: number, native: boolean, gasPrice: bigint, model: CostModel = DEFAULT_COST_MODEL): { txs: number; gas: bigint; wei: bigint } {
   let remaining = holders;
   let gas = 0n;

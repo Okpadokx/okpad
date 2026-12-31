@@ -45,6 +45,8 @@ export interface ExecutorOptions {
   maxAttempts: number;
   sleep?: (ms: number) => Promise<void>;
   log?: (m: string) => void;
+  /** Called with the signed hash before broadcast so a crash can reconcile instead of paying twice. */
+  onPrepared?: (info: { hash: Hex; nonce: bigint; label: string }) => void;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -83,6 +85,10 @@ export function isBenign(reason: string, benign: string[] = []): boolean {
 
 export class TxExecutor {
   private nonce: bigint | null = null;
+
+  setOnPrepared(cb: ExecutorOptions["onPrepared"]): void {
+    this.o.onPrepared = cb;
+  }
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly log: (m: string) => void;
 
@@ -163,6 +169,7 @@ export class TxExecutor {
       value: 0n,
     });
     const hash = keccak256(raw);
+    this.o.onPrepared?.({ hash, nonce, label: tx.label });
     try {
       await this.o.rpc.sendRawTransaction(raw);
     } catch (error) {

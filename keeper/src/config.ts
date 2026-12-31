@@ -75,7 +75,7 @@ export interface KeeperConfig {
   gasLimitBufferBps: bigint;
   /** Skip a run when gas price exceeds this (wei). */
   maxGasPriceWei: bigint;
-  /** Optional balance ceiling (wei); null means unlimited (default). Set KEEPER_MAX_BALANCE_WEI > 0 to enforce a cap. */
+  /** Optional balance ceiling (wei); null means unlimited (default). A high balance only warns; it never stops the keeper. */
   maxKeeperBalanceWei: bigint | null;
   /** Keep at least this much OKB on the keeper for future runs. */
   minKeeperBalanceWei: bigint;
@@ -277,7 +277,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       return v > 0n ? v : null;
     })(),
     minKeeperBalanceWei: big(env.KEEPER_MIN_BALANCE_WEI, 500_000_000_000_000n, "KEEPER_MIN_BALANCE_WEI"),
-    intervalSeconds: int(env.KEEPER_INTERVAL_SECONDS, 180, "KEEPER_INTERVAL_SECONDS"),
+    intervalSeconds: int(env.KEEPER_INTERVAL_SECONDS, 300, "KEEPER_INTERVAL_SECONDS"),
     txTimeoutMs: int(env.KEEPER_TX_TIMEOUT_MS, 120_000, "KEEPER_TX_TIMEOUT_MS"),
     maxTxAttempts: int(env.KEEPER_MAX_TX_ATTEMPTS, 3, "KEEPER_MAX_TX_ATTEMPTS"),
     rpcTimeoutMs: int(env.KEEPER_RPC_TIMEOUT_MS, 20_000, "KEEPER_RPC_TIMEOUT_MS"),
