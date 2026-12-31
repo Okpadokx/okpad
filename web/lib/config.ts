@@ -14,6 +14,9 @@ export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID === "disabled"
 /** The /build page, the links to it and its launch form links. Off unless a build turns it on. */
 export const BUILD_PAGE_ENABLED = process.env.NEXT_PUBLIC_BUILD_PAGE !== "off";
 
+/** Launch from an X post, and the wallet-link page for those launches. Off unless a build turns it on. */
+export const XLAUNCH_ENABLED = process.env.NEXT_PUBLIC_XLAUNCH === "on";
+
 export const POOL_FEE = 10_000;
 export const CREATOR_BPS = 7000;
 export const TREASURY_BPS = 1000;

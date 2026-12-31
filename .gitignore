@@ -38,6 +38,11 @@ examples/node_modules/
 keeper/node_modules
 keeper/dist/
 keeper/.test-dist/
+
+# X launch
+xlaunch/node_modules/
+xlaunch/dist/
+xlaunch/.test-dist/
 keeper/keeper-data/
 keeper/node_modules
 local-e2e/
