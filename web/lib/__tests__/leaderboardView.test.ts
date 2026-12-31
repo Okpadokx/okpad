@@ -1,5 +1,6 @@
 /** The leaderboard page with answers shaped like the live ones. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
 import { elements, render, text } from "./helpers/reactStub.ts";
@@ -93,6 +94,16 @@ test("trades that could not be loaded are not shown as nobody trading", async (t
   await settle();
   await settle();
   assert.deepEqual([people(view.tree).rows!.length, people(view.tree).problem], [1, null]);
+});
+
+test("a phone row keeps the full token name and ticker instead of clipping them", () => {
+  const source = readFileSync(new URL("../../components/leaderboard/LeaderboardView.tsx", import.meta.url), "utf8");
+  const link = /<Link href=\{`\/token\/\$\{token\.address\}`\} className=\{`([^`]+)`\}>\s*\{token\.name\} <span className="font-normal text-mute">\{token\.symbol\}<\/span>/.exec(source);
+  assert.ok(link, "the token row still writes the name and ticker together");
+  const classes = link[1]!;
+  assert.match(classes, /\bbreak-words\b/);
+  assert.doesNotMatch(classes, /(?:^|\s)truncate(?:\s|$)/);
+  assert.match(classes, /\bmd:truncate\b/);
 });
 
 test("tokens whose price moved are asked for trades while the trade counts are missing", async (t) => {
