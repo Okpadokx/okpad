@@ -28,6 +28,8 @@ All notable changes to OKPad are documented in this file.
 - **Public read limits:** `/api/snapshot`, `/api/metrics`, `/api/sparklines`, token pages and market reads now refuse a visitor who asks too often, so one client cannot keep rebuilding those answers from X Layer.
 - **Fake OKPad coins on fallback reads:** when the home page has to read X Layer itself, impersonation tokens stay out of the list, and the first selected trade is a public token.
 - **Claim section:** the Earn section is now called Claim. `/claim` is the page, and `/earn` redirects there.
+- **Treasury fee row:** the 10% row is labeled OKPad treasury. Its received total is the pool-fee share plus launch fees, with those two parts shown under the total.
+
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.
 - **Analytics across contract versions:** volume, fees, launches and buybacks are counted over every OKPad contract set, each once, and stay counted after the site moves to newer contracts. When one set can't be read, `/analytics`, the leaderboard and the home page say so. The published history file keeps one history per contract set.
 - **Search over every token:** with more than 500 tokens, search on the home page and the Trade tab now also asks the server, so older tokens are found. It says when it is searching, when it failed and when there are more matches than it shows. The trade form stays on the chosen token when the list leaves it out.

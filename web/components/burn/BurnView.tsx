@@ -83,7 +83,7 @@ export function BurnView({
         <dl className="mt-3 grid grid-cols-[70fr_20fr_10fr] gap-0.5 text-[13px] max-sm:grid-cols-3">
           <Share term="Token creator" bps={CREATOR_BPS} />
           <Share term="Buyback" bps={BUYBACK_BPS} />
-          <Share term="OKPad" bps={TREASURY_BPS} />
+          <Share term="OKPad treasury" bps={TREASURY_BPS} />
         </dl>
       </section>
 
