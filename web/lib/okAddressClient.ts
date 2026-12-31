@@ -42,6 +42,12 @@ export async function mineOkAddressInWorker(options: MineOkAddressClientOptions)
 
   const workers: Worker[] = [];
   const started = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stopWorkers = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    for (const worker of workers) worker.terminate();
+  };
   try {
     return await new Promise<MineOkAddressResult>((resolve) => {
       let settled = false;
@@ -51,7 +57,7 @@ export async function mineOkAddressInWorker(options: MineOkAddressClientOptions)
       const finish = (result: MineOkAddressResult) => {
         if (settled) return;
         settled = true;
-        for (const worker of workers) worker.terminate();
+        stopWorkers();
         resolve(result);
       };
 
@@ -110,7 +116,7 @@ export async function mineOkAddressInWorker(options: MineOkAddressClientOptions)
         });
       }
 
-      setTimeout(() => {
+      timer = setTimeout(() => {
         finish({
           found: false,
           salt: null,
@@ -121,6 +127,7 @@ export async function mineOkAddressInWorker(options: MineOkAddressClientOptions)
       }, timeoutMs + 250);
     });
   } catch {
+    stopWorkers();
     return { found: false, salt: null, address: null, iterations: 0, elapsedMs: Date.now() - started };
   }
 }

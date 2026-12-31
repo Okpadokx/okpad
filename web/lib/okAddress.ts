@@ -89,6 +89,11 @@ export function hasOkAddressEnding(address: string): boolean {
   }
 }
 
+/** Token-page notice. Hidden unless the 0C0C feature flag is on. */
+export function shouldShowOkAddressSign(address: string, enabled: boolean): boolean {
+  return enabled && hasOkAddressEnding(address);
+}
+
 /**
  * Pure CREATE2 prediction matching DirectLaunchFactory.predictToken, given the
  * already-read nonce, deployer and init code hash.

@@ -11,6 +11,7 @@ const {
   clearLaunchInitCodeHashCache,
   hasOkAddressEnding,
   predictTokenFromInputs,
+  shouldShowOkAddressSign,
 } = await import("../okAddress.ts");
 const { mineOkAddress } = await import("../okAddressMine.ts");
 const { resolveOkLaunchSalt, OK_ADDRESS_FALLBACK_MESSAGE, OK_ADDRESS_CUSTOM_NOTE } = await import("../okAddressLaunch.ts");
@@ -41,6 +42,17 @@ function clientFor(nonce: { current: bigint }) {
     },
   };
 }
+
+test("token-page 0C0C notice stays hidden when the feature flag is off", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ending = getAddress("0x0000000000000000000000000000000000000c0c");
+  assert.equal(shouldShowOkAddressSign(ending, false), false);
+  assert.equal(shouldShowOkAddressSign(ending, true), ending.endsWith("0C0C"));
+  assert.equal(shouldShowOkAddressSign("0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe", true), false);
+  const view = readFileSync(new URL("../../components/TokenView.tsx", import.meta.url), "utf8");
+  assert.match(view, /shouldShowOkAddressSign\(token\.address, OK_ADDRESS_ENABLED\)/);
+  assert.doesNotMatch(view, /\{hasOkAddressEnding\(token\.address\) \?/);
+});
 
 test("checksum helper accepts only the EIP-55 ending 0C0C", () => {
   const sample = getAddress("0x0000000000000000000000000000000000000c0c");
