@@ -98,7 +98,7 @@ export function DividendList({
                     </div>
                     <div>
                       <dt className="text-[13px] text-mute">Your claimable rewards</dt>
-                      <dd className="tabular font-semibold text-ink">{walletRow ? `${formatQuote(walletRow.amount, pool.decimals)} ${pool.symbol}` : "0"}</dd>
+                      <dd className="tabular font-semibold text-ink">{pool.claimable === null ? "Unknown" : `${formatQuote(pool.claimable, pool.decimals)} ${pool.symbol}`}</dd>
                     </div>
                   </dl>
                 </li>
