@@ -6,9 +6,9 @@ It reuses the off-chain `predictToken` copy and the `0C0C` salt miner. Tests moc
 
 ## Claim path
 
-V1.6 sets `feeRecipient` at launch and cannot change it later. `FeeRouter.claimCreatorFees` pays only `msg.sender`.
+A source X post may belong to anyone. The launch flow does not require ownership of the source account.
 
-No contract change is required for a first version:
+V1.6 sets `feeRecipient` at launch and cannot change it later. `FeeRouter.claimCreatorFees` pays only `msg.sender`. The proposed launcher wallet would therefore receive and hold creator fees until payout to the linked wallet.
 
 1. The launcher wallet is the creator and the `feeRecipient`.
 2. Creator fees accrue to that wallet as a pending claim for the X user.
@@ -16,7 +16,7 @@ No contract change is required for a first version:
 4. The claim API saves that link. It reports success only after the save. If storage is missing, it returns an error and no wallet is linked.
 5. After the link is saved, the launcher wallet claims the fees and sends them to the linked wallet.
 
-Until the wallet is linked, the share sits with the launcher wallet. That wallet must be treated as custody. A later add-on contract could hold the fees instead. This PR does not add that contract.
+Before enabling launches, implement durable claim storage, define the payout destination and reconciliation flow, and test that a successful link is persisted and can be recovered after restart. The source post and payout destination are separate fields.
 
 ## Abuse cases and defenses
 
