@@ -101,6 +101,7 @@ async function installProvider(page, options) {
 function attachGuards(page, bag) {
   page.on("console", (msg) => {
     if (msg.type() === "error") bag.consoleErrors.push(msg.text());
+    if (msg.text().includes("E2E_PREFLIGHT")) bag.rpcErrors.push(msg.text().slice(0, 900));
   });
   page.on("pageerror", (err) => bag.pageErrors.push(String(err)));
   page.on("response", async (res) => {
