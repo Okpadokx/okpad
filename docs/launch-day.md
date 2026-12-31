@@ -26,7 +26,7 @@ The main token must be a V1.6 launch quoted in WOKB. `setAndLockMainToken` rever
 
 ## Rehearse first (fork only)
 
-Needs Foundry (`anvil`, `cast`) and Node 20+. This starts a local fork of `https://rpc.xlayer.tech`, impersonates the owner, and writes only to `127.0.0.1`. It never reads `XLAYER_OWNER_PRIVATE_KEY`.
+Needs Foundry (`anvil`, `cast`) and Node 20+. This starts a local fork of `https://rpc.xlayer.tech`, impersonates the owner, and writes only to `127.0.0.1`. It never reads `XLAYER_OWNER_PRIVATE_KEY`. The rehearsal waits for its own Anvil process to bind the requested loopback port and checks that process before each local RPC call. If startup fails or the process exits, the rehearsal stops.
 
 ```bash
 node scripts/launch-day/verify-main-token.mjs --rpc https://rpc.xlayer.tech --expect-unset

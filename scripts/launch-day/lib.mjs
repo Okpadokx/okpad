@@ -3,6 +3,7 @@
  * View calls use JSON-RPC. Writes are only allowed against a local anvil fork.
  */
 import { spawn } from "node:child_process";
+import { watchAnvil } from "./anvil-guard.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -243,6 +244,7 @@ export async function waitForRpc(url, tries = 80) {
 }
 
 export function startAnvilFork({ forkUrl, port, logFile }) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid Anvil port");
   const anvil = findAnvil();
   const out = fs.openSync(logFile, "w");
   const child = spawn(
@@ -252,17 +254,19 @@ export function startAnvilFork({ forkUrl, port, logFile }) {
       forkUrl,
       "--chain-id",
       String(CHAIN_ID),
+      "--host",
+      "127.0.0.1",
       "--port",
       String(port),
       "--hardfork",
       "cancun",
       "--gas-limit",
       "60000000",
-      "--silent",
     ],
-    { stdio: ["ignore", out, out] },
+    { stdio: ["ignore", "pipe", out] },
   );
-  return child;
+  fs.closeSync(out);
+  return watchAnvil(child, port);
 }
 
 export async function fetchText(url, tries = 3) {
