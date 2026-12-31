@@ -12,6 +12,8 @@ All notable changes to OKPad are documented in this file.
 - Top Traders leaves out the contracts of both versions, and Analytics says that it counts the current contracts only.
 
 ### Web, Tools & Docs
+- **Launch image upload:** with `TOKEN_IMAGE_UPLOAD` on, the launch form takes a PNG, JPG, WebP or GIF file instead of a pasted image link. The file is stored in a public Blob store under `token-images/` and the https URL is written to token metadata. Launching with no image still works.
+
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.
 
 - **Analytics across contract versions:** volume, fees, launches and buybacks are counted over every OKPad contract set, each once, and stay counted after the site moves to newer contracts. When one set can't be read, `/analytics`, the leaderboard and the home page say so. The published history file keeps one history per contract set.
