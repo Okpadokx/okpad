@@ -142,6 +142,22 @@ test("a late wallet answer can finish login without a second connect request", a
   stop();
 });
 
+test("reopening the chooser waits on the first connect instead of sending another", async () => {
+  const wallet = lockedWallet();
+  installWindow(wallet);
+  const { watchSelectedInjectedWallet } = await import("../wallet.ts?reopen" as string);
+  let stop = watchSelectedInjectedWallet({ timeoutMs: 40, onTimeout() {} });
+  await assert.rejects(wallet.request({ method: "eth_requestAccounts" }), /timed out/);
+  assert.equal(wallet.calls.filter((call) => call.method === "eth_requestAccounts").length, 1);
+  // Closing Connect restores the wallet, then watching starts again. The first prompt is still open.
+  stop();
+  stop = watchSelectedInjectedWallet({ timeoutMs: 40, onTimeout() {} });
+  await assert.rejects(wallet.request({ method: "eth_requestAccounts" }), /timed out/);
+  assert.equal(wallet.calls.filter((call) => call.method === "eth_requestAccounts").length, 1);
+  assert.equal(wallet.calls.filter((call) => call.method === "eth_accounts").length, 1);
+  stop();
+});
+
 test("picking MetaMask still adds X Layer and switches to it", async () => {
   const wallet = metamaskWithoutXLayer();
   installWindow(wallet);

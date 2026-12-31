@@ -215,18 +215,31 @@ export async function prepareInjectedLogin(
 
 type WalletRequest = EthereumProvider["request"];
 
+/** Pending add/switch for a picked wallet. Survives chooser reopen so a second pick waits on the first request. */
+const pendingInjectedLogin = new WeakMap<EthereumProvider, Promise<void>>();
+
+function pendingPreparation(provider: EthereumProvider, chainKey: ChainKey, original: WalletRequest): Promise<void> {
+  const existing = pendingInjectedLogin.get(provider);
+  if (existing) return existing;
+  const started = prepareInjectedLogin(chainKey, { request: original }).finally(() => {
+    if (pendingInjectedLogin.get(provider) === started) pendingInjectedLogin.delete(provider);
+  });
+  pendingInjectedLogin.set(provider, started);
+  return started;
+}
+
 function wrapPickedWallet(
   provider: EthereumProvider,
   options: { chainKey: ChainKey; timeoutMs: number; onTimeout: () => void },
 ): () => void {
   const original = provider.request.bind(provider) as WalletRequest;
   let prepared = false;
-  let inflight: Promise<void> | null = null;
   const wrapped: WalletRequest = async (args) => {
     if (!prepared && isWalletPickMethod(args.method)) {
       // Prepare through the original request so this wrapper does not wait on itself.
-      // A timeout must not start a second wallet request while the first is still open.
-      inflight ??= prepareInjectedLogin(options.chainKey, { request: original });
+      // A timeout, or closing and reopening the chooser, must not start a second wallet request
+      // while the first is still open.
+      const inflight = pendingPreparation(provider, options.chainKey, original);
       try {
         await withTimeout(inflight, options.timeoutMs, "The wallet");
         prepared = true;
