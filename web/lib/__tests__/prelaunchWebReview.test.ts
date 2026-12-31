@@ -74,6 +74,9 @@ test("token names, comments and image links cannot inject markup", () => {
   const comments = read("components/TokenComments.tsx");
   assert.match(comments, /\{item\.body\}/);
   assert.doesNotMatch(comments, /dangerouslySetInnerHTML/);
+  const tokenView = read("components/TokenView.tsx");
+  assert.match(tokenView, /\{meta\.description\}/);
+  assert.doesNotMatch(tokenView, /dangerouslySetInnerHTML/);
   const layout = read("app/layout.tsx");
   const inline = layout.slice(layout.indexOf("__html:"), layout.indexOf("__html:") + 700);
   assert.match(inline, /__okpadLaunchSnapshot=fetch\("\/api\/snapshot/);
