@@ -21,13 +21,17 @@ export function TradeFlowBar({ trades, updateFailed = false, onRetry }: {
       {onRetry ? <button type="button" className="underline hover:text-ink" onClick={onRetry}><Tx text="Retry updates" /></button> : null}
     </div>
   ) : null;
-  if (!flow) return notice ? <section aria-label="Trade updates">{notice}</section> : null;
+  if (!flow) return notice ? <section aria-label={tx("Trade updates")}>{notice}</section> : null;
   const amount = (value: number) =>
     flow.unit === "usd" ? formatUsdVolume(value) : `${formatDexNumber(value, 4)} ${trades[0]!.quoteSymbol}`;
   const oldest = Math.min(...trades.map((t) => (t.timestamp > 0 ? t.timestamp : Infinity)));
+  const headingCount = trades.length === 1 ? tx(en.token_TradeFlowBar.theLastTrade) : tx(`The last ${trades.length} trades`);
+  const since = Number.isFinite(oldest) ? tx(`, since ${tx(formatRelativeTime(oldest))}`) : "";
   return (
     <section aria-labelledby="flow-heading" data-testid="trade-flow">
-      <h2 id="flow-heading" className="flex flex-wrap items-baseline justify-between gap-x-3 font-display text-sm font-semibold text-ink"><T k="token_TradeFlowBar.boughtAndSold" vars={{ v0: trades.length === 1 ? tx(en.token_TradeFlowBar.theLastTrade) : `The last ${trades.length} trades`, v1: Number.isFinite(oldest) ? `, since ${formatRelativeTime(oldest)}` : "" }} parts={{ t0: <span className="font-sans text-xs font-normal text-mute">{trades.length === 1 ? tx(en.token_TradeFlowBar.theLastTrade) : `The last ${trades.length} trades`}{Number.isFinite(oldest) ? `, since ${formatRelativeTime(oldest)}` : ""}</span> }} /></h2>
+      <h2 id="flow-heading" className="flex flex-wrap items-baseline justify-between gap-x-3 font-display text-sm font-semibold text-ink">
+        <T k="token_TradeFlowBar.boughtAndSold" vars={{ v0: headingCount, v1: since }} parts={{ t0: <span className="font-sans text-xs font-normal text-mute" /> }} />
+      </h2>
       {notice}
       <div
         className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-sm"
