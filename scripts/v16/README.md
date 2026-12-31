@@ -101,6 +101,7 @@ deployed, transferOwnership on all five contracts, Safe-scheduled acceptOwnershi
 the deployer in `deployments/xlayer-196.json` to a Safe address passed as an argument.
 It runs only against a local anvil fork of chain 196. It refuses live RPC hosts.
 On two-step contracts it also impersonates the Safe and calls `acceptOwnership()`.
+Before sending any fork transaction, the script checks every target's owner and pending owner. It stops if any target has an unexpected owner or pending owner. A later transaction failure can still leave the local fork partially transferred.
 
 `check-ownership-safe.mjs` is read-only. It passes only when all ten contracts report that Safe as `owner()`.
 
