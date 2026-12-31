@@ -74,7 +74,9 @@ export function HomeView({
     () => selectFeed(searched, options, query, { watchlist, dividends: dividends.tokens }),
     [searched, options, query, watchlist, dividends.tokens],
   );
-  const volume = tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0);
+  const volume = feed.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0);
+  // A search or filter changes which tokens are on screen, so the listed-of-total line no longer applies.
+  const narrowed = Boolean(query.trim()) || options.show !== "all" || options.pair !== "all" || feed.length !== tokens.length;
 
   // With nothing listed, the launch steps carry the button, so the header does not repeat it.
   const showsSteps = tokens.length === 0 && ready && online;
@@ -117,8 +119,7 @@ export function HomeView({
               </ul>
             )}
             <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
-              {feedTotalText(tokens.length, tokenCount, volume)} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
-
+              {feedTotalText(feed.length, narrowed ? null : tokenCount, volume)} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
             </p>
           </section>
           <div className="grid min-w-0 gap-6 pt-2">
