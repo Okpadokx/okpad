@@ -8,6 +8,8 @@ All notable changes to OKPad are documented in this file.
 
 - **Analytics across contract versions:** volume, fees, launches and buybacks are counted over every OKPad contract set, each once, and stay counted after the site moves to newer contracts. When one set can't be read, `/analytics`, the leaderboard and the home page say so. The published history file keeps one history per contract set.
 
+- **Search over every token:** with more than 500 tokens, search on the home page and the Trade tab now also asks the server, so older tokens are found. It says when it is searching, when it failed and when there are more matches than it shows. The trade form stays on the chosen token when the list leaves it out.
+
 ## [1.8.0] - 2026-12-29
 
 ### OKPad V1.5 on X Layer Mainnet 196

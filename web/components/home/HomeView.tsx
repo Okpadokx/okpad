@@ -7,11 +7,13 @@ import { HomeIntro } from "@/components/home/HomeIntro";
 import { useDividendTokens, useFeedView, useSparklines, useWatchlist } from "@/components/home/hooks";
 import { LatestTrades } from "@/components/home/LatestTrades";
 import { LaunchSteps } from "@/components/home/LaunchSteps";
+import { OpenAddress, SearchNote } from "@/components/home/SearchNote";
 import { TokenCard } from "@/components/home/TokenCard";
 import { TokenTable } from "@/components/home/TokenTable";
 import { TrendingRow } from "@/components/home/TrendingRow";
+import { useTokenSearch } from "@/components/home/useTokenSearch";
 import type { ChainKey } from "@/lib/chains";
-import { DEFAULT_FEED, feedTotalText, selectFeed, trendingTokens, type FeedOptions } from "@/lib/homeFeed";
+import { DEFAULT_FEED, feedTotalText, selectFeed, trendingTokens, withFound, type FeedOptions } from "@/lib/homeFeed";
 import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 
@@ -52,7 +54,8 @@ export function HomeView({
   options: FeedOptions;
   setOptions: (next: FeedOptions) => void;
   onLaunch: () => void;
-  onTrade: (address: Address) => void;
+  /** `row` is there because a searched token can be missing from the list. */
+  onTrade: (address: Address, row?: TokenRow) => void;
   onRetry: () => void;
 }) {
   // An empty answer while X Layer cannot be reached is a failed read, so keep showing the last list.
@@ -63,11 +66,13 @@ export function HomeView({
   const { watchlist, toggle } = useWatchlist();
   const [view, setView] = useFeedView();
   const sparks = useSparklines(chainKey, tokens.length > 0);
-  const dividends = useDividendTokens(chainKey, tokens, options.show === "dividends");
+  const search = useTokenSearch(query, tokenCount);
+  const searched = useMemo(() => withFound(tokens, search.rows) as TokenRow[], [tokens, search.rows]);
+  const dividends = useDividendTokens(chainKey, searched, options.show === "dividends");
   const trending = useMemo(() => trendingTokens(tokens), [tokens]);
   const feed = useMemo(
-    () => selectFeed(tokens, options, query, { watchlist, dividends: dividends.tokens }),
-    [tokens, options, query, watchlist, dividends.tokens],
+    () => selectFeed(searched, options, query, { watchlist, dividends: dividends.tokens }),
+    [searched, options, query, watchlist, dividends.tokens],
   );
   const volume = tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0);
 
@@ -90,12 +95,13 @@ export function HomeView({
               view={view}
               setView={setView}
             />
+            <SearchNote search={search} />
             {options.show === "dividends" && !dividends.checked ? (
               <p className="py-10 text-center text-sm text-mute" role="status">Checking which tokens pay holders…</p>
-            ) : feed.length === 0 ? (
+            ) : feed.length === 0 && search.loading ? null : feed.length === 0 ? (
               <NoMatch options={options} query={query} onReset={() => { setQuery(""); setOptions({ ...DEFAULT_FEED, sort: options.sort }); }} />
             ) : view === "list" ? (
-              <TokenTable tokens={feed} sparks={sparks} watchlist={watchlist} onToggleWatch={toggle} onTrade={onTrade} />
+              <TokenTable tokens={feed} sparks={sparks} watchlist={watchlist} onToggleWatch={toggle} onTrade={(address) => onTrade(address, feed.find((t) => t.address === address))} />
             ) : (
               <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
                 {feed.map((token, i) => (
@@ -145,7 +151,7 @@ function NoMatch({ options, query, onReset }: { options: FeedOptions; query: str
     <div className="rounded-xl border border-line px-5 py-10 text-center">
       <p className="text-sm font-medium text-ink">{plainWatchlist ? "Your watchlist is empty" : "No tokens match"}</p>
       <p className="mt-1 text-sm text-mute">
-        {plainWatchlist ? "Use the star on a token to keep it here." : "Try another name, ticker or address, or clear the filters."}
+        {plainWatchlist ? "Use the star on a token to keep it here." : "Try another name, ticker or address, or clear the filters."} <OpenAddress query={query} />
       </p>
       <button type="button" onClick={onReset} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
         Show all tokens

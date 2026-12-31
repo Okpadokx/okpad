@@ -78,7 +78,7 @@ export async function fetchTokenSnapshot(chainKey: ChainKey, address: string): P
   };
 }
 
-type SearchAnswer = { tokens?: SnapshotToken[] };
+type SearchAnswer = { tokens?: SnapshotToken[]; total?: number };
 
 async function readSearch(query: string): Promise<SearchAnswer> {
   const response = await fetch("/api/search?" + query, { signal: AbortSignal.timeout(6_000) });
@@ -91,6 +91,13 @@ export type SearchHit = Pick<SnapshotToken, "address" | "name" | "symbol" | "met
 /** Search over every launch. The list on the page holds only part of them when there are very many. */
 export async function searchAllTokens(query: string): Promise<SearchHit[]> {
   return (await readSearch(new URLSearchParams({ q: query }).toString())).tokens ?? [];
+}
+
+/** The same search with whole rows, for lists that show prices, and how many tokens match in all. */
+export async function searchTokenList(query: string): Promise<{ rows: TokenRow[]; total: number }> {
+  const answer = await readSearch(new URLSearchParams({ q: query, rows: "1" }).toString());
+  const rows = (answer.tokens ?? []).map(tokenFromJson);
+  return { rows, total: answer.total ?? rows.length };
 }
 
 /** The token list plus everything this wallet launched or earns from, which a shortened list can leave out. */

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { isAddress } from "viem";
-import { compactRow, MIN_QUERY, searchText, searchTokens } from "@/lib/publicList";
+import { compactRow, MAX_ROW_RESULTS, MIN_QUERY, searchText, searchTokenRows, searchTokens } from "@/lib/publicList";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 import { getAllPublicTokens } from "@/lib/snapshotCache";
 
@@ -14,7 +14,7 @@ const HEADERS = { "Cache-Control": "public, max-age=0, s-maxage=15, stale-while-
 
 /**
  * Searches every public token, also those left out of /api/snapshot when there are too many to send.
- * ?q=name, ticker or address. ?wallet=0x... returns the tokens a wallet launched or earns fees from.
+ * ?q=name, ticker or address. With &rows=1 the answer holds whole rows and how many tokens match. ?wallet=0x... returns the tokens a wallet launched or earns fees from.
  */
 export async function GET(request: NextRequest) {
   const wallet = request.nextUrl.searchParams.get("wallet");
@@ -30,6 +30,10 @@ export async function GET(request: NextRequest) {
       const who = wallet.toLowerCase();
       const own = all.filter((t) => t.creator.toLowerCase() === who || t.feeRecipient.toLowerCase() === who);
       return Response.json({ tokens: own.slice(-MAX_OWN_TOKENS).map(compactRow), total: own.length }, { headers: HEADERS });
+    }
+    if (request.nextUrl.searchParams.get("rows") === "1") {
+      const { rows, total } = searchTokenRows(all, q, MAX_ROW_RESULTS);
+      return Response.json({ tokens: rows, total }, { headers: HEADERS });
     }
     return Response.json({ tokens: searchTokens(all, q) }, { headers: HEADERS });
   } catch {

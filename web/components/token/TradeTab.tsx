@@ -5,10 +5,13 @@ import Link from "next/link";
 import type { Address } from "viem";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
+import { OpenAddress, SearchNote } from "@/components/home/SearchNote";
 import { marketCapText } from "@/components/home/TokenCard";
+import { useTokenSearch, type TokenSearch } from "@/components/home/useTokenSearch";
 import { TradePanel } from "@/components/token/TradePanel";
 import type { ChainKey } from "@/lib/chains";
-import { DEFAULT_FEED, selectFeed } from "@/lib/homeFeed";
+import { DEFAULT_FEED, selectFeed, withFound } from "@/lib/homeFeed";
+import { searchRank, searchText } from "@/lib/publicList";
 import { tokenPriceText } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
@@ -17,10 +20,22 @@ import type { TradeSide } from "@/lib/tradeChecks";
 const MAX_ROWS = 40;
 const NO_SETS = { watchlist: [], dividends: new Set<string>() };
 
+/** Largest first. With a search the closest names come first, so a small token is not cut off by larger ones. */
+export function pickerRows(tokens: readonly TokenRow[], query: string): TokenRow[] {
+  const rows = selectFeed(tokens, DEFAULT_FEED, query, NO_SETS);
+  const q = searchText(query);
+  if (!q) return rows.slice(0, MAX_ROWS);
+  // An address that holds the text without being the match gets no rank, and goes last.
+  const rank = new Map(rows.map((row) => [row, searchRank(row, q)]));
+  const place = (row: TokenRow) => (rank.get(row)! < 0 ? 3 : rank.get(row)!);
+  return rows.sort((a, b) => place(a) - place(b)).slice(0, MAX_ROWS);
+}
+
 /** Quick swap: pick a token, trade it, move on. Charts and holders stay on the token page. */
 export function TradeTab({
   token,
   tokens,
+  tokenCount,
   chainKey,
   ready,
   online,
@@ -31,11 +46,14 @@ export function TradeTab({
 }: {
   token: TokenRow | null;
   tokens: TokenRow[];
+  /** Public tokens in total when `tokens` holds only some of them. */
+  tokenCount: number | null;
   chainKey: ChainKey;
   ready: boolean;
   /** False when the last read could not reach X Layer. */
   online: boolean;
-  onSelect: (address: Address) => void;
+  /** `row` is there because a searched token can be missing from the list. */
+  onSelect: (address: Address, row?: TokenRow) => void;
   onDone: () => void;
   onLaunch: () => void;
   onRetry: () => void;
@@ -44,15 +62,17 @@ export function TradeTab({
   const [query, setQuery] = useState("");
   /** Phones show the list only while someone is choosing. */
   const [choosing, setChoosing] = useState(false);
-  const rows = useMemo(() => selectFeed(tokens, DEFAULT_FEED, query, NO_SETS).slice(0, MAX_ROWS), [tokens, query]);
+  const search = useTokenSearch(query, tokenCount);
+  const rows = useMemo(() => pickerRows(withFound(tokens, search.rows), query), [tokens, search.rows, query]);
 
   const picker = {
     rows,
+    search,
     query,
     setQuery,
     selected: token?.address ?? "",
     onPick: (address: Address) => {
-      onSelect(address);
+      onSelect(address, rows.find((row) => row.address === address));
       setChoosing(false);
     },
   };
@@ -102,12 +122,14 @@ export function TradeTab({
 
 function TokenPicker({
   rows,
+  search,
   query,
   setQuery,
   selected,
   onPick,
 }: {
   rows: TokenRow[];
+  search: TokenSearch;
   query: string;
   setQuery: (value: string) => void;
   selected: string;
@@ -125,9 +147,10 @@ function TokenPicker({
         onChange={(event) => setQuery(event.target.value)}
         className="tap w-full rounded-lg border border-white/15 px-3 text-sm text-ink"
       />
-      {rows.length === 0 ? (
+      <SearchNote search={search} className="mt-2" />
+      {rows.length === 0 && search.loading ? null : rows.length === 0 ? (
         <p className="mt-3 text-sm text-mute" role="status">
-          No token matches &ldquo;{query.trim()}&rdquo;. Check the spelling or paste its address.
+          No token matches &ldquo;{query.trim()}&rdquo;. Check the spelling or paste its address. <OpenAddress query={query} />
         </p>
       ) : (
         <ul className="mt-2 max-h-[60vh] divide-y divide-white/[0.06] overflow-y-auto" data-testid="trade-token-rows">

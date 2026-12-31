@@ -191,16 +191,20 @@ export function visibleExploreTape<T extends { token: string }>(
 /**
  * Picks the token the Trade tab shows: the selected token when it is publicly listed,
  * otherwise the first publicly listed token. Hidden verification tokens are never
- * selected by default. Returns null when no public token exists.
+ * selected by default. `known` is the last row of a selected token that the list leaves out, which happens
+ * with very many launches: the trade form must never move to another token on its own.
+ * Returns null when no public token exists.
  */
 export function defaultPublicTradeToken<T extends ListableToken>(
   tokens: readonly T[],
   selected: string | null | undefined,
+  known: T | null = null,
 ): T | null {
   const visible = visibleExploreTokens(tokens);
   if (selected) {
     const match = visible.find((token) => token.address.toLowerCase() === selected.trim().toLowerCase());
     if (match) return match;
+    if (known && known.address.toLowerCase() === selected.trim().toLowerCase() && !isHiddenFromPublicLists(known)) return known;
   }
   return visible[0] ?? null;
 }

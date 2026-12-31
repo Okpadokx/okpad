@@ -1,5 +1,6 @@
 /** Sorting, filtering and trending rules for the home page feed. */
 import { formatUsdVolume } from "./format.ts";
+import { searchText } from "./publicList.ts";
 import { pairCoinOf, QUOTE_ASSETS, quoteByAddress, type QuoteGroupId } from "./quotes.ts";
 
 export type FeedSort = "hot" | "mcap" | "volume" | "new";
@@ -57,12 +58,12 @@ export function selectFeed<T extends FeedToken>(
   query: string,
   sets: { watchlist: readonly string[]; dividends: ReadonlySet<string> },
 ): T[] {
-  const q = query.trim().toLowerCase();
+  const q = searchText(query);
   const watched = new Set(sets.watchlist.map((a) => a.toLowerCase()));
   return tokens
     .filter((t) => {
       const address = t.address.toLowerCase();
-      if (q && ![t.name, t.symbol, address].some((text) => text.toLowerCase().includes(q))) return false;
+      if (q && ![t.name, t.symbol, address].some((text) => searchText(text).includes(q))) return false;
       if (options.show === "watch" && !watched.has(address)) return false;
       if (options.show === "tax" && t.extraTaxBps <= 0) return false;
       if (options.show === "dividends" && !sets.dividends.has(address)) return false;
@@ -85,6 +86,14 @@ export function trendingTokens<T extends FeedToken>(tokens: readonly T[], limit 
     .filter((t) => activityScore(t) > 0)
     .sort(SORTERS.hot)
     .slice(0, limit);
+}
+
+/** The list plus the rows a search found outside it. The listed row wins, because it is refreshed. */
+export function withFound<T extends { address: string }>(tokens: readonly T[], found: readonly T[]): readonly T[] {
+  if (found.length === 0) return tokens;
+  const listed = new Set(tokens.map((t) => t.address.toLowerCase()));
+  const extra = found.filter((t) => !listed.has(t.address.toLowerCase()));
+  return extra.length === 0 ? tokens : [...tokens, ...extra];
 }
 
 /** "12 tokens, $3K traded…", or "500 of 812 tokens…" when the list holds only some of them. */

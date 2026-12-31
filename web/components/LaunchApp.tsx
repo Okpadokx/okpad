@@ -69,7 +69,7 @@ import { launchMinTokens } from "@/lib/launchMath";
 import { pairCoinUnavailable, readUsablePairCoins } from "@/lib/pairCoinStatus";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices } from "@/lib/prices";
 import { encodeMetadata, parseMetadata, sanitizeLaunchText } from "@/lib/metadata";
-import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { fetchLaunchSnapshot, fetchTokenSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, launchpadAbi } from "@/lib/abi";
 import {
@@ -188,6 +188,8 @@ export default function LaunchApp({
   // Null until the factory's launch fee was read, so the page never shows an assumed one.
   const [launchFee, setLaunchFee] = useState<bigint | null>(boot?.launchFee ?? null);
   const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
+  /** Last known row of the selected token, for when the list leaves it out. */
+  const [picked, setPicked] = useState<TokenRow | null>(null);
   const [status, setStatus] = useState("");
   const [creatorClaim, setCreatorClaim] = useState<CreatorOkbFees>(NO_CREATOR_FEES);
   const [quoteUsdPrices, setQuoteUsdPrices] = useState<Record<string, number>>(boot?.quoteUsdPrices ?? {});
@@ -319,12 +321,32 @@ export default function LaunchApp({
     readCreatorFees(chainKey, account).then(setCreatorClaim).catch(() => setCreatorClaim({ ...NO_CREATOR_FEES, failed: true }));
   }, [account, chainKey, feeRouter]);
 
+  // With very many launches the list holds only some tokens. The selected one is then read on its own.
+  useEffect(() => {
+    if (!selected) return;
+    const listedRow = tokens.find((token) => token.address.toLowerCase() === selected.toLowerCase());
+    // Missing from a complete list means it was taken off the site's lists.
+    if (listedRow || listed.tokenCount === null) {
+      setPicked(listedRow ?? null);
+      return;
+    }
+    let cancelled = false;
+    fetchTokenSnapshot(chainKey, selected)
+      .then((answer) => {
+        if (!cancelled && answer.token) setPicked(answer.token);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tokens, selected, chainKey, listed.tokenCount]);
+
   // Internal pre-launch verification tokens stay out of the Explore feed (see HIDDEN_EXPLORE_TOKENS).
   const exploreTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
   const exploreTape = useMemo(() => visibleExploreTape(tape, tokens), [tape, tokens]);
   // The same verification tokens stay out of the Trade picker, its default selection and its recent trades.
   const tradeTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
-  const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected), [tokens, selected]);
+  const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected, picked), [tokens, selected, picked]);
   const active = tradeToken;
   const rawStatus = status || session.status;
   // "Connected 0x…" is redundant with the wallet button, so it never gets a banner.
@@ -433,8 +455,9 @@ export default function LaunchApp({
               setTab("launch");
               window.scrollTo({ top: 0 });
             }}
-            onTrade={(addr) => {
+            onTrade={(addr, row) => {
               setSelected(addr);
+              if (row) setPicked(row);
               setTab("trade");
               if (typeof window !== "undefined") {
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -458,10 +481,14 @@ export default function LaunchApp({
           <TradeTab
             token={active}
             tokens={tradeTokens}
+            tokenCount={listed.tokenCount}
             chainKey={chainKey}
             ready={ready}
             online={telemetry.rpcOk}
-            onSelect={setSelected}
+            onSelect={(address, row) => {
+              setSelected(address);
+              if (row) setPicked(row);
+            }}
             onDone={() => void refresh()}
             onRetry={() => void refresh()}
             onLaunch={() => {
