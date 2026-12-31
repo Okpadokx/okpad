@@ -1,6 +1,6 @@
-> **Superseded:** This document records the superseded V1.3 deployment. For the live V1.5 deployment on X Layer Mainnet (196), see [Contracts](../contracts.md) and [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md).
+> **Superseded:** This document records the superseded V1.3 deployment. The live site uses V1.6. V1.5 remains only for tokens already launched on it. Current addresses are in [Contracts](../contracts.md). The V1.5 record is [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md).
 
-> **Historical record:** Superseded by OKPad V1.4 on December 29, 2026 (blocks `79,791,453`–`79,791,529`). V1.4 is also superseded. See [`docs/V1_4_MAINNET_VERIFICATION.md`](../archive/v1-4-mainnet-verification.md) for the V1.4 record and [`docs/V1_5_MAINNET_VERIFICATION.md`](../v1-5-mainnet-verification.md) for the live V1.5 deployment.
+> **Historical record:** Superseded by OKPad V1.4 on December 29, 2026 (blocks `79,791,453`–`79,791,529`). V1.4 and V1.5 are also superseded for new launches. The live site uses V1.6. V1.5 remains only for tokens already launched on it. See [V1.4 Mainnet Verification](./v1-4-mainnet-verification.md) for the V1.4 record, [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md) for the V1.5 record, and [Contracts](../contracts.md) for the current addresses.
 
 # OKPad V1.3 Mainnet Verification Report (X Layer 196)
 
