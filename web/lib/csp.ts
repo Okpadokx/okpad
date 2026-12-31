@@ -45,8 +45,10 @@ export function buildCsp({ nonce, dev = false, rpcUrls = [] }: { nonce: string; 
     "media-src 'none'",
     `connect-src ${[...connect].join(" ")}`,
     `frame-src ${PRIVY} https://verify.walletconnect.com https://verify.walletconnect.org ${TURNSTILE}`,
-    // OKPad has no service worker or background worker, so none may start.
-    "worker-src 'none'",
+    // Privy's sign-in frame and WalletConnect verification frames. Kept in step with frame-src.
+    `child-src ${PRIVY} https://verify.walletconnect.com https://verify.walletconnect.org`,
+    // Privy's CSP guide requires workers from this origin. No other worker may start.
+    "worker-src 'self'",
     "manifest-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",

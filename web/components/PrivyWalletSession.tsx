@@ -5,7 +5,7 @@ import { createWalletClient, custom, isAddress, type WalletClient } from "viem";
 import { useActiveWallet, useExportWallet, usePrivy, useWallets, type ConnectedWallet } from "@privy-io/react-auth";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { readOkbBalance } from "@/lib/rpc";
-import { readChainId, subscribeProvider, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+import { readChainId, subscribeProvider, switchOrAddChain, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
 import type { WalletBridgeProps, WalletKind } from "@/components/WalletSession";
 import { forgetSignIn, rememberSignIn } from "@/lib/walletRestore";
 
@@ -63,9 +63,9 @@ export function PrivyWalletSession({ onSession, loginWanted, onLoginOpened }: Wa
   const applyWalletChain = useCallback((chainId: number) => {
     setWalletChainId(chainId);
     if (chainId !== CHAINS.mainnet.id) {
-      setStatus("Switch back to X Layer 196.");
+      setStatus("This wallet is not on X Layer.");
     } else {
-      setStatus((current) => (current === "Switch back to X Layer 196." ? "" : current));
+      setStatus((current) => (current === "This wallet is not on X Layer." ? "" : current));
     }
   }, []);
 
@@ -116,13 +116,15 @@ export function PrivyWalletSession({ onSession, loginWanted, onLoginOpened }: Wa
     let cancelled = false;
     (async () => {
       try {
-        if (chainIdFromWallet(nextWallet, null) !== CHAINS.mainnet.id) {
-          // Refusing the switch still connects. The header and the trade button then ask for it again.
-          await nextWallet.switchChain(CHAINS.mainnet.id).catch(() => undefined);
-        }
         const nextProvider = asProvider(await nextWallet.getEthereumProvider());
         if (cancelled) return;
-        const chainId = await readChainId(nextProvider).catch(() => chainIdFromWallet(nextWallet, CHAINS.mainnet.id) ?? CHAINS.mainnet.id);
+        let chainId = await readChainId(nextProvider).catch(() => chainIdFromWallet(nextWallet, CHAINS.mainnet.id) ?? CHAINS.mainnet.id);
+        if (chainId !== CHAINS.mainnet.id) {
+          // Ask MetaMask to add X Layer when it is missing, then switch. A refusal still connects.
+          await switchOrAddChain(nextProvider, "mainnet").catch(() => undefined);
+          if (cancelled) return;
+          chainId = await readChainId(nextProvider).catch(() => chainId);
+        }
         if (cancelled) return;
         activeWalletRef.current = nextWallet;
         setAccount(nextWallet.address as `0x${string}`);
@@ -133,7 +135,7 @@ export function PrivyWalletSession({ onSession, loginWanted, onLoginOpened }: Wa
         if (chainId === CHAINS.mainnet.id) setStatus(`Connected ${nextWallet.address.slice(0, 6)}…${nextWallet.address.slice(-4)}`);
       } catch (err) {
         if (cancelled) return;
-        const message = walletErrorMessage(err, "Could not switch network", "switch");
+        const message = walletErrorMessage(err, "Could not read the wallet", "connect");
         setConnectError(message);
         setStatus(message);
       }
@@ -175,19 +177,19 @@ export function PrivyWalletSession({ onSession, loginWanted, onLoginOpened }: Wa
       const active = activeWalletRef.current;
       if (!active) return;
       try {
-        await active.switchChain(CHAINS[key].id);
         const nextProvider = asProvider(await active.getEthereumProvider());
         setProvider(nextProvider);
         attachProvider(nextProvider);
+        await switchOrAddChain(nextProvider, key);
         const current = await readChainId(nextProvider);
         applyWalletChain(current);
-      } catch (err) {
-        const message = walletErrorMessage(err, "Could not switch network", "switch");
-        setConnectError(message);
-        setStatus(message);
+      } catch {
+        const current = provider ? await readChainId(provider).catch(() => null) : null;
+        if (current !== null) applyWalletChain(current);
+        else setStatus("This wallet is not on X Layer.");
       }
     },
-    [applyWalletChain, attachProvider],
+    [applyWalletChain, attachProvider, provider],
   );
 
   const switchMainnet = useCallback(async () => {
