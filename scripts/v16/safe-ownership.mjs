@@ -20,6 +20,14 @@ export const OWNABLE = [
   "HolderDividendFactory",
 ];
 
+// V1.6 ownable contracts are Ownable2Step. On V1.5 only HolderDividendFactory is two-step.
+const V15_ONE_STEP = new Set([
+  "DirectLaunchFactory",
+  "FeeRouter",
+  "LpLocker",
+  "LaunchpadTokenDeployer",
+]);
+
 const SELECTOR = {
   owner: "0x8da5cb5b",
   pendingOwner: "0xe30c3978",
@@ -105,7 +113,12 @@ export function loadTargets(manifestPath = path.join(REPO_ROOT, "deployments/xla
     for (const name of OWNABLE) {
       const address = contracts[name];
       if (!address) throw new Error(`${name} missing from V${version} record`);
-      rows.push({ version, name, address: checksum(address) });
+      rows.push({
+        version,
+        name,
+        address: checksum(address),
+        twoStep: usesTwoStepOwnership(version, name),
+      });
     }
   }
   return rows;
@@ -152,11 +165,29 @@ export async function readOwner(rpc, address) {
   return decodeAddress(await ethCall(rpc, address, SELECTOR.owner));
 }
 
+export function usesTwoStepOwnership(version, name) {
+  if (version === "1.6" && OWNABLE.includes(name)) return true;
+  if (version === "1.5" && name === "HolderDividendFactory") return true;
+  if (version === "1.5" && V15_ONE_STEP.has(name)) return false;
+  throw new Error(`unknown ownership type for V${version} ${name}`);
+}
+
+function missingPendingOwner(err) {
+  const msg = `${err?.message || ""} ${err?.rpc?.message || ""}`.toLowerCase();
+  if (msg.includes("empty eth_call result")) return true;
+  if (msg.includes("execution reverted")) return true;
+  if (msg.includes("invalid opcode")) return true;
+  return false;
+}
+
 export async function readPendingOwner(rpc, address) {
   try {
-    return decodeAddress(await ethCall(rpc, address, SELECTOR.pendingOwner));
-  } catch {
-    return null;
+    const data = await ethCall(rpc, address, SELECTOR.pendingOwner);
+    if (!data || data === "0x") return null;
+    return decodeAddress(data);
+  } catch (err) {
+    if (missingPendingOwner(err)) return null;
+    throw err;
   }
 }
 
@@ -210,8 +241,20 @@ export async function inspectAll(rpc, targets) {
   const rows = [];
   for (const t of targets) {
     const owner = await readOwner(rpc, t.address);
+    const knownTwoStep =
+      typeof t.twoStep === "boolean"
+        ? t.twoStep
+        : t.version && t.name
+          ? usesTwoStepOwnership(t.version, t.name)
+          : null;
     const pending = await readPendingOwner(rpc, t.address);
-    rows.push({ ...t, owner, pending, twoStep: pending !== null });
+    if (knownTwoStep === true && pending === null) {
+      throw new Error(
+        `V${t.version} ${t.name} ${t.address} is two-step but pendingOwner() is missing`,
+      );
+    }
+    const twoStep = knownTwoStep === true || (knownTwoStep !== false && pending !== null);
+    rows.push({ ...t, owner, pending: twoStep ? pending : null, twoStep });
   }
   return rows;
 }

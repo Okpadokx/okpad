@@ -93,6 +93,29 @@ test("transfer refuses a non-anvil local RPC", async () => {
   }
 });
 
+test("check does not PASS when pendingOwner reads fail with a transient RPC error", async () => {
+  const ownerWord = "0x" + SAFE.slice(2).padStart(64, "0");
+  const { close, url } = await listen(
+    jsonRpc((msg) => {
+      if (msg.method === "eth_chainId") return { result: "0xc4" };
+      if (msg.method === "eth_call") {
+        const data = msg.params[0].data;
+        if (data.startsWith("0x8da5cb5b")) return { result: ownerWord };
+        if (data.startsWith("0xe30c3978")) return { error: { code: -32005, message: "rate limited" } };
+      }
+      return { error: { code: 3, message: "execution reverted" } };
+    }),
+  );
+  try {
+    const r = await run(CHECK, [SAFE, "--rpc", url]);
+    assert.notEqual(r.status, 0, r.stdout + r.stderr);
+    assert.doesNotMatch(r.stdout, /RESULT: PASS/);
+    assert.doesNotMatch(r.stdout, /one-step/);
+  } finally {
+    await close();
+  }
+});
+
 test("check fails when owners are still the current EOA", async () => {
   const ownerWord = "0x" + currentOwner().slice(2).padStart(64, "0");
   const { close, url } = await listen(
