@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
   WalletSessionContext,
   type WalletBridgeProps,
@@ -10,7 +10,7 @@ import {
 import { DEFAULT_CHAIN } from "@/lib/chains";
 import { PRIVY_APP_ID } from "@/lib/config";
 import { setGuardSession } from "@/lib/guardSession";
-import { prepareInjectedLogin } from "@/lib/wallet";
+import { INJECTED_LOGIN_TIMEOUT_MESSAGE, watchSelectedInjectedWallet } from "@/lib/wallet";
 import { hasSavedSignIn } from "@/lib/walletRestore";
 
 const USES_PRIVY = PRIVY_APP_ID.length > 0;
@@ -60,6 +60,7 @@ export function WalletSessionHost({ children }: { children: ReactNode }) {
   const [Bridge, setBridge] = useState<ComponentType<WalletBridgeProps> | null>(null);
   const [loginWanted, setLoginWanted] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const stopWatchingWallet = useRef<(() => void) | null>(null);
 
   const warmUp = useCallback(() => setWanted(true), []);
   const loadFailed = useCallback(() => {
@@ -104,10 +105,16 @@ export function WalletSessionHost({ children }: { children: ReactNode }) {
   const openLogin = useCallback(() => {
     setLoadError("");
     setWanted(true);
-    // Put the wallet on X Layer before Privy asks it to sign in.
-    void prepareInjectedLogin("mainnet").finally(() => setLoginWanted(true));
+    // Open the chooser first. A locked or silent injected wallet must not block email, passkey or X.
+    setLoginWanted(true);
+    stopWatchingWallet.current?.();
+    stopWatchingWallet.current = watchSelectedInjectedWallet({
+      onTimeout: () => setLoadError(INJECTED_LOGIN_TIMEOUT_MESSAGE),
+    });
   }, []);
   const onLoginOpened = useCallback(() => setLoginWanted(false), []);
+
+  useEffect(() => () => stopWatchingWallet.current?.(), []);
 
   const value = useMemo<WalletSessionValue>(() => {
     const core = session ?? SIGNED_OUT;
@@ -131,6 +138,11 @@ export function WalletSessionHost({ children }: { children: ReactNode }) {
   return (
     <WalletSessionContext.Provider value={value}>
       {children}
+      {loadError ? (
+        <p role="alert" className="fixed inset-x-0 top-0 z-[10000] border-b border-line bg-paper px-3 py-2 text-sm text-ink">
+          {loadError}
+        </p>
+      ) : null}
       {Bridge ? (
         <BridgeBoundary onError={loadFailed}>
           <Bridge onSession={setSession} loginWanted={loginWanted} onLoginOpened={onLoginOpened} />

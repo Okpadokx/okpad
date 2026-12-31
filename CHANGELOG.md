@@ -14,7 +14,8 @@ All notable changes to OKPad are documented in this file.
 ### Web, Tools & Docs
 - **Launch asks for a wallet first:** with no wallet connected, the launch page asks to connect one before the form, instead of letting the form be filled and failing at the end.
 - **Launch image upload:** with `TOKEN_IMAGE_UPLOAD` on, the launch form takes a PNG, JPG, WebP or GIF file instead of a pasted image link. The file is stored in a public Blob store under `token-images/` and the https URL is written to token metadata. Launching with no image still works.
-- **Wallet login after connect:** the site connects the wallet and switches it to X Layer 196 before Privy asks for the sign-in signature. The page policy also allows Privy's sign-in worker and frames.
+- **Wallet login after connect:** the sign-in chooser opens first. After a wallet is picked, the site connects it and switches it to X Layer 196 before Privy asks for the sign-in signature. A wallet that never answers times out with a message, and email, passkey and X stay available. The page policy also allows Privy's sign-in worker and frames.
+
 - **MetaMask without X Layer:** connecting asks the wallet to add X Layer 196 (`https://rpc.xlayer.tech`, OKB, `https://www.oklink.com/xlayer`) and switch to it. A wallet that stays on another network shows a Switch to X Layer button.
 - **Phone launch Continue:** on a 390×844 screen, Continue on `/?tab=launch` stays fully above the bottom tab bar without scrolling.
 

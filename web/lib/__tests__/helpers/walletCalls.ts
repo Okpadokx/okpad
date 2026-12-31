@@ -70,7 +70,11 @@ export function findWalletCalls(source: string, file: string): { guarded: number
           const ask = isWallet && read && ts.isCallExpression(call) && call.expression === parent ? call.arguments[0] : undefined;
           const method = ask && ts.isObjectLiteralExpression(ask) ? ask.properties.find((row) => row.name?.getText() === "method") : undefined;
           const value = method && ts.isPropertyAssignment(method) && ts.isStringLiteral(method.initializer) ? method.initializer.text : "";
-          if (!CONNECT_METHODS.has(value)) say(node, "raw wallet request");
+          if (!CONNECT_METHODS.has(value)) {
+            // wallet.ts may wrap request to notice a picked wallet. Any other raw call is still refused.
+            const wrap = isWallet && read && (ts.isPropertyAccessExpression(parent.parent) || ts.isBinaryExpression(parent.parent));
+            if (!wrap) say(node, "raw wallet request");
+          }
         }
       }
     }
