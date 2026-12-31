@@ -57,3 +57,12 @@ test("malformed storage does not create a pending trade", () => {
   storage.setItem("okpad.trade.pending.v1", "{");
   assert.equal(readWalletPendingTrade(trade.account, "mainnet", storage), null);
 });
+
+test("malformed legacy storage does not hide a valid scoped broadcast", () => {
+  const storage = memoryStorage();
+  storage.setItem("okpad.trade.pending.v1", "{");
+  rememberPendingTrade(trade, storage);
+  assert.equal(readWalletPendingTrade(trade.account, "mainnet", storage)?.hash, trade.hash);
+  forgetPendingTrade(trade.hash, trade.account, "mainnet", storage);
+  assert.equal(readWalletPendingTrade(trade.account, "mainnet", storage), null);
+});
