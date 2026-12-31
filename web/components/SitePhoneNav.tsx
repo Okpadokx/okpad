@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
+import { appTabHref } from "@/lib/appTab";
 
 const TABS: { id: AppTab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
   { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
+  { id: "earn", label: "Claim" },
 ];
 
 const item = "flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cta";
@@ -25,7 +26,7 @@ export function SitePhoneNav() {
     >
       <div className="grid grid-cols-5">
         {TABS.map((tab) => (
-          <Link key={tab.id} href={`/?tab=${tab.id}`} className={`${item} text-mute`}>
+          <Link key={tab.id} href={appTabHref(tab.id)} className={`${item} text-mute`}>
             <TabIcon id={tab.id} active={false} />
             {tab.label}
           </Link>
