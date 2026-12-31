@@ -50,18 +50,23 @@ export function matchesPair(quote: string, pair: PairFilter): boolean {
   return "group:" + (quoteByAddress(quote)?.group ?? "blue") === pair;
 }
 
+/** True when the name, ticker or address contains the text. Tickers are shown as "$CAT", so that finds "CAT" too. */
+export function matchesSearch(token: { name: string; symbol: string; address: string }, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return [token.name, token.symbol, "$" + token.symbol.replace(/^\$/, ""), token.address].some((text) => text.toLowerCase().includes(q));
+}
+
 export function selectFeed<T extends FeedToken>(
   tokens: readonly T[],
   options: FeedOptions,
   query: string,
   sets: { watchlist: readonly string[]; dividends: ReadonlySet<string> },
 ): T[] {
-  const q = query.trim().toLowerCase();
   const watched = new Set(sets.watchlist.map((a) => a.toLowerCase()));
   return tokens
     .filter((t) => {
       const address = t.address.toLowerCase();
-      if (q && ![t.name, t.symbol, address].some((text) => text.toLowerCase().includes(q))) return false;
+      if (!matchesSearch(t, query)) return false;
       if (options.show === "watch" && !watched.has(address)) return false;
       if (options.show === "tax" && t.extraTaxBps <= 0) return false;
       if (options.show === "dividends" && !sets.dividends.has(address)) return false;

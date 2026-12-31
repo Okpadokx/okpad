@@ -55,6 +55,7 @@ export const createContext = (value: unknown) => ({ value });
 export const useContext = (context: { value: unknown }) => context.value;
 export const memo = <T>(component: T) => component;
 export const forwardRef = <T>(component: T) => component;
+export const cache = <T>(fn: T) => fn;
 export const Fragment = "fragment";
 export type Node = { type: unknown; props: Record<string, unknown> };
 export const jsx = (type: unknown, props: Record<string, unknown>): Node => ({ type, props });

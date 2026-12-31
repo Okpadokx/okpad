@@ -26,9 +26,9 @@ export const metadata: Metadata = {
 
 export default function ReferralsPage() {
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Referrals" />
-      <main className="mx-auto max-w-3xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
+      <main id="main" className="mx-auto w-full max-w-3xl flex-1 px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
         <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Referrals</h1>
         <p className="mb-7 mt-2 max-w-prose text-sm leading-relaxed text-mute">
           <strong className="font-semibold text-ink">Referrals are coming soon and not active yet.</strong> Nothing is paid for inviting people

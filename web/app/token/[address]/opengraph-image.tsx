@@ -81,8 +81,8 @@ function Pattern({ address }: { address: string }) {
   );
 }
 
-function Card({ token, art, address }: { token: TokenRow | null; art: string | null; address: string }) {
-  const name = token ? cut(token.name || token.symbol, 34) : "Token on OKPad";
+function Card({ token, art, address, label }: { token: TokenRow | null; art: string | null; address: string; label: string }) {
+  const name = token ? cut(token.name || token.symbol, 34) : label;
   const cap = !token
     ? null
     : token.marketCapUsd > 0
@@ -139,7 +139,9 @@ export default async function Image({ params }: { params: Promise<{ address: str
   const snapshot = address ? await withDeadline(getTokenSnapshot("mainnet", address), TOKEN_MS).catch(() => null) : null;
   const token = snapshot?.token ? tokenFromJson(snapshot.token) : null;
   const art = await artwork(token ? parseMetadata(token.metadataURI).image : undefined);
-  return new ImageResponse(<Card token={token} art={art} address={address} />, {
+  // "Token on OKPad" is only for a token that could not be read in time, never for a fake or unknown one.
+  const label = snapshot?.impersonation ? "Unofficial token" : snapshot || !address ? "Token not found" : "Token on OKPad";
+  return new ImageResponse(<Card token={token} art={art} address={address} label={label} />, {
     ...size,
     headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" },
   });

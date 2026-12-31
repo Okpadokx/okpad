@@ -1,0 +1,49 @@
+/** The holder count on a token page: exact when the balances add up, never a guess. */
+import assert from "node:assert/strict";
+import { register } from "node:module";
+import test from "node:test";
+import type { Address } from "viem";
+import { FakeChain, type FakeToken } from "./helpers/fakeChain.ts";
+import { elements, render } from "./helpers/reactStub.ts";
+
+register("../../scripts/react-test-loader.mjs", { parentURL: import.meta.url, data: { mocks: {} } });
+const { readTokenHoldersFull } = await import("../marketData.ts");
+const { CURRENT_SUITE } = await import("../suites.ts");
+const { TokenFigures } = await import("../../components/token/TokenFigures.tsx" as string);
+
+const at = (n: number) => ("0x" + n.toString(16).padStart(40, "0")) as Address;
+const SUPPLY = 10n ** 27n;
+const trader = at(0x77);
+
+/** A token launched long ago, so its transfer history is only read in part. */
+async function holders(id: number, balances: Record<string, bigint>) {
+  const token: FakeToken = { address: at(id), pool: at(id + 1), creator: at(id + 2), symbol: "CAT", createdAt: 1n, balances: Object.fromEntries(Object.entries(balances).map(([who, n]) => [who === "pool" ? at(id + 1) : who, n])) };
+  const chain = new FakeChain([{ factory: CURRENT_SUITE.factory, feeRouter: CURRENT_SUITE.feeRouter, tokens: [token], creatorFees: 0n, quoteFees: {} }]);
+  globalThis.fetch = chain.fetch as typeof fetch;
+  const row = { address: token.address, pool: token.pool, creator: token.creator, feeRecipient: token.creator, factory: CURRENT_SUITE.factory, totalSupply: SUPPLY, createdAt: 1n };
+  return readTokenHoldersFull("mainnet", row as never, [trader], [], { latestBlock: chain.blockNumber, launchBlock: chain.blockNumber - 90_000n });
+}
+
+const shown = (holderCount: number | null, holderCountComplete: boolean) => {
+  const view = render(TokenFigures, { volume24hUsd: 0, txns24h: { buys: 0, sells: 0 }, holderCount, holderCountComplete, top10Pct: "0.00", paysHolders: false, pool: null });
+  return elements(view.tree).find((e) => e.props.term === "Holders")!.props;
+};
+
+test("everyone sold: the pool holds the whole supply, so there are 0 holders", async () => {
+  const found = await holders(0x100, { pool: SUPPLY });
+  assert.deepEqual([found.holderCount, found.holderCountComplete], [0, true]);
+  assert.deepEqual([shown(0, true).value, shown(0, true).note], ["0", "Nobody holds it right now"]);
+});
+
+test("the count is exact once the balances add up to the supply", async () => {
+  const found = await holders(0x200, { pool: SUPPLY - 5n, [trader]: 5n });
+  assert.deepEqual([found.holderCount, found.holderCountComplete], [1, true]);
+});
+
+test("a missing part of the supply leaves the count open", async () => {
+  const some = await holders(0x300, { pool: SUPPLY - 6n, [trader]: 5n });
+  assert.deepEqual([some.holderCount, some.holderCountComplete], [1, false]);
+  const none = await holders(0x400, { pool: SUPPLY - 6n });
+  assert.deepEqual([none.holderCount, none.holderCountComplete], [0, false]);
+  assert.equal(shown(null, false).value, "Unknown");
+});

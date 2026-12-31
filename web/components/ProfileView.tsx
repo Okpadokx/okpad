@@ -310,9 +310,9 @@ export function ProfileView({ rawAddress }: { rawAddress?: string }) {
   ];
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Profile" />
-      <main className="mx-auto min-w-0 max-w-6xl px-3 pb-10 pt-5 sm:px-4 sm:pt-7">
+      <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-10 pt-5 sm:px-4 sm:pt-7">
         {banner ? (
           <p className="mb-5 rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink" role="status">
             {banner}
