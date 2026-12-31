@@ -94,3 +94,23 @@ Steps to move V1.6 ownership to a Safe plus TimelockController. Rehearsed on a l
 Dec 29, 2026 against commit 7e06746: Safe 1.4.1 created through the canonical factory, timelock
 deployed, transferOwnership on all five contracts, Safe-scheduled acceptOwnership, execution after the
 24 h delay. All five ended owned by the timelock.
+
+## Safe ownership rehearsal (anvil fork only)
+
+`transfer-ownership-to-safe.mjs` moves every ownable V1.5 and V1.6 contract from
+the deployer in `deployments/xlayer-196.json` to a Safe address passed as an argument.
+It runs only against a local anvil fork of chain 196. It refuses live RPC hosts.
+On two-step contracts it also impersonates the Safe and calls `acceptOwnership()`.
+
+`check-ownership-safe.mjs` is read-only. It passes only when all ten contracts report that Safe as `owner()`.
+
+```bash
+# local fork
+anvil --fork-url https://rpc.xlayer.tech --fork-block-number 79935374 --chain-id 196 --port 18556
+node scripts/v16/transfer-ownership-to-safe.mjs <SAFE> --rpc http://127.0.0.1:18556
+node scripts/v16/check-ownership-safe.mjs <SAFE> --rpc http://127.0.0.1:18556
+
+# full rehearsal: start the fork, create a 2-of-3 Safe, transfer, check, confirm live owners unchanged
+# The fork is pinned to block 79935374, the last block where all ten contracts were still owned by the deployer.
+scripts/rehearsal/safe-ownership-anvil.sh
+```
