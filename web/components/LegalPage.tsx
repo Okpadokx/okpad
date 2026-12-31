@@ -35,7 +35,7 @@ export function LegalPage({
                   <li key={section.id}>
                     <a
                       href={`#${section.id}`}
-                      className="-ml-px flex gap-2 border-l border-transparent py-1.5 pl-3 text-sm text-mute transition-colors hover:border-cta hover:text-ink focus-visible:border-cta focus-visible:text-ink focus-visible:outline-none"
+                      className="-ml-px flex gap-2 border-l border-transparent py-1.5 pl-3 text-sm text-mute transition-colors hover:border-cta hover:text-ink focus-visible:border-cta focus-visible:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta"
                     >
                       <span>{section.title}</span>
                     </a>

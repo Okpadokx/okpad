@@ -540,7 +540,7 @@ export function ReferralsPanel() {
                 aria-label="Your referral link"
                 data-testid="referral-link"
                 value={referralLink}
-                className="w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:outline-none"
+                className="w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta"
               />
               <div className="flex gap-2">
                 <button

@@ -21,7 +21,7 @@ export function LaunchSuccess({ result, explorer, onAgain }: { result: LaunchedT
   return (
     <section className="mx-auto max-w-xl rounded-2xl border border-line bg-card p-5 sm:p-8" data-testid="launch-success">
       <TokenAvatar symbol={symbol} address={address ?? undefined} image={image} size={88} />
-      <h2 ref={heading} tabIndex={-1} className="mt-5 font-display text-2xl font-semibold tracking-tight text-white outline-none [overflow-wrap:anywhere] sm:text-3xl">
+      <h2 ref={heading} tabIndex={-1} className="mt-5 font-display text-2xl font-semibold tracking-tight text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta [overflow-wrap:anywhere] sm:text-3xl">
         {name} is live
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-mute">
