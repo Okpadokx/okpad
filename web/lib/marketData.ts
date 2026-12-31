@@ -24,6 +24,8 @@ import {
   type Timeframe,
   type TokenHolder,
 } from "./marketDataParsers";
+import { readBlockTimestamp } from "./blockTime";
+import { findLaunchRange } from "./creatorHoldings";
 import { getPublicClient, multicall, price18FromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
 import { SlidingWindowIpRateLimiter } from "./rpcGuard";
 import { CURRENT_SUITE, findSuite, type ProtocolSuite } from "./suites";
@@ -317,6 +319,19 @@ function marketSuite(token: TokenRow): ProtocolSuite {
   return findSuite(token.factory) ?? CURRENT_SUITE;
 }
 
+/** Finds the launch block with the same bounded timestamp search as creator holdings. */
+export async function resolveLaunchBlock(
+  timestampOf: (block: bigint) => Promise<bigint>,
+  createdAtSec: bigint,
+  deployBlock: bigint,
+  latestBlock: bigint,
+): Promise<bigint> {
+  if (createdAtSec <= 0n) return deployBlock;
+  const range = await findLaunchRange(timestampOf, createdAtSec, deployBlock > latestBlock ? 0n : deployBlock, latestBlock);
+  // `from` is still before the launch second, so the holder scan starts early rather than late.
+  return range?.from ?? deployBlock;
+}
+
 async function findLaunchBlock(
   chainKey: ChainKey,
   deployBlock: bigint,
@@ -333,82 +348,18 @@ async function findLaunchBlock(
 
   const task = (async (): Promise<bigint> => {
     const client = getPublicClient(chainKey);
-    let low = deployBlock > latestBlock ? 0n : deployBlock;
-    let high = latestBlock;
-    let best = low;
-
-    // Step 1: Fetch boundary timestamps in parallel and interpolate the target block
-    try {
-      const [lowBlk, highBlk] = await Promise.all([
-        client.getBlock({ blockNumber: low }),
-        client.getBlock({ blockNumber: high }),
-      ]);
-      if (lowBlk.timestamp >= createdAtSec) {
-        launchBlockCache.set(cacheKey, low);
-        return low;
-      }
-      if (highBlk.timestamp <= createdAtSec) {
-        launchBlockCache.set(cacheKey, high);
-        return high;
-      }
-      const dt = highBlk.timestamp - lowBlk.timestamp;
-      if (dt > 0n && high > low) {
-        const est = low + ((createdAtSec - lowBlk.timestamp) * (high - low)) / dt;
-        const margin = 4_000n;
-        const p1 = est > low + margin ? est - margin : low + 1n;
-        const p2 = est > low && est < high ? est : (low + high) / 2n;
-        const p3 = est + margin < high ? est + margin : high - 1n;
-        const probes = [...new Set([p1, p2, p3])].filter((b) => b > low && b < high).sort((a, b) => (a < b ? -1 : 1));
-        if (probes.length > 0) {
-          const results = await Promise.all(
-            probes.map((bn) => client.getBlock({ blockNumber: bn }).then((b) => ({ bn, ts: b.timestamp })).catch(() => null)),
-          );
-          for (const item of results) {
-            if (!item) continue;
-            if (item.ts >= createdAtSec) {
-              best = item.bn;
-              if (item.bn < high) high = item.bn - 1n;
-            } else if (item.bn > low) {
-              low = item.bn + 1n;
-            }
-          }
-        }
-      }
-    } catch {
-      /* fall through to k-ary search */
+    const found = await resolveLaunchBlock(
+      (blockNumber) => readBlockTimestamp(chainKey, client, blockNumber),
+      createdAtSec,
+      deployBlock,
+      latestBlock,
+    );
+    if (launchBlockCache.size >= 2_000 && !launchBlockCache.has(cacheKey)) {
+      const oldest = launchBlockCache.keys().next().value;
+      if (oldest !== undefined) launchBlockCache.delete(oldest);
     }
-
-    // Step 2: Parallel 4-way k-ary search converges in <= 4 rounds instead of 16 sequential calls
-    const PROBES_PER_ROUND = 4;
-    for (let round = 0; round < 5 && high - low > 15n; round += 1) {
-      const span = high - low;
-      const step = span / BigInt(PROBES_PER_ROUND + 1);
-      if (step <= 0n) break;
-      const probeNums: bigint[] = [];
-      for (let k = 1; k <= PROBES_PER_ROUND; k += 1) {
-        const bn = low + step * BigInt(k);
-        if (bn > low && bn < high) probeNums.push(bn);
-      }
-      if (probeNums.length === 0) break;
-      const blocks = await Promise.all(
-        probeNums.map((bn) => client.getBlock({ blockNumber: bn }).then((b) => ({ bn, ts: b.timestamp })).catch(() => null)),
-      );
-      let progressed = false;
-      for (const item of blocks) {
-        if (!item) continue;
-        progressed = true;
-        if (item.ts >= createdAtSec) {
-          best = item.bn;
-          if (item.bn - 1n < high) high = item.bn - 1n;
-        } else if (item.bn + 1n > low) {
-          low = item.bn + 1n;
-        }
-      }
-      if (!progressed) break;
-    }
-
-    launchBlockCache.set(cacheKey, best);
-    return best;
+    launchBlockCache.set(cacheKey, found);
+    return found;
   })().finally(() => {
     launchBlockInflight.delete(cacheKey);
   });
