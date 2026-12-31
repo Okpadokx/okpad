@@ -218,7 +218,7 @@ export function VanitySaltMiner({
               disabled={mining}
               placeholder="Address ending (e.g. 0cad, beef)"
               aria-label="Custom address ending"
-              className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
+              className="min-w-0 w-full basis-full rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-chrome focus:outline-none sm:w-auto sm:basis-0 sm:flex-1"
             />
             {mining ? (
               <button
