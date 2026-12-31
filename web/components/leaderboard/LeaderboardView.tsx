@@ -159,7 +159,7 @@ export function LeaderboardView() {
               empty="No creators yet."
               rows={creators.map((c) => ({
                 address: c.address,
-                detail: c.tokens === 1 ? <T k="leaderboard_LeaderboardView.n1Token" /> : <T k="runtime.nTokens" vars={{ v0: c.tokens }} />,
+                detail: c.tokens === 1 ? "1 token" : `${c.tokens} tokens`,
                 value: c.earnedUsd > 0 ? "~" + formatUsdVolume(c.earnedUsd) : formatUsdVolume(0),
               }))}
             />
@@ -170,7 +170,7 @@ export function LeaderboardView() {
               empty={traders?.asked ? "No buys to rank in the latest trades." : <T k="leaderboard_LeaderboardView.nobodyHasBoughtAnythingIn" />}
               problem={traders?.failed ? (traders.rows.length > 0 ? "Some trades didn't load, so wallets can be missing." : "The latest trades didn't load.") : null}
               onRetry={() => setTraderReads((n) => n + 1)}
-              rows={traders?.rows.map((t) => ({ address: t.address, detail: t.buys === 1 ? <T k="leaderboard_LeaderboardView.n1Buy" /> : <T k="runtime.nBuys" vars={{ v0: t.buys }} />, value: formatUsdVolume(t.boughtUsd) })) ?? null}
+              rows={traders?.rows.map((t) => ({ address: t.address, detail: t.buys === 1 ? "1 buy" : `${t.buys} buys`, value: formatUsdVolume(t.boughtUsd) })) ?? null}
             />
           </div>
         </>
