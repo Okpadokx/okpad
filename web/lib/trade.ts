@@ -11,6 +11,7 @@ import { preflightContract } from "./preflight";
 import { READ_TIMEOUT_MS, withTimeout } from "./formErrors";
 import { waitForSuccessfulReceipt } from "./receipts";
 import { guarded, independentClient, isRevert, type TradeIntent } from "./txGuard";
+import { deadlineFrom, readChainTime } from "./tradeDeadline";
 import { NO_GAS_MESSAGE, POOL_EMPTY_CODE, ROUTE_EMPTY_CODE, type TradeStage } from "./tradeChecks";
 import {
   applyBuyTaxToInput,
@@ -233,7 +234,7 @@ type TradeRoute = {
 };
 
 /** The one contract call that makes this trade, and which token the contract must be allowed to take first. */
-export function tradeCall(opts: TradeRoute): { call: ContractCall; spends: Address | null } {
+export function tradeCall(opts: TradeRoute & { /** X Layer time in seconds after which the swap fails. */ deadline: bigint }): { call: ContractCall; spends: Address | null } {
   const chain = CHAINS[opts.chainKey];
   if (!chain.swapRouter02 || !chain.wokb) throw new Error("Trading works on X Layer (chain 196) only.");
   const asset = quoteByAddress(opts.quote);
@@ -267,39 +268,35 @@ export function tradeCall(opts: TradeRoute): { call: ContractCall; spends: Addre
   const router = { address: chain.swapRouter02, abi: swapRouterAbi as Abi };
   const single = (tokenIn: Address, tokenOut: Address, recipient: Address) =>
     ({ tokenIn, tokenOut, fee: POOL_FEE, recipient, amountIn, amountOutMinimum: minOut, sqrtPriceLimitX96: 0n }) as const;
+  /** Every swap goes through the router's multicall, because that is where the router takes a time limit. */
+  const timed = (...steps: Hex[]) => ({ ...router, functionName: "multicall", args: [opts.deadline, steps] });
+  const swapSingle = (...args: Parameters<typeof single>) => encodeFunctionData({ abi: swapRouterAbi, functionName: "exactInputSingle", args: [single(...args)] });
+  const swapPath = (path: Hex, recipient: Address) =>
+    encodeFunctionData({ abi: swapRouterAbi, functionName: "exactInput", args: [{ path, recipient, amountIn, amountOutMinimum: minOut }] });
   const unwrap = () => encodeFunctionData({ abi: swapRouterAbi, functionName: "unwrapWETH9", args: [minOut, account] });
 
   if (buy) {
     if (useHop) {
       const path = hopPath(opts.quote, token, true);
       if (!path) throw new Error("There is no route from OKB for this pair. Pay with the pair token instead.");
-      return {
-        call: { ...router, functionName: "exactInput", args: [{ path, recipient: account, amountIn, amountOutMinimum: minOut }], value: amountIn },
-        spends: null,
-      };
+      return { call: { ...timed(swapPath(path, account)), value: amountIn }, spends: null };
     }
     if (opts.payWithOkb || quoteIsOkb) {
-      return { call: { ...router, functionName: "exactInputSingle", args: [single(chain.wokb, token, account)], value: amountIn }, spends: null };
+      return { call: { ...timed(swapSingle(chain.wokb, token, account)), value: amountIn }, spends: null };
     }
-    return { call: { ...router, functionName: "exactInputSingle", args: [single(opts.quote, token, account)] }, spends: opts.quote };
+    return { call: timed(swapSingle(opts.quote, token, account)), spends: opts.quote };
   }
 
   if (useHop) {
     const path = hopPath(opts.quote, token, false);
     if (!path) throw new Error("There is no route to OKB for this pair. Get paid in the pair token instead.");
     // Multi-hop sell ends in WOKB; route to SwapRouter02 and unwrapWETH9 so the seller receives native OKB.
-    const swap = encodeFunctionData({
-      abi: swapRouterAbi,
-      functionName: "exactInput",
-      args: [{ path, recipient: ADDRESS_THIS, amountIn, amountOutMinimum: minOut }],
-    });
-    return { call: { ...router, functionName: "multicall", args: [[swap, unwrap()]] }, spends: token };
+    return { call: timed(swapPath(path, ADDRESS_THIS), unwrap()), spends: token };
   }
   if (quoteIsOkb || opts.payWithOkb) {
-    const swap = encodeFunctionData({ abi: swapRouterAbi, functionName: "exactInputSingle", args: [single(token, chain.wokb, ADDRESS_THIS)] });
-    return { call: { ...router, functionName: "multicall", args: [[swap, unwrap()]] }, spends: token };
+    return { call: timed(swapSingle(token, chain.wokb, ADDRESS_THIS), unwrap()), spends: token };
   }
-  return { call: { ...router, functionName: "exactInputSingle", args: [single(token, opts.quote, account)] }, spends: token };
+  return { call: timed(swapSingle(token, opts.quote, account)), spends: token };
 }
 
 /** `detail` is what the wallet is about to be asked: what leaves, the least that comes back, which contract. */
@@ -317,7 +314,8 @@ export async function executeTrade(
   },
 ): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
   const client = getPublicClient(opts.chainKey);
-  const { call: planned, spends } = tradeCall(opts);
+  // Only says which contract trades and what it takes. The call that is sent is made below, with a real time limit.
+  const { call: planned, spends } = tradeCall({ ...opts, deadline: 0n });
   const step = (stage: TradeStage, message: string, txHash?: Hex, detail?: string) => opts.onStep?.({ stage, message, txHash, detail });
   const intent: TradeIntent = {
     kind: "trade",
@@ -338,14 +336,20 @@ export async function executeTrade(
   // Approving can take minutes, and the first price came through OKPad's server. The least this trade
   // accepts can only go up from what the page showed, never down.
   let quotedAt = Date.now();
-  const direct = await withTimeout(quoteTrade({ ...opts, client: independentClient(opts.walletClient) }), READ_TIMEOUT_MS).catch((err: unknown) => {
+  const reader = independentClient(opts.walletClient);
+  // A sale falls back to our server here as well. The guard reads the time again and checks the limit against it.
+  const chainTime = () => withTimeout(readChainTime(reader), READ_TIMEOUT_MS).catch((err: unknown) => {
+    if (opts.side !== "sell") throw err;
+    return withTimeout(readChainTime(client), READ_TIMEOUT_MS);
+  });
+  const direct = await withTimeout(quoteTrade({ ...opts, client: reader }), READ_TIMEOUT_MS).catch((err: unknown) => {
     // A sale must not depend on two public nodes. The page's own price still sets the least it accepts.
     if (opts.side !== "sell" || isRevert(err) || (err instanceof Error && err.message === POOL_EMPTY_CODE)) throw err;
     quotedAt = Date.now();
     return withTimeout(quoteTrade({ ...opts, client: undefined }), READ_TIMEOUT_MS);
   });
   const minOut = raisedMinOut(opts.minOut, direct, opts.slippageBps);
-  const { call } = tradeCall({ ...opts, minOut });
+  const { call } = tradeCall({ ...opts, minOut, deadline: opts.extraTaxBps > 0 ? 0n : deadlineFrom(await chainTime()) });
   const request = { account: opts.account, ...call };
   for (let tries = approved ? 4 : 1; ; ) {
     try {

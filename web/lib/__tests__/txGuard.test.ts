@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
-import { keccak256, type Address, type Hex } from "viem";
+import { decodeFunctionData, encodeFunctionData, keccak256, type Address, type Hex } from "viem";
 
 register("../../scripts/ts-ext-loader.mjs", import.meta.url);
 const guard = await import("../txGuard.ts");
@@ -11,7 +11,7 @@ const { setGuardSession } = await import("../guardSession.ts");
 const { PINNED_CODE_HASHES } = await import("../codeHashes.ts");
 const SHIPPED_PINS = { ...PINNED_CODE_HASHES };
 (await import("./helpers/standInCode.ts")).pinStandInCode(() => "0x6001");
-const { erc20Abi, launchpadAbi, lpLockerAbi, feeRouterAbi, holderDividendPoolAbi } = await import("../abi.ts");
+const { erc20Abi, launchpadAbi, lpLockerAbi, feeRouterAbi, holderDividendPoolAbi, swapRouterAbi } = await import("../abi.ts");
 const { tradeCall, raisedMinOut } = await import("../trade.ts");
 const { CURRENT_SUITE } = await import("../suites.ts");
 const { QUOTE_ASSETS } = await import("../quotes.ts");
@@ -35,19 +35,28 @@ const USDC = QUOTE_ASSETS.find((quote) => quote.symbol === "USDC")!;
 const XBTC = QUOTE_ASSETS.find((quote) => quote.symbol === "xBTC")!;
 const chain = { id: 196 };
 
+/** X Layer's clock, in seconds. */
+const NOW = 1_800_000_000n;
 type Route = { side: "buy" | "sell"; quote: Address; tax: number; payWithOkb: boolean };
 const facts = (route: Pick<Route, "quote" | "tax">): ChainFacts => ({
+  chainTime: NOW,
   launched: { suite: CURRENT_SUITE, info: { token: TOKEN, symbol: "CAT", quote: route.quote, extraTaxBps: route.tax, createdAt: 1n } },
 });
 const intentFor = (route: Route): TradeIntent => ({
   kind: "trade", side: route.side, token: TOKEN, symbol: "CAT", quote: route.quote, extraTaxBps: route.tax, payWithOkb: route.payWithOkb, amountIn: 1_000n, minOut: 900n, quotedAt: Date.now(),
 });
-function requestFor(route: Route, over: Partial<{ account: Address; amountIn: bigint; minOut: bigint; token: Address }> = {}): TxRequest {
+function requestFor(route: Route, over: Partial<{ account: Address; amountIn: bigint; minOut: bigint; token: Address; deadline: bigint }> = {}): TxRequest {
   const { call } = tradeCall({
-    chainKey: "mainnet", account: ME, token: TOKEN, factory: CURRENT_SUITE.factory, quote: route.quote, extraTaxBps: route.tax, side: route.side, payWithOkb: route.payWithOkb, amountIn: 1_000n, minOut: 900n, ...over,
+    chainKey: "mainnet", account: ME, token: TOKEN, factory: CURRENT_SUITE.factory, quote: route.quote, extraTaxBps: route.tax, side: route.side, payWithOkb: route.payWithOkb, amountIn: 1_000n, minOut: 900n, deadline: NOW + 600n, ...over,
   });
   return { ...call, account: ME, chain };
 }
+/** The same request with some values of its swap changed. */
+const withSwap = (request: TxRequest, over: Record<string, unknown>): TxRequest => {
+  const [deadline, [step, ...rest]] = request.args as [bigint, Hex[]];
+  const { functionName, args } = decodeFunctionData({ abi: swapRouterAbi, data: step! });
+  return { ...request, args: [deadline, [encodeFunctionData({ abi: swapRouterAbi, functionName, args: [{ ...(args[0] as object), ...over }] } as never), ...rest]] };
+};
 const rule = (name: string) => (error: unknown) => {
   assert.ok(error instanceof guard.TxGuardError, String(error));
   assert.equal(error.rule, name, error.message);
@@ -95,8 +104,8 @@ test("function: a transfer, permit or extra step is refused", () => {
   assert.throws(() => guard.checkCall({ ...requestFor(route), abi: transfer, functionName: "transfer", args: [THIEF, 5n], value: 0n }, intentFor(route), facts(route)), rule("function"));
   const sell = ROUTES[6]!;
   const honest = requestFor(sell);
-  const steps = honest.args![0] as Hex[];
-  assert.throws(() => guard.checkCall({ ...honest, args: [[...steps, steps[1]!]] }, intentFor(sell), facts(sell)), rule("function"));
+  const [deadline, steps] = honest.args as [bigint, Hex[]];
+  assert.throws(() => guard.checkCall({ ...honest, args: [deadline, [...steps, steps[1]!]] }, intentFor(sell), facts(sell)), rule("function"));
   assert.throws(() => guard.checkCall(requestFor(ROUTES[0]!), intentFor(sell), facts(sell)), (error: unknown) => error instanceof guard.TxGuardError);
 });
 
@@ -121,8 +130,17 @@ test("minimum out: never missing, zero or under what the page shows", () => {
     assert.throws(() => guard.checkCall(requestFor(route), { ...intentFor(route), minOut: 0n }, facts(route)), rule("min-out"));
   }
   const single = requestFor(ROUTES[0]!);
-  const args = single.args![0] as Record<string, unknown>;
-  assert.throws(() => guard.checkCall({ ...single, args: [{ ...args, amountOutMinimum: 0n }] }, intentFor(ROUTES[0]!), facts(ROUTES[0]!)), rule("min-out"));
+  assert.throws(() => guard.checkCall(withSwap(single, { amountOutMinimum: 0n }), intentFor(ROUTES[0]!), facts(ROUTES[0]!)), rule("min-out"));
+});
+
+test("deadline: every router trade has one, between two and fifteen minutes away on X Layer's clock", () => {
+  for (const route of ROUTES.filter((row) => row.tax === 0)) {
+    for (const seconds of [120n, 600n, 900n]) guard.checkCall(requestFor(route, { deadline: NOW + seconds }), intentFor(route), facts(route));
+    for (const seconds of [-600n, 0n, 119n, 901n, 86_400n]) assert.throws(() => guard.checkCall(requestFor(route, { deadline: NOW + seconds }), intentFor(route), facts(route)), rule("deadline"));
+    assert.throws(() => guard.checkCall(requestFor(route), intentFor(route), { ...facts(route), chainTime: undefined }), rule("unread"));
+  }
+  // The TaxRouter takes no time limit, so its trades are the same with or without a clock.
+  for (const route of ROUTES.filter((row) => row.tax > 0)) guard.checkCall(requestFor(route), intentFor(route), { ...facts(route), chainTime: undefined });
 });
 
 test("a price from a lying server is raised to what X Layer says, never lowered", () => {
@@ -148,13 +166,12 @@ test("what the server says about a token must match the chain", () => {
 test("route: another token, fee tier or path is refused", () => {
   const route = ROUTES[0]!;
   assert.throws(() => guard.checkCall(requestFor(route, { token: THIEF }), intentFor(route), facts(route)), rule("mismatch"));
-  const args = requestFor(route).args![0] as Record<string, unknown>;
-  assert.throws(() => guard.checkCall({ ...requestFor(route), args: [{ ...args, fee: 500 }] }, intentFor(route), facts(route)), rule("mismatch"));
+  assert.throws(() => guard.checkCall(withSwap(requestFor(route), { fee: 500 }), intentFor(route), facts(route)), rule("mismatch"));
   const hop = ROUTES[1]!;
-  const hopArgs = requestFor(hop).args![0] as { path: Hex };
+  const hopArgs = decodeFunctionData({ abi: swapRouterAbi, data: (requestFor(hop).args![1] as Hex[])[0]! }).args[0] as unknown as { path: Hex };
   const path = hopArgs.path.replace(TOKEN.slice(2), THIEF.slice(2).toLowerCase()) as Hex;
   assert.notEqual(path, hopArgs.path);
-  assert.throws(() => guard.checkCall({ ...requestFor(hop), args: [{ ...hopArgs, path }] }, intentFor(hop), facts(hop)), rule("mismatch"));
+  assert.throws(() => guard.checkCall(withSwap(requestFor(hop), { path }), intentFor(hop), facts(hop)), rule("mismatch"));
 });
 
 test("approve: our router, this amount, never unlimited", () => {
@@ -240,6 +257,7 @@ function world(over: Partial<World> = {}) {
       throw revert;
     },
     getCode: async () => w.code,
+    getBlock: async () => ({ timestamp: NOW }),
   };
   const wallet = { chainId: 196, accounts: [ME] as Address[], sent: [] as TxRequest[] };
   const walletClient = {

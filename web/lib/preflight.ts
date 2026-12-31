@@ -106,6 +106,7 @@ export function explainRevert(err: unknown, fallback = "The transaction would re
   if (/transfer amount exceeds balance|ERC20: insufficient/i.test(message)) return "Insufficient token balance.";
   // Uniswap's "STF": it could not pull the tokens, so the approval is missing or the balance changed.
   if (/\bSTF\b/.test(message)) return "Insufficient allowance or balance. The token approval didn't go through.";
+  if (/Transaction too old/i.test(message)) return "This trade's time limit ran out. Nothing was traded. Try again for a new price.";
   if (/Too little received|slippage/i.test(message)) return "The trade would miss the slippage limit.";
   if (message) {
     const short = message.split("\n")[0]?.trim();

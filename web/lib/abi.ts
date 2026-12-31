@@ -380,9 +380,13 @@ export const swapRouterAbi = [
   },
   {
     type: "function",
+    // The form with a time limit. The router's other form, without one, is left out so it can't be used by mistake.
     name: "multicall",
     stateMutability: "payable",
-    inputs: [{ name: "data", type: "bytes[]" }],
+    inputs: [
+      { name: "deadline", type: "uint256" },
+      { name: "data", type: "bytes[]" },
+    ],
     outputs: [{ name: "results", type: "bytes[]" }],
   },
 ] as const;

@@ -182,6 +182,32 @@ async function slippageGuard(row, label) {
   check(`${label}: the same stale trade also reverts on-chain`, receipt.status === "reverted" && (await balance(row.address, who)) === before, { hash });
 }
 
+/** The wallet stays open for eleven minutes, so the trade reaches the chain after its time limit: it must do nothing. */
+async function expiryGuard(row, side, amountIn, payWithOkb, label) {
+  const who = accounts.trader.address;
+  const common = { chainKey, token: row.address, factory: row.factory, quote: row.quote, extraTaxBps: row.extraTaxBps, side, payWithOkb, amountIn };
+  const native = payWithOkb || quotes.quoteByAddress(row.quote).kind === "okb" ? null : row.quote;
+  const minOut = trade.computeMinAmountOut(await trade.quoteTrade(common), 100);
+  let hash = null;
+  const slow = new Proxy(wallets.trader, {
+    get: (wallet, key) => {
+      if (key !== "writeContract") return wallet[key];
+      return async (request) => {
+        if (request.functionName !== "approve") {
+          await raw("evm_increaseTime", [660]);
+          await raw("evm_mine");
+        }
+        return (hash = await wallet.writeContract(request));
+      };
+    },
+  });
+  let message = null;
+  await trade.executeTrade({ ...common, walletClient: slow, account: who, minOut, slippageBps: 100 }).catch((error) => (message = String(error.message).slice(0, 160)));
+  const receipt = await client.getTransactionReceipt({ hash });
+  const [paid, got] = await Promise.all((side === "buy" ? [native, row.address] : [row.address, native]).map((token) => change(hash, token, who)));
+  check(`${label}: a trade confirmed after its time limit does nothing`, message !== null && receipt.status === "reverted" && paid === 0n && got === 0n, { message, paid, got });
+}
+
 async function tradeAll(addresses, { guard = true } = {}) {
   const { find } = await listTokens();
   const E = viem.parseEther;
@@ -195,6 +221,10 @@ async function tradeAll(addresses, { guard = true } = {}) {
       await tradeOnce(row, "buy", E("3"), true, `${label} large buy`);
       await tradeOnce(row, "sell", (await balance(row.address, accounts.trader.address)) / 3n, true, `${label} sell`);
       if (guard) await slippageGuard(row, label);
+      if (guard && row.extraTaxBps === 0) {
+        await expiryGuard(row, "buy", E("0.01"), true, `${label} buy`);
+        await expiryGuard(row, "sell", (await balance(row.address, accounts.trader.address)) / 10n, true, `${label} sell`);
+      }
       continue;
     }
     const units = 10n ** BigInt(asset.decimals);
@@ -207,6 +237,13 @@ async function tradeAll(addresses, { guard = true } = {}) {
       check(`${label}: paying OKB for a taxed ${asset.symbol} pair is refused`, refused, { refused });
     }
     await tradeOnce(row, "sell", (await balance(row.address, accounts.trader.address)) / 3n, false, `${label} sell for ${asset.symbol}`);
+    if (guard && row.extraTaxBps === 0) {
+      for (const payWithOkb of [true, false]) {
+        const money = payWithOkb ? "OKB" : asset.symbol;
+        await expiryGuard(row, "buy", payWithOkb ? E("0.01") : units, payWithOkb, `${label} buy with ${money}`);
+        await expiryGuard(row, "sell", (await balance(row.address, accounts.trader.address)) / 10n, payWithOkb, `${label} sell for ${money}`);
+      }
+    }
   }
 }
 

@@ -39,6 +39,7 @@ import { siteVersionState } from "./siteVersion.ts";
 import { ALL_SUITES, CURRENT_SUITE, takesPairCoins, type ProtocolSuite } from "./suites.ts";
 import { cleanDisplayText } from "./tokenText.ts";
 import { PUBLIC_KEY_BYTES, SIGNATURE_BYTES, warChestAbi, type ChestRow } from "./warChest.ts";
+import { MAX_TRADE_LIFETIME_SECONDS, MIN_TRADE_LIFETIME_SECONDS, readChainTime } from "./tradeDeadline.ts";
 
 export const GUARD_CHAIN_ID = 196;
 /** A price older than this is not good enough to sign against. */
@@ -56,7 +57,7 @@ const LOCK_LIMIT_MS = 180_000;
 
 export type GuardRule =
   | "chain" | "account" | "target" | "function" | "approval" | "recipient" | "value" | "min-out" | "provenance"
-  | "code" | "mismatch" | "stale-price" | "stale-page" | "other-tab" | "unread" | "message";
+  | "code" | "mismatch" | "deadline" | "stale-price" | "stale-page" | "other-tab" | "unread" | "message";
 
 /** A refusal. The message is written for the person at the screen and is shown as it is. */
 export class TxGuardError extends Error {
@@ -153,6 +154,8 @@ export type ChainFacts = {
   launched?: { suite: ProtocolSuite; info: LaunchInfo };
   /** The contracts whose dividend factory made this pool. */
   poolSuite?: ProtocolSuite;
+  /** X Layer's clock, in seconds. Needed for a trade through Uniswap's router. */
+  chainTime?: bigint;
   /** For a launch priced in another OKPad coin: what the launch contract takes, and what that coin is. */
   pairCoin?: { config: readonly [boolean, number, bigint, bigint, bigint]; launched: { suite: ProtocolSuite; info: LaunchInfo } };
   /** What the Burn Map contract asks for the tile right now. */
@@ -197,6 +200,13 @@ function readCall(abi: Abi | readonly unknown[], data: Hex): { functionName: str
     /* Refused below. */
   }
   return refuse("function", "Stopped: this request calls something OKPad never asks for. Nothing was sent.");
+}
+
+/** One step inside a router call. It must be nothing but the call it reads as: no spare bytes, no odd layout. */
+function readStep(data: Hex): { functionName: string; args: readonly unknown[] } {
+  const step = readCall(swapRouterAbi, data);
+  if (!same(encodeFunctionData({ abi: swapRouterAbi, ...step } as never), data)) refuse("function", "Stopped: this request has something hidden in it. Nothing was sent.");
+  return step;
 }
 
 function wantFunction(got: string, want: string) {
@@ -261,18 +271,21 @@ function checkTrade(to: Address, call: { functionName: string; args: readonly un
     return;
   }
 
-  let swap = call;
-  let paysRouter = false;
-  if (!buy && native) {
-    wantFunction(call.functionName, "multicall");
-    const parts = call.args[0] as readonly Hex[];
-    if (parts.length !== 2) refuse("function", "Stopped: this request has extra steps in it. Nothing was sent.");
-    swap = readCall(swapRouterAbi, parts[0]!);
-    const unwrap = readCall(swapRouterAbi, parts[1]!);
+  // The router takes its time limit around the steps, so every trade is wrapped, also one with a single step.
+  wantFunction(call.functionName, "multicall");
+  const [deadline, steps] = call.args as readonly [bigint, readonly Hex[]];
+  const left = facts.chainTime === undefined ? refuse("unread", UNREAD) : deadline - facts.chainTime;
+  if (left < BigInt(MIN_TRADE_LIFETIME_SECONDS) || left > BigInt(MAX_TRADE_LIFETIME_SECONDS)) {
+    refuse("deadline", "Stopped: this trade's time limit isn't right. Nothing was sent. Try again.");
+  }
+  const paysRouter = !buy && native;
+  if (steps.length !== (paysRouter ? 2 : 1)) refuse("function", "Stopped: this request has extra steps in it. Nothing was sent.");
+  const swap = readStep(steps[0]!);
+  if (paysRouter) {
+    const unwrap = readStep(steps[1]!);
     wantFunction(unwrap.functionName, "unwrapWETH9");
     wantMin(unwrap.args[0]);
     wantRecipient(unwrap.args[1], account);
-    paysRouter = true;
   }
   const hop = native && asset.kind !== "okb";
   wantFunction(swap.functionName, hop ? "exactInput" : "exactInputSingle");
@@ -605,7 +618,7 @@ export function independentClient(walletClient: Pick<WalletClient, "request">): 
   return client;
 }
 
-type Reader = Pick<PublicClient, "readContract" | "getCode">;
+type Reader = Pick<PublicClient, "readContract" | "getCode" | "getBlock">;
 const launchedCache = new Map<string, NonNullable<ChainFacts["launched"]>>();
 
 /** Which of our factories launched this token, asked of the factories themselves. */
@@ -823,6 +836,7 @@ export function guarded(options: GuardOptions, intent: GuardIntent) {
       const token = intent.kind === "take-tile" || intent.kind === "open-chest" ? intent.coin : intent.kind === "trade" || intent.kind === "collect-fees" ? intent.token : intent.kind === "approve" && intent.for.kind === "trade" ? intent.for.token : null;
       // What our server says is never remembered, so the next attempt asks X Layer again.
       if (token) facts.launched = await read((from, own) => readLaunch(from, token, own ? launchedCache : new Map()));
+      if (intent.kind === "trade" && intent.extraTaxBps === 0) facts.chainTime = await read((from) => readChainTime(from).catch(() => refuse("unread", UNREAD)));
       const launch = intent.kind === "launch" ? intent : intent.kind === "approve" && intent.for.kind === "launch" ? intent.for : null;
       if (launch && quoteByAddress(launch.quote)?.kind === "coin") facts.pairCoin = await read((from) => readPairCoin(from, launch.quote));
       if (intent.kind === "claim-dividends" || intent.kind === "sync-dividends") facts.poolSuite = await read((from) => readPoolSuite(from, request.address));

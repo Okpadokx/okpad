@@ -9,7 +9,7 @@ import type { ProtocolSuite } from "../../suites.ts";
 import type { GuardIntent, LaunchIntent, TxRequest } from "../../txGuard.ts";
 
 export async function runGuardMatrix(name: string, pick: (suites: typeof import("../../suites.ts")) => ProtocolSuite, lane: number) {
-  const { GuardChain, tokensOf, ME, THIEF, WOKB, ROUTER, USDC, HELD } = await import("./guardChain.ts");
+  const { GuardChain, tokensOf, ME, THIEF, WOKB, ROUTER, USDC, HELD, CHAIN_TIME } = await import("./guardChain.ts");
   const suites = await import("../../suites.ts");
   const { guarded, TxGuardError, pinnedContracts } = await import("../../txGuard.ts");
   const { executeTrade, quoteTrade, computeMinAmountOut, tradeCall } = await import("../../trade.ts");
@@ -41,7 +41,7 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
     const lines: string[] = [];
     const args = { ...base, account: ME, minOut, slippageBps: 100, symbol: row.symbol, quoteDecimals: row.quoteDecimals, ...over };
     await executeTrade({ ...args, walletClient: world.walletClient, onStep: (step) => { if (step.detail) lines.push(step.detail); } });
-    return { lines, minOut, call: tradeCall(args) };
+    return { lines, minOut, call: tradeCall({ ...args, deadline: CHAIN_TIME + 600n }) };
   }
   const refused = (rule: string) => (error: unknown) => {
     assert.ok(error instanceof TxGuardError, String(error));
@@ -140,7 +140,7 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
 
   const swap = (world: World, kind: Kind, side: "buy" | "sell", okb: boolean, over: Record<string, unknown> = {}, intentOver: Record<string, unknown> = {}) => {
     const row = world.tokens[kind];
-    const base = { chainKey: "mainnet" as const, account: ME, token: row.address, factory: row.suite.factory, quote: row.quote, extraTaxBps: row.tax, side, payWithOkb: okb, amountIn: 1_000_000n, minOut: 900n };
+    const base = { chainKey: "mainnet" as const, account: ME, token: row.address, factory: row.suite.factory, quote: row.quote, extraTaxBps: row.tax, side, payWithOkb: okb, amountIn: 1_000_000n, minOut: 900n, deadline: CHAIN_TIME + 600n };
     const { call } = tradeCall({ ...base, ...over });
     const intent = { kind: "trade", side, token: row.address, symbol: row.symbol, quote: row.quote, quoteDecimals: row.quoteDecimals, extraTaxBps: row.tax, payWithOkb: okb, amountIn: 1_000_000n, minOut: 900n, quotedAt: Date.now(), ...intentOver } as GuardIntent;
     return { intent, request: { ...call, account: ME, chain: { id: 196 } } as TxRequest };
@@ -149,6 +149,17 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
     const { intent } = swap(world, "plain", "sell", true);
     return { intent: { kind: "approve", amount, for: intent } as GuardIntent, request: { account: ME, chain: { id: 196 }, address: to ?? world.tokens.plain.address, abi: erc20Abi, functionName: "approve", args: [spender, amount] } as TxRequest };
   };
+  /** The swap inside a router call, with some of its values changed. */
+  const withParams = (request: TxRequest, over: Record<string, unknown>) => {
+    const { functionName, args } = decodeFunctionData({ abi: swapRouterAbi, data: (request.args![1] as Hex[])[0]! });
+    return encodeFunctionData({ abi: swapRouterAbi, functionName, args: [{ ...(args[0] as object), ...over }] } as never) as Hex;
+  };
+  /** The same swap sent straight to the router, the way the site did before trades had a time limit. */
+  const bare = (made: { intent: GuardIntent; request: TxRequest }) => {
+    const { functionName, args } = decodeFunctionData({ abi: swapRouterAbi, data: (made.request.args![1] as Hex[])[0]! });
+    return change(made, { functionName, args });
+  };
+  const OLD_MULTICALL = [{ type: "function", name: "multicall", stateMutability: "payable", inputs: [{ name: "data", type: "bytes[]" }], outputs: [{ type: "bytes[]" }] }] as const;
   type Tamper = (world: World) => { intent: GuardIntent; request: TxRequest };
   const change = (made: { intent: GuardIntent; request: TxRequest }, over: Partial<TxRequest>) => ({ intent: made.intent, request: { ...made.request, ...over } });
   const TAMPERED: [string, string, Tamper][] = [
@@ -173,7 +184,21 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
     ["value", "OKB attached to a sale", (w) => change(swap(w, "tax", "sell", true), { value: 1n })],
     ["min-out", "a minimum of 1", (w) => swap(w, "plain", "buy", true, { minOut: 1n })],
     ["min-out", "a minimum of 1 on a taxed sale", (w) => swap(w, "tax", "sell", true, { minOut: 1n })],
-    ["min-out", "no minimum at all", (w) => { const made = swap(w, "plain", "buy", true, {}, { minOut: 0n }); return change(made, { args: [{ ...(made.request.args![0] as object), amountOutMinimum: 0n }] }); }],
+    ["min-out", "no minimum at all", (w) => { const made = swap(w, "plain", "buy", true, {}, { minOut: 0n }); return change(made, { args: [CHAIN_TIME + 600n, [withParams(made.request, { amountOutMinimum: 0n })]] }); }],
+    ["deadline", "a trade without an end", (w) => swap(w, "plain", "buy", true, { deadline: 2n ** 256n - 1n })],
+    ["deadline", "a time limit longer than the site asks for", (w) => swap(w, "usdc", "sell", false, { deadline: CHAIN_TIME + 901n })],
+    ["deadline", "a time limit that has passed", (w) => swap(w, "plain", "sell", true, { deadline: CHAIN_TIME - 1n })],
+    ["deadline", "a time limit too short to confirm", (w) => swap(w, "btc", "buy", true, { deadline: CHAIN_TIME + 119n })],
+    ["function", "a trade outside the router's time limit", (w) => bare(swap(w, "plain", "buy", true))],
+    ["function", "the router's call without a time limit", (w) => { const made = swap(w, "plain", "sell", true); return change(made, { abi: OLD_MULTICALL, args: [made.request.args![1]] }); }],
+    ["function", "a second swap behind the first", (w) => { const made = swap(w, "plain", "buy", true); const [first] = made.request.args![1] as Hex[]; return change(made, { args: [CHAIN_TIME + 600n, [first, first]] }); }],
+    ["function", "no steps at all", (w) => change(swap(w, "plain", "buy", true), { args: [CHAIN_TIME + 600n, []] })],
+    ["function", "a sale that leaves the OKB in the router", (w) => { const made = swap(w, "plain", "sell", true); return change(made, { args: [CHAIN_TIME + 600n, (made.request.args![1] as Hex[]).slice(0, 1)] }); }],
+    ["function", "a call wrapped once more", (w) => { const made = swap(w, "plain", "buy", true); return change(made, { args: [CHAIN_TIME + 600n, [encodeFunctionData(made.request as never)]] }); }],
+    ["function", "spare bytes behind a step", (w) => { const made = swap(w, "plain", "buy", true); const [first] = made.request.args![1] as Hex[]; return change(made, { args: [CHAIN_TIME + 600n, [`${first}deadbeef` as Hex]] }); }],
+    ["mismatch", "another amount inside the wrapped call", (w) => { const made = swap(w, "plain", "buy", true); return change(made, { args: [CHAIN_TIME + 600n, [withParams(made.request, { amountIn: 999_999n })]] }); }],
+    ["mismatch", "a price limit inside the wrapped call", (w) => { const made = swap(w, "usdc", "buy", false); return change(made, { args: [CHAIN_TIME + 600n, [withParams(made.request, { sqrtPriceLimitX96: 5n })]] }); }],
+    ["mismatch", "another token inside the wrapped call", (w) => { const made = swap(w, "plain", "buy", true); return change(made, { args: [CHAIN_TIME + 600n, [withParams(made.request, { tokenOut: w.tokens.tax.address })]] }); }],
     ["provenance", "a token our factories never launched", (w) => { w.chain.tokens = w.chain.tokens.filter((row) => row !== w.tokens.plain); return swap(w, "plain", "buy", true); }],
     ["provenance", "a payout contract our factory never made", (w) => ({ intent: { kind: "claim-dividends" }, request: { account: ME, chain: { id: 196 }, address: w.tokens.plain.pool, abi: holderDividendPoolAbi, functionName: "claim" } })],
     ["code", "an address with no code", (w) => { w.chain.code.delete(w.tokens.dividends.suite.lpLocker.toLowerCase()); return { intent: { kind: "collect-fees", token: w.tokens.plain.address }, request: { account: ME, chain: { id: 196 }, address: suite.lpLocker, abi: lpLockerAbi, functionName: "collectFeesForToken", args: [w.tokens.plain.address] } }; }],
@@ -212,6 +237,30 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
     // Waiting (no hashes): code only has to be there.
     await send({});
     assert.equal(chain.asked.length, 2);
+  });
+
+  test(`${name}: every trade through the router ends ten minutes after X Layer's own time, whatever this device's clock says`, async (t) => {
+    const real = Date.now;
+    t.after(() => void (Date.now = real));
+    Date.now = () => real() + 86_400_000;
+    for (const [kind, okb] of [["plain", true], ["usdc", false], ["btc", true]] as const) {
+      for (const side of ["buy", "sell"] as const) {
+        const world = start();
+        world.chain.time = CHAIN_TIME + 5_000n;
+        await trade(world, kind, side, okb, side === "sell" ? HELD : 1_000_000n);
+        const { functionName, args } = decodeFunctionData({ abi: swapRouterAbi, data: world.chain.asked.at(-1)!.data });
+        assert.deepEqual([functionName, args[0]], ["multicall", CHAIN_TIME + 5_600n]);
+      }
+    }
+  });
+
+  test(`${name}: a server that lies about the time can't get a trade past the guard`, async () => {
+    const world = start();
+    // The page's own reads go to the server; the time limit is read past it, and checked past it.
+    world.chain.siteLies = (rpc, answer) => (rpc.method === "eth_getBlockByNumber" ? { ...(answer as object), timestamp: "0xffffffff" } : answer);
+    await trade(world, "plain", "buy", true, 1_000_000n);
+    const { args } = decodeFunctionData({ abi: swapRouterAbi, data: world.chain.asked[0]!.data });
+    assert.equal(args[0], CHAIN_TIME + 600n);
   });
 
   // ---- failed reads
@@ -268,7 +317,8 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
     world.chain.siteLies = (rpc, answer) => (rpc.method === "eth_call" && typeof answer === "string" && answer.length === 2 + 64 * 4 ? `0x${(BigInt(answer.slice(0, 66)) / 1000n).toString(16).padStart(64, "0")}${answer.slice(66)}` : answer);
     const bad = await trade(world, "plain", "buy", true, 10n ** 17n);
     assert.ok(bad.minOut < good.minOut / 500n, "the page was fooled");
-    const args = decodeFunctionData({ abi: swapRouterAbi, data: world.chain.asked[0]!.data }).args![0] as { amountOutMinimum: bigint };
+    const [, steps] = decodeFunctionData({ abi: swapRouterAbi, data: world.chain.asked[0]!.data }).args as unknown as [bigint, Hex[]];
+    const args = decodeFunctionData({ abi: swapRouterAbi, data: steps[0]! }).args[0] as { amountOutMinimum: bigint };
     assert.ok(args.amountOutMinimum >= good.minOut, "the wallet was not");
   });
 
@@ -298,9 +348,9 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
     const world = start();
     const { intent, request } = swap(world, "plain", "buy", true);
     const data = encodeFunctionData(request as never);
-    const args = request.args as unknown as Record<string, unknown>[];
+    const steps = request.args![1] as Hex[];
     const sending = guarded({ walletClient: world.walletClient, account: ME }, intent).writeContract({ ...request, dataSuffix: "0xdeadbeef", authorizationList: [{ address: THIEF }], nonce: 7 } as never);
-    args[0]!.recipient = THIEF;
+    steps[0] = withParams(request, { recipient: THIEF });
     await sending;
     const sent = world.chain.asked[0]!;
     assert.equal(sent.data, data);
