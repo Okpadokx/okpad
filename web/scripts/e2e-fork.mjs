@@ -226,8 +226,9 @@ async function runViewport(browser, viewport, label) {
     await assertNoOverflow(page, label + " trade");
     await page.screenshot({ path: path.join(ARTIFACTS, "fork-trade-" + label + ".png"), fullPage: true });
 
-    for (const route of ["/build", "/analytics", "/leaderboard", "/docs"]) {
-      await page.goto(APP + route, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    for (const route of ["/?tab=launch", "/analytics", "/leaderboard", "/docs"]) {
+      const response = await page.goto(APP + route, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      if (!response?.ok()) fail(label + " route failed: " + route + " " + response?.status());
       await page.getByRole("main").waitFor();
       await assertNoOverflow(page, label + " " + route);
     }
