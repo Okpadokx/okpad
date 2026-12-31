@@ -133,7 +133,11 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       </div>
 
       <form onSubmit={handleSubmit} className="mb-4 space-y-2">
+        <label htmlFor="token-comment" className="sr-only">
+          Comment
+        </label>
         <textarea
+          id="token-comment"
           value={body}
           onChange={(e) => setBody(e.target.value)}
           maxLength={MAX_COMMENT_LENGTH}

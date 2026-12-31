@@ -171,7 +171,7 @@ export default function DocsPage() {
     <div data-docs-page="" className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Docs" />
 
-      <main className="mx-auto max-w-6xl px-3 py-7 sm:px-4 sm:py-10">
+      <main id="main" className="mx-auto max-w-6xl px-3 py-7 sm:px-4 sm:py-10">
         <div className="mb-7 border-b border-white/[0.08] pb-7 sm:mb-10 sm:pb-9">
           <h1 className="font-display text-[26px] font-semibold leading-tight tracking-tight text-ink sm:text-[34px]">How {APP_NAME} works</h1>
           <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-mute sm:text-base">
