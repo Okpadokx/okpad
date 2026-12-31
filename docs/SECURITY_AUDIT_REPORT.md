@@ -4,7 +4,7 @@
 
 > **Audit Readiness Report:** For the structured 10-section security review report (with deployment addresses, confirmed vs. potential findings taxonomy, remaining unresolved risks, and prioritized review areas), see [internal reviews](./security/internal-reviews.md).
 
-> **Historical snapshot:** This report describes the superseded V1.4 contracts and their staking-based `HolderDividendPool`. References to staking, `lastStakeBlock`, multi-asset reward tracking, `deployPool` / `ensurePool`, removed tests, source line numbers, and the `contracts/src/` file and line counts are part of that V1.4 snapshot. For V1.5 automatic holder dividends, see [Holder Dividends](./dividends.md) and round 6 of [internal reviews](./security/internal-reviews.md).
+> **Historical snapshot:** This report describes the superseded V1.4 contracts and their staking-based `HolderDividendPool`. References to staking, `lastStakeBlock`, multi-asset reward tracking, `deployPool` / `ensurePool`, removed tests, source line numbers, and the `contracts/src/` file and line counts are part of that V1.4 snapshot. For V1.6 holder rewards, see [Holder Dividends](./dividends.md) and round 6 of [internal reviews](./security/internal-reviews.md).
 
 > **Scope & Transparency Notice:** This is a reproducible internal engineering verification report generated from Foundry test, fuzz, invariant, fork, static-analysis, and source-review runs against `Okpadokx/okpad`. Every command below can be re-run from this repository.
 
