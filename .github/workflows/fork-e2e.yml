@@ -59,7 +59,16 @@ jobs:
           anvil_pid=$!
           npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/next.log" 2>&1 &
           next_pid=$!
-          trap 'kill "$next_pid" "$anvil_pid" 2>/dev/null || true' EXIT
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              grep -iE 'error|warn|failed|timeout' "$RUNNER_TEMP/anvil.log" | tail -n 30 || true
+              tail -n 40 "$RUNNER_TEMP/next.log" || true
+            fi
+            kill "$next_pid" "$anvil_pid" 2>/dev/null || true
+            exit "$status"
+          }
+          trap cleanup EXIT
           for attempt in $(seq 1 90); do
             if cast chain-id --rpc-url "$E2E_RPC_URL" >/dev/null 2>&1 && curl --fail --silent --max-time 10 "$E2E_APP_URL/" >/dev/null; then
               break
