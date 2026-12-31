@@ -1,0 +1,53 @@
+name: Combined UI snapshot check
+
+on:
+  pull_request:
+    branches: [sync/release-main-snapshot]
+    paths:
+      - ".github/workflows/combined-ui-snapshot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  combined:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d4ee9d9f534c64c86576fa4d383f1943345c6471
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check feature merges in the disposable checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          for sha in 331cffbbc44cad47da966b606fc51c1fe6ae5885 371543a9c3b7d92c96cce87c83fa5f19beec9f46 c77ed2638bd77360c15dd11e15aacf139dd9641c 9d7254eca5bc1d3e0374dcf4eaa2b9054fd05280; do
+            git cat-file -e "$sha^{commit}"
+            if git merge --no-commit --no-ff "$sha"; then
+              git -c user.name="CI verification" -c user.email="ci@example.invalid" commit --no-verify -m "Temporary verification merge" || {
+                if git rev-parse -q --verify MERGE_HEAD >/dev/null; then exit 1; fi
+              }
+            else
+              echo "Conflicts while combining $sha"
+              git diff --name-only --diff-filter=U
+              git merge --abort
+              failed=1
+            fi
+          done
+          test "$failed" -eq 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Test combined web
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts
+          node --test test/*.test.mjs lib/__tests__/*.test.ts
+          ./node_modules/.bin/tsc --noEmit
+          npm run build
