@@ -15,3 +15,17 @@ export function dividendWalletAmounts(amount: unknown, balance: unknown): { amou
   const held = typeof balance === "bigint" ? balance : null;
   return amount > 0n || (held !== null && held > 0n) ? { amount, balance: held } : null;
 }
+
+const inFlightClaims = new Map<string, Promise<void>>();
+
+/** Share a pending claim across page instances so it cannot be submitted twice. */
+export function singleDividendClaim(key: string, run: () => Promise<void>): Promise<void> {
+  const normalized = key.toLowerCase();
+  const pending = inFlightClaims.get(normalized);
+  if (pending) return pending;
+  const task = Promise.resolve().then(run).finally(() => {
+    if (inFlightClaims.get(normalized) === task) inFlightClaims.delete(normalized);
+  });
+  inFlightClaims.set(normalized, task);
+  return task;
+}
