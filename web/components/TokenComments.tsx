@@ -189,7 +189,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
               <div className="mb-1 flex items-center justify-between gap-2 text-xs">
                 <Link
                   href={`/profile/${item.author}`}
-                  className="font-mono tabular text-cobalt hover:underline"
+                  className="font-mono tabular text-cobalt underline underline-offset-4"
                 >
                   {shortAddr(item.author)}
                 </Link>

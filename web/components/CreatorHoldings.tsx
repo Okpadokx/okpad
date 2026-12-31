@@ -119,7 +119,7 @@ export function CreatorHoldings({
                     {explorer && data.launchTxHash ? (
                       <>
                         {", "}
-                        <a className="text-cobalt hover:underline" href={explorer + "/tx/" + data.launchTxHash} target="_blank" rel="noopener noreferrer">
+                        <a className="text-cobalt underline underline-offset-4" href={explorer + "/tx/" + data.launchTxHash} target="_blank" rel="noopener noreferrer">
                           launch transaction
                         </a>
                       </>
