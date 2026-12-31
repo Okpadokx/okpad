@@ -150,6 +150,13 @@ async function clickTab(page, name) {
 }
 
 async function connectWallet(page) {
+  // The server renders the button before React attaches its click handler.
+  // Wait for hydration so the first click cannot be lost on a cold build.
+  await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some((button) =>
+    button.textContent?.trim() === "Connect" && Object.keys(button).some((key) =>
+      key.startsWith("__reactProps$") && typeof button[key]?.onClick === "function"
+    )
+  ), { timeout: 60_000 });
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Connect Wallet" });
   await dialog.waitFor();
