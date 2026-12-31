@@ -5,6 +5,7 @@ All notable changes to OKPad are documented in this file.
 ## Unreleased
 
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.
+- **Token page Holders:** a token whose only holder is the pool now shows `0` instead of Unknown.
 
 ## [1.8.0] - 2026-12-29
 

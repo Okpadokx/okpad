@@ -32,6 +32,7 @@ import { tokenFromJson, type TokenSnapshot } from "@/lib/snapshotCodec";
 import type { TradeSide } from "@/lib/tradeChecks";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import type { Timeframe, TokenMarketPayload } from "@/lib/marketData";
+import { shownHolderCount } from "@/lib/marketDataParsers";
 import { flowTradeFromSwap, seenIn24h, type FlowTrade } from "@/lib/tradeFlow";
 
 // These carry the code that talks to wallets and contracts, so they load beside the page, not before it.
@@ -379,7 +380,7 @@ export function TokenView({
                   volume24hUsd={volume24hUsd}
                   txns24h={txns24h}
                   partial24h={partial24h}
-                  holderCount={market && market.holderCount > 0 ? market.holderCount : null}
+                  holderCount={shownHolderCount(market)}
                   holderCountComplete={market?.holderCountComplete ?? false}
                   top10Pct={top10Pct}
                   paysHolders={holderDividends}

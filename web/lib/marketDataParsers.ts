@@ -375,6 +375,18 @@ export function computeTopHolders(
   };
 }
 
+/**
+ * Holder count to show on the token page. Null means the count is not known yet.
+ * Zero is a real count when the scan finished, or when the only wallets found are the pool, locker or burn address.
+ */
+export function shownHolderCount(
+  market: { holderCount: number; holderCountComplete: boolean; holders: readonly unknown[] } | null | undefined,
+): number | null {
+  if (!market) return null;
+  if (market.holderCountComplete || market.holderCount > 0 || market.holders.length > 0) return market.holderCount;
+  return null;
+}
+
 /** True when the scanned block ranges leave no gap between two blocks. */
 export function coversBlocks(ranges: readonly { from: bigint; to: bigint }[], from: bigint, to: bigint): boolean {
   let next = from;

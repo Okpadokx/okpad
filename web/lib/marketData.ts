@@ -550,7 +550,7 @@ export async function readTokenHoldersFull(
         feeRecipient: token.feeRecipient,
         lpLocker: marketSuite(token).lpLocker,
       });
-      return { ...summary, holderCountComplete: complete && summary.holderCount > 0 };
+      return { ...summary, holderCountComplete: complete };
     },
     { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false },
   );
