@@ -380,7 +380,7 @@ async function runViewport(browser, viewport, label) {
   }
   await assertNoOverflow(happyPage, `${label} trade`);
 
-  await clickTab(happyPage, "Earn");
+  await clickTab(happyPage, "Claim");
   await happyPage.getByRole("button", { name: "Collect pool fees" }).click();
   try {
     await happyPage.getByText("Pool fees collected.").waitFor({ timeout: 90_000 });

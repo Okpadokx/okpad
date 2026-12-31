@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import LaunchApp from "@/components/LaunchApp";
-import { isAppTab, tabHref, tabTitle } from "@/lib/appTab";
+import { appTabFromQuery, tabHref, tabTitle } from "@/lib/appTab";
 import { APP_NAME } from "@/lib/config";
 import { getFirstSnapshot } from "@/lib/snapshotCache";
 
@@ -11,12 +11,13 @@ type Props = { searchParams: Promise<{ tab?: string | string[] }> };
 /** Tabs are pages of their own in a bookmark or a shared link, so each has its own title. */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { tab } = await searchParams;
-  if (!isAppTab(tab) || tab === "explore") return {};
-  const title = tabTitle(tab);
+  const resolved = appTabFromQuery(tab);
+  if (!resolved || resolved === "explore") return {};
+  const title = tabTitle(resolved);
   const images = [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: title }];
   return {
     title,
-    openGraph: { title, url: tabHref(tab), siteName: APP_NAME, type: "website", images },
+    openGraph: { title, url: resolved === "earn" ? "/claim" : tabHref(resolved), siteName: APP_NAME, type: "website", images },
     twitter: { card: "summary_large_image", title, images: images.map((i) => i.url) },
   };
 }
@@ -30,5 +31,5 @@ export default async function HomePage({ searchParams }: Props) {
   } catch {
     initialSnapshot = null;
   }
-  return <LaunchApp initialSnapshot={initialSnapshot} initialTab={isAppTab(tab) ? tab : "explore"} />;
+  return <LaunchApp initialSnapshot={initialSnapshot} initialTab={appTabFromQuery(tab) ?? "explore"} />;
 }

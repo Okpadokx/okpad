@@ -114,7 +114,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
   { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
+  { id: "earn", label: "Claim" },
   { id: "burn", label: "Burn" },
 ];
 
@@ -122,7 +122,7 @@ const MOBILE_TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
   { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
+  { id: "earn", label: "Claim" },
 ];
 
 function mergeUsdPrices(base: Record<string, number>, extra: Record<string, number>): Record<string, number> {
@@ -288,6 +288,10 @@ export default function LaunchApp({
 
   useEffect(() => {
     const follow = () => {
+      if (window.location.pathname === "/claim") {
+        setTab("earn");
+        return;
+      }
       if (window.location.pathname === "/") setTab(tabFromSearch(window.location.search));
     };
     follow();

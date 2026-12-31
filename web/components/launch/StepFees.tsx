@@ -10,7 +10,7 @@ import { LinkFields } from "./LinkFields";
 import type { LaunchFormState } from "./useLaunchForm";
 
 const TARGETS: { id: FeeTarget; title: string; text: string }[] = [
-  { id: "self", title: "My wallet", text: "Fees build up for the wallet you launch with. Claim them on the Earn tab." },
+  { id: "self", title: "My wallet", text: "Fees build up for the wallet you launch with. Claim them on the Claim tab." },
   { id: "other", title: "Another wallet", text: "A team, treasury or friend earns and claims them instead." },
   { id: "holders", title: "Token holders", text: "Everyone holding the token gets paid automatically, in rounds. No staking." },
 ];
