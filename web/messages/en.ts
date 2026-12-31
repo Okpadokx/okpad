@@ -1893,6 +1893,8 @@ export const en = {
     line77: " (opens in a new tab)",
   },
   examplesCurrent: {
+    earlierTradeWaiting: "An earlier trade was sent. Waiting for X Layer to confirm.",
+    earlierTradeConfirmed: "Your earlier trade was confirmed.",
     marketServiceUnavailable: "Market service unavailable. Showing recent on-chain trades.",
     line0: "Community coin",
     line1: "Holder payouts",

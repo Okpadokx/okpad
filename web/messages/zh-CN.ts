@@ -1895,6 +1895,8 @@ export const zhCN: Messages = {
     line77: "（在新标签页中打开）",
   },
   examplesCurrent: {
+    earlierTradeWaiting: "之前的交易已发送，正在等待 X Layer 确认。",
+    earlierTradeConfirmed: "之前的交易已确认。",
     marketServiceUnavailable: "市场服务暂不可用。正在显示最近的链上交易。",
     line0: "社区代币",
     line1: "持有者奖励",
