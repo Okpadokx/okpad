@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  OWNABLE, ZERO, inspectAll, isTwoStepTarget, readOwner, readPendingOwner, readThreshold,
+  OWNABLE, ZERO, inspectAll, isTwoStepTarget, planOwnershipTransfers, readOwner, readPendingOwner, readThreshold,
 } from "../v16/safe-ownership.mjs";
 
 const address = "0x" + "12".repeat(20);
@@ -65,4 +65,26 @@ test("ABI reads reject malformed words and accept generated addresses and uints"
   for (const bad of [null, "0x", "0x1", "0x" + "g".repeat(64)]) {
     await assert.rejects(readThreshold(async () => bad, address), /invalid uint/);
   }
+});
+
+test("ownership planning validates every target before allowing any transfer", () => {
+  const owner = "0x" + "11".repeat(20);
+  const safe = "0x" + "22".repeat(20);
+  const other = "0x" + "33".repeat(20);
+  const row = (overrides = {}) => ({
+    version: "1.6", name: "FeeRouter", address, owner, pending: ZERO, twoStep: true, ...overrides,
+  });
+
+  assert.deepEqual(
+    planOwnershipTransfers([
+      row(), row({ pending: safe }), row({ owner: safe }), row({ owner: safe, pending: safe }),
+      row({ version: "1.5", twoStep: false, pending: null }),
+    ], owner, safe).map((r) => r.action),
+    ["transfer", "accept", "skip", "accept", "transfer"],
+  );
+  // An unexpected owner or pending owner in any later row blocks the entire plan.
+  assert.throws(() => planOwnershipTransfers([row(), row({ owner: other, pending: safe })], owner, safe), /owner is/);
+  assert.throws(() => planOwnershipTransfers([row(), row({ pending: other })], owner, safe), /pending owner/);
+  assert.throws(() => planOwnershipTransfers([row({ owner: safe, pending: other })], owner, safe), /pending owner/);
+  assert.throws(() => planOwnershipTransfers([row({ pending: null })], owner, safe), /not an address/);
 });
