@@ -1,0 +1,57 @@
+name: V1.6 deployed code hashes
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - ".github/workflows/v16-code-hashes.yml"
+      - "deployments/xlayer-196-v1-6.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code-hashes:
+    name: Read V1.6 code on X Layer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf
+        with:
+          version: v1.10.1
+      - name: Read and hash deployed bytecode
+        shell: bash
+        run: |
+          set -euo pipefail
+          rpc=""
+          for candidate in https://rpc.xlayer.tech https://xlayerrpc.okx.com; do
+            if test "$(timeout 30s cast chain-id --rpc-url "$candidate" 2>/dev/null || true)" = 196; then
+              rpc="$candidate"
+              break
+            fi
+          done
+          test -n "$rpc"
+          block="$(timeout 60s cast block-number --rpc-url "$rpc")"
+          [[ "$block" =~ ^[0-9]+$ ]]
+          manifest=deployments/xlayer-196-v1-6.json
+          test "$(jq '.chainId' "$manifest")" = 196
+          test "$(jq '.contracts | length' "$manifest")" = 7
+          {
+            echo "## V1.6 deployed code hashes"
+            echo "Read-only X Layer chain 196, block \`$block\`, RPC \`$rpc\`."
+            echo ""
+            echo "| Contract | Address | Keccak256 |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS=$'\t' read -r name address; do
+            [[ "$address" =~ ^0x[0-9a-fA-F]{40}$ ]]
+            code="$(timeout 60s cast code "$address" --block "$block" --rpc-url "$rpc")"
+            [[ "$code" =~ ^0x[0-9a-fA-F]+$ ]]
+            hash="$(cast keccak "$code")"
+            echo "$name $address $hash"
+            echo "| $name | $address | $hash |" >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.contracts | to_entries[] | [.key, .value] | @tsv' "$manifest")
