@@ -1,5 +1,5 @@
 import LaunchApp from "@/components/LaunchApp";
-import { isAppTab } from "@/lib/appTab";
+import { appTabFromQuery } from "@/lib/appTab";
 import { getFirstSnapshot } from "@/lib/snapshotCache";
 
 export const dynamic = "force-dynamic";
@@ -13,5 +13,5 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   } catch {
     initialSnapshot = null;
   }
-  return <LaunchApp initialSnapshot={initialSnapshot} initialTab={isAppTab(tab) ? tab : "explore"} />;
+  return <LaunchApp initialSnapshot={initialSnapshot} initialTab={appTabFromQuery(tab) ?? "explore"} />;
 }

@@ -258,7 +258,7 @@ export default function DocsPage() {
               </P>
               <Sub title="Getting paid">
                 <p>
-                  Fees build up in the pool until someone collects them. On the Earn tab, press Collect pool fees, then Claim creator fees. Each one
+                  Fees build up in the pool until someone collects them. On the Claim tab, press Collect pool fees, then Claim creator fees. Each one
                   is a transaction. OKB pairs pay in OKB. Other pairs pay in the coin the token is paired with.
                 </p>
                 <p>
