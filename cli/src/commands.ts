@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { formatUnits, getAddress, isAddress, type Hex } from "viem";
 import {
   LAUNCH_FEE_WEI,
@@ -12,6 +13,7 @@ import {
   directLaunchFactoryAbi,
   encodeLaunchQuotedCall,
   feeRouterAbi,
+  getParkedReleaseStream,
   holderDividendFactoryAbi,
   holderDividendPoolAbi,
   lpLockerAbi,
@@ -20,7 +22,12 @@ import {
   quoteBySymbol,
   quoteCategory,
   validateV2LaunchConfig,
+  findTokenSuite,
+  suiteForToken,
+  legacySuites,
+  type ProtocolSuite,
   type Address,
+  type ParkedReleaseStream,
   type V2LaunchConfig,
 } from "@okpad/sdk";
 import { connectReadOnly, factoryQuoteAbi, positionManagerOwnerAbi, type RpcSession } from "./chain.js";
@@ -183,24 +190,25 @@ interface TokenInfoStruct {
   quoteDecimals: number;
 }
 
-async function readTokenDetail(session: RpcSession, token: Address) {
+async function readTokenDetail(session: RpcSession, token: Address, suite?: ProtocolSuite) {
   const { client } = session;
+  const tokenSuite = suite ?? (await suiteForToken(token, client));
   const info = (await client.readContract({
-    address: A.DirectLaunchFactory,
+    address: tokenSuite.factory,
     abi: directLaunchFactoryAbi,
     functionName: "getTokenInfo",
     args: [token],
   })) as TokenInfoStruct;
   const [lockerPositionId, predictedPool, deployedPool] = await Promise.all([
-    client.readContract({ address: A.LpLocker, abi: lpLockerAbi, functionName: "positionOf", args: [token] }),
+    client.readContract({ address: tokenSuite.lpLocker, abi: lpLockerAbi, functionName: "positionOf", args: [token] }),
     client.readContract({
-      address: A.HolderDividendFactory,
+      address: tokenSuite.dividendFactory,
       abi: holderDividendFactoryAbi,
       functionName: "predictPool",
       args: [token],
     }),
     client.readContract({
-      address: A.HolderDividendFactory,
+      address: tokenSuite.dividendFactory,
       abi: holderDividendFactoryAbi,
       functionName: "poolOf",
       args: [token],
@@ -216,10 +224,11 @@ async function readTokenDetail(session: RpcSession, token: Address) {
           args: [info.positionId],
         });
   const lpLocked =
-    info.positionId !== 0n && lockerPositionId === info.positionId && same(lpNftOwner, A.LpLocker);
+    info.positionId !== 0n && lockerPositionId === info.positionId && same(lpNftOwner, tokenSuite.lpLocker);
   const quote = quoteByAddress(info.quote);
   const dividendsEnabled = same(info.feeRecipient, predictedPool);
   return {
+    suite: tokenSuite,
     info,
     lockerPositionId,
     lpNftOwner,
@@ -235,23 +244,50 @@ export async function cmdTokens(flags: Flags, opts: GlobalOptions): Promise<Comm
   const limit = flags.limit === undefined ? undefined : parseIntFlag(flags.limit, "--limit");
   const session = await connectReadOnly(opts.rpc);
   const { client } = session;
-  const total = await client.readContract({
-    address: A.DirectLaunchFactory,
-    abi: directLaunchFactoryAbi,
-    functionName: "tokenCount",
-  });
-  const n = Number(total);
-  const take = limit === undefined ? n : Math.min(limit, n);
-  // Newest first.
-  const indices = Array.from({ length: take }, (_, k) => n - 1 - k);
-  const addresses = await Promise.all(
-    indices.map((i) =>
-      client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "tokenAt", args: [BigInt(i)] }),
-    ),
+  // Current suite first, then earlier suites, so tokens launched before a suite switch stay listed.
+  const suites: ProtocolSuite[] = [
+    {
+      label: "current",
+      legacy: false,
+      factory: A.DirectLaunchFactory,
+      feeRouter: A.FeeRouter,
+      lpLocker: A.LpLocker,
+      taxRouter: A.TaxRouter,
+      dividendFactory: A.HolderDividendFactory,
+      deployBlock: A.deployBlock,
+    },
+    ...legacySuites(),
+  ];
+  const counts = await Promise.all(
+    suites.map((suite) => client.readContract({ address: suite.factory, abi: directLaunchFactoryAbi, functionName: "tokenCount" })),
   );
-  const details = await Promise.all(addresses.map((t) => readTokenDetail(session, t)));
-  const tokens = details.map((d, k) => ({
-    index: indices[k],
+  // --limit counts over all suites and is applied before any token is read, so a short list stays quick.
+  let left = limit ?? Infinity;
+  const takes = counts.map((count) => {
+    const take = Math.min(Number(count), left);
+    left -= take;
+    return take;
+  });
+  const perSuite = await Promise.all(
+    suites.map(async (suite, s) => {
+      const n = Number(counts[s]!);
+      // Newest first within the suite.
+      const indices = Array.from({ length: takes[s]! }, (_, k) => n - 1 - k);
+      const addresses = await Promise.all(
+        indices.map((i) =>
+          client.readContract({ address: suite.factory, abi: directLaunchFactoryAbi, functionName: "tokenAt", args: [BigInt(i)] }),
+        ),
+      );
+      const details = await Promise.all(addresses.map((t) => readTokenDetail(session, t, suite)));
+      return { suite, rows: details.map((d, k) => ({ index: indices[k]!, d })) };
+    }),
+  );
+  const total = counts.reduce((sum, count) => sum + count, 0n);
+  const shown = perSuite.flatMap((s) => s.rows);
+  const details = shown.map((row) => row.d);
+  const tokens = shown.map(({ index, d }) => ({
+    index,
+    suite: d.suite.label,
     token: d.info.token,
     name: d.info.name,
     symbol: d.info.symbol,
@@ -301,12 +337,8 @@ export async function cmdTokens(flags: Flags, opts: GlobalOptions): Promise<Comm
 export async function cmdToken(positional: string | undefined, opts: GlobalOptions): Promise<CommandResult> {
   const token = requireAddress(positional, "token address");
   const session = await connectReadOnly(opts.rpc);
-  const isLaunch = await session.client.readContract({
-    address: A.DirectLaunchFactory,
-    abi: directLaunchFactoryAbi,
-    functionName: "isLaunchToken",
-    args: [token],
-  });
+  const launchSuite = await findTokenSuite(token, session.client);
+  const isLaunch = launchSuite !== null;
   if (!isLaunch) {
     return {
       data: { chainId: XLAYER_MAINNET_CHAIN_ID, rpcUrl: session.rpcUrl, blockNumber: session.blockNumber, token, isLaunchToken: false },
@@ -314,7 +346,7 @@ export async function cmdToken(positional: string | undefined, opts: GlobalOptio
       exitCode: 1,
     };
   }
-  const d = await readTokenDetail(session, token);
+  const d = await readTokenDetail(session, token, launchSuite ?? undefined);
   const i = d.info;
   const data = {
     chainId: XLAYER_MAINNET_CHAIN_ID,
@@ -334,8 +366,10 @@ export async function cmdToken(positional: string | undefined, opts: GlobalOptio
       tokenIsToken0: i.tokenIsToken0,
       positionId: i.positionId,
     },
+    suite: d.suite.label,
+    launchFactory: d.suite.factory,
     lpLock: {
-      locker: A.LpLocker,
+      locker: d.suite.lpLocker,
       lockerPositionId: d.lockerPositionId,
       lpNftOwner: d.lpNftOwner,
       locked: d.lpLocked,
@@ -372,7 +406,7 @@ export async function cmdToken(positional: string | undefined, opts: GlobalOptio
       ["Metadata URI", i.metadataURI || "(none)"],
       ["Pool", `${i.pool} (token is token${i.tokenIsToken0 ? "0" : "1"})`],
       ["LP NFT id", i.positionId.toString()],
-      ["LP locked", `${d.lpLocked ? "yes" : "no"} (LpLocker ${A.LpLocker} holds position ${d.lockerPositionId}; NFT owner ${d.lpNftOwner ?? "n/a"})`],
+      ["LP locked", `${d.lpLocked ? "yes" : "no"} (LpLocker ${d.suite.lpLocker} holds position ${d.lockerPositionId}; NFT owner ${d.lpNftOwner ?? "n/a"})`],
       ["Quote", `${d.quote?.symbol ?? "(unknown)"} ${i.quote} (${i.quoteDecimals} decimals)`],
       ["Extra tax", `${i.extraTaxBps} bps (${i.extraTaxBps / 100}%) on buys and sells`],
       ["Starting MC", `${fmtUnits(i.startingMc, i.quoteDecimals)} ${d.quote?.symbol ?? "quote"}`],
@@ -533,15 +567,18 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
   const token = requireAddress(positional, "token address");
   const session = await connectReadOnly(opts.rpc);
   const { client } = session;
-  const hdf = A.HolderDividendFactory;
+  // Pools of tokens from an earlier suite live on that suite's dividend factory and FeeRouter.
+  const tokenSuite = await suiteForToken(token, client);
+  const hdf = tokenSuite.dividendFactory;
+  const suiteFeeRouter = tokenSuite.feeRouter;
   const [isLaunch, predictedPool, deployedPool, poolCount] = await Promise.all([
-    client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "isLaunchToken", args: [token] }),
+    client.readContract({ address: tokenSuite.factory, abi: directLaunchFactoryAbi, functionName: "isLaunchToken", args: [token] }),
     client.readContract({ address: hdf, abi: holderDividendFactoryAbi, functionName: "predictPool", args: [token] }),
     client.readContract({ address: hdf, abi: holderDividendFactoryAbi, functionName: "poolOf", args: [token] }),
     client.readContract({ address: hdf, abi: holderDividendFactoryAbi, functionName: "poolCount" }),
   ]);
   const feeRecipient = isLaunch
-    ? await client.readContract({ address: A.DirectLaunchFactory, abi: directLaunchFactoryAbi, functionName: "feeRecipientOf", args: [token] })
+    ? await client.readContract({ address: tokenSuite.factory, abi: directLaunchFactoryAbi, functionName: "feeRecipientOf", args: [token] })
     : null;
   const deployed = !same(deployedPool, ZERO_ADDRESS);
   let poolState: {
@@ -558,6 +595,7 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
     roundsPaid: bigint | null;
     earliestClose: bigint | null;
     lastRoundClosedAt: bigint | null;
+    parkedStream: ParkedReleaseStream | null;
   } | null = null;
   if (deployed) {
     const [launchToken, rewardAsset, totalEligibleSupply, stream, roundsPaid, curRound, minRoundReward] = await Promise.all([
@@ -576,9 +614,9 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
         .catch(() => 0n),
     ]);
     const uncollectedFeeRouter = await (rewardAsset === ZERO_ADDRESS
-      ? client.readContract({ address: A.FeeRouter, abi: feeRouterAbi, functionName: "creatorFees", args: [deployedPool] })
+      ? client.readContract({ address: suiteFeeRouter, abi: feeRouterAbi, functionName: "creatorFees", args: [deployedPool] })
       : client.readContract({
-          address: A.FeeRouter,
+          address: suiteFeeRouter,
           abi: feeRouterAbi,
           functionName: "creatorFeesQuote",
           args: [deployedPool, rewardAsset],
@@ -591,6 +629,7 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
             .catch(() => null)
         : null;
     const undistributed = curRound ? curRound[4] : stream[6];
+    const parkedStream = await getParkedReleaseStream(deployedPool, { client });
     poolState = {
       launchToken,
       rewardAsset,
@@ -598,13 +637,15 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
       lastRoundAmount: lastRoundSnapshot ? lastRoundSnapshot[5] : curRound ? curRound[5] : stream[2],
       undistributed,
       uncollectedFeeRouter,
-      waitingForNextRound: undistributed + uncollectedFeeRouter,
+      // V1.6: include the part of the parked-release stream that has vested since the last syncRewards().
+      waitingForNextRound: undistributed + uncollectedFeeRouter + (parkedStream?.vestedNotSynced ?? 0n),
       minRoundReward,
       totalReceived: stream[7],
       totalClaimed: stream[8],
       roundsPaid,
       earliestClose: curRound ? BigInt(curRound[2]) : BigInt(stream[5]),
       lastRoundClosedAt: lastRoundSnapshot ? BigInt(lastRoundSnapshot[3]) : curRound ? BigInt(curRound[6]) : null,
+      parkedStream,
     };
   }
   const enabled = feeRecipient !== null && same(feeRecipient, predictedPool);
@@ -648,6 +689,20 @@ export async function cmdDividends(positional: string | undefined, opts: GlobalO
                   ? ` (${fmtUnits(poolState.undistributed, 18)} in pool + ${fmtUnits(poolState.uncollectedFeeRouter, 18)} in FeeRouter)`
                   : ""),
             ],
+            ...(poolState.parkedStream && poolState.parkedStream.active
+              ? ([
+                  [
+                    "Streaming over 24h",
+                    fmtUnits(poolState.parkedStream.remaining + poolState.parkedStream.pendingNotification, 18) +
+                      (poolState.parkedStream.remaining > 0n
+                        ? " (" + fmtStreamRemaining(poolState.parkedStream.secondsRemaining) + " left in the current stream)"
+                        : "") +
+                      (poolState.parkedStream.pendingNotification > 0n
+                        ? " (" + fmtUnits(poolState.parkedStream.pendingNotification, 18) + " starts streaming at the next fee sync)"
+                        : ""),
+                  ],
+                ] as [string, string][])
+              : []),
             ["Min round reward", fmtUnits(poolState.minRoundReward, 18)],
             ["Fee collection", "pool.syncRewards() only (gas >= 2,000,000; only the pool may collect LP fees on dividend tokens)"],
             ["Received by pool", fmtUnits(poolState.totalReceived, 18)],
@@ -807,7 +862,8 @@ export async function cmdLaunch(flags: Flags, opts: GlobalOptions): Promise<Comm
   const presetNum = parseIntFlag(flags.preset, "--preset", 0);
   if (presetNum < 0 || presetNum > 2) throw new CliError("--preset must be 0, 1, or 2");
   const preset = presetNum as 0 | 1 | 2;
-  const saltRaw = stringFlag(flags, "salt") ?? `0x${"00".repeat(32)}`;
+  // A guessable salt lets someone create the pool first and make the launch revert, so the default is random.
+  const saltRaw = stringFlag(flags, "salt") ?? `0x${randomBytes(32).toString("hex")}`;
   if (!/^0x[0-9a-fA-F]{64}$/.test(saltRaw)) throw new CliError("--salt must be a 0x-prefixed 32-byte hex value");
   const salt = saltRaw as Hex;
   const quote = resolveQuote(stringFlag(flags, "quote"));
@@ -969,4 +1025,11 @@ const predictTokenAbi = [
   },
 ] as const;
 
-
+function fmtStreamRemaining(seconds: bigint): string {
+  const total = seconds > 0n ? Number(seconds) : 0;
+  if (total <= 0) return "under a minute";
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (hours === 0) return mins === 0 ? "under a minute" : mins + "m";
+  return mins > 0 ? hours + "h " + mins + "m" : hours + "h";
+}

@@ -1,11 +1,22 @@
 import { isAddress } from "viem";
 import { parseQuoteUnits } from "./format.ts";
-import { sanitizeLaunchText, sanitizeText, sanitizeUrl } from "./metadata.ts";
+import {
+  encodeMetadata,
+  sanitizeLaunchText,
+  sanitizeText,
+  sanitizeUrl,
+  tryNormalizeTelegramLink,
+  tryNormalizeWebsite,
+  tryNormalizeXLink,
+} from "./metadata.ts";
 
 /**
  * Plain-language form validation and error text for the launch form and the
  * other wallet actions. Pure functions so they can be unit tested without a browser.
  */
+
+/** The launch contract refuses metadata longer than this many bytes. */
+export const MAX_METADATA_BYTES = 2048;
 
 export type LaunchField =
   | "name"
@@ -22,15 +33,15 @@ export type LaunchFieldErrors = Partial<Record<LaunchField, string>>;
 
 /** Order the fields appear on the form, so the first problem is the topmost one. */
 export const LAUNCH_FIELD_ORDER: readonly LaunchField[] = [
+  "image",
   "name",
   "symbol",
-  "image",
   "description",
+  "devBuy",
+  "feeRecipient",
   "twitter",
   "telegram",
   "website",
-  "feeRecipient",
-  "devBuy",
 ];
 
 export type LaunchFormInput = {
@@ -43,6 +54,8 @@ export type LaunchFormInput = {
   website: string;
   feeRecipient: string;
   holderDividends: boolean;
+  /** Set when "Another wallet" is chosen, so a blank address is an error instead of meaning "my wallet". */
+  feeRecipientRequired?: boolean;
   devBuy: string;
   quote: { kind: string; symbol: string; decimals: number };
 };
@@ -86,19 +99,30 @@ export function validateLaunchForm(input: LaunchFormInput): LaunchFieldErrors {
     if (problem) errors.symbol = problem;
   }
 
-  const image = urlProblem(input.image, "Artwork URL");
+  const image = urlProblem(input.image, "Image link");
   if (image) errors.image = image;
 
   const description = textProblem(input.description, 500, "Description");
   if (description) errors.description = description;
 
-  const twitter = urlProblem(input.twitter, "X profile URL");
-  if (twitter) errors.twitter = twitter;
-  const telegram = urlProblem(input.telegram, "Telegram link");
-  if (telegram) errors.telegram = telegram;
-  const website = urlProblem(input.website, "Website");
-  if (website) errors.website = website;
+  if (input.twitter.trim() && tryNormalizeXLink(input.twitter) === null) {
+    errors.twitter = "Enter an X link, like x.com/yourname, a post or community link, or @yourname.";
+  }
+  if (input.telegram.trim() && tryNormalizeTelegramLink(input.telegram) === null) {
+    errors.telegram = "Enter a Telegram link, like t.me/yourname, or @yourname.";
+  }
+  if (input.website.trim() && tryNormalizeWebsite(input.website) === null) {
+    errors.website = "Enter a website, like example.com.";
+  }
 
+  if (!errors.image && !errors.description && !errors.twitter && !errors.telegram && !errors.website) {
+    const size = new TextEncoder().encode(encodeMetadata(input)).length;
+    if (size > MAX_METADATA_BYTES) errors.description = "The description and links are too long to store together. Shorten the description.";
+  }
+
+  if (!input.holderDividends && input.feeRecipientRequired && !input.feeRecipient.trim()) {
+    errors.feeRecipient = "Enter the wallet address that should earn the creator fees, or choose My wallet.";
+  }
   if (!input.holderDividends && input.feeRecipient.trim() && !isAddress(input.feeRecipient.trim())) {
     errors.feeRecipient = "Enter a wallet address starting with 0x, or leave this blank to use your own wallet.";
   }
@@ -114,7 +138,9 @@ export function validateLaunchForm(input: LaunchFormInput): LaunchFieldErrors {
       const places = input.quote.kind === "okb" ? 18 : input.quote.decimals;
       errors.devBuy = /decimal/i.test(message)
         ? input.quote.symbol + " amounts can have at most " + places + " decimal places."
-        : "Enter the initial buy as a number in " + input.quote.symbol + ", for example 0.1, or leave it blank.";
+        : buy.includes(",")
+          ? "Write the initial buy without a comma, for example 1000 or 0.5."
+          : "Enter the initial buy as a number in " + input.quote.symbol + ", for example 0.1, or leave it blank.";
     }
   }
 
@@ -132,8 +158,24 @@ export function countLaunchErrors(errors: LaunchFieldErrors): number {
   return LAUNCH_FIELD_ORDER.filter((field) => Boolean(errors[field])).length;
 }
 
+/** In the error when the wallet replaced or cancelled the transaction after it was sent. */
+export const REPLACED_CODE = "TX_REPLACED";
+export const REPLACED_MESSAGE = "The transaction was cancelled or replaced in your wallet, so it didn't go through. You can try again.";
+
+export function isReplacedError(err: unknown): boolean {
+  return err instanceof Error && err.message.includes(REPLACED_CODE);
+}
+
+/** True when lib/txGuard.ts stopped a request before the wallet opened. */
+export function isGuardRefusal(err: unknown): err is Error {
+  return err instanceof Error && err.name === "TxGuardError";
+}
+
 /** Turns raw wallet, RPC and contract errors into one plain sentence that says what to do. */
 export function plainActionError(err: unknown, fallback: string, quoteSymbol = ""): string {
+  // The transaction guard already says what happened in plain words (lib/txGuard.ts).
+  if (isGuardRefusal(err)) return err.message;
+  if (isReplacedError(err)) return REPLACED_MESSAGE;
   const code = typeof err === "object" && err && "code" in err ? Number((err as { code?: number }).code) : undefined;
   const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
   const details =

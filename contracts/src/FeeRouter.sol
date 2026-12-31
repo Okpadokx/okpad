@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -12,34 +13,82 @@ import {LaunchMath} from "./libraries/LaunchMath.sol";
 
 /// @title FeeRouter
 /// @notice Splits collected launch fees 70% creator / 10% platform treasury / 20% buyback and burn.
-contract FeeRouter is Ownable, ReentrancyGuard {
+contract FeeRouter is Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
+    /// @notice Nominal creator share of launch fees, 7000 bps (70%). The creator also receives rounding dust.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant CREATOR_BPS = 7000;
+    /// @notice Platform treasury share of launch fees, 1000 bps (10%).
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant TREASURY_BPS = 1000;
+    /// @notice Buyback and burn share of launch fees, 2000 bps (20%).
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant BUYBACK_BPS = 2000;
+    /// @notice Basis point denominator, 10000, representing 100%.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant BPS_DENOMINATOR = 10_000;
+    /// @notice Uniswap V3 fee tier of the main token buyback pool, 10000 (1%).
+    /// @dev Anyone can call. Never reverts.
     uint24 public constant POOL_FEE = 10_000;
+    /// @notice Denominator for Uniswap V3 pool fees, 1000000.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant POOL_FEE_DENOMINATOR = 1_000_000;
+    /// @notice Address that receives tokens bought back, 0x000000000000000000000000000000000000dEaD.
+    /// @dev Anyone can call. Never reverts.
     address public constant BURN_ADDRESS = 0x000000000000000000000000000000000000dEaD;
 
     // Hard bounds for owner-adjustable automatic buyback parameters.
+    /// @notice Shortest configurable buyback cooldown, 1 minute.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant MIN_COOLDOWN_BOUND = 1 minutes;
+    /// @notice Longest configurable buyback cooldown, 1 day.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant MAX_COOLDOWN_BOUND = 1 days;
+    /// @notice Shortest configurable buyback pacing window, 1 hour.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant MIN_PACING_WINDOW_BOUND = 1 hours;
+    /// @notice Longest configurable buyback pacing window, 30 days.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant MAX_PACING_WINDOW_BOUND = 30 days;
+    /// @notice Lowest configurable minimum buyback amount, 0.001 OKB.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant MIN_BUYBACK_OKB_FLOOR = 0.001 ether;
+    /// @notice Highest configurable maximum buyback amount, 500 OKB.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant MAX_BUYBACK_OKB_CEILING = 500 ether;
+    /// @notice Highest configurable caller reward, 0.01 OKB.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant MAX_CALLER_REWARD_OKB_BOUND = 0.01 ether;
+    /// @notice Highest configurable caller reward share, 200 bps (2%).
+    /// @dev Anyone can call. Never reverts.
     uint16 public constant MAX_CALLER_REWARD_BPS_BOUND = 200; // 2.00% max share of executed buy
+    /// @notice Shortest configurable minimum TWAP window, 5 minutes.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant MIN_TWAP_WINDOW_BOUND = 5 minutes;
+    /// @notice Longest configurable target TWAP window, 2 hours.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant MAX_TWAP_WINDOW_BOUND = 2 hours;
+    /// @notice Short TWAP window used alongside the configured TWAP, 3 minutes.
+    /// @dev Anyone can call. Never reverts.
     uint32 public constant SHORT_TWAP_WINDOW = 3 minutes;
+    /// @notice Lowest configurable price deviation for main token buybacks, 100 bps (1%).
+    /// @dev Anyone can call. Never reverts.
     uint16 public constant MIN_DEVIATION_BPS_BOUND = 100; // 1.00% for mainToken 1%-fee pool
+    /// @notice Lowest configurable price deviation for quote conversion routes, 25 bps (0.25%).
+    /// @dev Anyone can call. Never reverts.
     uint16 public constant MIN_ROUTE_DEVIATION_BPS_BOUND = 25; // 0.25% floor for per-route quote pools
+    /// @notice Highest configurable price deviation for buybacks and quote conversions, 1000 bps (10%).
+    /// @dev Anyone can call. Never reverts.
     uint16 public constant MAX_DEVIATION_BPS_BOUND = 1000; // 10.00%
+    /// @notice Default price observation capacity requested when configuring pools, 600 observations.
+    /// @dev Anyone can call. Never reverts.
     uint16 public constant DEFAULT_ORACLE_CARDINALITY = 600; // 10m at 1s/block (~13M gas, wallet-friendly)
+    /// @notice Suggested price observation capacity for fuller main pool history, 2000 observations.
+    /// @dev Anyone can call. Never reverts.
     uint16 public constant TARGET_ORACLE_CARDINALITY = 2000; // 33.3m at 1s/block (full 30m TWAP coverage)
+    /// @notice Delay between proposing and executing a quote conversion route, 48 hours.
+    /// @dev Anyone can call. Never reverts.
     uint64 public constant QUOTE_ROUTE_DELAY = 48 hours;
 
     uint160 internal constant MIN_SQRT_RATIO = 4295128739;
@@ -65,54 +114,135 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         uint256 maxQuoteAmount;
     }
 
+    /// @notice Immutable recipient of all platform treasury fees.
+    /// @dev Anyone can call. Never reverts.
     address public immutable platformTreasury;
+    /// @notice Wrapped OKB contract used for buybacks and quote conversions.
+    /// @dev Anyone can call. Never reverts.
     address public immutable wokb;
+    /// @notice SwapRouter02 contract used to execute buybacks and quote conversions.
+    /// @dev Anyone can call. Never reverts.
     ISwapRouter02 public immutable swapRouter;
+    /// @notice Uniswap V3 factory used to look up trading pools.
+    /// @dev Anyone can call. Never reverts.
     IUniswapV3Factory public immutable v3Factory;
 
+    /// @notice Launch factory that identifies launch tokens and their fee recipients and quote assets.
+    /// @dev Anyone can call. Never reverts.
     IDirectLaunchFactory public factory;
+    /// @notice Liquidity locker authorized to submit fees.
+    /// @dev Anyone can call. Never reverts.
     address public locker;
+    /// @notice Tax router authorized to submit fees, or zero if not yet set.
+    /// @dev Anyone can call. Never reverts.
     address public taxRouter;
+    /// @notice Whether the launch factory and liquidity locker have been permanently set.
+    /// @dev Anyone can call. Never reverts.
     bool public wiringLocked;
+    /// @notice Whether the tax router has been permanently set.
+    /// @dev Anyone can call. Never reverts.
     bool public taxRouterLocked;
 
+    /// @notice Token bought and burned by automatic buybacks.
+    /// @dev Anyone can call. Never reverts.
     address public mainToken;
+    /// @notice Whether the main token has been permanently selected.
+    /// @dev Anyone can call. Never reverts.
     bool public mainTokenLocked;
 
     // Owner-adjustable automatic buyback parameters (bounded by the constants above).
+    /// @notice Minimum seconds between buybacks, and between conversions of the same quote token.
+    /// @dev Anyone can call. Never reverts.
     uint32 public buybackCooldown = 15 minutes;
+    /// @notice Length in seconds of the period over which buyback and conversion funds are paced.
+    /// @dev Anyone can call. Never reverts.
     uint32 public buybackPacingWindow = 5 days;
+    /// @notice Minimum pending OKB needed for a buyback and the lower bound on a buyback clip.
+    /// @dev Anyone can call. Never reverts.
     uint256 public minBuybackOkb = 0.05 ether;
+    /// @notice Maximum OKB allocated to a single buyback, including the caller reward.
+    /// @dev Anyone can call. Never reverts.
     uint256 public maxBuybackOkb = 25 ether;
+    /// @notice Maximum flat OKB reward paid to a buyback or conversion caller, also limited by
+    ///         buybackCallerRewardMaxBps.
+    /// @dev Anyone can call. Never reverts.
     uint256 public buybackCallerReward = 0.00005 ether;
+    /// @notice Maximum caller reward as basis points of the executed amount.
+    /// @dev Anyone can call. Never reverts.
     uint16 public buybackCallerRewardMaxBps = 50; // 0.50% cap of executed buy
+    /// @notice Target long TWAP window in seconds.
+    /// @dev Anyone can call. Never reverts.
     uint32 public buybackTwapWindow = 30 minutes;
+    /// @notice Minimum seconds of pool price history required before a buyback or conversion.
+    /// @dev Anyone can call. Never reverts.
     uint32 public buybackMinTwapWindow = 5 minutes;
+    /// @notice Maximum allowed price deviation from TWAP for main token buybacks, in basis points.
+    /// @dev Anyone can call. Never reverts.
     uint16 public buybackMaxDeviationBps = 300; // 3.00% from TWAP
+    /// @notice Timestamp of the last successful buyback, or zero if none.
+    /// @dev Anyone can call. Never reverts.
     uint64 public lastBuybackTime;
 
     // Linear 5-day epoch pacing state for pendingBuybackOKB.
+    /// @notice Timestamp when the current buyback pacing epoch started.
+    /// @dev Anyone can call. Never reverts.
     uint64 public buybackEpochStart;
+    /// @notice OKB budget used to size buybacks in the current pacing epoch.
+    /// @dev Anyone can call. Never reverts.
     uint256 public buybackEpochBudget;
 
+    /// @notice Whether the pools of configured quote conversion routes are permanently locked.
+    /// @dev Anyone can call. Never reverts.
     bool public quoteRoutesLocked;
+    /// @notice Returns the conversion route and limits configured for a quote token.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => QuoteConversionRoute) public quoteConversionRoutes;
+    /// @notice Returns whether conversions are paused for a quote token's route.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => bool) public quoteRoutePaused;
+    /// @notice Returns the pending conversion route proposal for a quote token.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => PendingQuoteConversionRoute) public pendingQuoteRoutes;
 
+    /// @notice Returns the unclaimed native OKB creator fees of a recipient.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint256) public creatorFees;
+    /// @notice Unclaimed native OKB fees owed to the platform treasury.
+    /// @dev Anyone can call. Never reverts.
     uint256 public treasuryFees;
+    /// @notice Returns the unclaimed ERC-20 creator fees of a recipient for a given quote token.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => mapping(address => uint256)) public creatorFeesQuote;
+    /// @notice Returns the unclaimed treasury fees in a given quote token.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint256) public treasuryFeesQuote;
+    /// @notice Returns the buyback fees in a given quote token that have not been converted to OKB.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint256) public pendingBuybackQuote;
 
+    /// @notice Total native OKB fees received through routeFee().
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalFeesCollected;
+    /// @notice Total native OKB fees credited to creators.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalCreatorFeesAccrued;
+    /// @notice Total native OKB fees credited to the platform treasury.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalTreasuryFeesAccrued;
+    /// @notice Native OKB available for future buybacks.
+    /// @dev Anyone can call. Never reverts.
     uint256 public pendingBuybackOKB;
+    /// @notice Total OKB spent swapping into the main token during buybacks.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalOkbSpentOnBuybacks;
+    /// @notice Total main tokens sent to BURN_ADDRESS by buybacks.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalMainTokenBurned;
+    /// @notice Total OKB rewards successfully paid to buyback and conversion callers.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalBuybackCallerRewardsPaid;
+    /// @notice Total OKB obtained from quote conversions, before deducting caller rewards.
+    /// @dev Anyone can call. Never reverts.
     uint256 public totalQuoteOkbConverted;
 
     error ZeroAddress();
@@ -211,6 +341,9 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         address indexed quote, address indexed caller, uint256 quoteSpent, uint256 okbAdded, uint256 callerReward
     );
 
+    /// @notice Deploys the fee router and permanently sets the treasury, wrapped OKB, swap router and V3 factory.
+    /// @dev Only the deployer can execute this, once during deployment. Sets owner_ as the owner.
+    /// @dev Reverts with OwnableInvalidOwner if owner_ is zero, or ZeroAddress if any other argument is zero.
     constructor(address owner_, address platformTreasury_, address wokb_, address swapRouter_, address v3Factory_)
         Ownable(owner_)
     {
@@ -224,6 +357,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         v3Factory = IUniswapV3Factory(v3Factory_);
     }
 
+    /// @notice Sets the launch factory and liquidity locker once and permanently locks both addresses.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, WiringAlreadyLocked if already set, or
+    ///      ZeroAddress if either address is zero.
     function setWiring(address factory_, address locker_) external onlyOwner {
         if (wiringLocked) revert WiringAlreadyLocked();
         if (factory_ == address(0) || locker_ == address(0)) revert ZeroAddress();
@@ -233,6 +370,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit WiringLocked(factory_, locker_);
     }
 
+    /// @notice Sets the tax router once as an additional authorized fee source and permanently locks it.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, TaxRouterAlreadyLocked if already set, or
+    ///      ZeroAddress if taxRouter_ is zero.
     function setTaxRouter(address taxRouter_) external onlyOwner {
         if (taxRouterLocked) revert TaxRouterAlreadyLocked();
         if (taxRouter_ == address(0)) revert ZeroAddress();
@@ -241,7 +382,12 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit TaxRouterLocked(taxRouter_);
     }
 
-    /// @notice Update automatic buyback cadence, pacing window, and per-clip OKB bounds.
+    /// @notice Sets the buyback cooldown, pacing window and minimum and maximum OKB amount per buyback.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers. Reverts with InvalidParameter unless the
+    ///      cooldown is 1 minute to 1 day, the pacing window is 1 hour to 30 days and at least 10 times the cooldown,
+    ///      the minimum buyback is at least 0.001 OKB, the maximum is at most 500 OKB, and the minimum does not exceed
+    ///      the maximum.
     function setBuybackSchedule(
         uint32 cooldown_,
         uint32 pacingWindow_,
@@ -265,7 +411,11 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit BuybackScheduleUpdated(cooldown_, pacingWindow_, minBuybackOkb_, maxBuybackOkb_);
     }
 
-    /// @notice Update the caller reward paid for permissionless buyback and quote conversion triggers.
+    /// @notice Sets the caller reward for buybacks and quote conversions. The reward is the lesser of callerRewardOkb_
+    ///         and callerRewardMaxBps_ of the executed amount. Setting either to zero disables the reward.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, or InvalidParameter if the reward exceeds 0.01
+    ///      OKB or the percentage cap exceeds 200 bps (2%).
     function setBuybackCallerReward(uint256 callerRewardOkb_, uint16 callerRewardMaxBps_) external onlyOwner {
         if (callerRewardOkb_ > MAX_CALLER_REWARD_OKB_BOUND || callerRewardMaxBps_ > MAX_CALLER_REWARD_BPS_BOUND) {
             revert InvalidParameter();
@@ -275,7 +425,12 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit BuybackCallerRewardUpdated(callerRewardOkb_, callerRewardMaxBps_);
     }
 
-    /// @notice Update TWAP window, warm-up minimum window, and maximum price deviation guard.
+    /// @notice Sets the target TWAP window, the minimum price history required before trading, and the maximum price
+    ///         deviation for main token buybacks.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers. Reverts with InvalidParameter unless the minimum
+    ///      window is at least 5 minutes, the target window is at most 2 hours and no shorter than the minimum, and the
+    ///      deviation is 100 to 1000 bps (1% to 10%).
     function setBuybackPriceGuard(uint32 twapWindow_, uint32 minTwapWindow_, uint16 maxDeviationBps_)
         external
         onlyOwner
@@ -293,16 +448,20 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit BuybackPriceGuardUpdated(twapWindow_, minTwapWindow_, maxDeviationBps_);
     }
 
-    /// @notice One-shot lock closing the deployment window for free quote conversion route configuration.
-    ///         After locking, pool topology (poolFee, intermediate, secondPoolFee) of configured routes is immutable;
-    ///         new routes for unconfigured quotes require a 48-hour public timelock.
+    /// @notice Permanently locks the pools of configured quote conversion routes. After locking, new routes need a
+    ///         proposal and a 48-hour delay.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, or QuoteRoutesAlreadyLocked if already locked.
     function lockQuoteConversionRoutes() external onlyOwner {
         if (quoteRoutesLocked) revert QuoteRoutesAlreadyLocked();
         quoteRoutesLocked = true;
         emit QuoteConversionRoutesLocked();
     }
 
-    /// @notice Pause or resume an already-configured quote conversion route without altering its pools.
+    /// @notice Pauses or resumes an existing quote conversion route without changing its pools.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, QuoteMismatch if quote is zero or WOKB, or
+    ///      QuoteRouteNotConfigured if the quote has no route.
     function setQuoteRoutePaused(address quote, bool paused) external onlyOwner {
         if (quote == address(0) || quote == wokb) revert QuoteMismatch();
         if (quoteConversionRoutes[quote].poolFee == 0) revert QuoteRouteNotConfigured();
@@ -310,12 +469,20 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit QuoteConversionRoutePaused(quote, paused);
     }
 
-    /// @notice Configure or update a 1-hop (quote -> WOKB) or 2-hop (quote -> intermediate -> WOKB)
-    ///         TWAP-guarded V3 conversion route.
-    ///         - Before lockQuoteConversionRoutes(): pools may be set or cleared freely during deployment.
-    ///         - After lockQuoteConversionRoutes(): configured routes keep immutable pools; passing poolFee == 0
-    ///           pauses the route without clearing its pools, and passing matching pools updates bounds and resumes.
-    ///           Adding a new route for an unconfigured quote requires proposeQuoteConversionRoute() + 48h delay.
+    /// @notice Configures or updates a one-hop (quote to WOKB) or two-hop (quote to intermediate to WOKB) conversion
+    ///         route and enables it. Before route locking, poolFee == 0 clears the route. After locking, poolFee == 0
+    ///         pauses an existing route while keeping its pools, and updating it requires the same pools. New routes
+    ///         after locking require proposeQuoteConversionRoute().
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers or QuoteMismatch if quote is zero or WOKB.
+    /// @dev After locking, reverts with QuoteRouteLocked if the quote has no existing route or the new nonzero route
+    ///      changes its pools.
+    /// @dev When setting or updating bounds, reverts with InvalidParameter if minQuoteAmount is zero, maxQuoteAmount is
+    ///      below minQuoteAmount, or maxDeviationBps is outside 25 to 1000 bps.
+    /// @dev Before locking, a new route also reverts with InvalidParameter for inconsistent hop settings,
+    ///      InvalidIntermediate if a two-hop intermediate lacks a direct WOKB route with the same secondPoolFee, or
+    ///      NoRoute if a required V3 pool does not exist. The V3 factory lookup can also revert. Oracle expansion is
+    ///      best effort and its failure does not revert.
     function setQuoteConversionRoute(
         address quote,
         uint24 poolFee,
@@ -382,8 +549,15 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         );
     }
 
-    /// @notice Propose a new conversion route for an unconfigured quote after quoteRoutesLocked.
-    ///         Executable via executeQuoteConversionRoute() after QUOTE_ROUTE_DELAY (48h).
+    /// @notice Proposes a conversion route for a quote that has none. Replaces any existing proposal for that quote and
+    ///         starts a new 48-hour delay. Does not expand pool oracles until execution.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, QuoteMismatch if quote is zero or WOKB,
+    ///      QuoteRouteLocked if the quote already has a route, or NoRoute if a required V3 pool does not exist.
+    /// @dev Reverts with InvalidParameter if poolFee is zero, minQuoteAmount is zero, maxQuoteAmount is below
+    ///      minQuoteAmount, maxDeviationBps is outside 25 to 1000 bps, or hop settings are inconsistent. Reverts with
+    ///      InvalidIntermediate if a two-hop intermediate lacks a direct WOKB route with the same secondPoolFee. The V3
+    ///      factory lookup can also revert.
     function proposeQuoteConversionRoute(
         address quote,
         uint24 poolFee,
@@ -415,7 +589,15 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         );
     }
 
-    /// @notice Finalize a proposed quote conversion route after its 48-hour public delay has elapsed.
+    /// @notice Activates a proposed quote conversion route after its 48-hour delay, clears the proposal and tries to
+    ///         expand the pools' price oracles.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, QuoteRouteLocked if the quote already has a
+    ///      route, NoPendingQuoteRoute if there is no proposal, or QuoteRouteDelayNotElapsed if the delay has not
+    ///      passed.
+    /// @dev Revalidates the route and reverts with NoRoute if a pool is missing, or InvalidParameter or
+    ///      InvalidIntermediate if the route is no longer valid. The V3 factory lookup can also revert. Oracle
+    ///      expansion is best effort.
     function executeQuoteConversionRoute(address quote) external onlyOwner {
         if (quoteConversionRoutes[quote].poolFee != 0) revert QuoteRouteLocked();
         PendingQuoteConversionRoute memory p = pendingQuoteRoutes[quote];
@@ -438,7 +620,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         );
     }
 
-    /// @notice Cancel a pending quote conversion route proposal.
+    /// @notice Cancels the pending conversion route proposal for a quote.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, or NoPendingQuoteRoute if the quote has no
+    ///      pending proposal.
     function cancelQuoteConversionRoute(address quote) external onlyOwner {
         if (pendingQuoteRoutes[quote].executeAfter == 0) revert NoPendingQuoteRoute();
         delete pendingQuoteRoutes[quote];
@@ -486,7 +671,12 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         }
     }
 
-    /// @notice Accrue a collected native OKB fee. 10% treasury, 20% buyback, remainder to `feeRecipient`.
+    /// @notice Records the native OKB sent with this call as a launch fee: 10% for the treasury, 20% for buybacks and
+    ///         the remainder for feeRecipient, including rounding dust.
+    /// @dev Only the configured locker or tax router can call.
+    /// @dev Reverts with OnlyFeeSource for other callers, ZeroFee if no OKB is sent, UnknownToken if wiring is not
+    ///      locked or the token is not a launch token, or RecipientMismatch if feeRecipient is zero or differs from the
+    ///      token's registered recipient. Factory lookups and accounting overflow can also revert.
     function routeFee(address token, address feeRecipient) external payable {
         if (msg.sender != locker && (taxRouter == address(0) || msg.sender != taxRouter)) revert OnlyFeeSource();
         if (msg.value == 0) revert ZeroFee();
@@ -510,7 +700,14 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         }
     }
 
-    /// @notice Accrue a collected ERC-20 quote fee with the same 70/10/20 split. Zero units are left unassigned.
+    /// @notice Pulls amount of an ERC-20 quote token from the caller and records it as a launch fee: 10% for the
+    ///         treasury, 20% for buybacks and the remainder for feeRecipient, including rounding dust.
+    /// @dev Only the configured locker or tax router can call.
+    /// @dev Reverts with OnlyFeeSource for other callers, ZeroFee if amount is zero, QuoteMismatch if quote is zero,
+    ///      WOKB or not the token's quote asset, UnknownToken if wiring is not locked or the token is not a launch
+    ///      token, or RecipientMismatch if feeRecipient is zero or differs from the token's registered recipient.
+    /// @dev Also reverts if the caller lacks tokens or allowance, the token transfer fails, a factory lookup fails, or
+    ///      accounting overflows.
     function routeFeeToken(address token, address feeRecipient, address quote, uint256 amount) external {
         if (msg.sender != locker && (taxRouter == address(0) || msg.sender != taxRouter)) revert OnlyFeeSource();
         if (amount == 0) revert ZeroFee();
@@ -532,6 +729,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit QuoteFeeRouted(token, quote, feeRecipient, amount, creatorShare, treasuryShare, buybackShare);
     }
 
+    /// @notice Pays the caller all of the native OKB creator fees credited to its address.
+    /// @dev Anyone can call, but only to withdraw their own fees.
+    /// @dev Reverts with NothingToClaim if the caller has no native creator fees, ClaimFailed if the OKB transfer
+    ///      fails, or ReentrancyGuardReentrantCall on reentry.
     function claimCreatorFees() external nonReentrant {
         uint256 amount = creatorFees[msg.sender];
         if (amount == 0) revert NothingToClaim();
@@ -541,6 +742,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (!ok) revert ClaimFailed();
     }
 
+    /// @notice Pays the caller all of the creator fees credited to its address in the given quote token.
+    /// @dev Anyone can call, but only to withdraw their own fees.
+    /// @dev Reverts with NothingToClaim if the caller has no creator fees in that quote token, or if the token transfer
+    ///      fails. Reverts with ReentrancyGuardReentrantCall on reentry.
     function claimCreatorFeesQuote(address quote) external nonReentrant {
         uint256 amount = creatorFeesQuote[msg.sender][quote];
         if (amount == 0) revert NothingToClaim();
@@ -549,7 +754,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         IERC20(quote).safeTransfer(msg.sender, amount);
     }
 
-    /// @notice Permissionless sweep of accrued native OKB treasury fees strictly to the immutable platformTreasury.
+    /// @notice Sends all accrued native OKB treasury fees to the immutable platformTreasury.
+    /// @dev Anyone can call; the recipient cannot be changed.
+    /// @dev Reverts with NothingToClaim if there are no treasury fees, ClaimFailed if the treasury rejects the OKB
+    ///      transfer, or ReentrancyGuardReentrantCall on reentry.
     function claimTreasuryFees() external nonReentrant {
         uint256 amount = treasuryFees;
         if (amount == 0) revert NothingToClaim();
@@ -559,7 +767,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (!ok) revert ClaimFailed();
     }
 
-    /// @notice Permissionless sweep of accrued ERC-20 quote treasury fees strictly to the immutable platformTreasury.
+    /// @notice Sends all accrued treasury fees in the given quote token to the immutable platformTreasury.
+    /// @dev Anyone can call; the recipient cannot be changed.
+    /// @dev Reverts with NothingToClaim if there are no treasury fees in that quote token, or if the token transfer
+    ///      fails. Reverts with ReentrancyGuardReentrantCall on reentry.
     function claimTreasuryFeesQuote(address quote) external nonReentrant {
         uint256 amount = treasuryFeesQuote[quote];
         if (amount == 0) revert NothingToClaim();
@@ -568,6 +779,13 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         IERC20(quote).safeTransfer(platformTreasury, amount);
     }
 
+    /// @notice Selects the token bought and burned by buybacks and permanently locks that choice. Tries to expand its
+    ///         WOKB pool's price oracle; failure to expand the oracle does not undo the lock.
+    /// @dev Only the owner can call.
+    /// @dev Reverts with OwnableUnauthorizedAccount for other callers, MainTokenAlreadyLocked if already chosen,
+    ///      WiringIncomplete if the factory and locker are not set, ZeroAddress if _mainToken is zero, InvalidMainToken
+    ///      if it is not a launch token, or QuoteMismatch if its quote asset is not WOKB. Factory lookups can also
+    ///      revert.
     function setAndLockMainToken(address _mainToken) external onlyOwner {
         if (mainTokenLocked) revert MainTokenAlreadyLocked();
         if (!wiringLocked) revert WiringIncomplete();
@@ -589,7 +807,11 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         }
     }
 
-    /// @notice Permissionlessly expand the mainToken/WOKB pool oracle observation slots (e.g. up to TARGET_ORACLE_CARDINALITY).
+    /// @notice Asks the main token's WOKB pool to increase its price observation capacity to targetCardinality. Does
+    ///         not reduce existing capacity.
+    /// @dev Anyone can call.
+    /// @dev Reverts with MainTokenNotLocked if no main token is chosen or NoRoute if the pool does not exist. Also
+    ///      reverts if the V3 factory or pool call fails, including when gas is insufficient.
     function growMainPoolOracle(uint16 targetCardinality) external {
         if (!mainTokenLocked) revert MainTokenNotLocked();
         address pool = v3Factory.getPool(wokb, mainToken, POOL_FEE);
@@ -597,8 +819,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         IUniswapV3Pool(pool).increaseObservationCardinalityNext(targetCardinality);
     }
 
-    /// @notice Preview the next linearly paced OKB buyback clip (0 if below minBuybackOkb).
-    ///         Uses a fixed epoch budget snapshotted per buybackPacingWindow so reserves spend linearly over ~5 days.
+    /// @notice Returns the next paced OKB buyback amount, including the caller reward, or zero if pending buyback OKB
+    ///         is below minBuybackOkb. Does not check the cooldown or price.
+    /// @dev Anyone can call.
+    /// @dev Never reverts; the stored buyback schedule is validated when set.
     function nextBuybackAmount() public view returns (uint256) {
         uint256 pending = pendingBuybackOKB;
         if (pending < minBuybackOkb) return 0;
@@ -621,7 +845,12 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         return clip;
     }
 
-    /// @notice Check whether pokeBuyback() can execute right now.
+    /// @notice Reports whether a buyback currently meets its timing, balance and price checks, with the next amount and
+    ///         earliest eligible time. Returns (false, 0, 0) if no main token is locked. Unavailable pools or price
+    ///         history return not ready. A successful swap is not guaranteed.
+    /// @dev Anyone can call.
+    /// @dev Reverts if the V3 factory pool lookup fails, or if the main pool's slot0() fails after its TWAP has been
+    ///      read.
     function canPokeBuyback() external view returns (bool ready, uint256 clipAmount, uint256 nextEligibleTime) {
         if (!mainTokenLocked) return (false, 0, 0);
         if (lastBuybackTime != 0) {
@@ -645,9 +874,16 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         return (inRange, clipAmount, block.timestamp);
     }
 
-    /// @notice Permissionless TWAP-guarded buyback and burn of the locked main token.
-    ///         Anchors sqrtPriceLimitX96 to the more conservative of the 30-min and 3-min TWAPs
-    ///         and requires a minimum executed fill before consuming the cooldown.
+    /// @notice Buys the main token with a paced amount of pending buyback OKB, sends the purchased tokens to
+    ///         BURN_ADDRESS and pays the caller a capped reward. Uses the more conservative of the configured TWAP and
+    ///         the 3-minute TWAP. Unspent OKB and any unpaid reward return to pending buyback funds.
+    /// @dev Anyone can call.
+    /// @dev Reverts with MainTokenNotLocked, CooldownNotElapsed, BelowBuybackThreshold, NoRoute, TwapUnavailable or
+    ///      PriceOutOfRange if the required token, timing, funds, pool, price history or price is missing or invalid.
+    /// @dev Reverts with InvalidAmount if reserving the caller reward leaves nothing to swap, PartialFillTooSmall if
+    ///      too little OKB is swapped, or Slippage if no tokens are received or output is below the TWAP minimum.
+    /// @dev Also reverts if wrapping, approving, swapping, unwrapping or transferring tokens fails, and with
+    ///      ReentrancyGuardReentrantCall on reentry. A failed caller reward payment does not revert.
     function pokeBuyback()
         external
         nonReentrant
@@ -673,6 +909,11 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (zeroForOne ? spotSqrtPriceX96 <= sqrtPriceLimitX96 : spotSqrtPriceX96 >= sqrtPriceLimitX96) {
             revert PriceOutOfRange();
         }
+
+        // SwapRouter02 pays with OKB left in it before pulling WOKB, which would leave this contract's WOKB unspent and
+        // fail the buyback. Take any such OKB into the buyback budget first. See receive().
+        (bool swept,) = address(swapRouter).call(abi.encodeWithSignature("refundETH()"));
+        swept;
 
         // Snapshot or top up linear epoch budget before deducting targetClip.
         uint256 pendingBefore = pendingBuybackOKB;
@@ -753,8 +994,17 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         emit AutoBuybackExecuted(msg.sender, okbSpent, tokensBurned, callerReward, pendingBuybackOKB);
     }
 
-    /// @notice Permissionlessly convert a pending ERC-20 quote buyback reserve into native OKB along
-    ///         an owner-configured 1-hop or 2-hop TWAP-guarded V3 route.
+    /// @notice Converts a paced amount of pending quote-token buyback fees into OKB through the configured one-hop or
+    ///         two-hop route, pays the caller a capped reward and adds the rest to pending buyback OKB.
+    /// @dev Anyone can call.
+    /// @dev Reverts with MainTokenNotLocked, QuoteMismatch for zero or WOKB, QuoteRouteNotConfigured, QuoteRoutePaused
+    ///      if the route or its intermediate is paused, CooldownNotElapsed, or BelowBuybackThreshold if pending fees
+    ///      are below the route minimum.
+    /// @dev Each hop reverts with NoRoute, TwapUnavailable, PriceOutOfRange or Slippage if its pool or price history is
+    ///      missing, or its price or output is outside allowed limits.
+    /// @dev Reverts with PartialFillTooSmall if the first hop sells too little or the second hop does not sell all
+    ///      intermediate tokens received. Also reverts if a pool, approval, swap or unwrap call fails, and with
+    ///      ReentrancyGuardReentrantCall on reentry. A failed caller reward payment does not revert.
     function convertQuoteToBuyback(address quote)
         external
         nonReentrant
@@ -839,6 +1089,10 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         }
     }
 
+    /// @notice Calculates the 70/10/20 split of feeAmount without moving funds. Treasury and buyback shares round down;
+    ///         the creator receives the remainder.
+    /// @dev Anyone can call.
+    /// @dev Reverts on arithmetic overflow if feeAmount multiplied by 1000 or 2000 exceeds uint256.
     function previewSplit(uint256 feeAmount)
         external
         pure
@@ -955,24 +1209,28 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         if (availableAge < buybackMinTwapWindow) return (0, false);
 
         uint32 longWindow = availableAge < buybackTwapWindow ? availableAge : buybackTwapWindow;
-        uint32 shortWindow = SHORT_TWAP_WINDOW;
-
-        uint32[] memory secondsAgos = new uint32[](3);
+        uint32[] memory secondsAgos = new uint32[](5);
         secondsAgos[0] = longWindow;
-        secondsAgos[1] = shortWindow;
-        secondsAgos[2] = 0;
+        secondsAgos[1] = SHORT_TWAP_WINDOW;
+        secondsAgos[2] = 10;
+        secondsAgos[3] = 1;
 
         try IUniswapV3Pool(pool).observe(secondsAgos) returns (
             int56[] memory tickCumulatives,
             uint160[] memory
         ) {
-            if (tickCumulatives.length < 3) return (0, false);
-            uint160 longSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[0], longWindow);
-            uint160 shortSqrt = _sqrtFromCumulative(tickCumulatives[2] - tickCumulatives[1], shortWindow);
+            if (tickCumulatives.length < 5) return (0, false);
+            // Use the cheapest output price among the long average and three slices of the last 3 minutes, so lifting a
+            // price that just fell, even across a block boundary, cannot make this contract overpay.
             // For zeroForOne (selling token0 for token1), higher sqrtPriceX96 = more token1 per token0 = cheaper output.
             // For !zeroForOne (selling token1 for token0), lower sqrtPriceX96 = more token0 per token1 = cheaper output.
-            anchorSqrtPriceX96 =
-                zeroForOne ? (shortSqrt > longSqrt ? shortSqrt : longSqrt) : (shortSqrt < longSqrt ? shortSqrt : longSqrt);
+            anchorSqrtPriceX96 = _sqrtFromCumulative(tickCumulatives[4] - tickCumulatives[0], longWindow);
+            for (uint256 i = 1; i < 4; ++i) {
+                uint160 slice = _sqrtFromCumulative(
+                    tickCumulatives[i + 1] - tickCumulatives[i], secondsAgos[i] - secondsAgos[i + 1]
+                );
+                if (zeroForOne ? slice > anchorSqrtPriceX96 : slice < anchorSqrtPriceX96) anchorSqrtPriceX96 = slice;
+            }
             return (anchorSqrtPriceX96, true);
         } catch {
             return (0, false);
@@ -1045,8 +1303,12 @@ contract FeeRouter is Ownable, ReentrancyGuard {
         }
     }
 
-    /// @notice Accept native OKB solely from WOKB unwraps during buybacks and ERC-20 quote conversions.
+    /// @notice Accepts native OKB sent by WOKB, as when unwrapping WOKB during buybacks and quote conversions, and OKB
+    ///         swept from SwapRouter02, which is added to the buyback budget.
+    /// @dev Only the WOKB contract and SwapRouter02 can call.
+    /// @dev Reverts with OnlyWokb for any other sender.
     receive() external payable {
-        if (msg.sender != wokb) revert OnlyWokb();
+        if (msg.sender == address(swapRouter)) pendingBuybackOKB += msg.value;
+        else if (msg.sender != wokb) revert OnlyWokb();
     }
 }

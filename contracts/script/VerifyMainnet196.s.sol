@@ -7,25 +7,33 @@ import {FeeRouter} from "../src/FeeRouter.sol";
 import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 import {HolderDividendFactory} from "../src/HolderDividendFactory.sol";
+import {LaunchpadTokenDeployer} from "../src/LaunchpadTokenDeployer.sol";
 
 interface IPositionManagerOwnerOf {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
 
 /// @title VerifyMainnet196
-/// @notice Read-only invariant check for the live OKPad V1 deployment on X Layer Mainnet (196).
+/// @notice Read-only invariant check for the live OKPad deployment on X Layer Mainnet (196).
+/// @dev The contract addresses come from deployments/xlayer-196.json, so this always checks the suite the site and
+///      tools use. To check another deployment file first (for example V1.6 before the switch), put it in
+///      deployments/ and set DEPLOYMENT_MANIFEST=../deployments/<file>.json.
 /// @dev Run WITHOUT --broadcast:
 ///      forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech
 ///      The script never calls vm.startBroadcast and only performs view calls.
 contract VerifyMainnet196 is Script {
     uint256 internal constant MAINNET_CHAIN_ID = 196;
 
-    address internal constant DIRECT_LAUNCH_FACTORY = 0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529;
-    address internal constant FEE_ROUTER = 0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a;
-    address internal constant LP_LOCKER = 0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060;
-    address internal constant TAX_ROUTER = 0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621;
-    address internal constant HOLDER_DIVIDEND_FACTORY = 0x874383527c3d2a4284F0CeC661631B8ef2452661;
-    address internal constant HOLDER_DIVIDEND_POOL_IMPL = 0xFA7d22B5df7Da9250552715D381dcBd3F4710a33;
+    string internal constant DEFAULT_MANIFEST = "../deployments/xlayer-196.json";
+    string internal constant QUOTES_FILE = "../deployments/xlayer-196-quotes.json";
+
+    address internal directLaunchFactory;
+    address internal feeRouterAddr;
+    address internal lpLocker;
+    address internal taxRouterAddr;
+    address internal tokenDeployer;
+    address internal holderDividendFactory;
+    address internal holderDividendPoolImpl;
 
     address internal constant WOKB = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
     address internal constant NPM = 0x315e413A11AB0df498eF83873012430ca36638Ae;
@@ -40,6 +48,7 @@ contract VerifyMainnet196 is Script {
         require(block.chainid == MAINNET_CHAIN_ID, "expected X Layer Mainnet 196");
         console2.log("VerifyMainnet196: read-only check at block", block.number);
 
+        _loadManifest();
         _checkBytecode();
         _checkPointers();
         _checkLocksAndConstants();
@@ -47,7 +56,7 @@ contract VerifyMainnet196 is Script {
         _checkHolderDividends();
         _checkLockedLiquidity();
 
-        FeeRouter feeRouter = FeeRouter(payable(FEE_ROUTER));
+        FeeRouter feeRouter = FeeRouter(payable(feeRouterAddr));
         console2.log("mainToken", feeRouter.mainToken());
         console2.log("mainTokenLocked", feeRouter.mainTokenLocked());
 
@@ -55,45 +64,65 @@ contract VerifyMainnet196 is Script {
         console2.log("VerifyMainnet196 passed");
     }
 
+    function _loadManifest() internal {
+        string memory path = vm.envOr("DEPLOYMENT_MANIFEST", DEFAULT_MANIFEST);
+        string memory json = vm.readFile(path);
+        console2.log("manifest", path, vm.parseJsonString(json, ".version"));
+        require(vm.parseJsonUint(json, ".chainId") == MAINNET_CHAIN_ID, "manifest is not for chain 196");
+        directLaunchFactory = vm.parseJsonAddress(json, ".contracts.DirectLaunchFactory");
+        feeRouterAddr = vm.parseJsonAddress(json, ".contracts.FeeRouter");
+        lpLocker = vm.parseJsonAddress(json, ".contracts.LpLocker");
+        taxRouterAddr = vm.parseJsonAddress(json, ".contracts.TaxRouter");
+        tokenDeployer = vm.parseJsonAddress(json, ".contracts.LaunchpadTokenDeployer");
+        holderDividendFactory = vm.parseJsonAddress(json, ".contracts.HolderDividendFactory");
+        holderDividendPoolImpl = vm.parseJsonAddress(json, ".contracts.HolderDividendPool");
+        console2.log("DirectLaunchFactory", directLaunchFactory);
+    }
+
     function _checkBytecode() internal {
-        _check(DIRECT_LAUNCH_FACTORY.code.length > 0, "DirectLaunchFactory bytecode");
-        _check(FEE_ROUTER.code.length > 0, "FeeRouter bytecode");
-        _check(LP_LOCKER.code.length > 0, "LpLocker bytecode");
-        _check(TAX_ROUTER.code.length > 0, "TaxRouter bytecode");
-        _check(HOLDER_DIVIDEND_FACTORY.code.length > 0, "HolderDividendFactory bytecode");
-        _check(HOLDER_DIVIDEND_POOL_IMPL.code.length > 0, "HolderDividendPool implementation bytecode");
+        _check(directLaunchFactory.code.length > 0, "DirectLaunchFactory bytecode");
+        _check(feeRouterAddr.code.length > 0, "FeeRouter bytecode");
+        _check(lpLocker.code.length > 0, "LpLocker bytecode");
+        _check(taxRouterAddr.code.length > 0, "TaxRouter bytecode");
+        _check(tokenDeployer.code.length > 0, "LaunchpadTokenDeployer bytecode");
+        _check(holderDividendFactory.code.length > 0, "HolderDividendFactory bytecode");
+        _check(holderDividendPoolImpl.code.length > 0, "HolderDividendPool implementation bytecode");
     }
 
     function _checkPointers() internal {
-        DirectLaunchFactory factory = DirectLaunchFactory(DIRECT_LAUNCH_FACTORY);
-        FeeRouter feeRouter = FeeRouter(payable(FEE_ROUTER));
-        LpLocker locker = LpLocker(payable(LP_LOCKER));
-        TaxRouter taxRouter = TaxRouter(payable(TAX_ROUTER));
+        DirectLaunchFactory factory = DirectLaunchFactory(directLaunchFactory);
+        FeeRouter feeRouter = FeeRouter(payable(feeRouterAddr));
+        LpLocker locker = LpLocker(payable(lpLocker));
+        TaxRouter taxRouter = TaxRouter(payable(taxRouterAddr));
 
-        _check(address(factory.feeRouter()) == FEE_ROUTER, "factory.feeRouter -> FeeRouter");
-        _check(address(factory.lpLocker()) == LP_LOCKER, "factory.lpLocker -> LpLocker");
+        _check(address(factory.feeRouter()) == feeRouterAddr, "factory.feeRouter -> FeeRouter");
+        _check(address(factory.lpLocker()) == lpLocker, "factory.lpLocker -> LpLocker");
         _check(factory.wokb() == WOKB, "factory.wokb -> WOKB");
         _check(address(factory.positionManager()) == NPM, "factory.positionManager -> NPM");
 
-        _check(address(feeRouter.factory()) == DIRECT_LAUNCH_FACTORY, "FeeRouter.factory -> DirectLaunchFactory");
-        _check(feeRouter.locker() == LP_LOCKER, "FeeRouter.locker -> LpLocker");
-        _check(feeRouter.taxRouter() == TAX_ROUTER, "FeeRouter.taxRouter -> TaxRouter");
+        _check(address(factory.tokenDeployer()) == tokenDeployer, "factory.tokenDeployer -> LaunchpadTokenDeployer");
+        _check(factory.dividendFactory() == holderDividendFactory, "factory.dividendFactory -> HolderDividendFactory");
+        _check(LaunchpadTokenDeployer(tokenDeployer).factory() == directLaunchFactory, "tokenDeployer.factory -> factory");
+
+        _check(address(feeRouter.factory()) == directLaunchFactory, "FeeRouter.factory -> DirectLaunchFactory");
+        _check(feeRouter.locker() == lpLocker, "FeeRouter.locker -> LpLocker");
+        _check(feeRouter.taxRouter() == taxRouterAddr, "FeeRouter.taxRouter -> TaxRouter");
         _check(feeRouter.wokb() == WOKB, "FeeRouter.wokb -> WOKB");
         _check(feeRouter.platformTreasury() == PLATFORM_TREASURY, "FeeRouter.platformTreasury");
 
-        _check(address(locker.factory()) == DIRECT_LAUNCH_FACTORY, "LpLocker.factory -> DirectLaunchFactory");
-        _check(address(locker.feeRouter()) == FEE_ROUTER, "LpLocker.feeRouter -> FeeRouter");
+        _check(address(locker.factory()) == directLaunchFactory, "LpLocker.factory -> DirectLaunchFactory");
+        _check(address(locker.feeRouter()) == feeRouterAddr, "LpLocker.feeRouter -> FeeRouter");
         _check(address(locker.positionManager()) == NPM, "LpLocker.positionManager -> NPM");
 
-        _check(address(taxRouter.factory()) == DIRECT_LAUNCH_FACTORY, "TaxRouter.factory -> DirectLaunchFactory");
-        _check(address(taxRouter.feeRouter()) == FEE_ROUTER, "TaxRouter.feeRouter -> FeeRouter");
+        _check(address(taxRouter.factory()) == directLaunchFactory, "TaxRouter.factory -> DirectLaunchFactory");
+        _check(address(taxRouter.feeRouter()) == feeRouterAddr, "TaxRouter.feeRouter -> FeeRouter");
         _check(taxRouter.wokb() == WOKB, "TaxRouter.wokb -> WOKB");
     }
 
     function _checkLocksAndConstants() internal {
-        DirectLaunchFactory factory = DirectLaunchFactory(DIRECT_LAUNCH_FACTORY);
-        FeeRouter feeRouter = FeeRouter(payable(FEE_ROUTER));
-        LpLocker locker = LpLocker(payable(LP_LOCKER));
+        DirectLaunchFactory factory = DirectLaunchFactory(directLaunchFactory);
+        FeeRouter feeRouter = FeeRouter(payable(feeRouterAddr));
+        LpLocker locker = LpLocker(payable(lpLocker));
 
         _check(locker.factoryLocked(), "LpLocker.factoryLocked");
         _check(feeRouter.wiringLocked(), "FeeRouter.wiringLocked");
@@ -116,11 +145,13 @@ contract VerifyMainnet196 is Script {
     }
 
     function _checkQuotes() internal {
-        DirectLaunchFactory factory = DirectLaunchFactory(DIRECT_LAUNCH_FACTORY);
-        address[29] memory expected = _expectedQuotes();
+        DirectLaunchFactory factory = DirectLaunchFactory(directLaunchFactory);
+        string memory quotes = vm.readFile(QUOTES_FILE);
+        require(vm.parseJsonUint(quotes, ".totalQuotes") == EXPECTED_QUOTE_COUNT, "quotes file must list 29 quotes");
         for (uint256 i = 0; i < EXPECTED_QUOTE_COUNT; i++) {
             address listed = factory.allowedQuotes(i);
-            require(listed == expected[i], "allowedQuotes order mismatch");
+            address expected = vm.parseJsonAddress(quotes, string.concat(".quotes[", vm.toString(i), "].address"));
+            require(listed == expected, "allowedQuotes order mismatch");
             (bool allowed,,,,) = factory.quoteConfig(listed);
             require(allowed, "listed quote disabled");
         }
@@ -132,15 +163,15 @@ contract VerifyMainnet196 is Script {
     }
 
     function _checkHolderDividends() internal {
-        HolderDividendFactory dividends = HolderDividendFactory(HOLDER_DIVIDEND_FACTORY);
-        _check(dividends.poolImplementation() == HOLDER_DIVIDEND_POOL_IMPL, "HolderDividendFactory.poolImplementation");
-        _check(dividends.feeRouter() == FEE_ROUTER, "HolderDividendFactory.feeRouter -> FeeRouter");
-        _check(dividends.launchFactory() == DIRECT_LAUNCH_FACTORY, "HolderDividendFactory.launchFactory -> factory");
+        HolderDividendFactory dividends = HolderDividendFactory(holderDividendFactory);
+        _check(dividends.poolImplementation() == holderDividendPoolImpl, "HolderDividendFactory.poolImplementation");
+        _check(dividends.feeRouter() == feeRouterAddr, "HolderDividendFactory.feeRouter -> FeeRouter");
+        _check(dividends.launchFactory() == directLaunchFactory, "HolderDividendFactory.launchFactory -> factory");
     }
 
     function _checkLockedLiquidity() internal {
-        DirectLaunchFactory factory = DirectLaunchFactory(DIRECT_LAUNCH_FACTORY);
-        LpLocker locker = LpLocker(payable(LP_LOCKER));
+        DirectLaunchFactory factory = DirectLaunchFactory(directLaunchFactory);
+        LpLocker locker = LpLocker(payable(lpLocker));
         uint256 count = factory.tokenCount();
         for (uint256 i = 0; i < count; i++) {
             address token = factory.tokenAt(i);
@@ -148,7 +179,7 @@ contract VerifyMainnet196 is Script {
             uint256 tokenId = locker.positionOf(token);
             require(tokenId != 0, "launch token has no locked position");
             require(locker.tokenOfPosition(tokenId) == token, "tokenOfPosition mismatch");
-            require(IPositionManagerOwnerOf(NPM).ownerOf(tokenId) == LP_LOCKER, "LP NFT not owned by LpLocker");
+            require(IPositionManagerOwnerOf(NPM).ownerOf(tokenId) == lpLocker, "LP NFT not owned by LpLocker");
         }
         checks++;
         console2.log("[ok] LP NFTs owned by LpLocker for launched tokens:", count);
@@ -158,38 +189,5 @@ contract VerifyMainnet196 is Script {
         require(condition, label);
         checks++;
         console2.log("[ok]", label);
-    }
-
-    /// @dev Order of deployments/xlayer-196-quotes.json.
-    function _expectedQuotes() internal pure returns (address[29] memory q) {
-        q[0] = 0xe538905cf8410324e03A5A23C1c177a474D59b2b;
-        q[1] = 0xB6CEceAB302E2E4948951eE7843FC24E92933061;
-        q[2] = 0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5;
-        q[3] = 0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171;
-        q[4] = 0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072;
-        q[5] = 0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f;
-        q[6] = 0xE7E553Cd128F0011777323A0b44a7b96EA1CB540;
-        q[7] = 0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB;
-        q[8] = 0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56;
-        q[9] = 0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f;
-        q[10] = 0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0;
-        q[11] = 0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8;
-        q[12] = 0x4ae46a509F6b1D9056937BA4500cb143933D2dc8;
-        q[13] = 0x779Ded0c9e1022225f8E0630b35a9b54bE713736;
-        q[14] = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
-        q[15] = 0xE7B000003A45145decf8a28FC755aD5eC5EA025A;
-        q[16] = 0x505000008DE8748DBd4422ff4687a4FC9bEba15b;
-        q[17] = 0x4C1AE29c159838fC1b224636E28E086EB69101f7;
-        q[18] = 0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0;
-        q[19] = 0x076CF393E701839FC7a5832D2c68AaFA235682AE;
-        q[20] = 0x459D3ae62B86cC6125e06260DddFd3AFED24A877;
-        q[21] = 0x41333Df9E7639188BBfca5522dC4844398Af9f9E;
-        q[22] = 0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df;
-        q[23] = 0xE4784B45415AAc58b289f9373314261c788C91e8;
-        q[24] = 0xabec6AeAb037b77c09a2a99264F9C81a35B02649;
-        q[25] = 0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37;
-        q[26] = 0xad1b65C8556957cf23d1B5e9accdc449b415fA97;
-        q[27] = 0xC30A91A854cFff001656cEA8F76005009bf62546;
-        q[28] = 0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b;
     }
 }

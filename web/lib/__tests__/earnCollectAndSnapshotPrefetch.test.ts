@@ -17,8 +17,8 @@ test("ownsFeeToken matches creator and fee recipient, case-insensitively", () =>
 });
 
 test("Earn tab collect never falls back to every token when the wallet owns none", () => {
-  const src = readFileSync(new URL("../../components/LaunchApp.tsx", import.meta.url), "utf8");
-  const earn = src.slice(src.indexOf("function EarnView("));
+  const src = readFileSync(new URL("../../components/earn/EarnView.tsx", import.meta.url), "utf8");
+  const earn = src.slice(src.indexOf("export function EarnView("));
   const collect = earn.slice(earn.indexOf("async function collect()"), earn.indexOf("async function claim()"));
   assert.equal(collect.includes("owned.length > 0 ? owned : pool"), false);
   assert.equal(collect.includes("ownsFeeToken(t, account)"), true);

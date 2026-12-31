@@ -1,12 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { decodeFunctionData } from "viem";
 import { directLaunchFactoryAbi, holderDividendPoolAbi } from "@okpad/sdk";
 
 const SERVER = path.resolve(import.meta.dirname, "../dist/index.js");
+const DEPLOYED = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../deployments/xlayer-196.json"), "utf8")).contracts;
+/** The go-live rehearsal has no internet. Everywhere else these tests read X Layer. */
+const LIVE = { skip: process.env.OKPAD_SKIP_LIVE_TESTS === "1" && "no internet in the rehearsal" };
 const CREATOR = "0x1111111111111111111111111111111111111111";
 const OKTEST = "0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F";
 
@@ -146,7 +150,7 @@ test("okpad_build_launch_tx builds unsigned launch calldata offline", async () =
     5,
   );
   const a = structured(res[0]);
-  assert.equal(a.tx.to, "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529");
+  assert.equal(a.tx.to, DEPLOYED.DirectLaunchFactory);
   assert.equal(a.tx.chainId, 196);
   assert.equal(a.tx.value, "10000000000000000");
   assert.equal(decodeFunctionData({ abi: directLaunchFactoryAbi, data: a.tx.data }).functionName, "launch");
@@ -157,7 +161,7 @@ test("okpad_build_launch_tx builds unsigned launch calldata offline", async () =
   assert.equal(decodedB.args[8], 200);
 
   const d = structured(res[2]);
-  assert.equal(d.feeRecipient.toLowerCase(), "0x874383527c3d2a4284f0cec661631b8ef2452661"); // V1.3: HolderDividendFactory
+  assert.equal(d.feeRecipient.toLowerCase(), DEPLOYED.HolderDividendFactory.toLowerCase()); // V1.3: HolderDividendFactory
   assert.equal(d.predictedDividendPool.toLowerCase(), "0x4444444444444444444444444444444444444444");
   assert.equal(d.creatorShareRouting.holderDividendBps, 7000);
   assert.equal(d.creatorShareRouting.creatorWalletBps, 0);
@@ -191,7 +195,7 @@ test("okpad_build_dividend_tx encodes claim, claimFor, batchClaimFor, syncReward
   assert.equal(res[5].result.isError, true);
 });
 
-test("live X Layer 196: protocol state, token info, dividend pool prediction, dividend launch", async () => {
+test("live X Layer 196: protocol state, token info, dividend pool prediction, dividend launch", LIVE, async () => {
   const res = await runServer(
     [
       call(1, "okpad_get_protocol_state"),
@@ -208,7 +212,7 @@ test("live X Layer 196: protocol state, token info, dividend pool prediction, di
   assert.equal(state.chainId, 196);
   assert.equal(state.allowedQuoteCount, "29");
   assert.equal(state.launchFeeOKB, "10000000000000000");
-  assert.equal(state.contracts.HolderDividendFactory, "0x874383527c3d2a4284F0CeC661631B8ef2452661");
+  assert.equal(state.contracts.HolderDividendFactory, DEPLOYED.HolderDividendFactory);
   assert.equal(state.holderDividendFactoryDeployed, true);
   assert.ok(BigInt(state.tokenCount) >= 0n);
 
@@ -221,14 +225,14 @@ test("live X Layer 196: protocol state, token info, dividend pool prediction, di
 
   const launch = structured(res[3]);
   assert.equal(launch.predictionSource, "live-xlayer-196");
-  assert.equal(launch.feeRecipient.toLowerCase(), "0x874383527c3d2a4284f0cec661631b8ef2452661"); // V1.3: HolderDividendFactory
+  assert.equal(launch.feeRecipient.toLowerCase(), DEPLOYED.HolderDividendFactory.toLowerCase()); // V1.3: HolderDividendFactory
   assert.equal(launch.holderDividendsEnabled, true);
 
   assert.equal(structured(res[4]).pool, pred.predictedPool);
   assert.equal(structured(res[5]).isLaunchToken, false);
 });
 
-test("RPC failover reaches the OKX endpoint when the primary is unreachable", async () => {
+test("RPC failover reaches the OKX endpoint when the primary is unreachable", LIVE, async () => {
   const res = await runServer([call(1, "okpad_get_protocol_state")], 1, { env: { OKPAD_RPC_URL: "https://127.0.0.1:9/unreachable" } });
   assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
   assert.equal(structured(res[0]).allowedQuoteCount, "29");
@@ -319,7 +323,7 @@ test("okpad_v2_validate_launch_config enforces V2 tax caps, exempt list, modules
   assert.match(structured(res[7]).errors.join(" "), /MAX_MODULE_ALLOCATION_BPS/);
 });
 
-test("okpad_get_dividend_pool reads live X Layer 196 dividend state and validates inputs", async () => {
+test("okpad_get_dividend_pool reads live X Layer 196 dividend state and validates inputs", LIVE, async () => {
   const res = await runServer(
     [
       call(1, "okpad_get_dividend_pool", { token: OKTEST, account: CREATOR }),
@@ -331,8 +335,8 @@ test("okpad_get_dividend_pool reads live X Layer 196 dividend state and validate
   assert.equal(res[0].result.isError, false, JSON.stringify(res[0]));
   const div = structured(res[0]);
   assert.equal(div.chainId, 196);
-  assert.equal(div.factory, "0x874383527c3d2a4284F0CeC661631B8ef2452661");
-  assert.equal(div.poolImplementation, "0xFA7d22B5df7Da9250552715D381dcBd3F4710a33");
+  assert.equal(div.factory, DEPLOYED.HolderDividendFactory);
+  assert.equal(div.poolImplementation, DEPLOYED.HolderDividendPool);
   assert.equal(div.token, OKTEST);
   assert.match(div.pool, /^0x[0-9a-fA-F]{40}$/);
   assert.match(div.predictedPool, /^0x[0-9a-fA-F]{40}$/);

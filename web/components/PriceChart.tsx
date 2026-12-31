@@ -24,14 +24,17 @@ const TIMEFRAMES: { id: Timeframe; label: string }[] = [
   { id: "1d", label: "1D" },
 ];
 
-const UP = "#00E38A";
+const UP = "#2AD981";
 const DOWN = "#F43F5E";
-const UP_VOL = "rgba(0, 227, 138, 0.38)";
+const UP_VOL = "rgba(42, 217, 129, 0.38)";
 const DOWN_VOL = "rgba(244, 63, 94, 0.38)";
 const BG = "#0B0E14";
 const GRID = "rgba(255, 255, 255, 0.06)";
 const BORDER = "rgba(255, 255, 255, 0.10)";
 const MUTED = "#8B949E";
+
+/** Every state of the chart takes the same space, so loading it never moves the page. */
+const PLOT = "h-64 w-full sm:h-72 lg:h-80";
 
 type ChartRow = {
   timestamp: number;
@@ -97,12 +100,15 @@ export function PriceChart({
   timeframe = "5m",
   onTimeframeChange,
   loading = false,
+  quoteSymbol = "OKB",
 }: {
   candles?: OhlcvCandle[];
   points?: SwapPoint[];
   timeframe?: Timeframe;
   onTimeframeChange?: (tf: Timeframe) => void;
   loading?: boolean;
+  /** Coin the points are priced in when there are no dollar candles. */
+  quoteSymbol?: string;
 }) {
   const [mode, setMode] = useState<"candles" | "line">("candles");
   const [hover, setHover] = useState<Readout | null>(null);
@@ -362,7 +368,7 @@ export function PriceChart({
   const active: Readout | null = hover ?? (last ? { ...last, up: last.close >= last.open } : null);
 
   const modeButton = (active_: boolean) =>
-    `rounded-md px-2 py-0.5 ${active_ ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`;
+    `min-h-9 rounded-md px-3 sm:min-h-0 sm:px-2 sm:py-0.5 ${active_ ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`;
 
   return (
     <div className="rounded-2xl border border-line bg-raised p-3">
@@ -395,7 +401,7 @@ export function PriceChart({
               key={item.id}
               type="button"
               aria-pressed={timeframe === item.id}
-              className={`rounded-lg border px-2 py-0.5 text-[11px] tabular ${
+              className={`min-h-10 rounded-lg border px-2.5 text-[11px] tabular sm:min-h-0 sm:px-2 sm:py-0.5 ${
                 timeframe === item.id ? "border-cta bg-cta text-cta-ink font-semibold" : "border-line text-mute hover:text-ink"
               }`}
               onClick={() => onTimeframeChange?.(item.id)}
@@ -405,7 +411,7 @@ export function PriceChart({
           ))}
           <button
             type="button"
-            className="rounded-lg border border-line px-2 py-0.5 text-[11px] text-mute hover:text-ink"
+            className="min-h-10 rounded-lg border border-line px-2.5 text-[11px] text-mute hover:text-ink disabled:opacity-45 sm:min-h-0 sm:px-2 sm:py-0.5"
             onClick={resetView}
             disabled={!hasData}
             title="Reset chart view"
@@ -415,8 +421,9 @@ export function PriceChart({
         </div>
       </div>
 
+      <div className="mb-2 flex min-h-[38px] flex-wrap content-start items-center gap-x-3 gap-y-1 text-[11px] tabular text-mute sm:min-h-[17px]" data-testid="chart-ohlcv-readout">
       {active ? (
-        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular text-mute" data-testid="chart-ohlcv-readout">
+        <>
           {active.isUsd ? (
             <>
               <span>O <span className="text-ink">{formatUsdPrice(active.open)}</span></span>
@@ -426,25 +433,26 @@ export function PriceChart({
               <span>Vol <span className="text-ink">{formatUsdVolume(active.volumeUsd)}</span></span>
             </>
           ) : (
-            <span>Price <span className="text-ink">{formatChartPrice(active.close, false)} OKB</span></span>
+            <span>Price <span className="text-ink">{formatChartPrice(active.close, false)} {quoteSymbol}</span></span>
           )}
           {active.timestamp > 0 ? <span>{formatTooltipTime(active.timestamp)}</span> : null}
-        </div>
+        </>
       ) : null}
+      </div>
 
       {loading && !hasData ? (
-        <div className="rounded border border-dashed border-line px-3 py-10 text-center text-sm text-mute">
-          Loading market candles…
+        <div className={PLOT + " flex items-center justify-center text-center text-sm text-mute"} role="status">
+          Loading the chart…
         </div>
       ) : !hasData ? (
-        <div className="rounded border border-dashed border-line px-3 py-10 text-center">
-          <div className="text-sm font-medium">No trades yet</div>
-          <p className="mt-1 text-sm text-mute">The chart stays empty until the first on-chain swap.</p>
+        <div className={PLOT + " flex flex-col items-center justify-center px-3 text-center"}>
+          <div className="text-sm font-medium">No recent trades</div>
+          <p className="mt-1 text-sm text-mute">The chart fills in when someone trades this token.</p>
         </div>
       ) : (
         <div
           ref={containerRef}
-          className="relative h-64 w-full overflow-hidden rounded-lg sm:h-72 lg:h-80"
+          className={PLOT + " relative overflow-hidden rounded-lg"}
           role="img"
           aria-label="Interactive token price chart. Drag to pan, scroll or pinch to zoom."
           data-testid="price-chart-canvas"

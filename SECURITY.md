@@ -45,8 +45,16 @@ Include in your report:
 2. Step-by-step reproduction (a Foundry test in `contracts/test/` is preferred).
 3. Impact assessment (funds at risk, griefing, or accounting drift).
 
+## Supply Chain Checks
+
+- Every address in the shipped code must match [`.github/signed-off-addresses.json`](./.github/signed-off-addresses.json), or CI fails.
+- CI builds the commit named in that file and compares it with the bytecode on X Layer, byte for byte.
+- GitHub Actions are pinned to commit hashes. npm packages come from the npm registry only, with hashes, and install without running their scripts.
+- The job that holds the keeper key can only read this repository. A separate job without the key saves its state.
+
 ## Security Documentation
 
+- [Account and Repository Hardening Checklist](./docs/security/github-hardening.md)
 - [Threat Model](./docs/security/threat-model.md)
 - [Risk-to-Test Map](./docs/security/risk-to-test-map.md)
 - [Internal Reviews](./docs/security/internal-reviews.md)

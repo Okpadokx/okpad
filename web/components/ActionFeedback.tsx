@@ -1,6 +1,6 @@
 "use client";
 
-export type ActionNote = { tone: "info" | "success" | "error"; message: string } | null;
+export type ActionNote = { tone: "info" | "success" | "error"; message: string; /** Second line: what the wallet is about to be asked. */ detail?: string } | null;
 
 /** Short message shown directly under the button that caused it. Flat text, no badges or dots. */
 export function ActionFeedback({ note, testId = "action-feedback" }: { note: ActionNote; testId?: string }) {
@@ -14,6 +14,11 @@ export function ActionFeedback({ note, testId = "action-feedback" }: { note: Act
       className={"mt-2 text-sm leading-snug " + tone}
     >
       {note.message}
+      {note.detail ? (
+        <span className="mt-1 block text-[13px] text-ink" data-testid="signing-summary">
+          {note.detail}
+        </span>
+      ) : null}
     </p>
   );
 }

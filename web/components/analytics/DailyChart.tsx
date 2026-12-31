@@ -1,285 +1,215 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ChartMetric, ChartRange, DailyMetricPoint } from "./types";
 import {
-  computeDailyRevenue,
+  axisTicks,
+  fillQuietDays,
   filterDailyByRange,
+  formatAxisUsd,
   formatCount,
   formatShortDate,
   formatUsdMetric,
   getDailyMetricValue,
 } from "./formatters";
 
-const METRIC_OPTIONS: { id: ChartMetric; label: string }[] = [
-  { id: "revenue", label: "Revenue" },
-  { id: "volume", label: "Volume" },
-  { id: "fees", label: "Fees" },
-  { id: "launches", label: "Launches" },
+const METRICS: { id: ChartMetric; label: string; about: string }[] = [
+  { id: "volume", label: "Volume", about: "Value of all trades that day" },
+  { id: "fees", label: "Fees", about: "Pool fees and token taxes collected that day" },
+  { id: "revenue", label: "OKPad's share", about: "Buyback and treasury shares of the fees, plus launch fees" },
+  { id: "launches", label: "Launches", about: "New tokens that day" },
 ];
 
-const RANGE_OPTIONS: { id: ChartRange; label: string }[] = [
-  { id: "7d", label: "7D" },
-  { id: "30d", label: "30D" },
-  { id: "90d", label: "90D" },
-  { id: "all", label: "ALL" },
+const RANGES: { id: ChartRange; label: string }[] = [
+  { id: "7d", label: "7 days" },
+  { id: "30d", label: "30 days" },
+  { id: "90d", label: "90 days" },
+  { id: "all", label: "All" },
 ];
 
-function formatValue(metric: ChartMetric, value: number | null, compact = false): string {
-  if (metric === "launches") return formatCount(value);
-  return formatUsdMetric(value, compact);
+const HEIGHT = 250;
+const PAD = { top: 12, right: 4, bottom: 26, left: 52 };
+/** Checked with the palette validator against the page background. */
+const BAR = "#00A96A";
+const BAR_ON = "#E6EBF2";
+
+const show = (metric: ChartMetric, value: number | null) => (metric === "launches" ? formatCount(value) : value === null ? "No price" : formatUsdMetric(value));
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
+
+/** Bar with a rounded top that sits flat on the baseline. */
+function barPath(x: number, y: number, w: number, h: number): string {
+  const r = Math.min(4, w / 2, h);
+  return `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`;
 }
 
-export function DailyChart({ daily }: { daily: DailyMetricPoint[] }) {
-  const [metric, setMetric] = useState<ChartMetric>("revenue");
+export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; updatedAt: string }) {
+  const [metric, setMetric] = useState<ChartMetric>("volume");
   const [range, setRange] = useState<ChartRange>("30d");
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [active, setActive] = useState<number | null>(null);
+  const [width, setWidth] = useState(0);
+  const frame = useRef<HTMLDivElement>(null);
 
-  const points = useMemo(() => filterDailyByRange(daily, range), [daily, range]);
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.floor(el.clientWidth));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
-  const series = useMemo(
-    () => points.map((point) => ({ point, value: getDailyMetricValue(point, metric) })),
-    [points, metric],
-  );
+  const points = useMemo(() => filterDailyByRange(fillQuietDays(daily, updatedAt), range), [daily, updatedAt, range]);
+  const values = useMemo(() => points.map((point) => getDailyMetricValue(point, metric)), [points, metric]);
+  const known = values.filter((v): v is number => v !== null && Number.isFinite(v));
+  const max = known.length ? Math.max(...known) : 0;
+  const ticks = axisTicks(max, metric === "launches");
+  const top = ticks[ticks.length - 1] || 1;
+  const about = METRICS.find((m) => m.id === metric)!;
 
-  const { maxValue, sumValue, hasAnyNumeric } = useMemo(() => {
-    let max = 0;
-    let sum = 0;
-    let any = false;
-    for (const item of series) {
-      if (item.value !== null && Number.isFinite(item.value)) {
-        any = true;
-        if (item.value > max) max = item.value;
-        sum += item.value;
-      }
-    }
-    return { maxValue: max, sumValue: any ? sum : null, hasAnyNumeric: any };
-  }, [series]);
+  const plotW = Math.max(0, width - PAD.left - PAD.right);
+  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const step = points.length ? plotW / points.length : plotW;
+  const barW = Math.max(1, Math.min(24, step - 2));
+  const y = (value: number) => PAD.top + plotH * (1 - value / top);
+  const labelEvery = Math.max(1, Math.ceil(points.length / Math.max(1, Math.floor(plotW / 72))));
 
-  const activeIndex =
-    hoveredIndex !== null && hoveredIndex >= 0 && hoveredIndex < series.length
-      ? hoveredIndex
-      : series.length > 0
-        ? series.length - 1
-        : null;
-  const activeItem = activeIndex !== null ? series[activeIndex] : null;
-
-  const width = 640;
-  const height = 220;
-  const padTop = 14;
-  const padBottom = 28;
-  const padLeft = 64;
-  const padRight = 10;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-
-  const yTicks = [1, 0.5, 0];
-  const xTickIndices = useMemo(() => {
-    const n = series.length;
-    if (n === 0) return [] as number[];
-    if (n <= 5) return Array.from({ length: n }, (_, i) => i);
-    const desired = 5;
-    const step = (n - 1) / (desired - 1);
-    return Array.from({ length: desired }, (_, i) => Math.round(i * step));
-  }, [series.length]);
-
-  const barStep = series.length > 0 ? plotW / series.length : plotW;
-  const barWidth = Math.max(3, Math.min(28, barStep * 0.68));
+  const choose = (id: ChartMetric) => {
+    setMetric(id);
+    setActive(null);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    const last = points.length - 1;
+    const from = active ?? last + 1;
+    const next = { ArrowLeft: Math.max(0, from - 1), ArrowRight: Math.min(last, from + 1), Home: 0, End: last }[event.key];
+    if (event.key === "Escape") setActive(null);
+    if (next === undefined || last < 0) return;
+    event.preventDefault();
+    setActive(next);
+  };
+  const point = active === null ? null : points[active];
 
   return (
-    <section className="border-t border-line pt-7" aria-labelledby="daily-activity-heading">
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-        <div>
-          <h2 id="daily-activity-heading" className="font-display text-lg font-semibold tracking-tight text-ink">
-            Daily Activity
-          </h2>
-          <p className="mt-1 text-xs text-mute">
-            {metric === "revenue"
-              ? "Daily protocol revenue (treasury + buyback flow + launch fees)."
-              : metric === "volume"
-                ? "Daily trading volume across launched pools."
-                : metric === "fees"
-                  ? "Daily 1% pool trading fees before distribution."
-                  : "Daily new token launches on X Layer."}
-          </p>
+    <section className="mt-10" aria-labelledby="daily-heading" data-testid="analytics-chart">
+      <h2 id="daily-heading" className="sr-only">Day by day</h2>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 border-b border-line">
+        <div className="flex max-w-full flex-wrap gap-x-5" role="group" aria-label="What to show">
+          {METRICS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={metric === m.id}
+              onClick={() => choose(m.id)}
+              className={`-mb-px border-b-2 pb-2.5 pt-1.5 text-sm font-medium transition-colors ${focus} ${metric === m.id ? "border-emerald text-ink" : "border-transparent text-mute hover:text-ink"}`}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex border border-line bg-[#090C11]" role="group" aria-label="Chart metric">
-            {METRIC_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  setMetric(opt.id);
-                  setHoveredIndex(null);
-                }}
-                aria-pressed={metric === opt.id}
-                className={[
-                  "px-2.5 py-1.5 text-xs font-medium transition-colors",
-                  metric === opt.id
-                    ? "bg-[#00E38A] text-[#05070B]"
-                    : "text-mute hover:bg-white/[0.04] hover:text-ink",
-                ].join(" ")}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="inline-flex border border-line bg-[#090C11]" role="group" aria-label="Date range">
-            {RANGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  setRange(opt.id);
-                  setHoveredIndex(null);
-                }}
-                aria-pressed={range === opt.id}
-                className={[
-                  "px-2.5 py-1.5 font-mono text-xs transition-colors",
-                  range === opt.id
-                    ? "bg-white/[0.12] font-semibold text-ink"
-                    : "text-mute hover:bg-white/[0.04] hover:text-ink",
-                ].join(" ")}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+        <div className="flex gap-1 pb-1.5" role="group" aria-label="Days to show">
+          {RANGES.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              aria-pressed={range === r.id}
+              onClick={() => {
+                setRange(r.id);
+                setActive(null);
+              }}
+              className={`rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${focus} ${range === r.id ? "bg-white/10 text-ink" : "text-mute hover:text-ink"}`}
+            >
+              {r.label}
+            </button>
+          ))}
         </div>
       </div>
+      <p className="mt-3 text-[13px] text-mute">{about.about}. Days are in UTC.</p>
 
-      <div className="mt-4 flex flex-col gap-2 border-y border-line py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <span className="text-mute">
-            Range total ({range.toUpperCase()}):{" "}
-            <span className="tabular font-semibold text-ink">{formatValue(metric, sumValue)}</span>
-          </span>
-          {activeItem ? (
-            <span className="text-mute">
-              {formatShortDate(activeItem.point.date)}:{" "}
-              <span className="tabular font-semibold text-[#00E38A]">
-                {formatValue(metric, activeItem.value)}
-              </span>
-            </span>
-          ) : null}
-        </div>
-        {activeItem ? (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-mute">
-            <span>Rev {formatUsdMetric(computeDailyRevenue(activeItem.point), true)}</span>
-            <span>Vol {formatUsdMetric(activeItem.point.volumeUsd, true)}</span>
-            <span>Fees {formatUsdMetric(activeItem.point.feesUsd, true)}</span>
-            <span>Launches {formatCount(activeItem.point.launches)}</span>
-          </div>
-        ) : null}
-      </div>
-
-      {series.length === 0 ? (
-        <div className="mt-4 border border-dashed border-white/[0.1] px-4 py-12 text-center">
-          <p className="text-sm font-medium text-ink">No daily activity yet</p>
-          <p className="mt-1 text-xs text-mute">Daily trading and fee bars will appear once on-chain data is indexed.</p>
-        </div>
-      ) : !hasAnyNumeric ? (
-        <div className="mt-4 border border-dashed border-white/[0.1] px-4 py-12 text-center">
-          <p className="text-sm font-medium text-ink">USD pricing unavailable for this range</p>
-          <p className="mt-1 text-xs text-mute">
-            Live quote prices were unavailable for the selected days. Switch to Launches or check back shortly.
-          </p>
-        </div>
-      ) : (
-        <div className="mt-4 w-full" onMouseLeave={() => setHoveredIndex(null)}>
-          <svg
-            viewBox={"0 0 " + width + " " + height}
-            className="h-[200px] w-full select-none sm:h-[240px]"
-            role="img"
-            aria-label={"Daily " + metric + " chart over " + range.toUpperCase()}
-          >
-            {yTicks.map((ratio) => {
-              const y = padTop + plotH * (1 - ratio);
-              const labelVal = maxValue * ratio;
-              return (
-                <g key={ratio}>
-                  <line
-                    x1={padLeft}
-                    x2={width - padRight}
-                    y1={y}
-                    y2={y}
-                    stroke="rgba(255,255,255,0.07)"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={padLeft - 8}
-                    y={y + 3.5}
-                    textAnchor="end"
-                    fill="#8B93A7"
-                    fontSize="12"
-                    fontFamily="var(--font-mono), monospace"
-                  >
-                    {maxValue === 0 && ratio > 0 ? "" : formatValue(metric, labelVal, true)}
+      <div ref={frame} className="relative mt-3">
+        {known.length === 0 ? (
+          <p className="py-16 text-sm text-mute">There is no dollar price for these days, so there is nothing to draw. Launches still works.</p>
+        ) : max === 0 ? (
+          <p className="py-16 text-sm text-mute">Nothing in this period.</p>
+        ) : width > 0 ? (
+          <>
+            <svg
+              width={width}
+              height={HEIGHT}
+              tabIndex={0}
+              role="img"
+              aria-label={`${about.label} per day. Use the left and right arrow keys to read each day.`}
+              className={`block select-none rounded ${focus}`}
+              onKeyDown={onKey}
+              onBlur={() => setActive(null)}
+              onPointerLeave={() => setActive(null)}
+            >
+              {ticks.map((tick) => (
+                <g key={tick}>
+                  <line x1={PAD.left} x2={width - PAD.right} y1={y(tick)} y2={y(tick)} stroke={tick === 0 ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.06)"} />
+                  <text x={PAD.left - 8} y={y(tick) + 4} textAnchor="end" fill="#8B93A7" fontSize="12">
+                    {metric === "launches" ? formatCount(tick) : formatAxisUsd(tick)}
                   </text>
                 </g>
-              );
-            })}
+              ))}
+              {points.map((p, i) => {
+                const x = PAD.left + step * i;
+                const value = values[i];
+                const h = value ? Math.max(2, plotH * (value / top)) : 0;
+                return (
+                  <g key={p.date} onPointerEnter={() => setActive(i)} onPointerDown={() => setActive(i)}>
+                    <rect x={x} y={PAD.top} width={step} height={plotH} fill={active === i ? "rgba(255,255,255,0.05)" : "transparent"} />
+                    {h > 0 ? <path d={barPath(x + (step - barW) / 2, PAD.top + plotH - h, barW, h)} fill={active === i ? BAR_ON : BAR} /> : null}
+                    {i % labelEvery === 0 && x + step / 2 < width - 18 ? (
+                      <text x={x + step / 2} y={HEIGHT - 7} textAnchor="middle" fill="#8B93A7" fontSize="12">
+                        {formatShortDate(p.date)}
+                      </text>
+                    ) : null}
+                  </g>
+                );
+              })}
+            </svg>
+            {point && active !== null ? (
+              <div
+                aria-live="polite"
+                className="pointer-events-none absolute top-0 w-max max-w-[210px] -translate-x-1/2 rounded-lg border border-white/15 bg-raised px-3 py-2 text-[13px] shadow-lift"
+                style={{ left: Math.min(Math.max(PAD.left + step * (active + 0.5), 90), width - 90) }}
+              >
+                <div className="text-sm font-semibold text-ink">{show(metric, values[active] ?? null)}</div>
+                <div className="text-mute">{formatShortDate(point.date)}</div>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div style={{ height: HEIGHT }} />
+        )}
+      </div>
 
-            {series.map((item, idx) => {
-              const cx = padLeft + barStep * idx + barStep / 2;
-              const x = cx - barWidth / 2;
-              const val = item.value;
-              const barH =
-                val !== null && maxValue > 0 ? Math.max(val > 0 ? 2 : 0, (val / maxValue) * plotH) : 0;
-              const y = padTop + plotH - barH;
-              const isActive = activeIndex === idx;
-              return (
-                <g
-                  key={item.point.date}
-                  onMouseEnter={() => setHoveredIndex(idx)}
-                  onClick={() => setHoveredIndex(idx)}
-                  className="cursor-pointer"
-                >
-                  <rect
-                    x={padLeft + barStep * idx}
-                    y={padTop}
-                    width={barStep}
-                    height={plotH}
-                    fill={isActive ? "rgba(255,255,255,0.035)" : "transparent"}
-                  />
-                  {barH > 0 ? (
-                    <rect
-                      x={x}
-                      y={y}
-                      width={barWidth}
-                      height={barH}
-                      rx="1"
-                      fill={isActive ? "#00E38A" : "rgba(0,227,138,0.58)"}
-                    />
-                  ) : null}
-                </g>
-              );
-            })}
-
-            {xTickIndices.map((idx) => {
-              const item = series[idx];
-              if (!item) return null;
-              const cx = padLeft + barStep * idx + barStep / 2;
-              return (
-                <text
-                  key={"x-" + idx}
-                  x={cx}
-                  y={height - 8}
-                  textAnchor="middle"
-                  fill="#8B93A7"
-                  fontSize="12"
-                  fontFamily="var(--font-mono), monospace"
-                >
-                  {formatShortDate(item.point.date)}
-                </text>
-              );
-            })}
-          </svg>
+      <details className="mt-2 text-sm">
+        <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}>Show as a table</summary>
+        <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-line">
+          <table className="w-full min-w-[420px] text-sm">
+            <thead className="sticky top-0 bg-raised text-xs text-mute">
+              <tr>
+                <th scope="col" className="px-3 py-2 text-left font-normal">Day</th>
+                {METRICS.map((m) => (
+                  <th key={m.id} scope="col" className="px-3 py-2 text-right font-normal">{m.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.06]">
+              {[...points].reverse().map((p) => (
+                <tr key={p.date}>
+                  <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{formatShortDate(p.date)}</th>
+                  {METRICS.map((m) => (
+                    <td key={m.id} className="tabular px-3 py-2 text-right text-ink">{show(m.id, getDailyMetricValue(p, m.id))}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+      </details>
     </section>
   );
 }

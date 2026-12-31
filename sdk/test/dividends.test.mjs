@@ -153,6 +153,8 @@ test("claim, claimFor, batchClaimFor and syncRewards encoders roundtrip cleanly"
 test("getDividendPoolForToken resolves deployed and predicted pools from HolderDividendFactory", async () => {
   const deployedClient = {
     readContract: async ({ address, functionName, args }) => {
+      // Suite detection asks each launch factory first; this token is on the current suite.
+      if (functionName === "isLaunchToken") return address === XLAYER_MAINNET_ADDRESSES.DirectLaunchFactory;
       assert.equal(address, XLAYER_MAINNET_ADDRESSES.HolderDividendFactory);
       assert.deepEqual(args, [TOKEN]);
       if (functionName === "poolOf") return POOL;
@@ -169,7 +171,8 @@ test("getDividendPoolForToken resolves deployed and predicted pools from HolderD
   assert.equal(deployed.factory, XLAYER_MAINNET_ADDRESSES.HolderDividendFactory);
 
   const predictedClient = {
-    readContract: async ({ functionName }) => {
+    readContract: async ({ address, functionName }) => {
+      if (functionName === "isLaunchToken") return address === XLAYER_MAINNET_ADDRESSES.DirectLaunchFactory;
       if (functionName === "poolOf") return ZERO_ADDRESS;
       if (functionName === "predictPool") return POOL;
       throw new Error("unexpected fn: " + functionName);

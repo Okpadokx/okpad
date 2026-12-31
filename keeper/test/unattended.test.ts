@@ -70,15 +70,15 @@ const ALL_ABI = [
   ...v3PoolOracleAbi,
 ] as const;
 
-test("defaults support a 0.01 OKB hot keeper wallet and batch size of 50", () => {
+test("defaults leave maxKeeperBalanceWei unlimited and keep optional cap when configured", () => {
   const cfg = loadConfig({}, {});
   assert.equal(cfg.batchSize, 50);
   assert.equal(cfg.minKeeperBalanceWei, 500_000_000_000_000n); // 0.0005 OKB
-  assert.equal(cfg.maxKeeperBalanceWei, 20_000_000_000_000_000n); // 0.02 OKB
-  const bal = 10_000_000_000_000_000n; // 0.01 OKB
-  assert.ok(bal >= cfg.minKeeperBalanceWei && bal <= cfg.maxKeeperBalanceWei);
-  // 0.05 OKB exceeds the lowered default low-balance cap
-  assert.ok(50_000_000_000_000_000n > cfg.maxKeeperBalanceWei);
+  assert.equal(cfg.maxKeeperBalanceWei, null); // unlimited by default
+  const zeroCap = loadConfig({ KEEPER_MAX_BALANCE_WEI: "0" }, {});
+  assert.equal(zeroCap.maxKeeperBalanceWei, null);
+  const capped = loadConfig({ KEEPER_MAX_BALANCE_WEI: "50000000000000000" }, {});
+  assert.equal(capped.maxKeeperBalanceWei, 50_000_000_000_000_000n);
 });
 
 test("config loads addresses and startBlock from KEEPER_DEPLOYMENT_PATH with env overrides", () => {
@@ -584,6 +584,7 @@ test("H3+M2: failing token is isolated so later tokens and treasury sweep still 
     return encodeFunctionResult({ abi: [item], functionName: name, result } as never);
   };
 
+  let factoryDown = false;
   let sweptNative = false;
   const rpc = new RpcClient({
     urls: ["https://fake.example"],
@@ -602,6 +603,7 @@ test("H3+M2: failing token is isolated so later tokens and treasury sweep still 
       if (method === "eth_call") {
         const tx = params[0] as { to: string; data: Hex };
         const d = decodeFunctionData({ abi: ALL_ABI, data: tx.data });
+        if (factoryDown && d.functionName === "tokenCount") return new Response("down", { status: 503 });
         if (tx.to.toLowerCase() === BAD_POOL.toLowerCase() && d.functionName === "rewardAsset") {
           return new Response(JSON.stringify({ error: { code: 3, message: "execution reverted: broken pool" } }), { status: 200 });
         }
@@ -612,6 +614,7 @@ test("H3+M2: failing token is isolated so later tokens and treasury sweep still 
           case "v3Pool": return new Response(JSON.stringify({ result: enc("v3Pool", V3) }), { status: 200 });
           case "treasuryFees": return new Response(JSON.stringify({ result: enc("treasuryFees", 5_000_000_000_000_000n) }), { status: 200 });
           case "claimTreasuryFees": sweptNative = true; return new Response(JSON.stringify({ result: "0x" }), { status: 200 });
+          case "tokenCount": return new Response(JSON.stringify({ result: enc("tokenCount", 0n) }), { status: 200 });
           case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 0n) }), { status: 200 });
           default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
         }
@@ -651,6 +654,12 @@ test("H3+M2: failing token is isolated so later tokens and treasury sweep still 
   assert.equal(report.treasuryOutcomes.length, 1);
   assert.ok(report.tokens[0]!.error, "broken token error must be recorded");
   assert.equal(reportHasFailure(report), true, "reportHasFailure must be true when any token errored");
+
+  // The node stops answering for the launch factory: known coins are still served, but the run is not healthy.
+  factoryDown = true;
+  const blind = await runOnce({ rpc, config: cfg, adapter, executor, persistState: true });
+  assert.ok(blind.errors.some((e) => e.includes("launch pool listing failed")), "a run that can't list coins must say so as an error");
+  assert.equal(reportHasFailure(blind), true);
 });
 
 test("M4: live price outside 3x of static snapshot is clamped back to snapshot and recorded", async () => {
@@ -706,6 +715,7 @@ test("M1: pending tx halts all further sends for the rest of the run", async () 
           case "poolCount": return new Response(JSON.stringify({ result: enc("poolCount", 0n) }), { status: 200 });
           case "treasuryFees": return new Response(JSON.stringify({ result: enc("treasuryFees", 5_000_000_000_000_000n) }), { status: 200 });
           case "claimTreasuryFees": return new Response(JSON.stringify({ result: "0x" }), { status: 200 });
+          case "tokenCount": return new Response(JSON.stringify({ result: enc("tokenCount", 0n) }), { status: 200 });
           case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 1n) }), { status: 200 });
           case "allowedQuotes": return new Response(JSON.stringify({ result: enc("allowedQuotes", USDC) }), { status: 200 });
           case "treasuryFeesQuote": return new Response(JSON.stringify({ result: enc("treasuryFeesQuote", 500_000n) }), { status: 200 });
@@ -797,6 +807,7 @@ test("B1: one failing token out of two backs off and warns without failing the j
           case "streamInfo": return new Response(JSON.stringify({ result: enc("streamInfo", [A(0), 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 100n]) }), { status: 200 });
           case "batchPendingRewards": return new Response(JSON.stringify({ result: enc("batchPendingRewards", []) }), { status: 200 });
           case "mainToken": return new Response(JSON.stringify({ result: enc("mainToken", A(0)) }), { status: 200 });
+          case "tokenCount": return new Response(JSON.stringify({ result: enc("tokenCount", 0n) }), { status: 200 });
           default: return new Response(JSON.stringify({ error: { code: 3, message: "revert" } }), { status: 200 });
         }
       }
@@ -918,6 +929,7 @@ test("buyback phase no-ops when mainToken is 0x0, and simulates pokeBuyback + co
         switch (d.functionName) {
           case "poolCount": return new Response(JSON.stringify({ result: enc("poolCount", 0n) }), { status: 200 });
           case "mainToken": return new Response(JSON.stringify({ result: enc("mainToken", lockedMain) }), { status: 200 });
+          case "tokenCount": return new Response(JSON.stringify({ result: enc("tokenCount", 0n) }), { status: 200 });
           case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 1n) }), { status: 200 });
           case "allowedQuotes": return new Response(JSON.stringify({ result: enc("allowedQuotes", USDC) }), { status: 200 });
           case "pendingBuybackQuote": return new Response(JSON.stringify({ result: enc("pendingBuybackQuote", 2_000_000n) }), { status: 200 });
@@ -1021,6 +1033,7 @@ test("bbc6559 buyback: grows oracle toward 2000 in 100-slot chunks, handles Part
           case "growMainPoolOracle":
             growArg = Number(d.args![0]);
             return new Response(JSON.stringify({ result: "0x" }), { status: 200 });
+          case "tokenCount": return new Response(JSON.stringify({ result: enc("tokenCount", 0n) }), { status: 200 });
           case "allowedQuoteCount": return new Response(JSON.stringify({ result: enc("allowedQuoteCount", 1n) }), { status: 200 });
           case "allowedQuotes": return new Response(JSON.stringify({ result: enc("allowedQuotes", WGOOGLX) }), { status: 200 });
           case "pendingBuybackQuote": return new Response(JSON.stringify({ result: enc("pendingBuybackQuote", 10n ** 18n) }), { status: 200 });

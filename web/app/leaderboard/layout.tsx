@@ -3,11 +3,11 @@ import { APP_NAME } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: `Leaderboard | ${APP_NAME}`,
-  description: "Top launched tokens, creators, and traders on OKPad on X Layer Mainnet.",
+  description: "The busiest tokens, creators and traders on OKPad over the last 24 hours.",
   alternates: { canonical: "/leaderboard" },
   openGraph: {
     title: `Leaderboard | ${APP_NAME}`,
-    description: "Top launched tokens, creators, and traders on OKPad on X Layer Mainnet.",
+    description: "The busiest tokens, creators and traders on OKPad over the last 24 hours.",
     url: "/leaderboard",
     siteName: APP_NAME,
     type: "website",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: `Leaderboard | ${APP_NAME}`,
-    description: "Top launched tokens, creators, and traders on OKPad on X Layer Mainnet.",
+    description: "The busiest tokens, creators and traders on OKPad over the last 24 hours.",
     images: ["/og.jpg?v=151"],
   },
 };

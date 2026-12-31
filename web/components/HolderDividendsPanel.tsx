@@ -1,25 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatUnits, type Address, type WalletClient } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
 import { plainActionError } from "@/lib/formErrors";
-import { holderDividendPoolAbi } from "@/lib/abi";
 import { ZERO_ADDRESS } from "@/lib/config";
 import { formatTokens } from "@/lib/format";
 import { quoteByAddress } from "@/lib/quotes";
-import { getPublicClient, type TokenRow } from "@/lib/rpc";
+import type { TokenRow } from "@/lib/rpc";
 import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
-import { bufferedContractGas } from "@/lib/gasBuffer";
-import { preflightContract } from "@/lib/preflight";
-import { waitForSuccessfulReceipt } from "@/lib/receipts";
-import { viemChainFor } from "@/lib/chains";
+import { claimWalletDividends } from "@/lib/earningsReads";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
 
 /** Plain text label (no badge or dot styling). */
 export function HolderDividendsBadge() {
-  return <span className="text-[11px] font-medium text-[#00E38A]">Holder fee sharing on</span>;
+  return <span className="text-[11px] font-medium text-chrome">Holder fee sharing on</span>;
 }
 
 function rewardMeta(state: DividendPoolState, token: TokenRow): { symbol: string; decimals: number } {
@@ -49,7 +45,7 @@ function formatFailedPayoutExpiry(failedAt: bigint): { expired: boolean; text: s
   });
   const remainingSec = expiresAtSec - nowSec;
   if (remainingSec <= 0) {
-    return { expired: true, text: `Expired on ${dateStr} — claim now before it is reclaimed to the pool.` };
+    return { expired: true, text: `Expired on ${dateStr}. Claim now, before it goes back to the pool.` };
   }
   const days = Math.ceil(remainingSec / 86_400);
   return {
@@ -83,6 +79,8 @@ export function HolderDividendsPanel({
   const wallet = useWalletSession();
   const [liveState, setLiveState] = useState<DividendPoolState | null>(mockState ?? null);
   const [busy, setBusy] = useState(false);
+  /** State updates land after a second click can, so the lock is a ref. */
+  const lock = useRef(false);
   const [note, setNote] = useState<ActionNote>(null);
 
   const account = mockAccount !== undefined ? mockAccount : wallet.account;
@@ -90,10 +88,11 @@ export function HolderDividendsPanel({
 
   const refresh = useCallback(async () => {
     if (mockState) return mockState;
-    const next = await readDividendState(wallet.chainKey, token, wallet.account);
-    setLiveState(next);
-    return next;
+    return readDividendState(wallet.chainKey, token, wallet.account);
   }, [mockState, token, wallet.account, wallet.chainKey]);
+  /** The read for the wallet and token on screen now, for use after a transaction that took a while. */
+  const latestRefresh = useRef(refresh);
+  latestRefresh.current = refresh;
 
   useEffect(() => {
     if (mockState) return;
@@ -118,47 +117,31 @@ export function HolderDividendsPanel({
       setNote({ tone: "error", message: "Connect a wallet to claim or sync holder dividends." });
       return;
     }
-    if (busy) return;
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     setNote({ tone: "info", message: label });
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
       const customMessage = await action(wallet.walletClient, wallet.account);
-      await refresh();
+      // The transaction is done. Figures that can't be read again right now don't change that.
+      await latestRefresh.current().then(setLiveState, () => undefined);
       setNote({ tone: "success", message: customMessage || "Holder dividends updated." });
     } catch (err) {
       setNote({ tone: "error", message: plainActionError(err, "The holder dividends transaction failed. Try again.") });
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
+
+  const showSummary = (message: string) => (detail: string) => setNote({ tone: "info", message, detail });
 
   async function claimNow() {
     if (!state?.pool) return;
     const pool = state.pool;
     await run("Confirm Claim now in your wallet.", async (walletClient, activeAccount) => {
-      const client = getPublicClient(wallet.chainKey);
-      await preflightContract(client, {
-        account: activeAccount,
-        address: pool,
-        abi: holderDividendPoolAbi,
-        functionName: "claim",
-      });
-      const gas = await bufferedContractGas(client, {
-        account: activeAccount,
-        address: pool,
-        abi: holderDividendPoolAbi,
-        functionName: "claim",
-      });
-      const hash = await walletClient.writeContract({
-        account: activeAccount,
-        chain: viemChainFor(wallet.chainKey),
-        address: pool,
-        abi: holderDividendPoolAbi,
-        functionName: "claim",
-        gas,
-      });
-      await waitForSuccessfulReceipt(client, hash, "Claim");
+      await claimWalletDividends({ chainKey: wallet.chainKey, walletClient, account: activeAccount, pool, onConfirm: showSummary("Confirm Claim now in your wallet.") });
     });
   }
 
@@ -171,6 +154,7 @@ export function HolderDividendsPanel({
         walletClient,
         account: activeAccount,
         pool,
+        onConfirm: showSummary("Confirm Sync fees in your wallet."),
       });
       return res.message;
     });
@@ -245,6 +229,35 @@ export function HolderDividendsPanel({
                 label="Received by the pool"
                 value={formatReward(round.totalReceived, reward.decimals) + " " + reward.symbol}
               />
+              {state.parkedStream && state.parkedStream.active ? (
+                <Stat
+                  label="Streaming to holders over 24h"
+                  value={
+                    formatReward(
+                      state.parkedStream.remaining + state.parkedStream.pendingNotification,
+                      reward.decimals,
+                    ) +
+                    " " +
+                    reward.symbol
+                  }
+                  note={
+                    [
+                      state.parkedStream.remaining > 0n
+                        ? formatStreamRemaining(state.parkedStream.secondsRemaining) + " left in the current stream"
+                        : null,
+                      state.parkedStream.pendingNotification > 0n
+                        ? formatReward(state.parkedStream.pendingNotification, reward.decimals) +
+                          " " +
+                          reward.symbol +
+                          " starts streaming at the next fee sync"
+                        : null,
+                      "Released parked fees are paid out gradually instead of all at once",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || undefined
+                  }
+                />
+              ) : null}
               {hasRoundShare && state.roundWeight ? (
                 <Stat
                   label="Your current round share"
@@ -315,9 +328,17 @@ function Stat({
   return (
     <div className="min-w-0">
       <dt className="text-[11px] text-mute">{label}</dt>
-      <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-[#00E38A]" : "text-ink")}>{value}</dd>
+      <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-chrome" : "text-ink")}>{value}</dd>
       {note ? <p className="mt-0.5 text-[11px] text-mute">{note}</p> : null}
     </div>
   );
 }
 
+function formatStreamRemaining(seconds: bigint): string {
+  const total = seconds > 0n ? Number(seconds) : 0;
+  if (total <= 0) return "under a minute";
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (hours === 0) return mins === 0 ? "under a minute" : mins + "m";
+  return mins > 0 ? hours + "h " + mins + "m" : hours + "h";
+}

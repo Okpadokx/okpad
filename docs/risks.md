@@ -11,6 +11,7 @@ There has been **no independent third-party audit yet**. Read these known limits
 5. **Late-buyer capture of released parked fees:** In `HolderDividendPool`, balance-time resets at the start of each round. If a large backlog of parked fees is released right after a new round opens, buyers active from the start of the new round share those fees based on the new round's balance-time ([dividends](./dividends.md#known-edge-case-late-buyers-and-released-parked-fees)).
 6. **Referrals not live:** `ReferralVault.sol` is not deployed on mainnet and `FeeRouter` does not route any referral share.
 7. **Token launch risk:** Anyone can launch a token on OKPad. "Launched on OKPad" and "LP locked" only mean the token used the factory and its initial LP NFT is in `LpLocker`. They are not a review or endorsement of any token.
+8. **Quote-token issuer freeze on `LpLocker` pauses tax dividends too:** For ERC-20 quote tokens whose issuer can freeze or blacklist addresses, if the issuer freezes [`LpLocker.sol`](../contracts/src/LpLocker.sol), LP fee collection reverts on the quote transfer. Because [`HolderDividendPool.sol`](../contracts/src/HolderDividendPool.sol) (`syncRewards()`) collects LP fees before pulling accrued fees from `FeeRouter` and only ignores `NothingToCollect()`, dividends from trade tax in `FeeRouter` also wait until the locker is unfrozen. Nothing is lost, and selling through [`TaxRouter.sol`](../contracts/src/TaxRouter.sol) or directly on Uniswap V3 continues to work.
 
 ## Operational Risks
 

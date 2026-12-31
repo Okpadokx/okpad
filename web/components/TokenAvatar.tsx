@@ -60,6 +60,7 @@ export function TokenAvatar({
             alt={symbol || "Token"}
             className="h-full w-full object-cover"
             loading="lazy"
+            referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
           />
         </div>

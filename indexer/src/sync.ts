@@ -2,7 +2,8 @@
  * Sync engine: resumes from the stored cursor, scans new blocks, checkpoints
  * after every fetched range, and rolls back on shallow reorgs.
  */
-import { CONTRACTS, type IndexerConfig } from "./config.js";
+import { type IndexerConfig } from "./config.js";
+import { indexedAddresses } from "./suites.js";
 import { decodeLog, type IndexedEvent } from "./decode.js";
 import type { RpcClient } from "./rpc.js";
 import { scanLogs } from "./scanner.js";
@@ -39,7 +40,7 @@ export interface SyncSummary {
   cursor: IndexerState["cursor"];
 }
 
-const ADDRESSES = Object.values(CONTRACTS);
+const ADDRESSES = indexedAddresses();
 
 export async function syncOnce(options: SyncOptions): Promise<{ state: IndexerState; summary: SyncSummary }> {
   const { config, client } = options;

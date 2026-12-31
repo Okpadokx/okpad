@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createWalletClient, custom, isAddress, type WalletClient } from "viem";
 import { useActiveWallet, useExportWallet, usePrivy, useWallets, type ConnectedWallet } from "@privy-io/react-auth";
-import { CHAINS, DEFAULT_CHAIN, chainKeyFromId, viemChainFor, type ChainKey } from "@/lib/chains";
+import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { readOkbBalance } from "@/lib/rpc";
 import { readChainId, subscribeProvider, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
-import { WalletSessionContext, type WalletKind } from "@/components/WalletSession";
+import type { WalletBridgeProps, WalletKind } from "@/components/WalletSession";
+import { forgetSignIn, rememberSignIn } from "@/lib/walletRestore";
 
 function asProvider(provider: { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> }): EthereumProvider {
   return provider as EthereumProvider;
@@ -30,10 +31,12 @@ function pickWallet(wallets: ConnectedWallet[], preferred?: string | null): Conn
     const match = ethereum.find((wallet) => wallet.address.toLowerCase() === preferred.toLowerCase());
     if (match) return match;
   }
-  return ethereum[0];
+  // Before any other installed wallet, the one this person signed in with.
+  return ethereum.find((wallet) => wallet.linked) ?? ethereum[0];
 }
 
-export function PrivyWalletSessionProvider({ children }: { children: React.ReactNode }) {
+/** Reports the Privy wallet to WalletSessionHost and draws nothing. */
+export function PrivyWalletSession({ onSession, loginWanted, onLoginOpened }: WalletBridgeProps) {
   const { ready, authenticated, login, logout, connectWallet } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
   const { wallet: activeWallet } = useActiveWallet();
@@ -48,16 +51,17 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
   const [walletKind, setWalletKind] = useState<WalletKind | null>(null);
   const activeWalletRef = useRef<ConnectedWallet | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const shownAccount = useRef(account);
+  shownAccount.current = account;
 
   const detachProvider = useCallback(() => {
     unsubscribeRef.current?.();
     unsubscribeRef.current = null;
   }, []);
 
+  // The site always shows X Layer mainnet. A wallet on another network only changes what it is asked to do.
   const applyWalletChain = useCallback((chainId: number) => {
     setWalletChainId(chainId);
-    const nextKey = chainKeyFromId(chainId);
-    if (nextKey) setChainKeyState(nextKey);
     if (chainId !== CHAINS.mainnet.id) {
       setStatus("Switch back to X Layer 196.");
     } else {
@@ -113,7 +117,8 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
     (async () => {
       try {
         if (chainIdFromWallet(nextWallet, null) !== CHAINS.mainnet.id) {
-          await nextWallet.switchChain(CHAINS.mainnet.id);
+          // Refusing the switch still connects. The header and the trade button then ask for it again.
+          await nextWallet.switchChain(CHAINS.mainnet.id).catch(() => undefined);
         }
         const nextProvider = asProvider(await nextWallet.getEthereumProvider());
         if (cancelled) return;
@@ -125,7 +130,7 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
         setWalletKind(isEmbedded(nextWallet) ? "embedded" : "external");
         attachProvider(nextProvider);
         applyWalletChain(chainId);
-        setStatus(`Connected ${nextWallet.address.slice(0, 6)}…${nextWallet.address.slice(-4)}`);
+        if (chainId === CHAINS.mainnet.id) setStatus(`Connected ${nextWallet.address.slice(0, 6)}…${nextWallet.address.slice(-4)}`);
       } catch (err) {
         if (cancelled) return;
         const message = walletErrorMessage(err, "Could not switch network", "switch");
@@ -145,13 +150,15 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
       return;
     }
     try {
-      setBalance(await readOkbBalance(chainKey, account));
+      const next = await readOkbBalance(chainKey, account);
+      if (shownAccount.current === account) setBalance(next);
     } catch {
-      setBalance(0n);
+      // A failed read is not an empty wallet, so the last known balance stays.
     }
   }, [account, chainKey]);
 
   useEffect(() => {
+    setBalance(0n);
     refreshBalance();
     const id = setInterval(refreshBalance, 12_000);
     return () => clearInterval(id);
@@ -205,6 +212,13 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
     await exportWallet({ address: account });
   }, [account, exportWallet, walletKind]);
 
+  // Signed in to OKPad but the wallet itself is not connected: Privy ignores login() then, so ask for the wallet.
+  const openLogin = useCallback(() => {
+    setConnectError("");
+    if (authenticated) connectWallet();
+    else login();
+  }, [authenticated, connectWallet, login]);
+
   const value = useMemo(
     () => ({
       chainKey,
@@ -223,10 +237,8 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
       clearConnectError: () => setConnectError(""),
       connectModalOpen: false,
       setConnectModalOpen: () => {},
-      connect: async () => {
-        login();
-      },
-      openLogin: () => login(),
+      connect: async () => openLogin(),
+      openLogin,
       connectAnother: () => connectWallet(),
       exportEmbeddedWallet: walletKind === "embedded" ? exportEmbeddedWallet : null,
       disconnect,
@@ -244,7 +256,7 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
       connectError,
       walletChainId,
       walletKind,
-      login,
+      openLogin,
       connectWallet,
       exportEmbeddedWallet,
       disconnect,
@@ -254,5 +266,16 @@ export function PrivyWalletSessionProvider({ children }: { children: React.React
     ],
   );
 
-  return <WalletSessionContext.Provider value={value}>{children}</WalletSessionContext.Provider>;
+  useEffect(() => onSession(value), [onSession, value]);
+  useEffect(() => {
+    if (!loginWanted || !ready) return;
+    openLogin();
+    onLoginOpened();
+  }, [loginWanted, onLoginOpened, openLogin, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    if (authenticated) rememberSignIn();
+    else forgetSignIn();
+  }, [authenticated, ready]);
+  return null;
 }

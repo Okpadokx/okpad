@@ -132,8 +132,8 @@ test("OKB multi-hop impact stays n/a when the OKB->quote spot rate is unavailabl
   }
 });
 
-test("both trade panels pass the hop spot rate into the price impact calculation", () => {
-  for (const file of ["components/TokenView.tsx", "components/LaunchApp.tsx"]) {
+test("the trade panel passes the hop spot rate into the price impact calculation", () => {
+  for (const file of ["components/token/useTrade.ts"]) {
     const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     assert.equal(src.includes("readHopSpotQuotePerOkb("), true, `${file} must read the hop spot rate`);
     assert.equal(src.includes("hopQuotePerOkb,"), true, `${file} must pass hopQuotePerOkb`);

@@ -1,0 +1,192 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ActionFeedback } from "@/components/ActionFeedback";
+import { CHAINS, type ChainKey } from "@/lib/chains";
+import { LAUNCH_FEE_OKB } from "@/lib/config";
+import { LAUNCH_STEPS, stepIndex } from "@/lib/launchForm";
+import { linkButton, quietButton } from "./fields";
+import { LaunchSuccess } from "./LaunchSuccess";
+import { StepFees } from "./StepFees";
+import { StepMarket } from "./StepMarket";
+import { StepReview } from "./StepReview";
+import { StepToken } from "./StepToken";
+import { TokenPreview } from "./TokenPreview";
+import { LAUNCH_HEADING_ID, type LaunchFormState } from "./useLaunchForm";
+
+export function LaunchWizard({
+  launch,
+  chainKey,
+  account,
+  okbBalance,
+  usdPrices,
+  deployed,
+  launching,
+  pendingHash,
+  customSalt,
+  onCustomSalt,
+  onSubmit,
+}: {
+  launch: LaunchFormState;
+  chainKey: ChainKey;
+  account: `0x${string}` | null;
+  okbBalance: bigint;
+  usdPrices: Record<string, number>;
+  deployed: boolean;
+  launching: boolean;
+  pendingHash: string | null;
+  customSalt: `0x${string}` | "";
+  onCustomSalt: (salt: `0x${string}` | "") => void;
+  onSubmit: () => void;
+}) {
+  const { form, step, note } = launch;
+  const current = stepIndex(step);
+  const [customSaltCleared, setCustomSaltCleared] = useState(false);
+
+  // A custom address is worked out from the name, ticker and wallet, so it is void once one of them changes.
+  const saltInputs = form.name.trim() + "\n" + form.symbol.trim() + "\n" + (account ?? "");
+  const saltMadeFor = useRef(saltInputs);
+  useEffect(() => {
+    if (saltMadeFor.current === saltInputs) return;
+    saltMadeFor.current = saltInputs;
+    if (customSalt) {
+      onCustomSalt("");
+      setCustomSaltCleared(true);
+    }
+  }, [saltInputs, customSalt, onCustomSalt]);
+
+  if (launch.launched) {
+    return (
+      <LaunchSuccess
+        result={launch.launched}
+        explorer={CHAINS[chainKey].explorer}
+        onAgain={() => {
+          onCustomSalt("");
+          launch.reset();
+        }}
+      />
+    );
+  }
+
+  const panels = {
+    token: <StepToken launch={launch} />,
+    market: <StepMarket launch={launch} usdPrices={usdPrices} account={account} okbBalance={okbBalance} />,
+    fees: (
+      <StepFees
+        launch={launch}
+        chainKey={chainKey}
+        account={account}
+        customSalt={customSalt}
+        onCustomSalt={(salt) => {
+          setCustomSaltCleared(false);
+          onCustomSalt(salt);
+        }}
+        customSaltCleared={customSaltCleared}
+      />
+    ),
+    review: <StepReview launch={launch} chainKey={chainKey} account={account} usdPrices={usdPrices} hasCustomAddress={customSalt !== ""} />,
+  };
+  const submitLabel = pendingHash ? "Check my earlier launch" : account ? "Launch token" : "Connect wallet to launch";
+  const busyLabel = pendingHash ? "Waiting for X Layer…" : "Launching…";
+
+  return (
+    <div className="grid gap-6 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
+      <section className="min-w-0 rounded-2xl border border-line bg-card p-4 sm:p-6">
+        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
+        <p className="mt-1 text-sm text-mute">1 billion supply, liquidity locked for good, {LAUNCH_FEE_OKB} OKB to launch.</p>
+
+        <nav aria-label="Launch steps" className="mt-5">
+          <ol className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            {LAUNCH_STEPS.map((item, index) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-current={item.id === step ? "step" : undefined}
+                  onClick={() => launch.goTo(item.id)}
+                  className={
+                    "w-full border-t-2 pt-2 text-left text-sm transition-colors " +
+                    (index === current ? "border-emerald font-medium text-ink" : index < current ? "border-emerald/45 text-mute hover:text-ink" : "border-white/[0.12] text-mute hover:text-ink")
+                  }
+                >
+                  <span className="tabular mr-1">{index + 1}</span>{" "}
+                  {item.label}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        {launch.restored ? (
+          <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-mute">
+            We kept your draft from last time.
+            <button type="button" className={linkButton} onClick={launch.reset}>
+              Start over
+            </button>
+          </p>
+        ) : null}
+
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            // Enter moves between steps but never sends a launch.
+            if (step !== "review") launch.next();
+          }}
+        >
+          <h3 id={LAUNCH_HEADING_ID} tabIndex={-1} className="mb-5 mt-6 font-display text-lg font-semibold text-white outline-none">
+            {LAUNCH_STEPS[current]!.title}
+            <span className="sr-only">
+              , step {current + 1} of {LAUNCH_STEPS.length}
+            </span>
+          </h3>
+          {/* Every step stays mounted, so moving back and forth never loses what was typed. */}
+          {LAUNCH_STEPS.map((item) => (
+            <div key={item.id} hidden={item.id !== step} data-testid={"launch-step-" + item.id}>
+              {panels[item.id]}
+            </div>
+          ))}
+
+          <div className="mt-7 flex items-center gap-2 border-t border-white/[0.08] pt-4">
+            {current > 0 ? (
+              <button type="button" className={quietButton + " px-5 py-2.5"} disabled={launching} onClick={launch.back}>
+                Back
+              </button>
+            ) : null}
+            {step === "review" ? (
+              <button
+                type="button"
+                data-testid="launch-submit"
+                disabled={launching}
+                aria-busy={launching}
+                onClick={onSubmit}
+                className="min-w-0 flex-1 rounded-lg bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink transition-colors hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {launching ? busyLabel : submitLabel}
+              </button>
+            ) : (
+              <button type="submit" data-testid="launch-next" className="min-w-0 flex-1 rounded-lg bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink transition-colors hover:bg-cta-hover sm:ml-auto sm:max-w-48">
+                Continue
+              </button>
+            )}
+          </div>
+          <ActionFeedback note={note} testId="launch-feedback" />
+          {pendingHash && !launching ? (
+            <p className="mt-2 text-sm text-mute">
+              A launch you sent earlier hasn&apos;t been confirmed yet.{" "}
+              <a className={linkButton} href={CHAINS[chainKey].explorer + "/tx/" + pendingHash} target="_blank" rel="noopener noreferrer">
+                View transaction
+              </a>
+              {step === "review" ? null : (
+                <button type="button" className={linkButton + " ml-3"} onClick={onSubmit}>
+                  Check again
+                </button>
+              )}
+            </p>
+          ) : null}
+          {!deployed ? <p className="mt-2 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
+        </form>
+      </section>
+      <TokenPreview form={form} account={account} usdPrices={usdPrices} />
+    </div>
+  );
+}

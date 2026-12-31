@@ -1,0 +1,586 @@
+{
+  "network": "X Layer Mainnet",
+  "chainId": 196,
+  "factory": "0xB168b75fb978f0133A414F75a351142eF78Af874",
+  "totalQuotes": 29,
+  "quotes": [
+    {
+      "id": "OKB",
+      "symbol": "OKB",
+      "name": "OKB (WOKB)",
+      "kind": "okb",
+      "address": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "decimals": 18,
+      "presetsWei": [
+        "32000000000000000000",
+        "100000000000000000000",
+        "200000000000000000000"
+      ],
+      "hop": null
+    },
+    {
+      "id": "USDC",
+      "symbol": "USDC",
+      "name": "USDC",
+      "kind": "usdc",
+      "address": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+      "decimals": 6,
+      "presetsWei": [
+        "3000000000",
+        "9375000000",
+        "18750000000"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 0
+      }
+    },
+    {
+      "id": "wNVDAx",
+      "symbol": "wNVDAx",
+      "name": "NVDA xStock",
+      "ticker": "NVDA",
+      "kind": "stock",
+      "address": "0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5",
+      "decimals": 18,
+      "presetsWei": [
+        "20960769638453260288",
+        "65502405120166438400",
+        "131004810240332876800"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wTSLAx",
+      "symbol": "wTSLAx",
+      "name": "TSLA xStock",
+      "ticker": "TSLA",
+      "kind": "stock",
+      "address": "0xc3FdBe3A68EE5dE461D30415a8165cf9Aefe1171",
+      "decimals": 18,
+      "presetsWei": [
+        "7636165796207560704",
+        "23863018113148627200",
+        "47726036226297254400"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wSPCXx",
+      "symbol": "wSPCXx",
+      "name": "SPCX xStock",
+      "ticker": "SPCX",
+      "kind": "stock",
+      "address": "0x8e2eeD8b8B5E13Ea7BF38e50d7821d2C57309072",
+      "decimals": 18,
+      "presetsWei": [
+        "19262118705261764608",
+        "60194120953943014400",
+        "120388241907886028800"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wAAPLx",
+      "symbol": "wAAPLx",
+      "name": "AAPL xStock",
+      "ticker": "AAPL",
+      "kind": "stock",
+      "address": "0x943BF64D566c32A2Bcd41AC92FB63C111cC9De8f",
+      "decimals": 18,
+      "presetsWei": [
+        "8678584532928583680",
+        "27120576665401824000",
+        "54241153330803648000"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wSPYx",
+      "symbol": "wSPYx",
+      "name": "SPY xStock",
+      "ticker": "SPY",
+      "kind": "stock",
+      "address": "0xE7E553Cd128F0011777323A0b44a7b96EA1CB540",
+      "decimals": 18,
+      "presetsWei": [
+        "4018587541908741120",
+        "12558086068464816000",
+        "25116172136929632000"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wMSTRx",
+      "symbol": "wMSTRx",
+      "name": "MSTR xStock",
+      "ticker": "MSTR",
+      "kind": "stock",
+      "address": "0x30987adF0B11dc698438a99BA04ec3a1AB2c7EaB",
+      "decimals": 18,
+      "presetsWei": [
+        "40252735666794307584",
+        "125789798958732211200",
+        "251579597917464422400"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wMETAx",
+      "symbol": "wMETAx",
+      "name": "META xStock",
+      "ticker": "META",
+      "kind": "stock",
+      "address": "0xe840946FfEBCd66B7C4E95095effaFaDfa0D0e56",
+      "decimals": 18,
+      "presetsWei": [
+        "4086488433016739840",
+        "12770276353177312000",
+        "25540552706354624000"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wGOOGLx",
+      "symbol": "wGOOGLx",
+      "name": "GOOGL xStock",
+      "ticker": "GOOGL",
+      "kind": "stock",
+      "address": "0xf8c5308F80E459bb53d9EbE689854d9cBb2Caa6f",
+      "decimals": 18,
+      "presetsWei": [
+        "10277744792957263872",
+        "32117952477991449600",
+        "64235904955982899200"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wMSFTx",
+      "symbol": "wMSFTx",
+      "name": "MSFT xStock",
+      "ticker": "MSFT",
+      "kind": "stock",
+      "address": "0x166Fbe68274b6a47e025F4ba17388c539f1fa1d0",
+      "decimals": 18,
+      "presetsWei": [
+        "6421243921516512256",
+        "20066387254739100800",
+        "40132774509478201600"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "wCRCLx",
+      "symbol": "wCRCLx",
+      "name": "CRCL xStock",
+      "ticker": "CRCL",
+      "kind": "stock",
+      "address": "0xb11134F14d5B94DB60d4599DfdC3bF1bbA2150e8",
+      "decimals": 18,
+      "presetsWei": [
+        "49949228686738137088",
+        "156091339646056678400",
+        "312182679292113356800"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      }
+    },
+    {
+      "id": "USDG",
+      "symbol": "USDG",
+      "name": "Global Dollar",
+      "kind": "usdc",
+      "address": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+      "decimals": 6,
+      "presetsWei": [
+        "2999230153",
+        "9372594228",
+        "18745188456"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 0
+      },
+      "setQuoteTxHash": "0x4176d3b076381384a1ee3762b8c086a95b4de55c051474c8ff969a97b0225e5d",
+      "setQuoteBlock": 79684281
+    },
+    {
+      "id": "USDT0",
+      "symbol": "USDT0",
+      "name": "USD₮0",
+      "kind": "usdc",
+      "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "decimals": 6,
+      "presetsWei": [
+        "3002248911",
+        "9382027846",
+        "18764055693"
+      ],
+      "hop": {
+        "token": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+        "feeIn": 500,
+        "feeOut": 0
+      },
+      "setQuoteTxHash": "0xf3f8b64ad222b0fe45175027d5fc415576572386891f42aacff3ee5215f2bc72",
+      "setQuoteBlock": 79684284
+    },
+    {
+      "id": "xBTC",
+      "symbol": "xBTC",
+      "name": "OKX Wrapped BTC",
+      "kind": "stock",
+      "address": "0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f",
+      "decimals": 8,
+      "presetsWei": [
+        "6197703",
+        "19367821",
+        "38735643"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0xd4891db4ec3d4589d812afb653b20843d6e63f4c37642c7b5a05452a9c68d4b0",
+      "setQuoteBlock": 79684287,
+      "ticker": "BTC"
+    },
+    {
+      "id": "xETH",
+      "symbol": "xETH",
+      "name": "OKX Wrapped ETH",
+      "kind": "stock",
+      "address": "0xE7B000003A45145decf8a28FC755aD5eC5EA025A",
+      "decimals": 18,
+      "presetsWei": [
+        "1923895085671386364",
+        "6012172142723082387",
+        "12024344285446164775"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0xf575f8b8f4f4258c79e5a7d6caf18858ed2e7fe73f558ddebb974c752e637ad0",
+      "setQuoteBlock": 79684289,
+      "ticker": "ETH"
+    },
+    {
+      "id": "xSOL",
+      "symbol": "xSOL",
+      "name": "OKX Wrapped SOL",
+      "kind": "stock",
+      "address": "0x505000008DE8748DBd4422ff4687a4FC9bEba15b",
+      "decimals": 9,
+      "presetsWei": [
+        "50662581911",
+        "158320568471",
+        "316641136943"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x812bb194802a95ee0c5647bda28127ffe28e8389c32f9b977c9cc86b0cea3ecf",
+      "setQuoteBlock": 79684292,
+      "ticker": "SOL"
+    },
+    {
+      "id": "wQQQx",
+      "symbol": "wQQQx",
+      "name": "QQQ xStock",
+      "kind": "stock",
+      "address": "0x4C1AE29c159838fC1b224636E28E086EB69101f7",
+      "decimals": 18,
+      "presetsWei": [
+        "4410769502426843191",
+        "13783654695083884971",
+        "27567309390167769943"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x6c19f9dd3944b7d1787532499ac62e52e7535797709a78190c54dd563b76b85d",
+      "setQuoteBlock": 79684295,
+      "ticker": "QQQ"
+    },
+    {
+      "id": "wPOPMTx",
+      "symbol": "wPOPMTx",
+      "name": "POPMT xStock",
+      "kind": "stock",
+      "address": "0x4Ebf5Fd25B02022AfaD96E2fA25dA54A246FDEd0",
+      "decimals": 18,
+      "presetsWei": [
+        "168170484798429886591",
+        "525532764995093395596",
+        "1051065529990186791193"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x1d52cdf8c7bc23129a103ea85f04eb97cbe5b8839cb3205473aa98a0e6e7e753",
+      "setQuoteBlock": 79684298,
+      "ticker": "POPMT"
+    },
+    {
+      "id": "wXIAOx",
+      "symbol": "wXIAOx",
+      "name": "XIAO xStock",
+      "kind": "stock",
+      "address": "0x076CF393E701839FC7a5832D2c68AaFA235682AE",
+      "decimals": 18,
+      "presetsWei": [
+        "977256328293058789238",
+        "3053926025915808716368",
+        "6107852051831617432737"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x2e688f5cc85e7ab4c4a815e430f7d23e2eb85fa1d33f7f886d62431083f44666",
+      "setQuoteBlock": 79684300,
+      "ticker": "XIAO"
+    },
+    {
+      "id": "wGMEx",
+      "symbol": "wGMEx",
+      "name": "GME xStock",
+      "kind": "stock",
+      "address": "0x459D3ae62B86cC6125e06260DddFd3AFED24A877",
+      "decimals": 18,
+      "presetsWei": [
+        "134028242885924066220",
+        "418838259018512706937",
+        "837676518037025413875"
+      ],
+      "hop": {
+        "token": "0xB6CEceAB302E2E4948951eE7843FC24E92933061",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x1a46bd13267e15c6534a13ee95040bc83ecf7a1af5044140840deae972d09c4e",
+      "setQuoteBlock": 79684302,
+      "ticker": "GME"
+    },
+    {
+      "id": "wTCENTx",
+      "symbol": "wTCENTx",
+      "name": "TCENT xStock",
+      "kind": "stock",
+      "address": "0x41333Df9E7639188BBfca5522dC4844398Af9f9E",
+      "decimals": 18,
+      "presetsWei": [
+        "66558814371534696608",
+        "207996294911045926900",
+        "415992589822091853800"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0xb8891da9d16392b183fe06f54b9a327cb31a28c08746155021a550344b750713",
+      "setQuoteBlock": 79684305,
+      "ticker": "TCENT"
+    },
+    {
+      "id": "wBRK.Bx",
+      "symbol": "wBRK.Bx",
+      "name": "BRK.B xStock",
+      "kind": "stock",
+      "address": "0xC3A8D2e18D33e0800F84cb4ca6529D18fAd225df",
+      "decimals": 18,
+      "presetsWei": [
+        "5099093043103264079",
+        "15934665759697700246",
+        "31869331519395400493"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0xc7d6dde203830f954e2d9db49b2ee5025c5b4d480416ed82a14014a7761f984b",
+      "setQuoteBlock": 79684308,
+      "ticker": "BRK.B"
+    },
+    {
+      "id": "wKOx",
+      "symbol": "wKOx",
+      "name": "KO xStock",
+      "kind": "stock",
+      "address": "0xE4784B45415AAc58b289f9373314261c788C91e8",
+      "decimals": 18,
+      "presetsWei": [
+        "30950236329436835934",
+        "96719488529490112293",
+        "193438977058980224587"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0xfd9517be89a1ddaaf48de3be4010aaa8eba12889c700957637a98ea581d7d73f",
+      "setQuoteBlock": 79684311,
+      "ticker": "KO"
+    },
+    {
+      "id": "wANTx",
+      "symbol": "wANTx",
+      "name": "ANT xStock",
+      "kind": "stock",
+      "address": "0xabec6AeAb037b77c09a2a99264F9C81a35B02649",
+      "decimals": 18,
+      "presetsWei": [
+        "19070238001858288297",
+        "59594493755807150928",
+        "119188987511614301856"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0xd92e8046e07d64c010434193e09ed2f62def605286a34507f2b5ef88bf66a4bf",
+      "setQuoteBlock": 79684315,
+      "ticker": "ANT"
+    },
+    {
+      "id": "wMCDx",
+      "symbol": "wMCDx",
+      "name": "MCD xStock",
+      "kind": "stock",
+      "address": "0xc6639026a3a862cd4fcbae3f67cB2D25A2959d37",
+      "decimals": 18,
+      "presetsWei": [
+        "10163454805156971474",
+        "31760796266115535856",
+        "63521592532231071712"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x370745845f4d537c129c5a60ff23e6f0627d28c654c9a18b1cb7a91101f1f649",
+      "setQuoteBlock": 79684318,
+      "ticker": "MCD"
+    },
+    {
+      "id": "wMEITx",
+      "symbol": "wMEITx",
+      "name": "MEIT xStock",
+      "kind": "stock",
+      "address": "0xad1b65C8556957cf23d1B5e9accdc449b415fA97",
+      "decimals": 18,
+      "presetsWei": [
+        "336196280390109660427",
+        "1050613376219092688834",
+        "2101226752438185377668"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0xc3fbfb0dd8cb9a9f59d192be50f8be0ff08a7153e914fb2a4abd725eb317189d",
+      "setQuoteBlock": 79684320,
+      "ticker": "MEIT"
+    },
+    {
+      "id": "wTTWOx",
+      "symbol": "wTTWOx",
+      "name": "TTWO xStock",
+      "kind": "stock",
+      "address": "0xC30A91A854cFff001656cEA8F76005009bf62546",
+      "decimals": 18,
+      "presetsWei": [
+        "14293385629664254903",
+        "44666830092700796571",
+        "89333660185401593143"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x96ba5f2328b9cfc4df66d20a92bf397d08b584da43dbe62d3587293311039678",
+      "setQuoteBlock": 79684324,
+      "ticker": "TTWO"
+    },
+    {
+      "id": "wBABAx",
+      "symbol": "wBABAx",
+      "name": "BABA xStock",
+      "kind": "stock",
+      "address": "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b",
+      "decimals": 18,
+      "presetsWei": [
+        "35944650205658342555",
+        "112327031892682320484",
+        "224654063785364640968"
+      ],
+      "hop": {
+        "token": "0x4ae46a509F6b1D9056937BA4500cb143933D2dc8",
+        "feeIn": 500,
+        "feeOut": 500
+      },
+      "setQuoteTxHash": "0x419cb88fd514f18a829a214bfc7dc346b319ea8af858198fd70517a952bd4cfb",
+      "setQuoteBlock": 79684327,
+      "ticker": "BABA"
+    }
+  ],
+  "allowedQuoteCount": 29
+}

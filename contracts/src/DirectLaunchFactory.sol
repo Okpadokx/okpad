@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -22,30 +23,76 @@ import {
 
 /// @title DirectLaunchFactory
 /// @notice Direct-to-Uniswap V3 single-sided launches against an allowlisted quote asset.
-contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
+contract DirectLaunchFactory is Ownable2Step, ReentrancyGuard, IDirectLaunchFactory {
     using SafeERC20 for IERC20;
 
+    /// @notice Fixed supply of every launch token, 1,000,000,000 tokens with 18 decimals.
+    /// @dev Anyone can call. Never reverts.
     uint256 public constant TOTAL_SUPPLY = 1_000_000_000 ether;
+    /// @notice Uniswap V3 fee tier of every launch pool, 10,000 (1%).
+    /// @dev Anyone can call. Never reverts.
     uint24 public constant POOL_FEE = 10_000;
+    /// @notice Tick spacing of the 1% pool fee tier, 200.
+    /// @dev Anyone can call. Never reverts.
     int24 public constant TICK_SPACING = 200;
+    /// @notice Lowest tick aligned to the tick spacing, -887,200.
+    /// @dev Anyone can call. Never reverts.
     int24 public constant MIN_USABLE_TICK = -887_200;
+    /// @notice Highest tick aligned to the tick spacing, 887,200.
+    /// @dev Anyone can call. Never reverts.
     int24 public constant MAX_USABLE_TICK = 887_200;
+    /// @notice Starting market cap preset 0.
+    /// @dev Anyone can call. Never reverts.
     uint8 public constant PRESET_32 = 0;
+    /// @notice Starting market cap preset 1.
+    /// @dev Anyone can call. Never reverts.
     uint8 public constant PRESET_100 = 1;
+    /// @notice Starting market cap preset 2.
+    /// @dev Anyone can call. Never reverts.
     uint8 public constant PRESET_200 = 2;
+    /// @notice Highest extra tax a launch can set, 500 bps (5%).
+    /// @dev Anyone can call. Never reverts.
     uint16 public constant MAX_EXTRA_TAX_BPS = 500;
+    /// @notice Highest launch fee the owner can set, 1 OKB.
+    /// @dev Anyone can call. Never reverts.
+    uint256 public constant MAX_LAUNCH_FEE_OKB = 1 ether;
+    /// @notice Price observation slots requested on each new launch pool, 300.
+    /// @dev Anyone can call. Never reverts.
+    uint16 public constant LAUNCH_OBSERVATION_CARDINALITY = 300;
 
+    /// @notice FeeRouter. The factory reads its platform treasury address, which receives every launch fee.
+    /// @dev Anyone can call. Never reverts.
     IFeeRouter public immutable feeRouter;
+    /// @notice LpLocker that receives and permanently locks every launch LP position.
+    /// @dev Anyone can call. Never reverts.
     LpLocker public immutable lpLocker;
+    /// @notice Uniswap V3 position manager used to create pools and mint LP positions.
+    /// @dev Anyone can call. Never reverts.
     INonfungiblePositionManager public immutable positionManager;
+    /// @notice Uniswap V3 factory used to find pools.
+    /// @dev Anyone can call. Never reverts.
     IUniswapV3Factory public immutable v3Factory;
+    /// @notice Uniswap V3 SwapRouter02 used for the creator's initial buy.
+    /// @dev Anyone can call. Never reverts.
     ISwapRouter02 public immutable swapRouter;
+    /// @notice Wrapped OKB, the default quote asset.
+    /// @dev Anyone can call. Never reverts.
     address public immutable wokb;
+    /// @notice LaunchpadTokenDeployer that deploys launch tokens with CREATE2.
+    /// @dev Anyone can call. Never reverts.
     ILaunchpadTokenDeployer public immutable tokenDeployer;
 
+    /// @notice Current launch fee in OKB, paid to the platform treasury on every launch.
+    /// @dev Anyone can call. Never reverts.
     uint256 public launchFeeOKB = 0.01 ether;
+    /// @notice HolderDividendFactory used to deploy dividend pools, or zero until set.
+    /// @dev Anyone can call. Never reverts.
     address public override dividendFactory;
+    /// @notice Whether the dividend factory has been set. Once true, it can never change.
+    /// @dev Anyone can call. Never reverts.
     bool public override dividendFactoryLocked;
+    /// @notice Number of launches a creator has made. Used in the token address salt.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint256) public override creatorNonce;
 
     struct TokenInfo {
@@ -87,15 +134,29 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         uint256 preset2;
     }
 
+    /// @notice Launch tokens in launch order. Read one with `tokenAt`.
+    /// @dev Anyone can call. Never reverts.
     address[] public allTokens;
+    /// @notice Quote assets that have ever been allowed. A quote can later be disallowed, so check `quoteConfig`.
+    /// @dev Anyone can call. Never reverts.
     address[] public allowedQuotes;
     mapping(address => TokenInfo) internal _tokens;
+    /// @notice Whether an address is a token launched by this factory.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => bool) public override isLaunchToken;
+    /// @notice Address that receives a launch token's creator fee share.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => address) public override feeRecipientOf;
+    /// @notice Quote asset of a launch token.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => address) public override quoteOf;
+    /// @notice Extra tax of a launch token in basis points, charged only on trades through TaxRouter.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => uint16) public override extraTaxBpsOf;
     mapping(address => address[]) internal _creatorTokens;
     mapping(address => address[]) internal _recipientTokens;
+    /// @notice Configuration of a quote asset: whether it is allowed, its decimals, and its three starting market cap presets.
+    /// @dev Anyone can call. Never reverts.
     mapping(address => QuoteConfig) public quoteConfig;
     mapping(address => bool) internal _everListedQuote;
 
@@ -104,6 +165,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     error UnknownToken();
     error InvalidPreset();
     error LaunchFeeTooLow();
+    error LaunchFeeTooHigh();
     error TransferFailed();
     error Slippage();
     error PoolMismatch();
@@ -135,6 +197,10 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
     event InitialBuy(address indexed token, address indexed buyer, uint256 okbIn, uint256 tokensOut);
     event InitialQuoteBuy(address indexed token, address indexed buyer, uint256 quoteIn, uint256 tokensOut);
 
+    /// @notice Sets the owner and protocol contracts and enables WOKB as a quote asset with 18 decimals and starting
+    ///         market caps of 32, 100 and 200 OKB.
+    /// @dev Only the deployer can execute this, once during deployment.
+    /// @dev Reverts with OwnableInvalidOwner if owner_ is zero, or ZeroAddress if any other address argument is zero.
     constructor(
         address owner_,
         address feeRouter_,
@@ -159,6 +225,11 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         _setQuote(wokb_, true, 18, 32 ether, 100 ether, 200 ether);
     }
 
+    /// @notice Sets the HolderDividendFactory once and locks it. Launches that name it as fee recipient get a dividend pool.
+    /// @dev Only the owner can call. Can be called only once.
+    /// @param dividendFactory_ HolderDividendFactory address.
+    /// @dev Reverts with `OwnableUnauthorizedAccount` if the caller is not the owner, `DividendFactoryAlreadySet`
+    ///      if it is already locked, and `ZeroAddress` if `dividendFactory_` is zero.
     function setDividendFactory(address dividendFactory_) external onlyOwner {
         if (dividendFactoryLocked) revert DividendFactoryAlreadySet();
         if (dividendFactory_ == address(0)) revert ZeroAddress();
@@ -167,11 +238,27 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         emit DividendFactorySet(dividendFactory_);
     }
 
+    /// @notice Sets the OKB launch fee charged on future launches. It can be set to 0 and at most `MAX_LAUNCH_FEE_OKB` (1 OKB).
+    /// @dev Only the owner can call.
+    /// @param launchFeeOKB_ New launch fee in wei, from 0 to `MAX_LAUNCH_FEE_OKB`.
+    /// @dev Reverts with `OwnableUnauthorizedAccount` if the caller is not the owner, and `LaunchFeeTooHigh` if
+    ///      `launchFeeOKB_` is above `MAX_LAUNCH_FEE_OKB`.
     function setLaunchFeeOKB(uint256 launchFeeOKB_) external onlyOwner {
+        if (launchFeeOKB_ > MAX_LAUNCH_FEE_OKB) revert LaunchFeeTooHigh();
         launchFeeOKB = launchFeeOKB_;
         emit LaunchFeeUpdated(launchFeeOKB_);
     }
 
+    /// @notice Allows or disallows a quote asset and sets its decimals and three starting market cap presets.
+    /// @dev Only the owner can call. Changing a quote does not affect tokens already launched against it.
+    /// @param quote Quote asset address.
+    /// @param allowed True to allow launches against this quote, false to disallow.
+    /// @param decimals Decimals of the quote asset.
+    /// @param preset0 Starting market cap for preset 0, in quote units.
+    /// @param preset1 Starting market cap for preset 1, in quote units.
+    /// @param preset2 Starting market cap for preset 2, in quote units.
+    /// @dev Reverts with `OwnableUnauthorizedAccount` if the caller is not the owner, `ZeroAddress` if `quote` is
+    ///      zero, and `InvalidPreset` if `allowed` is true and any preset is zero.
     function setQuote(address quote, bool allowed, uint8 decimals, uint256 preset0, uint256 preset1, uint256 preset2)
         external
         onlyOwner
@@ -181,38 +268,77 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         _setQuote(quote, allowed, decimals, preset0, preset1, preset2);
     }
 
+    /// @notice Number of quote assets that have ever been allowed, including ones later disallowed.
+    /// @dev Anyone can call. Never reverts.
+    /// @return Number of entries in `allowedQuotes`.
     function allowedQuoteCount() external view returns (uint256) {
         return allowedQuotes.length;
     }
 
+    /// @notice Number of tokens launched by this factory.
+    /// @dev Anyone can call. Never reverts.
+    /// @return Number of launched tokens.
     function tokenCount() external view returns (uint256) {
         return allTokens.length;
     }
 
+    /// @notice Launch token at `index` in launch order.
+    /// @dev Anyone can call.
+    /// @param index Zero-based index, lower than `tokenCount()`.
+    /// @return Launch token address.
+    /// @dev Reverts with a panic if `index` is not lower than `tokenCount()`.
     function tokenAt(uint256 index) external view returns (address) {
         return allTokens[index];
     }
 
+    /// @notice Creator of a launch token, or zero if the token was not launched here.
+    /// @dev Anyone can call. Never reverts.
+    /// @param token Token to look up.
+    /// @return Creator address, or zero.
     function creatorOf(address token) external view override returns (address) {
         return _tokens[token].creator;
     }
 
+    /// @notice Full launch record of a token: creator, fee recipient, metadata, pool, position, quote, and tax.
+    /// @dev Anyone can call.
+    /// @param token Launch token to look up.
+    /// @return The token's launch record.
+    /// @dev Reverts with `UnknownToken` if `token` was not launched by this factory.
     function getTokenInfo(address token) external view returns (TokenInfo memory) {
         return _requireToken(token);
     }
 
+    /// @notice All tokens launched by a creator.
+    /// @dev Anyone can call. Never reverts.
+    /// @param creator Creator address.
+    /// @return Token addresses in launch order.
     function creatorTokens(address creator) external view returns (address[] memory) {
         return _creatorTokens[creator];
     }
 
+    /// @notice All launch tokens whose creator fee share goes to a fee recipient.
+    /// @dev Anyone can call. Never reverts.
+    /// @param recipient Fee recipient address.
+    /// @return Token addresses in launch order.
     function recipientTokens(address recipient) external view returns (address[] memory) {
         return _recipientTokens[recipient];
     }
 
+    /// @notice Starting market cap in OKB for a preset of WOKB-quoted launches.
+    /// @dev Anyone can call.
+    /// @param preset Preset index: 0, 1, or 2.
+    /// @return Starting market cap in OKB.
+    /// @dev Reverts with `QuoteNotAllowed` if WOKB is not an allowed quote, and `InvalidPreset` if `preset` is above 2.
     function startingMcForPreset(uint8 preset) public view returns (uint256) {
         return startingMcForQuotePreset(wokb, preset);
     }
 
+    /// @notice Starting market cap, in units of `quote`, for a preset of launches against that quote.
+    /// @dev Anyone can call.
+    /// @param quote Quote asset.
+    /// @param preset Preset index: 0, 1, or 2.
+    /// @return Starting market cap in quote units.
+    /// @dev Reverts with `QuoteNotAllowed` if `quote` is not allowed, and `InvalidPreset` if `preset` is above 2.
     function startingMcForQuotePreset(address quote, uint8 preset) public view returns (uint256) {
         QuoteConfig memory cfg = quoteConfig[quote];
         if (!cfg.allowed) revert QuoteNotAllowed();
@@ -222,6 +348,14 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         revert InvalidPreset();
     }
 
+    /// @notice Predicts the address of the creator's next token with this name, symbol, and salt.
+    /// @dev Anyone can call. The result uses the creator's current nonce, so it changes after the creator launches.
+    /// @param creator Address that will launch the token.
+    /// @param name Token name.
+    /// @param symbol Token symbol.
+    /// @param salt Creator-chosen salt.
+    /// @return Predicted token address.
+    /// @dev Reverts with `ZeroAddress` if the token deployer has no factory set.
     function predictToken(address creator, string calldata name, string calldata symbol, bytes32 salt)
         external
         view
@@ -232,7 +366,26 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         return tokenDeployer.predict(name, symbol, deploySalt);
     }
 
-    /// @notice Launch a token into a locked 1% WOKB pool. `msg.value` pays the launch fee and any extra is an initial buy.
+    /// @notice Launches a token into a 1% WOKB pool whose LP position is locked forever in LpLocker. `msg.value` pays
+    ///         the launch fee, and any extra OKB is an initial buy for the creator.
+    /// @dev Anyone can call with OKB. If `feeRecipient` is the dividend factory or the token's predicted dividend
+    ///      pool, the token gets a dividend pool and that pool becomes the fee recipient.
+    /// @param name Token name, 1 to 32 bytes.
+    /// @param symbol Token symbol, 1 to 12 bytes.
+    /// @param metadataURI Metadata URI, at most 2,048 bytes.
+    /// @param feeRecipient Address that receives the creator fee share. Zero means the creator.
+    /// @param preset Starting market cap preset: 0, 1, or 2.
+    /// @param salt Creator-chosen salt for the token address.
+    /// @param minTokensOut Minimum tokens from the initial buy. Must be 0 if there is no initial buy.
+    /// @return token Address of the new token.
+    /// @return positionId Locked LP NFT id.
+    /// @return tokensOut Tokens bought by the initial buy, or 0.
+    /// @dev Reverts with `EmptyName`, `NameTooLong`, `SymbolTooLong`, or `MetadataTooLong` for bad strings,
+    ///      `QuoteNotAllowed` if WOKB is not allowed, `InvalidPreset` for a bad preset, `LaunchFeeTooLow` if
+    ///      `msg.value` is below the launch fee, `SaltUsed` if the token address already exists, `PoolMismatch` or
+    ///      `PoolPriceMismatch` if the pool is not at the expected price, `TransferFailed` if the treasury rejects
+    ///      the launch fee, and `Slippage` if the initial buy returns too few tokens or there is no buy but
+    ///      `minTokensOut` is above 0.
     function launch(
         string calldata name,
         string calldata symbol,
@@ -258,7 +411,31 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         );
     }
 
-    /// @notice Launch against an allowlisted quote. Extra tax is immutable and capped at 5%.
+    /// @notice Launches a token against an allowed quote asset into a 1% pool whose LP position is locked forever.
+    ///         The launch fee is paid in OKB. An optional initial buy is paid in the quote asset, or in OKB for WOKB quotes.
+    /// @dev Anyone can call. The extra tax is fixed at launch and is charged only on trades through TaxRouter.
+    ///      If `feeRecipient` is the dividend factory or the token's predicted dividend pool, the token gets a
+    ///      dividend pool and that pool becomes the fee recipient.
+    /// @param name Token name, 1 to 32 bytes.
+    /// @param symbol Token symbol, 1 to 12 bytes.
+    /// @param metadataURI Metadata URI, at most 2,048 bytes.
+    /// @param feeRecipient Address that receives the creator fee share. Zero means the creator.
+    /// @param preset Starting market cap preset: 0, 1, or 2.
+    /// @param salt Creator-chosen salt for the token address.
+    /// @param minTokensOut Minimum tokens from the initial buy. Must be 0 if there is no initial buy.
+    /// @param quote Allowed quote asset.
+    /// @param extraTaxBps Extra tax in basis points, at most `MAX_EXTRA_TAX_BPS` (5%).
+    /// @param quoteBuyAmount Initial buy amount in the quote token, for non-WOKB quotes. The caller must approve it.
+    /// @return token Address of the new token.
+    /// @return positionId Locked LP NFT id.
+    /// @return tokensOut Tokens bought by the initial buy, or 0.
+    /// @dev Reverts with `EmptyName`, `NameTooLong`, `SymbolTooLong`, or `MetadataTooLong` for bad strings,
+    ///      `TaxTooHigh` if `extraTaxBps` is above 5%, `QuoteNotAllowed` if `quote` is not allowed, `InvalidPreset`
+    ///      for a bad preset, `LaunchFeeTooLow` if `msg.value` is below the launch fee, `UnexpectedValue` if a
+    ///      non-WOKB quote launch sends more OKB than the launch fee, `SaltUsed` if the token address already
+    ///      exists, `PoolMismatch` or `PoolPriceMismatch` if the pool is not at the expected price, `TransferFailed`
+    ///      if the treasury rejects the launch fee, and `Slippage` if the initial buy returns too few tokens or
+    ///      there is no buy but `minTokensOut` is above 0.
     function launchQuoted(
         string calldata name,
         string calldata symbol,
@@ -328,7 +505,7 @@ contract DirectLaunchFactory is Ownable, ReentrancyGuard, IDirectLaunchFactory {
         if (v3Factory.getPool(token0, token1, POOL_FEE) != pool) revert PoolMismatch();
         (uint160 livePrice,,,,,,) = IUniswapV3Pool(pool).slot0();
         if (livePrice != sqrtPriceX96) revert PoolPriceMismatch();
-        IUniswapV3Pool(pool).increaseObservationCardinalityNext(32);
+        IUniswapV3Pool(pool).increaseObservationCardinalityNext(LAUNCH_OBSERVATION_CARDINALITY);
 
         IERC20(token).forceApprove(address(positionManager), TOTAL_SUPPLY);
         (positionId,,,) = positionManager.mint(

@@ -7,6 +7,7 @@ import { decodeLog, type IndexedEvent } from "../src/decode.js";
 import { applyEvents, createEmptyState, rollbackAbove } from "../src/state.js";
 import { loadState, saveState } from "../src/store.js";
 import { loadConfig, START_BLOCK } from "../src/config.js";
+import { effectiveStartBlock } from "../src/suites.js";
 import { mainnetLogs } from "./helpers.js";
 
 function decodedFixture(): IndexedEvent[] {
@@ -78,7 +79,10 @@ test("rejects corrupt or unsupported checkpoint files", async () => {
 
 test("config reads environment overrides and validates them", () => {
   const defaults = loadConfig({});
-  assert.equal(defaults.startBlock, 79_809_137n);
+  // The default start block reaches back to the earliest known suite (V1.5), which is START_BLOCK
+  // before the V1.6 switch and the V1.5 deployment block after it.
+  assert.equal(defaults.startBlock, effectiveStartBlock(START_BLOCK));
+  assert.ok(defaults.startBlock <= START_BLOCK);
   assert.equal(defaults.chunkSize, 100n);
   assert.deepEqual(defaults.rpcUrls, ["https://rpc.xlayer.tech", "https://xlayerrpc.okx.com"]);
   const custom = loadConfig({ XLAYER_RPC_URLS: "https://a.example, https://b.example", INDEXER_CHUNK_SIZE: "50" });

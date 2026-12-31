@@ -1,16 +1,35 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
-import { isAddress } from "viem";
 import { APP_DOMAIN, APP_NAME } from "@/lib/config";
-import { formatUsdCompact, pillAddr } from "@/lib/format";
+import type { BrandWarning } from "@/lib/brandWarning";
+import { withDeadline } from "@/lib/deadline";
+import { formatUsdCompact, pillAddr, quotePerToken } from "@/lib/format";
+import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
+import { addressFromPath } from "@/lib/tokenLookup";
+import { cleanDisplayText } from "@/lib/tokenText";
 import type { TokenRow } from "@/lib/rpc";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const OG_CACHE_CONTROL = "public, s-maxage=30, stale-while-revalidate=120";
+// Drawing a card is the most expensive thing the site does. Link previews of a shared token come from the CDN.
+const limiter = new SlidingWindowIpRateLimiter(60, 60_000, 2_000);
+/** Unusual letters and emoji are downloaded while drawing, so a slow font server must not hold the card. */
+const DRAW_MS = 6_000;
+/** Drawing takes about half a second of processor time, so finished cards are kept and new ones are limited. */
+const CARD_FRESH_MS = 60_000;
+const MAX_CARDS = 60;
+const drawBudget = new SlidingWindowIpRateLimiter(60, 60_000, 1);
+const finishedCards = new Map<string, { png: ArrayBuffer; at: number }>();
+const drawing = new Map<string, Promise<ArrayBuffer | null>>();
+
+function sendCard(png: ArrayBuffer): Response {
+  return new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": OG_CACHE_CONTROL } });
+}
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 
@@ -90,11 +109,7 @@ function monogram(symbol: string): string {
   return (clean || "OK").slice(0, 3);
 }
 
-function truncateText(text: string, max: number): string {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max - 1)}…`;
-}
+const truncateText = cleanDisplayText;
 
 function BrandLogo() {
   return (
@@ -162,10 +177,10 @@ function DexValue({
   );
 }
 
-function renderTokenCard(token: TokenRow) {
+function renderTokenCard(token: TokenRow, warning: BrandWarning | undefined, plain = false) {
   const symbolText = token.symbol.startsWith("$") ? token.symbol : `$${token.symbol}`;
   const priceParts = splitUsdPrice(token.priceUsd);
-  const quotePriceParts = splitQuoteAmount(token.price, token.quoteDecimals, 6);
+  const quotePriceParts = splitDexNumber(quotePerToken(token), 6);
   const quoteMcParts = splitQuoteAmount(token.marketCap, token.quoteDecimals, 2);
   const usdMc = formatUsdCompact(token.marketCapUsd);
   const lpNftId = token.lpNftTokenId > 0n ? token.lpNftTokenId : token.positionId;
@@ -261,13 +276,14 @@ function renderTokenCard(token: TokenRow) {
                   lineHeight: 1.05,
                 }}
               >
-                {truncateText(symbolText, 14)}
+                {plain ? "$" + monogram(token.symbol) : truncateText(symbolText, 14)}
               </span>
               <span style={{ fontSize: 26, color: "#8B909A", fontWeight: 500 }}>
-                {truncateText(token.name, 26)}
+                {plain ? "" : truncateText(token.name, 26)}
               </span>
             </div>
             <span style={{ fontSize: 18, color: "#8B909A", letterSpacing: "0.02em" }}>{addrShort}</span>
+            {warning ? <span style={{ fontSize: 22, fontWeight: 600, color: "#FDE68A" }}>{warning.label}</span> : null}
           </div>
         </div>
 
@@ -409,8 +425,8 @@ function renderTokenCard(token: TokenRow) {
   );
 }
 
-function renderFallbackCard(rawAddress: string) {
-  const displayAddr = isAddress(rawAddress) ? pillAddr(rawAddress) : null;
+function renderFallbackCard(rawAddress: string | null) {
+  const displayAddr = rawAddress ? pillAddr(rawAddress) : null;
   return (
     <div
       style={{
@@ -501,32 +517,64 @@ function renderFallbackCard(rawAddress: string) {
   );
 }
 
+/** Draws the whole picture before answering, so an error or a slow font can still fall back to another card. */
+async function draw(card: React.ReactElement): Promise<ArrayBuffer> {
+  return withDeadline(new ImageResponse(card, { width: OG_WIDTH, height: OG_HEIGHT }).arrayBuffer(), DRAW_MS, "Share card");
+}
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ address: string }> },
 ) {
+  if (!limiter.allow(extractClientIp(request.headers)).allowed) {
+    return new Response("Too many requests", { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
+  }
   const { address } = await context.params;
-  const raw = typeof address === "string" ? decodeURIComponent(address).trim() : "";
-  const chainParam = request.nextUrl.searchParams.get("chain");
-  const chain = chainParam === "testnet" ? "testnet" : "mainnet";
+  const wanted = addressFromPath(address);
+  const chain = request.nextUrl.searchParams.get("chain") === "testnet" ? "testnet" : "mainnet";
 
   let token: TokenRow | null = null;
-  if (isAddress(raw)) {
+  let warning: BrandWarning | undefined;
+  if (wanted) {
     try {
-      const snapshot = await getTokenSnapshot(chain, raw);
+      const snapshot = await getTokenSnapshot(chain, wanted);
       if (snapshot.token) {
         token = tokenFromJson(snapshot.token);
+        warning = snapshot.token.brandWarning;
       }
     } catch {
       token = null;
     }
   }
 
-  return new ImageResponse(token ? renderTokenCard(token) : renderFallbackCard(raw), {
-    width: OG_WIDTH,
-    height: OG_HEIGHT,
-    headers: {
-      "Cache-Control": OG_CACHE_CONTROL,
-    },
-  });
+  // One card per token, whatever is added to the address. Unknown tokens all share one picture.
+  const key = token ? chain + ":" + token.address.toLowerCase() : "fallback";
+  const done = finishedCards.get(key);
+  if (done && done.at + CARD_FRESH_MS > Date.now()) return sendCard(done.png);
+  let pending = drawing.get(key);
+  if (!pending) {
+    if (!drawBudget.allow("all").allowed) return done ? sendCard(done.png) : Response.redirect(new URL("/og.jpg", request.nextUrl.origin), 302);
+    pending = drawFirst(token, warning).finally(() => drawing.delete(key));
+    drawing.set(key, pending);
+  }
+  const png = await pending;
+  if (!png) return Response.redirect(new URL("/og.jpg", request.nextUrl.origin), 302);
+  if (finishedCards.size >= MAX_CARDS && !finishedCards.has(key)) finishedCards.delete(finishedCards.keys().next().value!);
+  finishedCards.set(key, { png, at: Date.now() });
+  return sendCard(png);
+}
+
+async function drawFirst(token: TokenRow | null, warning: BrandWarning | undefined): Promise<ArrayBuffer | null> {
+  const cards = [
+    ...(token ? [renderTokenCard(token, warning), renderTokenCard(token, warning, true)] : []),
+    renderFallbackCard(null),
+  ];
+  for (const card of cards) {
+    try {
+      return await draw(card);
+    } catch {
+      // Try the next, simpler card.
+    }
+  }
+  return null;
 }

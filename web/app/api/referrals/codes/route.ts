@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
 import { ZERO_ADDRESS } from "@/lib/config";
 import { buildReferralCodeSignMessage, validateCustomReferralCode } from "@/lib/referralCodes";
-import { getReferralCodeStore } from "@/lib/referralCodeStore";
+import { getReferralCodeStore, referralCodeStoreIsShared } from "@/lib/referralCodeStore";
+import { isSameSiteRequest, readLimitedText } from "@/lib/requestGuard";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const MAX_REQUEST_BYTES = 4096;
 const SIGNATURE_WINDOW_MS = 10 * 60 * 1000;
@@ -50,10 +52,9 @@ export async function GET(request: NextRequest) {
   try {
     if (codeParam !== null) {
       const checked = validateCustomReferralCode(codeParam);
-      if (!checked.ok) return json({ error: "Referral code not found" }, 404);
-      const address = await store.getByCode(checked.code);
-      if (!address) return json({ error: "Referral code not found" }, 404);
-      return json({ code: checked.code, address });
+      // An unknown code is a normal answer, not a failed request: anyone can open a link with a wrong one.
+      if (!checked.ok) return json({ code: null, address: null });
+      return json({ code: checked.code, address: (await store.getByCode(checked.code)) ?? null });
     }
     if (addressParam !== null) {
       const address = normalizeAddress(addressParam);
@@ -68,6 +69,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameSiteRequest(request.headers)) return json({ error: "Requests must come from this site." }, 403);
   const ip = extractClientIp(request.headers);
   const limit = writeRateLimiter.allow(ip);
   if (!limit.allowed) {
@@ -77,22 +79,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(length) && length > MAX_REQUEST_BYTES) return json({ error: "Request too large" }, 413);
+  // Without shared storage a code would be gone with this server, and links made with it would point nowhere.
+  if (process.env.NODE_ENV === "production" && !referralCodeStoreIsShared()) {
+    return json({ error: "Custom codes can't be saved yet. Your link works with your wallet address." }, 503);
+  }
 
-  let rawText = "";
-  try {
-    rawText = await request.text();
-  } catch {
-    return json({ error: "Invalid request" }, 400);
-  }
-  if (Buffer.byteLength(rawText, "utf8") > MAX_REQUEST_BYTES) {
-    return json({ error: "Request too large" }, 413);
-  }
+  const read = await readLimitedText(request, MAX_REQUEST_BYTES);
+  if (!read.ok) return json({ error: read.status === 413 ? "Request too large" : "Invalid request" }, read.status);
 
   let body: Record<string, unknown>;
   try {
-    const parsed = JSON.parse(rawText) as unknown;
+    const parsed = JSON.parse(read.text) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return json({ error: "Invalid request" }, 400);
     }

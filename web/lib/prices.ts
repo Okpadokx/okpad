@@ -1,8 +1,8 @@
 import { encodeFunctionData, decodeFunctionResult, type Address } from "viem";
 import { CHAINS, type ChainKey } from "./chains";
 import { MULTICALL3 } from "./config";
-import { formatQuote } from "./format";
-import { getPublicClient, humanQuotePrice } from "./rpc";
+import { formatQuote, quotePerToken } from "./format";
+import { allowExtraReads, getPublicClient, humanQuotePrice, nodeUnreachable } from "./rpc";
 import { QUOTE_ASSETS, quoteByAddress, type QuoteAsset } from "./quotes";
 import type { TokenRow } from "./rpc";
 
@@ -160,7 +160,8 @@ async function multicall(chainKey: ChainKey, calls: { target: Address; callData:
           functionName: "aggregate3",
           args: [chunk.map((call) => ({ target: call.target, allowFailure: true, callData: call.callData }))],
         })) as { success: boolean; returnData: `0x${string}` }[];
-      } catch {
+      } catch (error) {
+        if (nodeUnreachable(error) || !allowExtraReads(chunk.length)) return chunk.map(() => ({ success: false, returnData: "0x" as `0x${string}` }));
         return Promise.all(
           chunk.map(async (call) => {
             try {
@@ -202,7 +203,8 @@ async function fetchCoinGeckoOkbUsd(): Promise<number> {
 }
 
 async function publicUsdFallback(asset: QuoteAsset): Promise<number | null> {
-  if (asset.kind !== "okb") return null;
+  // Server only. The browser gets prices from OKPad and X Layer, so its policy lists no price site.
+  if (asset.kind !== "okb" || typeof window !== "undefined") return null;
   try {
     return await Promise.any([fetchOkxOkbUsd(), fetchCoinGeckoOkbUsd()]);
   } catch {
@@ -431,7 +433,7 @@ export async function attachUsdPrices(
   const live = prices ?? (await readQuoteUsdPrices(chainKey, needed.length ? needed : QUOTE_ASSETS.filter((asset) => asset.kind === "okb")));
   return tokens.map((token) => {
     const quoteUsd = quoteUsdFor(token, live);
-    const humanPrice = humanQuotePrice(token.price, token.quoteDecimals);
+    const humanPrice = quotePerToken(token);
     const humanMc = humanQuotePrice(token.marketCap, token.quoteDecimals);
     return {
       ...token,

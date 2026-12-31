@@ -10,32 +10,33 @@ on:
     - cron: "*/20 * * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: metrics-snapshot
   cancel-in-progress: false
 
+# Two jobs on purpose: the site's npm packages run in the first, which can only read. Only the second can write.
 jobs:
   snapshot:
     name: Update metrics snapshot
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          persist-credentials: true
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install web dependencies
         working-directory: web
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Load previous snapshot from metrics-data
         run: |
@@ -54,10 +55,40 @@ jobs:
           --out ../.metrics-snapshot/mainnet.json
           --budget 600000
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: metrics-snapshot
+          path: .metrics-snapshot/mainnet.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  publish:
+    name: Publish metrics snapshot
+    needs: snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: metrics-snapshot
+          path: .metrics-snapshot
       - name: Publish snapshot to metrics-data branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          test -s .metrics-snapshot/mainnet.json
+          snapshot="$GITHUB_WORKSPACE/.metrics-snapshot/mainnet.json"
+          test -s "$snapshot"
+          test "$(stat -c %s "$snapshot")" -lt 50000000
+          jq -e 'type == "object"' "$snapshot" > /dev/null
+          gh auth setup-git
           git config user.name "kairo-dev"
           git config user.email "374453359+Okpadokx@users.noreply.github.com"
           workdir="$(mktemp -d)"
@@ -71,8 +102,10 @@ jobs:
             git checkout --orphan metrics-data
             git rm -rf . >/dev/null 2>&1 || true
           fi
+          # A link planted on the branch must not redirect the write.
+          if [ -L metrics ] || [ -L metrics/mainnet.json ]; then echo "metrics-data contains a link; not writing"; exit 1; fi
           mkdir -p metrics
-          cp "$GITHUB_WORKSPACE/.metrics-snapshot/mainnet.json" metrics/mainnet.json
+          cp "$snapshot" metrics/mainnet.json
           git add metrics/mainnet.json
           if git diff --cached --quiet; then
             echo "Snapshot unchanged."

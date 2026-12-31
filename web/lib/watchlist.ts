@@ -1,7 +1,10 @@
 const KEY = "okpad.watchlist";
+/** Used when the browser blocks storage, so the star still works until the page closes. */
+let unsaved: string[] | null = null;
 
 export function readWatchlist(): string[] {
   if (typeof window === "undefined") return [];
+  if (unsaved) return unsaved;
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return [];
@@ -14,7 +17,13 @@ export function readWatchlist(): string[] {
 }
 
 export function writeWatchlist(addresses: string[]) {
-  window.localStorage.setItem(KEY, JSON.stringify([...new Set(addresses.map((item) => item.toLowerCase()))]));
+  const next = [...new Set(addresses.map((item) => item.toLowerCase()))];
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next));
+    unsaved = null;
+  } catch {
+    unsaved = next;
+  }
 }
 
 export function toggleWatchlist(address: string): string[] {

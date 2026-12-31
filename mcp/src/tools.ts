@@ -22,6 +22,7 @@ import {
   encodeClaimForDividends,
   encodeSyncDividendRewards,
   getProtocolSnapshot,
+  getProtocolOwnership,
   holderDividendFactoryAbi,
   getDividendPoolForToken,
   getDividendPoolState,
@@ -32,6 +33,11 @@ import {
   previewPartnerFeeSplit,
   quoteByAddress,
   quoteCategory,
+  currentSuite,
+  findTokenSuite,
+  suiteForToken,
+  legacySuites,
+  type ProtocolSuite,
   type Address,
   type PartnerLaunchRequest,
   type QuoteCategory,
@@ -403,9 +409,11 @@ async function protocolState() {
       client.getBlockNumber(),
       client.getCode({ address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory }),
     ]);
-    return { snapshot, blockNumber, dividendDeployed: !!dividendCode && dividendCode !== "0x" };
+    const ownership = await getProtocolOwnership({ client }).catch(() => []);
+    return { snapshot, blockNumber, dividendDeployed: !!dividendCode && dividendCode !== "0x", ownership };
   });
   const s = result.snapshot;
+  const ownership = result.ownership;
   return {
     chainId: XLAYER_MAINNET_CHAIN_ID,
     rpcUrl,
@@ -418,6 +426,14 @@ async function protocolState() {
       HolderDividendFactory: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
       platformTreasury: XLAYER_MAINNET_ADDRESSES.PLATFORM_TREASURY,
     },
+    previousSuites: legacySuites().map((suite) => ({
+      label: suite.label,
+      DirectLaunchFactory: suite.factory,
+      FeeRouter: suite.feeRouter,
+      LpLocker: suite.lpLocker,
+      TaxRouter: suite.taxRouter,
+      HolderDividendFactory: suite.dividendFactory,
+    })),
     holderDividendFactoryDeployed: result.dividendDeployed,
     tokenCount: s.tokenCount,
     allowedQuoteCount: s.allowedQuoteCount,
@@ -427,20 +443,27 @@ async function protocolState() {
     treasuryFees: s.treasuryFees,
     mainToken: s.mainToken,
     mainTokenLocked: s.mainTokenLocked,
+    /** Two-step ownership (Ownable2Step) per ownable contract; twoStep is false for single-step V1.5 contracts. */
+    ownership: ownership.map((o) => ({
+      contract: o.contract,
+      address: o.address,
+      owner: o.owner,
+      twoStep: o.twoStep,
+      pendingOwner: o.pendingOwner,
+      transferPending: o.transferPending,
+    })),
   };
 }
 
 async function getToken(args: Args) {
   const token = requireAddress(args, "token");
-  const factory = XLAYER_MAINNET_ADDRESSES.DirectLaunchFactory;
   const { result, rpcUrl } = await withRpcFailover(async (client) => {
-    const isLaunchToken = await client.readContract({
-      address: factory,
-      abi: directLaunchFactoryAbi,
-      functionName: "isLaunchToken",
-      args: [token],
-    });
-    if (!isLaunchToken) return { isLaunchToken, info: null, lockedPositionId: 0n, lpNftOwner: null, pool: null, deployedPool: null };
+    // The factory that launched the token decides its suite: tokens from an earlier suite keep
+    // that suite's locker and dividend factory after the current suite changes.
+    const suite = await findTokenSuite(token, client);
+    const isLaunchToken = suite !== null;
+    if (!suite) return { suite: currentSuite(), isLaunchToken, info: null, lockedPositionId: 0n, lpNftOwner: null, pool: null, deployedPool: null };
+    const factory = suite.factory;
     const info = await client.readContract({
       address: factory,
       abi: directLaunchFactoryAbi,
@@ -448,7 +471,7 @@ async function getToken(args: Args) {
       args: [token],
     });
     const lockedPositionId = await client.readContract({
-      address: XLAYER_MAINNET_ADDRESSES.LpLocker,
+      address: suite.lpLocker,
       abi: lpLockerAbi,
       functionName: "positionOf",
       args: [token],
@@ -464,19 +487,19 @@ async function getToken(args: Args) {
           });
     const [pool, deployedPool] = await Promise.all([
       client.readContract({
-        address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+        address: suite.dividendFactory,
         abi: holderDividendFactoryAbi,
         functionName: "predictPool",
         args: [token],
       }),
       client.readContract({
-        address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+        address: suite.dividendFactory,
         abi: holderDividendFactoryAbi,
         functionName: "poolOf",
         args: [token],
       }),
     ]);
-    return { isLaunchToken, info, lockedPositionId, lpNftOwner, pool, deployedPool };
+    return { suite, isLaunchToken, info, lockedPositionId, lpNftOwner, pool, deployedPool };
   });
 
   if (!result.isLaunchToken || !result.info) {
@@ -488,13 +511,15 @@ async function getToken(args: Args) {
     result.lockedPositionId !== 0n &&
     result.lockedPositionId === info.positionId &&
     result.lpNftOwner !== null &&
-    result.lpNftOwner.toLowerCase() === XLAYER_MAINNET_ADDRESSES.LpLocker.toLowerCase();
+    result.lpNftOwner.toLowerCase() === result.suite.lpLocker.toLowerCase();
   const dividendsEnabled =
     result.pool !== null && info.feeRecipient.toLowerCase() === result.pool.toLowerCase();
   return {
     chainId: XLAYER_MAINNET_CHAIN_ID,
     rpcUrl,
     isLaunchToken: true,
+    suite: result.suite.label,
+    launchFactory: result.suite.factory,
     token: info.token,
     name: info.name,
     symbol: info.symbol,
@@ -552,26 +577,28 @@ async function predictDividendPool(args: Args) {
   const token = requireAddress(args, "token");
   if (token === ZERO_ADDRESS) throw new ToolInputError("token must not be the zero address");
   const { result, rpcUrl } = await withRpcFailover(async (client) => {
+    const suite = await suiteForToken(token, client);
     const [predictedPool, deployedPool] = await Promise.all([
       client.readContract({
-        address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+        address: suite.dividendFactory,
         abi: holderDividendFactoryAbi,
         functionName: "predictPool",
         args: [token],
       }),
       client.readContract({
-        address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+        address: suite.dividendFactory,
         abi: holderDividendFactoryAbi,
         functionName: "poolOf",
         args: [token],
       }),
     ]);
-    return { predictedPool, deployedPool };
+    return { suite, predictedPool, deployedPool };
   });
   return {
     chainId: XLAYER_MAINNET_CHAIN_ID,
     rpcUrl,
-    holderDividendFactory: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+    holderDividendFactory: result.suite.dividendFactory,
+    suite: result.suite.label,
     token,
     predictedPool: result.predictedPool,
     deployed: result.deployedPool !== ZERO_ADDRESS,
@@ -664,15 +691,16 @@ async function buildDividendTx(args: Args) {
   if (!pool) {
     if (!token) throw new ToolInputError("provide pool or token");
     const resolved = await withRpcFailover(async (client) => {
+      const suite = await suiteForToken(token, client);
       const deployed = await client.readContract({
-        address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+        address: suite.dividendFactory,
         abi: holderDividendFactoryAbi,
         functionName: "poolOf",
         args: [token],
       });
       if (deployed !== ZERO_ADDRESS) return { pool: deployed, source: "deployed" };
       const predicted = await client.readContract({
-        address: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+        address: suite.dividendFactory,
         abi: holderDividendFactoryAbi,
         functionName: "predictPool",
         args: [token],
@@ -855,7 +883,7 @@ async function getDividendPool(args: Args) {
   return {
     chainId: XLAYER_MAINNET_CHAIN_ID,
     rpcUrl,
-    factory: XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
+    factory: lookup?.factory ?? XLAYER_MAINNET_ADDRESSES.HolderDividendFactory,
     poolImplementation: XLAYER_MAINNET_ADDRESSES.HolderDividendPoolImplementation,
     token: token ?? state.launchToken,
     pool: state.pool,
@@ -867,7 +895,8 @@ async function getDividendPool(args: Args) {
     rewardAsset: state.rewardAsset,
     roundsPaid: state.roundsPaid,
     lastRoundAmount: state.currentRound?.lastRoundAmount ?? state.stream?.lastRoundAmount ?? 0n,
-    waitingForNextRound: state.undistributed + state.uncollectedFeeRouter,
+    // V1.6: include the part of the parked-release stream that has vested since the last syncRewards().
+    waitingForNextRound: state.undistributed + state.uncollectedFeeRouter + (state.parkedStream?.vestedNotSynced ?? 0n),
     minRoundReward: state.minRoundReward,
     uncollectedFeeRouter: state.uncollectedFeeRouter,
     roundStart: state.currentRound?.roundStart ?? state.stream?.roundStart ?? 0n,
@@ -883,6 +912,19 @@ async function getDividendPool(args: Args) {
     totalReceived: state.totalReceived,
     totalClaimed: state.totalClaimed,
     undistributed: state.undistributed,
+    /** V1.6 parked token-fee proceeds streaming into the rounds over 24 hours (null on pre-V1.6 pools). Amounts are decimal strings. */
+    parkedReleaseStream: state.parkedStream
+      ? {
+          active: state.parkedStream.active,
+          remaining: state.parkedStream.remaining,
+          vestedNotSynced: state.parkedStream.vestedNotSynced,
+          pendingNotification: state.parkedStream.pendingNotification,
+          storedReserve: state.parkedStream.storedReserve,
+          streamEnd: state.parkedStream.streamEnd,
+          secondsRemaining: state.parkedStream.secondsRemaining,
+          durationSeconds: state.parkedStream.duration,
+        }
+      : null,
   };
 }
 

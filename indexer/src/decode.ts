@@ -3,7 +3,8 @@
  */
 import { decodeEventLog, type Hex } from "viem";
 import { EVENTS_BY_CONTRACT, legacyHolderDividendFactoryEvents } from "./eventAbis.js";
-import { CONTRACT_BY_ADDRESS, type ContractName } from "./config.js";
+import { type ContractName } from "./config.js";
+import { contractByAddress } from "./suites.js";
 import type { RpcLog } from "./rpc.js";
 
 export type EventArgs = Record<string, string | number | boolean>;
@@ -36,7 +37,7 @@ function normalizeValue(value: unknown): string | number | boolean {
 }
 
 export function decodeLog(log: RpcLog): DecodeOutcome {
-  const contract = CONTRACT_BY_ADDRESS.get(log.address.toLowerCase());
+  const contract = contractByAddress().get(log.address.toLowerCase());
   if (!contract) return { event: null };
   const abi = EVENTS_BY_CONTRACT[contract];
   let decoded: { eventName: string; args?: unknown };

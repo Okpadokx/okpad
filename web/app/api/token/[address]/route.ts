@@ -4,6 +4,7 @@ import { getTokenSnapshot, SNAPSHOT_CACHE_CONTROL } from "@/lib/snapshotCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export async function GET(request: NextRequest, context: { params: Promise<{ address: string }> }) {
   const { address } = await context.params;
@@ -18,7 +19,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ add
     const snapshot = await getTokenSnapshot(chain, address);
     return Response.json(snapshot, {
       headers: {
-        "Cache-Control": SNAPSHOT_CACHE_CONTROL,
+        // "Not found" must not be cached: the token may have launched a second ago.
+        "Cache-Control": snapshot.token ? SNAPSHOT_CACHE_CONTROL : "no-store",
         Vary: "Accept-Encoding",
       },
     });

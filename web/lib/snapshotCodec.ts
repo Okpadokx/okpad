@@ -1,5 +1,9 @@
 import type { Address } from "viem";
+import type { BrandWarning } from "./brandWarning.ts";
 import type { FeeRouterState, TokenRow } from "./rpc";
+import { noteOfficialToken } from "./impersonation.ts";
+import { cleanDisplayText } from "./tokenText.ts";
+import { V1_5_SUITE } from "./suites.ts";
 
 export type SnapshotToken = Omit<
   TokenRow,
@@ -13,6 +17,8 @@ export type SnapshotToken = Omit<
   | "marketCap"
   | "volumeOkb"
   | "liquidity"
+  | "poolQuoteBalance"
+  | "poolTokenBalance"
   | "quoteUsd"
   | "priceUsd"
   | "marketCapUsd"
@@ -36,6 +42,10 @@ export type SnapshotToken = Omit<
   marketCap: string;
   volumeOkb: string;
   liquidity: string;
+  poolQuoteBalance?: string;
+  poolTokenBalance?: string;
+  /** Set when the token uses the OKPad name or links but is not the official token (lib/brandWarning.ts). */
+  brandWarning?: BrandWarning;
 };
 
 export type SnapshotFeeRouter = {
@@ -51,6 +61,10 @@ export type LaunchSnapshot = {
   feeRouter: SnapshotFeeRouter | null;
   tokens: SnapshotToken[];
   quoteUsdPrices: Record<string, string>;
+  /** Factories of earlier suites whose tokens may be missing from this snapshot. Absent when complete. */
+  incompleteSuites?: string[];
+  /** How many public tokens exist when `tokens` holds only some of them. Absent when the list is complete. */
+  tokenCount?: number;
 };
 
 export type TokenSnapshot = {
@@ -81,6 +95,8 @@ function feeToJson(fee: FeeRouterState | null): SnapshotFeeRouter | null {
 
 export function feeFromJson(fee: SnapshotFeeRouter | null): FeeRouterState | null {
   if (!fee) return null;
+  // The browser learns here which token is the official one, so it never hides that token as a fake.
+  noteOfficialToken(fee.mainToken);
   return {
     mainToken: fee.mainToken,
     mainTokenLocked: fee.mainTokenLocked,
@@ -99,6 +115,8 @@ export function feeFromJson(fee: SnapshotFeeRouter | null): FeeRouterState | nul
 export function tokenToJson(token: TokenRow): SnapshotToken {
   return {
     ...token,
+    name: cleanDisplayText(token.name, 40) || "Unnamed token",
+    symbol: cleanDisplayText(token.symbol, 20) || "TOKEN",
     createdAt: token.createdAt.toString(),
     positionId: token.positionId.toString(),
     lpNftTokenId: (token.lpNftTokenId ?? token.positionId).toString(),
@@ -109,6 +127,8 @@ export function tokenToJson(token: TokenRow): SnapshotToken {
     marketCap: token.marketCap.toString(),
     volumeOkb: token.volumeOkb.toString(),
     liquidity: (token.liquidity ?? 0n).toString(),
+    poolQuoteBalance: token.poolQuoteBalance !== undefined ? token.poolQuoteBalance.toString() : undefined,
+    poolTokenBalance: token.poolTokenBalance !== undefined ? token.poolTokenBalance.toString() : undefined,
     quoteUsd: plainUsd(token.quoteUsd),
     priceUsd: plainUsd(token.priceUsd),
     marketCapUsd: plainUsd(token.marketCapUsd),
@@ -148,6 +168,9 @@ export function tokenFromJson(token: SnapshotToken): TokenRow {
   return {
     ...token,
     address: token.address as Address,
+    // Snapshots predating the factory field only listed V1.5 launches. Preserve that
+    // identity after a switch instead of routing the old row through the new suite.
+    factory: token.factory ?? V1_5_SUITE.factory,
     creator: token.creator as Address,
     feeRecipient: token.feeRecipient as Address,
     pool: token.pool as Address,
@@ -162,6 +185,11 @@ export function tokenFromJson(token: SnapshotToken): TokenRow {
     marketCap: BigInt(token.marketCap),
     volumeOkb: BigInt(token.volumeOkb),
     liquidity: BigInt(token.liquidity || "0"),
+    poolQuoteBalance:
+      token.poolQuoteBalance === undefined || token.poolQuoteBalance === null || token.poolQuoteBalance === ""
+        ? undefined
+        : BigInt(token.poolQuoteBalance),
+    poolTokenBalance: token.poolTokenBalance ? BigInt(token.poolTokenBalance) : undefined,
     tokenDecimals: Number(token.tokenDecimals ?? 18),
     quoteUsd: Number(token.quoteUsd ?? 0),
     priceUsd: Number(token.priceUsd ?? 0),
@@ -184,6 +212,7 @@ export function snapshotToJson(input: {
   feeRouter: FeeRouterState | null;
   tokens: TokenRow[];
   quoteUsdPrices?: Record<string, number>;
+  incompleteSuites?: readonly string[];
 }): LaunchSnapshot {
   return {
     chainKey: input.chainKey,
@@ -194,5 +223,6 @@ export function snapshotToJson(input: {
     feeRouter: feeToJson(input.feeRouter),
     tokens: input.tokens.map(tokenToJson),
     quoteUsdPrices: quoteUsdPricesToJson(input.quoteUsdPrices ?? {}),
+    ...(input.incompleteSuites?.length ? { incompleteSuites: [...input.incompleteSuites] } : {}),
   };
 }

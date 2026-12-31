@@ -19,10 +19,13 @@ test("buy amounts keep the OKB ceiling and ERC-20 quote decimals", () => {
 });
 
 test("trade panels use parseTradeAmount for quotes, submits, and price impact", () => {
-  for (const file of ["components/LaunchApp.tsx", "components/TokenView.tsx"]) {
-    const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-    assert.equal(src.includes("inputDecimals === 18 ? parseOkb(cleaned)"), false, file);
-    assert.equal(src.includes("parseTradeAmount(cleaned, side, inputDecimals)"), true, file);
+  const checks = readFileSync(new URL("../tradeChecks.ts", import.meta.url), "utf8");
+  assert.equal(checks.includes("parseTradeAmount(cleaned, side, inputDecimals)"), true);
+  const hook = readFileSync(new URL("../../components/token/useTrade.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(hook, /parseOkb\(|parseQuoteUnits\(/);
+  // One panel for the token page and the Trade tab, so the two can't drift apart.
+  for (const file of ["components/TokenView.tsx", "components/token/TradeTab.tsx"]) {
+    assert.match(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), /<TradePanel/, file);
   }
 });
 
@@ -42,7 +45,7 @@ test("trade execution checks receipt status before reporting confirmation", () =
 
 test("profile and earn claims include ERC-20 quote creator fees", () => {
   const profile = readFileSync(new URL("../../components/ProfileView.tsx", import.meta.url), "utf8");
-  const earn = readFileSync(new URL("../../components/LaunchApp.tsx", import.meta.url), "utf8");
-  assert.equal(profile.includes('functionName: "claimCreatorFeesQuote"'), true);
-  assert.equal(earn.includes('functionName: "claimCreatorFeesQuote"'), true);
+  const earn = readFileSync(new URL("../../components/earn/EarnView.tsx", import.meta.url), "utf8");
+  assert.match(profile, /planCreatorClaims\(okbFees, quoteFees\.rows\)/);
+  assert.match(earn, /planCreatorClaims\(claimable, quoteFeeResult\.rows\)/);
 });

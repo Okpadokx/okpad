@@ -11,30 +11,40 @@ on:
         type: boolean
         default: false
 
-# Minimal permissions: write only to push state.json to orphan keeper-state branch.
-permissions:
-  contents: write
+permissions: {}
 
 # Strictly 1 active runner at a time; never cancel an in-flight transaction.
 concurrency:
   group: dividend-keeper-xlayer-196
   cancel-in-progress: false
 
+# Two jobs on purpose. The first holds the keeper key and runs npm packages, but can only read the repository.
+# The second can write to the repository, but holds no key and runs no npm package.
 jobs:
   run-keeper:
     name: Run OKPad Dividend Keeper (X Layer 196)
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Up to two deployment runs, one after the other, stopped after 8 minutes each (keeper/src/deployments.ts),
+    # plus setup.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    # The key belongs in the "keeper" environment, limited to the main branch, and nowhere else
+    # (docs/security/github-hardening.md).
+    environment: keeper
+    outputs:
+      saved: ${{ steps.collect.outputs.saved }}
     steps:
       - name: Check keeper secret
         id: guard
         env:
-          OKPAD_KEEPER_PRIVATE_KEY: ${{ secrets.OKPAD_KEEPER_PRIVATE_KEY }}
+          # Only true or false: the key itself is not in this step.
+          HAS_KEY: ${{ secrets.OKPAD_KEEPER_PRIVATE_KEY != '' }}
           DRY_RUN: ${{ inputs.dry_run == true }}
         run: |
-          if [ -z "$OKPAD_KEEPER_PRIVATE_KEY" ] && [ "$DRY_RUN" != "true" ]; then
-            echo "OKPAD_KEEPER_PRIVATE_KEY secret is not configured; skipping keeper run (clean no-op)."
-            echo "OKPAD_KEEPER_PRIVATE_KEY secret is not configured; skipped keeper run." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$HAS_KEY" != "true" ] && [ "$DRY_RUN" != "true" ]; then
+            echo "OKPAD_KEEPER_PRIVATE_KEY secret is not configured; skipped keeper run." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           else
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -42,51 +52,55 @@ jobs:
 
       - name: Checkout repository
         if: steps.guard.outputs.should_run == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
+      # No package cache: nothing another workflow saved is used in the job that holds the key.
       - name: Setup Node.js
         if: steps.guard.outputs.should_run == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: keeper/package-lock.json
+          node-version: 22
 
       - name: Install keeper dependencies
         if: steps.guard.outputs.should_run == 'true'
         working-directory: keeper
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Build keeper
         if: steps.guard.outputs.should_run == 'true'
         working-directory: keeper
         run: npm run build
 
-      # GITHUB_TOKEN is isolated to state sync steps and NEVER passed to the keeper execution step.
+      # The clone keeps its token in .git/config, so it is deleted before the keeper starts. The state is checked
+      # because anyone who can write to the branch can change it.
       - name: Restore durable state from keeper-state branch
         if: steps.guard.outputs.should_run == 'true'
-        working-directory: keeper
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash ./scripts/sync-state-branch.sh pull keeper-data/state.json keeper-state
+        run: |
+          set -euo pipefail
+          (cd keeper && bash ./scripts/sync-state-branch.sh pull keeper-data/state.json keeper-state)
+          rm -rf /tmp/okpad-keeper-state-repo
+          node scripts/ci/check-keeper-state.mjs keeper/keeper-data
 
-      # OKPAD_KEEPER_PRIVATE_KEY is isolated to this step; GITHUB_TOKEN is NOT in env here.
+      # Runs V1.5 only while deployments/xlayer-196.json has no previousV1_5 record (same command,
+      # environment and state file as before). Once the manifest records V1.5 as previousV1_5 and a
+      # later deployment as current, V1.5 runs first with keeper-data/state.json, then the later
+      # deployment with its own keeper-data/state-v<version>.json. Never in parallel: same key and nonce.
+      # OKPAD_KEEPER_PRIVATE_KEY is in this step only. Contract addresses come only from the deployment file in this
+      # repository: a repository variable must not be able to point the bot at other contracts.
       - name: Run keeper (single tick)
+        id: keeper
         if: steps.guard.outputs.should_run == 'true'
         working-directory: keeper
         env:
           OKPAD_KEEPER_PRIVATE_KEY: ${{ secrets.OKPAD_KEEPER_PRIVATE_KEY }}
+          KEEPER_ALERT_WEBHOOK_URL: ${{ secrets.KEEPER_ALERT_WEBHOOK_URL }}
+          KEEPER_HEARTBEAT_URL: ${{ secrets.KEEPER_HEARTBEAT_URL }}
           KEEPER_DEPLOYMENT_PATH: ../deployments/xlayer-196.json
           KEEPER_STATE_PATH: keeper-data/state.json
-          KEEPER_FACTORY: ${{ vars.KEEPER_FACTORY }}
-          KEEPER_LP_LOCKER: ${{ vars.KEEPER_LP_LOCKER }}
-          KEEPER_FEE_ROUTER: ${{ vars.KEEPER_FEE_ROUTER }}
-          KEEPER_DIVIDEND_FACTORY: ${{ vars.KEEPER_DIVIDEND_FACTORY }}
-          KEEPER_TAX_ROUTER: ${{ vars.KEEPER_TAX_ROUTER }}
-          KEEPER_SWAP_ROUTER: ${{ vars.KEEPER_SWAP_ROUTER }}
-          KEEPER_START_BLOCK: ${{ vars.KEEPER_START_BLOCK }}
           KEEPER_RPC_URLS: ${{ vars.KEEPER_RPC_URLS }}
           KEEPER_MAX_BALANCE_WEI: ${{ vars.KEEPER_MAX_BALANCE_WEI }}
           KEEPER_MIN_BALANCE_WEI: ${{ vars.KEEPER_MIN_BALANCE_WEI }}
@@ -102,15 +116,65 @@ jobs:
           KEEPER_RUN_BUYBACKS: ${{ vars.KEEPER_RUN_BUYBACKS }}
           DRY_RUN: ${{ inputs.dry_run == true }}
         run: |
+          # Token names chosen by strangers reach this log. Stop GitHub from reading them as commands.
+          stop="$(openssl rand -hex 16)"
+          echo "::stop-commands::$stop"
+          set +e
           if [ "$DRY_RUN" = "true" ]; then
-            node dist/cli.js run --once
+            node dist/deployments.js run --once
           else
-            node dist/cli.js run --once --execute
+            node dist/deployments.js run --once --execute
           fi
+          code=$?
+          echo "::$stop::"
+          exit "$code"
 
+      # Also after a failed tick, so the failure count and scan progress are kept.
+      - name: Check the new state
+        id: collect
+        if: always() && steps.keeper.outcome != 'skipped' && inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          if [ ! -f keeper/keeper-data/state.json ]; then echo "No state was written."; exit 0; fi
+          node scripts/ci/check-keeper-state.mjs keeper/keeper-data
+          echo "saved=true" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the state to the save job
+        if: always() && steps.collect.outputs.saved == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: keeper-state
+          path: |
+            keeper/keeper-data/state.json
+            keeper/keeper-data/state-v*.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  save-state:
+    name: Save keeper state
+    needs: run-keeper
+    if: always() && needs.run-keeper.outputs.saved == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: keeper-state
+          path: keeper/keeper-data
+      # The branch is cloned and checked first, so a planted link in it cannot redirect the write.
       - name: Save durable state to keeper-state branch
-        if: always() && steps.guard.outputs.should_run == 'true' && inputs.dry_run != true
-        working-directory: keeper
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash ./scripts/sync-state-branch.sh push keeper-data/state.json keeper-state
+        run: |
+          set -euo pipefail
+          node scripts/ci/check-keeper-state.mjs keeper/keeper-data
+          cd keeper
+          bash ./scripts/sync-state-branch.sh pull "$RUNNER_TEMP/previous/state.json" keeper-state
+          node ../scripts/ci/check-keeper-state.mjs /tmp/okpad-keeper-state-repo
+          bash ./scripts/sync-state-branch.sh push keeper-data/state.json keeper-state

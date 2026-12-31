@@ -1,37 +1,40 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { BrandMark } from "@/components/BrandMark";
-import { FeeSplitBar } from "@/components/FeeSplitBar";
-import { GithubStarButton } from "@/components/GithubStarButton";
+import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 import {
+  APP_DOMAIN,
   APP_GITHUB_URL,
   APP_NAME,
-  APP_SITE_URL,
   APP_X_HANDLE,
   APP_X_URL,
+  BPS_DENOMINATOR,
+  BUYBACK_BPS,
+  CREATOR_BPS,
   FEE_ROUTER_ADDRESS,
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   HOLDER_DIVIDEND_POOL_IMPLEMENTATION,
   LAUNCHPAD_ADDRESS,
+  LAUNCHPAD_TOKEN_DEPLOYER_ADDRESS,
   LAUNCH_FEE_OKB,
   LP_LOCKER_ADDRESS,
   MAIN_TOKEN_ADDRESS,
   MULTICALL3,
   PLATFORM_TREASURY_ADDRESS,
+  POOL_FEE,
   TAX_ROUTER_ADDRESS,
+  TREASURY_BPS,
   mainTokenUnset,
 } from "@/lib/config";
 import { CHAINS } from "@/lib/chains";
 import { QUOTE_ASSETS } from "@/lib/quotes";
+import { CURRENT_SUITE, V1_5_SUITE } from "@/lib/suites";
 import {
   AddressTile,
-  Callout,
   CodeBlock,
   ContractDirectoryTable,
   DesktopToc,
+  Facts,
   MobileToc,
   SectionCard,
   type TocItem,
@@ -39,583 +42,423 @@ import {
 } from "./DocsComponents";
 
 const TOC_ITEMS: TocItem[] = [
-  { id: "quick-start", label: "Quick Start", group: "trader" },
-  { id: "how-trading-works", label: "How Trading Works", group: "trader" },
-  { id: "launching-a-token", label: "Launching a Token", group: "trader" },
-  { id: "fee-structure", label: "Fee Structure", group: "protocol" },
-  { id: "holder-dividends", label: "Holder Dividends", group: "protocol" },
-  { id: "mainnet-contracts", label: "Mainnet 196 Contracts", group: "protocol" },
-  { id: "sdk-cli-mcp", label: "SDK / CLI / MCP", group: "protocol" },
-  { id: "security-verification", label: "Security & Verification", group: "protocol" },
+  { id: "real-site", label: "Check you're on the real site", group: "guide" },
+  { id: "quick-start", label: "Launch a token", group: "guide" },
+  { id: "costs", label: "What it costs", group: "guide" },
+  { id: "creator-earnings", label: "How creators earn", group: "guide" },
+  { id: "token-tax", label: "The optional tax", group: "guide" },
+  { id: "holder-dividends", label: "Paying holders", group: "guide" },
+  { id: "locked-liquidity", label: "What LP locked means", group: "guide" },
+  { id: "how-trading-works", label: "Buying and selling", group: "guide" },
+  { id: "security-verification", label: "Risks", group: "guide" },
+  { id: "fee-structure", label: "Where fees go", group: "reference" },
+  { id: "versions", label: "Contract versions", group: "reference" },
+  { id: "mainnet-contracts", label: "Contract addresses", group: "reference" },
+  { id: "sdk-cli-mcp", label: "For developers", group: "reference" },
 ];
 
 const VERIFIED_CONTRACTS: VerifiedContract[] = [
-  {
-    name: "DirectLaunchFactory",
-    role: "Deploys ERC-20 tokens, initializes Uniswap V3 1% pools, and locks LP NFTs.",
-    address: LAUNCHPAD_ADDRESS,
-  },
-  {
-    name: "FeeRouter",
-    role: "Splits collected pool and tax fees 70/10/20 with pull-based creator claims and automatic treasury sweeps.",
-    address: FEE_ROUTER_ADDRESS,
-  },
-  {
-    name: "LpLocker",
-    role: "Holds Uniswap V3 LP NFTs permanently with zero withdraw or transfer path.",
-    address: LP_LOCKER_ADDRESS,
-  },
-  {
-    name: "TaxRouter",
-    role: "Collects optional immutable launch tax (0%–5%) on OKPad-routed swaps.",
-    address: TAX_ROUTER_ADDRESS,
-  },
-  {
-    name: "HolderDividendFactory",
-    role: "Predicts and deploys deterministic HolderDividendPool clones per token.",
-    address: HOLDER_DIVIDEND_FACTORY_ADDRESS,
-  },
-  {
-    name: "HolderDividendPool (impl)",
-    role: "Minimal-proxy implementation distributing the 70% fee share to holders.",
-    address: HOLDER_DIVIDEND_POOL_IMPLEMENTATION,
-  },
+  { name: "DirectLaunchFactory", role: "Creates each token and its Uniswap pool.", address: LAUNCHPAD_ADDRESS },
+  { name: "LaunchpadTokenDeployer", role: "Deploys the token contract for the factory.", address: LAUNCHPAD_TOKEN_DEPLOYER_ADDRESS },
+  { name: "LpLocker", role: "Holds every pool position and collects its fees.", address: LP_LOCKER_ADDRESS },
+  { name: "FeeRouter", role: "Splits the fees. Creators claim from here.", address: FEE_ROUTER_ADDRESS },
+  { name: "TaxRouter", role: "Takes a token's tax on trades made through OKPad.", address: TAX_ROUTER_ADDRESS },
+  { name: "HolderDividendFactory", role: "Creates a payout contract for tokens that pay holders.", address: HOLDER_DIVIDEND_FACTORY_ADDRESS },
+  { name: "HolderDividendPool", role: "The template each payout contract is copied from.", address: HOLDER_DIVIDEND_POOL_IMPLEMENTATION },
 ];
 
-const SDK_SNIPPET = [
-  "import {",
-  "  XLAYER_MAINNET_ADDRESSES,",
-  "  splitProtocolFee,",
-  "  encodeLaunchQuotedCall,",
-  "  getProtocolSnapshot,",
-  "} from \"@okpad/sdk\";",
-  "",
-  "// 1. Read live X Layer Mainnet (196) protocol state",
-  "const snapshot = await getProtocolSnapshot();",
-  "console.log(\"Tokens launched:\", snapshot.tokenCount);",
-  "",
-  "// 2. Preview exact 70 / 10 / 20 fee split (matches FeeRouter on-chain)",
-  "const split = splitProtocolFee(1_000_000_000_000_000_000n);",
-  "",
-  "// 3. Build unsigned launchQuoted calldata (0.01 OKB fee + 0.005 OKB creator buy)",
-  "const tx = encodeLaunchQuotedCall({",
-  "  name: \"My Token\",",
-  "  symbol: \"MTK\",",
-  "  metadataURI: \"ipfs://...\",",
-  "  preset: 0, // 32 OKB starting market cap",
-  "  salt: \"0x\" + \"01\".repeat(32),",
-  "  quote: XLAYER_MAINNET_ADDRESSES.WOKB,",
-  "  extraTaxBps: 0,",
-  "  initialOkbBuyWei: 5_000_000_000_000_000n,",
-  "});",
-].join("\n");
+const SDK_SNIPPET = `import {
+  XLAYER_MAINNET_ADDRESSES,
+  splitProtocolFee,
+  encodeLaunchQuotedCall,
+  getProtocolSnapshot,
+} from "@okpad/sdk";
 
-const CLI_SNIPPET = [
-  "# Install & build the read-only developer CLI",
-  "cd cli && npm ci && npm run build && npm link",
-  "",
-  "# Inspect live X Layer Mainnet 196 state (every command supports --json)",
-  "okpad tokens --limit 10 --json",
-  "okpad fee-router --json",
-  "okpad dividends 0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F --json",
-  "",
-  "# Dry-run launch calldata (never signs or broadcasts)",
-  "okpad launch --dry-run --name \"My Token\" --symbol \"MTK\" --preset 0 --json",
-].join("\n");
+// Read the contracts on X Layer (chain 196)
+const snapshot = await getProtocolSnapshot();
+console.log("Tokens launched:", snapshot.tokenCount);
 
-const MCP_SNIPPET = [
-  "{",
-  "  \"mcpServers\": {",
-  "    \"okpad\": {",
-  "      \"command\": \"node\",",
-  "      \"args\": [\"/absolute/path/to/okpad/mcp/dist/index.js\"],",
-  "      \"env\": {",
-  "        \"OKPAD_RPC_URL\": \"https://rpc.xlayer.tech\"",
-  "      }",
-  "    }",
-  "  }",
-  "}",
-].join("\n");
+// The 70 / 10 / 20 split, with the same rounding as FeeRouter
+const split = splitProtocolFee(1_000_000_000_000_000_000n);
 
-const ABI_SIGNATURES = [
-  "launchQuoted(string name, string symbol, string metadataURI, address feeRecipient, uint8 preset, bytes32 salt, uint256 minTokensOut, address quote, uint16 extraTaxBps, uint256 quoteBuyAmount)",
-  "collectFees(uint256 tokenId)",
-  "claimCreatorFees()",
-  "claimTreasuryFees()",
-  "setAndLockMainToken(address mainToken)",
-  "pokeBuyback()",
-  "convertQuoteToBuyback(address quote)",
-].join("\n");
+// Unsigned launch call: launch fee plus a first buy of 0.005 OKB
+const tx = encodeLaunchQuotedCall({
+  name: "My Token",
+  symbol: "MTK",
+  metadataURI: "ipfs://...",
+  preset: 0, // starts at a market cap of 32 OKB
+  salt: \`0x\${"01".repeat(32)}\`,
+  quote: XLAYER_MAINNET_ADDRESSES.WOKB,
+  extraTaxBps: 0,
+  initialOkbBuyWei: 5_000_000_000_000_000n,
+});`;
+
+const CLI_SNIPPET = `# Build it from the repository. It only reads, and never signs.
+cd cli && npm ci && npm run build && npm link
+
+okpad tokens --limit 10 --json
+okpad fee-router --json
+okpad dividends <token address> --json
+
+# Prints the launch call without sending it
+okpad launch --dry-run --name "My Token" --symbol "MTK" --preset 0 --json`;
+
+const MCP_SNIPPET = `{
+  "mcpServers": {
+    "okpad": {
+      "command": "node",
+      "args": ["/absolute/path/to/okpad/mcp/dist/index.js"],
+      "env": { "OKPAD_RPC_URL": "https://rpc.xlayer.tech" }
+    }
+  }
+}`;
+
+const pct = (bps: number) => `${(bps / BPS_DENOMINATOR) * 100}%`;
+const poolFee = `${POOL_FEE / 10_000}%`;
+const onV15 = CURRENT_SUITE.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase();
+const REPO_DOCS = APP_GITHUB_URL + "/blob/main/docs/";
+
+const linkClass =
+  "rounded text-ink underline decoration-white/30 underline-offset-4 hover:decoration-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
+
+function Out({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>
+      {children}
+    </a>
+  );
+}
+
+function Sub({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="font-display text-base font-semibold text-ink">{title}</h3>
+      <div className="mt-1 max-w-prose space-y-3 text-mute">{children}</div>
+    </div>
+  );
+}
+
+const P = ({ children }: { children: ReactNode }) => <p className="max-w-prose text-mute">{children}</p>;
+
+function List({ items }: { items: ReactNode[] }) {
+  return (
+    <ul className="max-w-prose list-disc space-y-2 pl-5 text-mute marker:text-mute/60">
+      {items.map((item, i) => (
+        <li key={i}>{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+const STEPS: { title: string; body: ReactNode }[] = [
+  {
+    title: "Get a wallet with some OKB",
+    body: `Any EVM wallet works, such as OKX Wallet, MetaMask or Rabby. You need OKB on X Layer for the ${LAUNCH_FEE_OKB} OKB launch fee and a little gas.`,
+  },
+  { title: "Connect", body: "Press Connect at the top. If your wallet is on another network, OKPad asks it to switch to X Layer (chain 196)." },
+  { title: "Describe the token", body: "Add a name, a ticker and artwork. A description and links are optional." },
+  {
+    title: "Pick the pair and starting price",
+    body: `The pair is the coin people buy your token with: OKB, a stablecoin, a major coin or a wrapped stock, ${QUOTE_ASSETS.length} in all. You also pick the market cap it starts at. You can buy some yourself inside the launch, before anyone else.`,
+  },
+  { title: "Choose who earns the fees", body: "Your wallet, another wallet, or everyone who holds the token. You can also add a tax. Both are fixed forever." },
+  { title: "Check and confirm", body: "Your wallet shows one transaction for the launch. If your first buy uses a coin other than OKB, you approve that coin first. Trading opens as soon as the launch confirms." },
+];
 
 export default function DocsPage() {
-  const [showQuotes, setShowQuotes] = useState(false);
-
+  const address = (value: string) => "https://www.oklink.com/xlayer/address/" + value;
   return (
-    <div data-docs-page="" className="min-h-screen bg-[#06080B] text-ink">
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#06080B]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Link href="/" className="flex items-center gap-2 font-display sm:gap-2.5 text-lg font-semibold text-ink">
-              <BrandMark size={28} />
-              <span>{APP_NAME}</span>
-            </Link>
-            <span aria-hidden="true" className="text-lg font-light text-white/25">/</span>
-            <span className="font-display text-lg text-mute">Docs</span>
-          </div>
+    <div data-docs-page="" className="min-h-screen bg-paper text-ink">
+      <SiteHeader title="Docs" />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={APP_X_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden px-2 py-1.5 text-xs font-medium text-mute transition-colors hover:text-ink sm:inline-flex"
-            >
-              {APP_X_HANDLE} &#8599;
-            </a>
-            <div className="flex [&>a]:border-0 [&>a]:bg-transparent [&>a]:text-mute [&>a:hover]:text-ink">
-              <GithubStarButton />
-            </div>
-            <Link
-              href="/"
-              className="rounded-lg bg-cta px-3.5 py-1.5 text-xs font-semibold text-cta-ink transition-colors hover:bg-cta-hover"
-            >
-              Open App
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-        <div className="mb-8 border-b border-white/[0.08] pb-8 pt-2 sm:mb-10 sm:pb-10 sm:pt-4">
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-            {APP_NAME} Documentation
-          </h1>
-          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-mute sm:text-base">
-            Direct-to-Uniswap V3 token launches on X Layer with permanently locked liquidity, 1-tx native OKB
-            swaps, transparent 70/10/20 fee routing, and verified open-source contracts.
+      <main className="mx-auto max-w-6xl px-3 py-7 sm:px-4 sm:py-10">
+        <div className="mb-7 border-b border-white/[0.08] pb-7 sm:mb-10 sm:pb-9">
+          <h1 className="font-display text-[26px] font-semibold leading-tight tracking-tight text-ink sm:text-[34px]">How {APP_NAME} works</h1>
+          <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-mute sm:text-base">
+            {APP_NAME} lets anyone launch a token on X Layer and trade it right away. Each token gets its own Uniswap V3 pool, the liquidity is
+            locked, and the creator earns a share of every trade.
           </p>
-          <dl className="mt-6 grid grid-cols-2 gap-y-3 text-xs text-mute sm:flex sm:flex-wrap sm:items-center sm:gap-y-2 sm:text-sm">
-            {[
-              ["Chain ID", "196"],
-              ["Fixed Supply", "1,000,000,000"],
-              ["Fee Split", "70 / 10 / 20"],
-              ["Quote Pairs", QUOTE_ASSETS.length + " Verified"],
-            ].map(([label, value], index) => (
-              <div
-                key={label}
-                className={
-                  "flex flex-wrap items-baseline gap-x-1.5 sm:pr-4 " +
-                  (index % 2 === 1
-                    ? "border-l border-white/[0.12] pl-3 sm:pl-4"
-                    : index > 0
-                      ? "sm:border-l sm:border-white/[0.12] sm:pl-4"
-                      : "")
-                }
-              >
-                <dt>{label}</dt>
-                <dd className="font-medium text-ink">{value}</dd>
-              </div>
-            ))}
-          </dl>
         </div>
 
         <div className="mb-5 lg:hidden">
           <MobileToc items={TOC_ITEMS} />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-12">
-          <DesktopToc
-            items={TOC_ITEMS}
-            siteUrl={APP_SITE_URL}
-            xUrl={APP_X_URL}
-            xHandle={APP_X_HANDLE}
-            githubUrl={APP_GITHUB_URL}
-          />
+        <div className="grid gap-6 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-14">
+          <DesktopToc items={TOC_ITEMS} xUrl={APP_X_URL} xHandle={APP_X_HANDLE} githubUrl={APP_GITHUB_URL} />
 
-          <article className="min-w-0">
-            <SectionCard
-              id="quick-start"
-              title="Quick Start"
-              subtitle="Get connected to X Layer Mainnet 196 and start trading or launching in under a minute."
-            >
-              <ol className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
-                <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[1.25rem_11rem_minmax(0,1fr)]">
-                  <span className="text-sm leading-6 text-mute">1</span>
-                  <h3 className="font-display text-sm font-semibold leading-6 text-ink">Connect a Wallet</h3>
-                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                      Use OKX Wallet, MetaMask, Rabby, or any EVM wallet. Click Connect in the top bar of{" "}
-                      <a
-                        href={APP_SITE_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-ink underline decoration-white/30 underline-offset-4 hover:decoration-white"
-                      >
-                        okpad.family
-                      </a>
-                      .
-                  </p>
-                </li>
-                <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[1.25rem_11rem_minmax(0,1fr)]">
-                  <span className="text-sm leading-6 text-mute">2</span>
-                  <h3 className="font-display text-sm font-semibold leading-6 text-ink">Switch to X Layer</h3>
-                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                      The app switches your wallet automatically to X Layer Mainnet (Chain ID 196). Keep a small
-                      amount of OKB for fast, low-cost gas.
-                  </p>
-                </li>
-                <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[1.25rem_11rem_minmax(0,1fr)]">
-                  <span className="text-sm leading-6 text-mute">3</span>
-                  <h3 className="font-display text-sm font-semibold leading-6 text-ink">Trade or Launch</h3>
-                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                      Buy and sell any live token with native OKB in one transaction, or deploy your own token into a
-                      locked Uniswap V3 pool for {LAUNCH_FEE_OKB} OKB.
-                  </p>
-                </li>
+          <article className="min-w-0 max-w-3xl">
+            <SectionCard id="real-site" title="Check you're on the real site">
+              <P>People copy crypto sites to steal from visitors. Before you connect a wallet, compare what you see with this list.</P>
+              <Facts
+                rows={[
+                  { term: "Web address", children: `${APP_DOMAIN}, spelled exactly like that in the address bar.` },
+                  { term: "X account", children: <Out href={APP_X_URL}>{APP_X_HANDLE}</Out> },
+                  {
+                    term: "Contracts",
+                    children: (
+                      <>
+                        Every address is under <a className={linkClass} href="#mainnet-contracts">Contract addresses</a>. Before your wallet opens, OKPad
+                        shows which contract you are about to use. It should match the one in your wallet.
+                      </>
+                    ),
+                  },
+                  { term: "Seed phrase", children: "We never ask for your seed phrase. Anyone who does is trying to rob you." },
+                  { term: "Messages", children: "We never message you first." },
+                ]}
+              />
+            </SectionCard>
+
+            <SectionCard id="quick-start" title="Launch a token">
+              <ol className="space-y-5">
+                {STEPS.map((step, i) => (
+                  <li key={step.title} className="flex gap-4">
+                    <span aria-hidden="true" className="w-5 shrink-0 font-display text-xl font-semibold leading-7 text-emerald">{i + 1}</span>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-ink">{step.title}</h3>
+                      <p className="max-w-prose text-mute">{step.body}</p>
+                    </div>
+                  </li>
+                ))}
               </ol>
-
-              <div className="border-t border-white/[0.06]">
-                <AddressTile label="X Layer Mainnet RPC" value={CHAINS.mainnet.rpcUrl} />
-                <AddressTile
-                  label="Fallback RPC"
-                  value={CHAINS.mainnet.fallbackRpcUrl || "https://xlayerrpc.okx.com"}
-                />
-                <AddressTile label="Chain ID · Gas Token" value="196 · OKB (18 decimals)" />
-                <AddressTile
-                  label="OKLink X Layer Explorer"
-                  value="https://www.oklink.com/xlayer"
-                  href="https://www.oklink.com/xlayer"
-                />
-              </div>
-            </SectionCard>
-
-            <SectionCard
-              id="how-trading-works"
-              title="How Trading Works"
-              subtitle="Every token on OKPad trades on real Uniswap V3 liquidity from block one — no bonding curves, no migration delays."
-            >
-              <div className="space-y-6">
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Uniswap V3 Liquidity Pools</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-mute">
-                    Every launch opens directly on a Uniswap V3 1% fee-tier pool. Because there is no bonding curve
-                    or graduation step, liquidity is live and tradable on Uniswap V3 from the very first block.
-                  </p>
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Permanently Locked LP</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-mute">
-                    All 1,000,000,000 tokens are deposited as single-sided liquidity and the LP NFT is sent straight
-                    to <code className="text-ink">LpLocker</code>. The contract has no withdraw, decrease, or transfer
-                    function, so liquidity can never be pulled.
-                  </p>
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">1-Tx Native OKB Swaps</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-mute">
-                    Standard buys spend native OKB in a single transaction directly through Uniswap V3{" "}
-                    <code className="text-ink">SwapRouter02</code> — no manual WOKB wrapping step. Sells unwrap
-                    automatically so native OKB lands back in your wallet.
-                  </p>
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Live Quotes &amp; Multi-Hop</h3>
-                  <p className="mt-1.5 text-sm leading-6 text-mute">
-                    Prices are quoted fresh from Uniswap V3 <code className="text-ink">QuoterV2</code> right before
-                    execution. Stablecoin and xStock pairs can be traded with their quote asset directly or via OKB
-                    multi-hop routing.
-                  </p>
-                </div>
-              </div>
-            </SectionCard>
-
-            <SectionCard
-              id="launching-a-token"
-              title="Launching a Token"
-              subtitle="Deploy a clean, zero-honeypot ERC-20 with permanent liquidity and ongoing creator fee rewards."
-            >
-              <ul className="list-disc space-y-3 pl-5 text-sm leading-6 text-ink/90 marker:text-mute">
-                <li className="pl-1">
-                  <span className="font-semibold text-ink">Simple flat launch fee:</span>{" "}
-                  <span className="text-mute">
-                    Launching costs <strong className="text-ink">{LAUNCH_FEE_OKB} OKB</strong> (sent to the platform
-                    treasury). No OKB is required to seed the pool — single-sided liquidity starts at your chosen
-                    market cap. You can optionally include an initial creator buy in the same transaction.
-                  </span>
-                </li>
-                <li className="pl-1">
-                  <span className="font-semibold text-ink">Starting market-cap presets:</span>{" "}
-                  <span className="text-mute">
-                    OKB pairs support <strong className="text-ink">32 OKB</strong> (default),{" "}
-                    <strong className="text-ink">100 OKB</strong>, or <strong className="text-ink">200 OKB</strong>.
-                    Stablecoin, major, and xStock pairs target roughly $3,000 from live on-chain pool prices.
-                  </span>
-                </li>
-                <li className="pl-1">
-                  <span className="font-semibold text-ink">Optional immutable creator tax (0%–5%):</span>{" "}
-                  <span className="text-mute">
-                    Standard launches have <strong className="text-ink">0% extra tax</strong> (only the 1% Uniswap V3
-                    pool fee). Creators may optionally choose 1%–5% tax at launch. It is hard-capped at 5% (500 bps),
-                    cannot be raised or edited later, and is collected by <code className="text-ink">TaxRouter</code>{" "}
-                    on OKPad-routed swaps through the same 70/10/20 split.
-                  </span>
-                </li>
-                <li className="pl-1">
-                  <span className="font-semibold text-ink">Standardized ERC-20 guarantees:</span>{" "}
-                  <span className="text-mute">
-                    Fixed 1,000,000,000 supply. No mint function, no owner, no pause, no blacklist, and no hidden
-                    transfer tax. Artwork and social links are restricted to <code className="text-ink">https://</code>{" "}
-                    or <code className="text-ink">ipfs://</code>.
-                  </span>
-                </li>
-              </ul>
-
-              <div className="border-y border-white/[0.06]">
-                <button
-                  type="button"
-                  onClick={() => setShowQuotes((prev) => !prev)}
-                  aria-expanded={showQuotes}
-                  className="flex w-full items-center justify-between gap-2 py-3 text-left text-sm font-medium text-ink"
-                >
-                  <span>
-                    Supported Quote Pairs ({QUOTE_ASSETS.length} verified assets: OKB, USDC, USDG, USDT0, xBTC, xETH,
-                    xSOL &amp; xStocks)
-                  </span>
-                  <span className="shrink-0 text-ink underline decoration-white/25 underline-offset-4">
-                    {showQuotes ? "Hide list" : "View all"}
-                  </span>
-                </button>
-                {showQuotes ? (
-                  <div className="grid border-t border-white/[0.06]">
-                    {QUOTE_ASSETS.map((asset) => (
-                      <AddressTile
-                        key={asset.id}
-                        label={asset.symbol + " · " + asset.decimals + " decimals"}
-                        value={asset.address}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </SectionCard>
-
-            <SectionCard
-              id="fee-structure"
-              title="Fee Structure (70 / 10 / 20)"
-              subtitle="Every collected Uniswap V3 pool fee and optional launch tax is split transparently on-chain by FeeRouter."
-            >
-              <div className="py-1">
-                <FeeSplitBar />
-              </div>
-
-              <div className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
-                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">
-                  <div className="tabular text-sm font-semibold leading-6 text-ink">70%</div>
-                  <div className="text-sm font-semibold leading-6 text-ink">Creator or Holders</div>
-                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Sent to the creator&apos;s fee recipient wallet (claimable anytime via{" "}
-                    <code className="text-ink">claimCreatorFees</code>) — or 100% of this 70% share routes to token
-                    holders when Holder Dividends is enabled at launch.
-                  </p>
-                </div>
-                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">
-                  <div className="tabular text-sm font-semibold leading-6 text-ink">10%</div>
-                  <div className="text-sm font-semibold leading-6 text-ink">Platform Treasury</div>
-                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Supports protocol infrastructure, RPC reliability, and ongoing X Layer development. Sent to
-                    the platform treasury automatically by the payout bot. Anyone can trigger{" "}
-                    <code className="text-ink">claimTreasuryFees()</code> or{" "}
-                    <code className="text-ink">claimTreasuryFeesQuote()</code>, and the funds always go to the
-                    platform treasury.
-                  </p>
-                </div>
-                <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-4 sm:grid-cols-[2.5rem_8.5rem_minmax(0,1fr)]">
-                  <div className="tabular text-sm font-semibold leading-6 text-ink">20%</div>
-                  <div className="text-sm font-semibold leading-6 text-ink">Buyback Reserve</div>
-                  <p className="col-start-2 text-sm leading-6 text-mute sm:col-start-3">
-                    Accumulates in <code className="text-ink">pendingBuybackOKB</code>. Once the Main Platform Token is locked,
-                    anyone can trigger a paced buyback with <code className="text-ink">pokeBuyback()</code>. The bought tokens
-                    are sent to the dead address{" "}
-                    <code className="text-ink">0x000000000000000000000000000000000000dEaD</code>. Other quote assets are converted to OKB
-                    with <code className="text-ink">convertQuoteToBuyback()</code>, and reserves are also held in{" "}
-                    <code className="text-ink">pendingBuybackQuote</code>.
-                  </p>
-                </div>
-              </div>
-
-              <Callout title="Main Platform Token Status: Unset">
-                {mainTokenUnset(MAIN_TOKEN_ADDRESS)
-                  ? "No official Main Platform Token is deployed yet. Until the owner locks an official token with setAndLockMainToken, the 20% buyback reserve accumulates safely on-chain in pendingBuybackOKB and automatic buyback and burn remains closed until locked."
-                  : "Main Platform Token locked at " + MAIN_TOKEN_ADDRESS + "."}
-              </Callout>
-            </SectionCard>
-
-            <SectionCard
-              id="holder-dividends"
-              title="Holder Dividends"
-              subtitle="A clean, binary switch at launch: route the 70% fee share to the creator, or 100% of it directly to token holders."
-            >
-              <div className="space-y-6">
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Creator Fee Mode <span className="font-normal text-mute">— Toggle OFF (Default)</span></h3>
-                  <p className="mt-1.5 text-sm leading-6 text-mute">
-                    The full 70% creator share accrues to the launch creator (or custom fee recipient wallet set at
-                    launch) inside <code className="text-ink">FeeRouter</code>, claimable anytime on the Earn tab.
-                  </p>
-                </div>
-
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Holder Dividends Mode <span className="font-normal text-mute">— Toggle ON</span></h3>
-                  <p className="mt-1.5 text-sm leading-6 text-mute">
-                    The token&apos;s fee recipient is set permanently to its deterministic{" "}
-                    <code className="text-ink">HolderDividendPool</code> address from{" "}
-                    <code className="text-ink">HolderDividendFactory</code>. Every collected fee routes 100% of the
-                    70% creator share to everyone holding the token. Holders earn automatically just by
-                    holding, with no staking. Rewards are paid in rounds based on how much and how long you
-                    hold; selling everything before a round closes forfeits that round.
-                  </p>
-                </div>
-              </div>
-
-              <Callout title="Immutable Once Launched">
-                Because the fee recipient is written at token deployment, traders can verify directly on-chain whether
-                a token routes its 70% fee share to a <code className="text-ink">HolderDividendPool</code>. Rewards
-                are non-custodial and all round math runs on-chain: holders earn automatically just by holding the
-                token, payouts are sent automatically to eligible wallets when rounds close, and any holder can always
-                call <code className="text-ink">claim()</code> directly on-chain as a fallback.
-              </Callout>
-
-              <div className="min-w-0">
-                <h3 className="font-display text-base font-semibold text-ink">How dividends are paid out</h3>
-                <p className="mt-1.5 text-sm leading-6 text-mute">
-                  On V1.5 pools, there is no staking required. Rewards are paid in rounds based on how much you hold
-                  and how long you hold it since the previous round, with all math computed on-chain. Selling
-                  everything before a round closes forfeits that round&apos;s share to the remaining holders; partial
-                  sells keep the weight you already earned. There is no minimum balance or minimum holding time, and
-                  the creator counts like any other holder.
+              <Link
+                href="/?tab=launch"
+                className="inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta"
+              >
+                Open the launch form
+              </Link>
+              <Sub title="What can never change after launch">
+                <p>
+                  The name, ticker, artwork, links, pair, tax and who earns the fees. The supply starts at 1,000,000,000 and can never
+                  grow. The token has no owner, and nobody can pause it or block a wallet.
                 </p>
-                <p className="mt-2.5 text-sm leading-6 text-mute">
-                  Rounds close once roughly $1.50 in fees has accrued, and payouts are sent automatically to holder
-                  wallets (individual shares under roughly $0.15 carry over until they reach the payout threshold).
-                  You can also call <code className="text-ink">claim()</code> yourself at any time. If a wallet
-                  cannot receive an automatic payout, that payout stays claimable on-chain for 90 days before
-                  returning to the pot. The token&apos;s own Uniswap V3 pool,
-                  protocol contracts, and burn addresses are excluded; other contracts such as multisigs, lockers,
-                  and smart wallets count as holders. Legacy V1.4 pools used staking with immediate distribution at
-                  sync time.
+              </Sub>
+            </SectionCard>
+
+            <SectionCard id="costs" title="What it costs">
+              <Facts
+                rows={[
+                  { term: "Launch fee", children: <>{LAUNCH_FEE_OKB} OKB, paid once to OKPad. The launch form shows the current fee before you confirm.</> },
+                  { term: "Gas", children: "Paid in OKB to the X Layer network on every transaction, including launches, trades and claims." },
+                  { term: "Liquidity", children: "Nothing. The pool opens with the token supply only, so you don't put in any OKB." },
+                  { term: "Your first buy", children: "Optional. Any amount you like, on top of the launch fee." },
+                  { term: "Trading", children: <>Every trade pays the pool&apos;s {poolFee} fee. Tokens with a tax cost that much more when traded on OKPad.</> },
+                ]}
+              />
+            </SectionCard>
+
+            <SectionCard id="creator-earnings" title="How creators earn">
+              <P>
+                Every buy and sell pays a {poolFee} fee to the token&apos;s pool. The creator side gets {pct(CREATOR_BPS)} of that fee, for as long as
+                people trade the token.
+              </P>
+              <P>
+                For example, $10,000 of trading makes $100 in pool fees. $70 of that is for the creator, $20 is set aside for buybacks and $10 goes to
+                OKPad.
+              </P>
+              <Sub title="Getting paid">
+                <p>
+                  Fees build up in the pool until someone collects them. On the Earn tab, press Collect pool fees, then Claim creator fees. Each one
+                  is a transaction. OKB pairs pay in OKB. Other pairs pay in the coin the token is paired with.
                 </p>
-              </div>
+                <p>
+                  Some fees arrive as your own token. The contract sells them for the paired coin, but only at a fair recent price. If it can&apos;t
+                  check the price, or there isn&apos;t enough in the pool, that part waits and is tried again later.
+                </p>
+              </Sub>
+            </SectionCard>
+
+            <SectionCard id="token-tax" title="The optional tax">
+              <P>
+                A creator can add a tax of 1% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is split the
+                same way ({pct(CREATOR_BPS)} to the creator side), and can&apos;t be raised, lowered or removed later.
+              </P>
+              <P>
+                <strong className="font-semibold text-ink">The tax only applies to trades made through OKPad.</strong> The token is a normal token with
+                nothing built into its transfers, so anyone who trades directly on Uniswap, or through an app that does, skips the tax and pays only
+                the {poolFee} pool fee.
+              </P>
+            </SectionCard>
+
+            <SectionCard id="holder-dividends" title="Paying holders">
+              <P>
+                At launch, a creator can send their whole {pct(CREATOR_BPS)} share to the people holding the token. The creator wallet then earns no
+                creator fees, though it still gets paid as a holder for any tokens it keeps. You don&apos;t stake or sign up. You just hold the token.
+              </P>
+              <Sub title="How a payout is worked out">
+                <p>
+                  Fees are paid in rounds. Your part of a round depends on how many tokens you hold and for how long. Someone who holds 1,000 tokens
+                  for the full round gets the same as someone who holds 2,000 for half of it.
+                </p>
+                <p>
+                  A round lasts at least 5 minutes and stays open until enough fees have come in. OKPad&apos;s bot closes rounds and sends the money,
+                  usually once a round has about $1.50 in it and your part is at least about $0.15. Smaller amounts wait and add up.
+                </p>
+              </Sub>
+              <Sub title="Limits to know about">
+                <List
+                  items={[
+                    "No trades means no fees, and no fees means no payouts. Nothing is promised.",
+                    "If you sell or move all your tokens before a round closes, you lose that round. If you sell part, you keep the time you already built up.",
+                    "The bot can be late or stop. You can still claim yourself from the token page, and anyone can close a round that is ready.",
+                    "If a payout to your wallet fails, you have 90 days to claim it. After that it can go back to the other holders.",
+                    "The token's own pool, OKPad's contracts and burn addresses don't earn. Any other contract that holds tokens does.",
+                  ]}
+                />
+              </Sub>
+            </SectionCard>
+
+            <SectionCard id="locked-liquidity" title="What LP locked means">
+              <P>
+                LP is the liquidity: the tokens and coins in the pool that people trade against. On many launchpads the creator can take it out and
+                leave holders with nothing to sell into.
+              </P>
+              <P>
+                On {APP_NAME}, the pool position goes to a contract called{" "}
+                <Out href={address(LP_LOCKER_ADDRESS)}>LpLocker</Out> during the launch. That contract has no function to withdraw it or move it, for
+                the creator or for OKPad. It can only collect the trading fees.
+              </P>
+              <Sub title="What it does not mean">
+                <List
+                  items={[
+                    "It does not mean the price holds. People can still sell, and that takes coins out of the pool.",
+                    "It does not stop the creator from selling tokens they bought. The token page shows what the creator holds.",
+                    "The pool starts with only the token in it. The coins on the other side come from buyers, so a new pool can hold very little OKB.",
+                  ]}
+                />
+              </Sub>
+            </SectionCard>
+
+            <SectionCard id="how-trading-works" title="Buying and selling">
+              <P>
+                Tokens trade on Uniswap V3 from the first block. There is no bonding curve to fill and no later move to another exchange. You can use
+                the Trade tab, a token&apos;s own page, or any app that supports Uniswap V3 on X Layer.
+              </P>
+              <Facts
+                rows={[
+                  { term: "Paying", children: "OKB pairs take OKB straight from your wallet. Other pairs take the paired coin, or OKB if the token has no tax. Taxed tokens need the paired coin." },
+                  { term: "Approvals", children: "Buying with OKB needs no approval. Selling a token for the first time asks you to approve it, then to sell." },
+                  { term: "Slippage", children: "The price can move before your trade confirms. Slippage is the most you accept. Past that, the trade fails and you only pay gas." },
+                  { term: "Price impact", children: "In a small pool, a big trade moves the price against you. OKPad shows this before you confirm." },
+                ]}
+              />
+            </SectionCard>
+
+            <SectionCard id="security-verification" title="Risks">
+              <P>
+                <strong className="font-semibold text-ink">There is no independent third-party audit yet.</strong> The contracts were tested and reviewed
+                by the people who build OKPad, which is not the same thing.
+              </P>
+              <List
+                items={[
+                  "Anyone can launch a token, and OKPad does not review them. Copies of well-known names are common, so check the address.",
+                  "Most new tokens lose most of their value. Don't put in more than you can lose.",
+                  <>
+                    OKPad&apos;s owner key can change the launch fee, turn pairs on or off for new launches, pick the one official
+                    token that buybacks buy, and adjust how buybacks run. It can&apos;t
+                    take locked liquidity, your tokens, unclaimed fees or payouts, or change a token that is already launched.{" "}
+                    <Out href={REPO_DOCS + "admin-powers.md"}>Every owner power</Out>
+                  </>,
+                  "Transactions can't be undone. Read what your wallet shows before you sign.",
+                ]}
+              />
+              <P>
+                The longer list, with the technical limits, is in <Out href={REPO_DOCS + "risks.md"}>Known risks</Out>. Found a bug? Follow the{" "}
+                <Out href={APP_GITHUB_URL + "/blob/main/SECURITY.md"}>security policy</Out> and report it privately.
+              </P>
+            </SectionCard>
+
+            <SectionCard id="fee-structure" title="Where fees go">
+              <P>The {poolFee} pool fee and any token tax are split the same way by the FeeRouter contract. Nobody can change the split.</P>
+              <Facts
+                rows={[
+                  { term: pct(CREATOR_BPS) + " creator side", children: "To the wallet chosen at launch, or to holders if the creator picked that." },
+                  {
+                    term: pct(BUYBACK_BPS) + " buybacks",
+                    children: mainTokenUnset(MAIN_TOKEN_ADDRESS)
+                      ? "Meant for buying back and burning an official OKPad token. There isn't one yet, so this share waits in the FeeRouter contract and no buyback can run."
+                      : "Buys OKPad's official token and sends it to an address nobody controls. Anyone can trigger a buyback.",
+                  },
+                  { term: pct(TREASURY_BPS) + " OKPad", children: "To OKPad's treasury wallet, along with the launch fee." },
+                ]}
+              />
+              {mainTokenUnset(MAIN_TOKEN_ADDRESS) ? (
+                <P>If someone offers you an official OKPad token today, it is not real.</P>
+              ) : (
+                <AddressTile label="Official OKPad token" value={MAIN_TOKEN_ADDRESS} href={address(MAIN_TOKEN_ADDRESS)} />
+              )}
+              <P>
+                Referrals are not active. Nothing is paid for inviting people. <Link className={linkClass} href="/analytics">Analytics</Link> shows the
+                fees collected so far.
+              </P>
+            </SectionCard>
+
+            <SectionCard id="versions" title="Contract versions">
+              <P>
+                {onV15
+                  ? "New tokens launch on OKPad's V1.5 contracts. When a newer version goes live, new launches will use that one."
+                  : "New tokens launch on OKPad's current contracts, listed below. Tokens launched earlier may be on V1.5."}
+              </P>
+              <P>
+                Contracts can&apos;t be edited after they are deployed, so a token stays on the version that launched it. Older tokens keep trading,
+                their liquidity stays locked, and their fees and payouts can still be claimed here. OKPad picks the right contracts for each token.
+              </P>
+              {onV15 ? null : (
+                <div className="border-t border-white/[0.06]">
+                  <AddressTile label="V1.5 DirectLaunchFactory" value={V1_5_SUITE.factory} href={address(V1_5_SUITE.factory)} />
+                  <AddressTile label="V1.5 LpLocker" value={V1_5_SUITE.lpLocker} href={address(V1_5_SUITE.lpLocker)} />
+                  <AddressTile label="V1.5 FeeRouter" value={V1_5_SUITE.feeRouter} href={address(V1_5_SUITE.feeRouter)} />
+                </div>
+              )}
             </SectionCard>
 
             <SectionCard
               id="mainnet-contracts"
-              title="Mainnet 196 Contracts"
-              subtitle="All 6 core OKPad contracts are live on X Layer Mainnet (Chain ID 196) and source-verified on Sourcify."
+              title="Contract addresses"
+              subtitle="The contracts new launches use on X Layer. The source code of each one is published on Sourcify, so anyone can compare it with what is deployed."
             >
               <ContractDirectoryTable contracts={VERIFIED_CONTRACTS} />
-
-              <div className="pt-2">
-                <h3 className="mb-3 font-display text-base font-semibold text-ink">
-                  Treasury, Uniswap V3 &amp; Reference Addresses
-                </h3>
+              <details className="group border-b border-white/[0.06]">
+                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink">Network, Uniswap and treasury addresses</summary>
                 <div className="border-t border-white/[0.06]">
-                  <AddressTile
-                    label="Platform Treasury"
-                    value={PLATFORM_TREASURY_ADDRESS}
-                    href={"https://www.oklink.com/xlayer/address/" + PLATFORM_TREASURY_ADDRESS}
-                  />
-                  <AddressTile
-                    label="Mainnet WOKB"
-                    value={CHAINS.mainnet.wokb || ""}
-                    href={"https://www.oklink.com/xlayer/address/" + (CHAINS.mainnet.wokb || "")}
-                  />
-                  <AddressTile
-                    label="UniswapV3Factory"
-                    value={CHAINS.mainnet.v3Factory || ""}
-                    href={"https://www.oklink.com/xlayer/address/" + (CHAINS.mainnet.v3Factory || "")}
-                  />
-                  <AddressTile
-                    label="NonfungiblePositionManager"
-                    value={CHAINS.mainnet.positionManager || ""}
-                    href={"https://www.oklink.com/xlayer/address/" + (CHAINS.mainnet.positionManager || "")}
-                  />
-                  <AddressTile
-                    label="SwapRouter02"
-                    value={CHAINS.mainnet.swapRouter02 || ""}
-                    href={"https://www.oklink.com/xlayer/address/" + (CHAINS.mainnet.swapRouter02 || "")}
-                  />
-                  <AddressTile
-                    label="QuoterV2"
-                    value={CHAINS.mainnet.quoterV2 || ""}
-                    href={"https://www.oklink.com/xlayer/address/" + (CHAINS.mainnet.quoterV2 || "")}
-                  />
-                  <AddressTile
-                    label="Multicall3"
-                    value={MULTICALL3}
-                    href={"https://www.oklink.com/xlayer/address/" + MULTICALL3}
-                  />
+                  <AddressTile label="Chain ID" value="196" />
+                  <AddressTile label="RPC" value={CHAINS.mainnet.rpcUrl} />
+                  {CHAINS.mainnet.fallbackRpcUrl ? <AddressTile label="Backup RPC" value={CHAINS.mainnet.fallbackRpcUrl} /> : null}
+                  <AddressTile label="OKPad treasury" value={PLATFORM_TREASURY_ADDRESS} href={address(PLATFORM_TREASURY_ADDRESS)} />
+                  {(
+                    [
+                      ["Wrapped OKB", CHAINS.mainnet.wokb],
+                      ["UniswapV3Factory", CHAINS.mainnet.v3Factory],
+                      ["PositionManager", CHAINS.mainnet.positionManager],
+                      ["SwapRouter02", CHAINS.mainnet.swapRouter02],
+                      ["QuoterV2", CHAINS.mainnet.quoterV2],
+                      ["Multicall3", MULTICALL3],
+                    ] as const
+                  ).map(([label, value]) => (value ? <AddressTile key={label} label={label} value={value} href={address(value)} /> : null))}
                 </div>
-              </div>
+              </details>
+              <details className="!mt-0 border-b border-white/[0.06]">
+                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink">All {QUOTE_ASSETS.length} coins you can pair with</summary>
+                <div className="border-t border-white/[0.06]">
+                  {QUOTE_ASSETS.map((asset) => (
+                    <AddressTile key={asset.id} label={asset.symbol} value={asset.address} href={address(asset.address)} />
+                  ))}
+                </div>
+              </details>
             </SectionCard>
 
             <SectionCard
               id="sdk-cli-mcp"
-              title="SDK / CLI / MCP"
-              subtitle="Build integrations, read live X Layer state, or connect AI agents. @okpad/sdk, @okpad/cli, and @okpad/mcp are not on npm — build from source."
+              title="For developers"
+              subtitle="An SDK, a command line tool and an MCP server for AI agents. None of them are on npm, so build them from the repository."
             >
-              <CodeBlock title="@okpad/sdk — TypeScript SDK" language="ts" code={SDK_SNIPPET} />
-              <CodeBlock title="@okpad/cli — Read-Only Developer CLI" language="bash" code={CLI_SNIPPET} />
-              <CodeBlock title="@okpad/mcp — Agent MCP Server Config (stdio JSON-RPC 2.0)" language="json" code={MCP_SNIPPET} />
-              <CodeBlock title="Core Contract Signatures" language="solidity" code={ABI_SIGNATURES} />
-            </SectionCard>
-
-            <SectionCard
-              id="security-verification"
-              title="Security & Verification"
-              subtitle="Non-custodial architecture backed by automated CI checks, static analysis, and daily live Mainnet 196 verification."
-            >
-              <div className="space-y-6">
-                <Callout title="Audit Status">
-                  There has been no independent third-party audit yet. Contract reviews in this repository are internal engineering reviews and automated tests.
-                </Callout>
-
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Contract Properties</h3>
-                  <ul className="mt-2 list-disc space-y-1.5 pl-4 text-sm leading-6 text-mute">
-                    <li>Zero wallet custody — every trade, launch, and claim is signed by your wallet.</li>
-                    <li>LP NFTs are locked permanently in <code className="text-ink">LpLocker</code> with no rescue or withdraw path.</li>
-                    <li>Fee claims use pull payments so a reverting recipient can never block fee collection.</li>
-                    <li>Tokens have no mint, pause, owner, blacklist, or mutable transfer tax.</li>
-                  </ul>
-                </div>
-
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-ink">Continuous Public Proofs</h3>
-                  <p className="mt-2 text-sm leading-6 text-mute">
-                    Every push and pull request runs automated Foundry tests, Slither static analysis, ABI parity
-                    checks, and a read-only Mainnet 196 verifier against live X Layer RPCs.
-                  </p>
-                  <div className="mt-3 flex flex-col gap-2">
-                    <a
-                      href={APP_GITHUB_URL + "/actions/workflows/ci.yml"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 text-sm text-ink transition-colors hover:underline underline-offset-4"
-                    >
-                      <span>CI Workflow — Foundry, SDK &amp; Web</span>
-                      <span>&#8599;</span>
-                    </a>
-                    <a
-                      href={APP_GITHUB_URL + "/actions/workflows/security.yml"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex w-full items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 text-sm text-ink transition-colors hover:underline underline-offset-4"
-                    >
-                      <span>Security Workflow — Slither, Fuzz &amp; Live Mainnet 196 Verifier</span>
-                      <span>&#8599;</span>
-                    </a>
-                  </div>
-                </div>
-              </div>
+              <CodeBlock title="SDK" language="TypeScript" code={SDK_SNIPPET} />
+              <CodeBlock title="Command line" language="bash" code={CLI_SNIPPET} />
+              <CodeBlock title="MCP server" language="JSON" code={MCP_SNIPPET} />
+              <P>
+                Full guides: <Out href={REPO_DOCS + "integrate.md"}>Integrate</Out>, <Out href={REPO_DOCS + "contracts.md"}>Contracts</Out> and{" "}
+                <Out href={REPO_DOCS + "dividends.md"}>Holder dividends</Out>.
+              </P>
             </SectionCard>
           </article>
         </div>

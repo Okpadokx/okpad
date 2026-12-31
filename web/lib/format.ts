@@ -46,6 +46,27 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
+type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string; marketCap?: bigint; totalSupply?: bigint; tokenDecimals?: number };
+
+/** One token in the pair's coin. `price` alone is a whole number of raw units, which is too coarse for USDC or BTC pairs. */
+export function quotePerToken(token: Pick<Priced, "price" | "quoteDecimals" | "marketCap" | "totalSupply" | "tokenDecimals">): number {
+  if (!token.marketCap || !token.totalSupply) return Number(token.price) / 10 ** token.quoteDecimals;
+  return Number(token.marketCap) / 10 ** token.quoteDecimals / (Number(token.totalSupply) / 10 ** (token.tokenDecimals ?? 18));
+}
+
+/** Price of one token in dollars, or in the pair's own asset when no dollar price is known. A live token never costs $0. */
+export function tokenPriceText(token: Priced): string {
+  if (token.priceUsd > 0) return formatUsdPrice(token.priceUsd);
+  const price = quotePerToken(token);
+  if (!(price > 0)) return "No price yet";
+  return `${formatDexNumber(price, 4)} ${token.quoteSymbol}`;
+}
+
+/** Dollars traded. With trades but no dollar price the amount is unknown, which is not the same as zero. */
+export function volumeText(volumeUsd: number, trades: number): string {
+  return volumeUsd > 0 || trades === 0 ? formatUsdVolume(volumeUsd) : "Unknown";
+}
+
 export function formatUsdVolume(value?: number | null): string {
   if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) return "$0";
   const abs = Math.abs(value);
@@ -190,4 +211,43 @@ export function parseTradeAmount(input: string, side: "buy" | "sell", inputDecim
   if (side === "sell") return parseQuoteUnits(input, 18);
   if (inputDecimals === 18) return parseOkb(input);
   return parseQuoteUnits(input, inputDecimals);
+}
+
+export type PoolQuoteLiquidity = {
+  /** Quote asset actually held by the pool, e.g. "0.0059 OKB". */
+  value: string;
+  /** USD value of that quote amount, e.g. "$0.51". Empty when no USD price is known. */
+  usd: string;
+};
+
+function quoteUnitsToDecimalString(amount: bigint, decimals: number): string {
+  const safeDecimals = Number.isInteger(decimals) && decimals >= 0 && decimals <= 36 ? decimals : 18;
+  const base = 10n ** BigInt(safeDecimals);
+  const whole = amount / base;
+  const fraction = (amount % base).toString().padStart(safeDecimals, "0").replace(/0+$/u, "");
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+/**
+ * Liquidity shown on token cards: the quote asset actually sitting in the pool
+ * (not Uniswap's raw in-range L value), scaled by that quote's own decimals,
+ * plus its USD value when the quote's USD price is known.
+ */
+export function formatPoolQuoteLiquidity(
+  amount: bigint | null | undefined,
+  decimals = 18,
+  symbol = "OKB",
+  quoteUsd?: number | null,
+): PoolQuoteLiquidity {
+  if (amount === undefined || amount === null) return { value: "—", usd: "" };
+  const safeDecimals = Number.isInteger(decimals) && decimals >= 0 && decimals <= 36 ? decimals : 18;
+  const units = Number(quoteUnitsToDecimalString(amount, safeDecimals));
+  const value = `${amount > 0n && units < 0.0001 ? "<0.0001" : formatDexNumber(units, 4)} ${symbol}`;
+  if (amount === 0n) return { value, usd: "$0" };
+  if (quoteUsd === undefined || quoteUsd === null || !Number.isFinite(quoteUsd) || quoteUsd <= 0) {
+    return { value, usd: "" };
+  }
+  const usdValue = units * quoteUsd;
+  const usd = usdValue > 0 && usdValue < 0.01 ? "<$0.01" : formatUsdVolume(usdValue);
+  return { value, usd };
 }

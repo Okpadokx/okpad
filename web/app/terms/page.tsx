@@ -103,9 +103,8 @@ const sections: LegalSection[] = [
 export default function TermsPage() {
   return (
     <LegalPage
-      eyebrow="Legal"
       title="Terms of Use"
-      updated="December 28, 2026"
+      updated="December 29, 2026"
       intro="These terms apply when you use the OKPad website and interface. Please read them before launching or trading a token."
       sections={sections}
       other={{ label: "Privacy Policy", href: "/privacy" }}

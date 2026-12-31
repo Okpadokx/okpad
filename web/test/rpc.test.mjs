@@ -102,8 +102,8 @@ test("Guard 4: LruResponseCache enforces strict 500-entry cap with LRU eviction"
   assert.equal(cache.get("k4", now)?.body, "4");
 });
 
-test("Guard 5: SlidingWindowIpRateLimiter enforces 120 req/min and bounds IP map to 2000", () => {
-  assert.equal(RPC_RATE_LIMIT_MAX_REQUESTS, 120);
+test("Guard 5: SlidingWindowIpRateLimiter enforces 400 req/min and bounds IP map to 2000", () => {
+  assert.equal(RPC_RATE_LIMIT_MAX_REQUESTS, 400);
   assert.equal(MAX_RATE_LIMIT_IPS, 2000);
 
   const limiter = new SlidingWindowIpRateLimiter(3, 60_000, 5);

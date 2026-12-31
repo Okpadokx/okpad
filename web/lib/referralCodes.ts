@@ -1,5 +1,5 @@
 import { getAddress, isAddress, type Address } from "viem";
-import { ZERO_ADDRESS } from "./config";
+import { APP_DOMAIN, ZERO_ADDRESS } from "./config";
 
 /**
  * Custom referral codes.
@@ -187,10 +187,8 @@ export async function lookupReferralCode(code: string): Promise<Address | null> 
         rememberReferralCode(normalized, address);
         return address;
       }
-    } else if (res.status === 404) {
-      // Not in the shared directory. Fall back to a code saved in this browser.
-      return lookupLocalReferralCode(normalized);
     }
+    // Not in the shared directory. Fall back to a code saved in this browser.
   } catch {
     // Offline or directory unavailable: use the local directory.
   }
@@ -220,6 +218,7 @@ export function buildReferralCodeSignMessage(params: {
 }): string {
   return [
     "OKPad referral code",
+    `Domain: ${APP_DOMAIN}`,
     `Wallet: ${getAddress(params.address)}`,
     `Code: ${params.code ? normalizeReferralCode(params.code) : "(default)"}`,
     `Issued at: ${params.issuedAt}`,
@@ -249,11 +248,11 @@ export async function registerReferralCode(params: {
       return {
         ok: false,
         status: res.status,
-        error: typeof body.error === "string" ? body.error : "Could not save the code to the shared directory.",
+        error: typeof body.error === "string" ? body.error : "The code couldn't be saved. Try again in a moment.",
       };
     }
     return { ok: true, code: typeof body.code === "string" ? body.code : null };
   } catch {
-    return { ok: false, status: 0, error: "Could not reach the shared directory." };
+    return { ok: false, status: 0, error: "The code couldn't be saved, because OKPad couldn't be reached. Try again in a moment." };
   }
 }

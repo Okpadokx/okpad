@@ -1,66 +1,52 @@
 "use client";
 
 import type { Hex } from "viem";
-import { shortAddr } from "@/lib/format";
 
 export type TradeFeedback = {
   tone: "info" | "success" | "error";
   message: string;
+  /** Second line: what the wallet is about to be asked. */
+  detail?: string;
   txHash?: Hex;
   needsWalletInstall?: boolean;
 };
 
-export function TradeFeedbackBanner({
-  feedback,
-  explorer,
-}: {
-  feedback: TradeFeedback | null;
-  explorer: string;
-}) {
+const install = "tap inline-flex items-center rounded-lg border border-line px-3 text-xs font-medium text-ink hover:border-white/25";
+
+/** What just happened with a trade, right under its button. */
+export function TradeFeedbackBanner({ feedback, explorer }: { feedback: TradeFeedback | null; explorer: string }) {
   if (!feedback) return null;
-
-  const toneClass =
-    feedback.tone === "error"
-      ? "border-sell/50 bg-sell/10 text-sell"
-      : feedback.tone === "success"
-        ? "border-emerald/50 bg-emerald/10 text-emerald"
-        : "border-line bg-raised text-ink";
-
+  const tone = feedback.tone === "error" ? "text-sell" : feedback.tone === "success" ? "text-emerald" : "text-ink";
   return (
     <div
       data-testid="trade-feedback"
+      data-tone={feedback.tone}
       role={feedback.tone === "error" ? "alert" : "status"}
-      aria-live="polite"
-      className={`mt-2.5 rounded-xl border px-3 py-2 text-xs leading-relaxed ${toneClass}`}
+      className={`mt-3 text-sm leading-relaxed ${tone}`}
     >
       <p>{feedback.message}</p>
+      {feedback.detail ? (
+        <p className="mt-1 text-[13px] text-mute" data-testid="signing-summary">
+          {feedback.detail}
+        </p>
+      ) : null}
       {feedback.txHash ? (
         <a
           href={`${explorer}/tx/${feedback.txHash}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-1 inline-block font-medium text-cobalt underline-offset-2 hover:underline"
+          className="mt-1 inline-block text-cobalt underline underline-offset-4"
         >
-          View transaction {shortAddr(feedback.txHash)} on OKX Explorer
+          See the transaction
         </a>
       ) : null}
       {feedback.needsWalletInstall ? (
-        <div className="mt-1.5 flex flex-wrap gap-2">
-          <a
-            href="https://www.okx.com/download"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded border border-line bg-card px-2 py-0.5 text-[11px] font-medium text-ink hover:border-hairline"
-          >
-            Install OKX Wallet
+        <div className="mt-2 flex flex-wrap gap-2">
+          <a href="https://www.okx.com/download" target="_blank" rel="noopener noreferrer" className={install}>
+            Get OKX Wallet
           </a>
-          <a
-            href="https://metamask.io/download/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded border border-line bg-card px-2 py-0.5 text-[11px] font-medium text-ink hover:border-hairline"
-          >
-            Install MetaMask
+          <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer" className={install}>
+            Get MetaMask
           </a>
         </div>
       ) : null}

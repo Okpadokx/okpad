@@ -49,6 +49,8 @@ export interface CommentStorageAdapter {
   consumeNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<boolean>;
   /** Atomically enforces cooldown & hourly cap and records the slot if allowed. */
   consumeRateLimitSlot(author: Address, nowMs: number): Promise<RateLimitConsumeResult>;
+  /** Deletes one comment. False when it does not exist. */
+  remove(tokenAddress: Address, id: string): Promise<boolean>;
 }
 
 export class CommentValidationError extends Error {
@@ -70,6 +72,20 @@ export function isValidNonZeroAddress(addr: unknown): addr is Address {
   return getAddress(addr) !== ZERO_ADDRESS;
 }
 
+const LINK_ENDINGS =
+  "com|net|org|io|xyz|app|fun|family|finance|site|online|top|live|link|me|gg|co|dev|info|pro|vip|club|shop|store|win|bet|cash|money|exchange|network|world|space|website|click|lol|wtf|ai|cc|to|ru|cn|pw|su|tk|ly|gd|page|tech|trade|zone|tools|claims|claim|airdrop|eth|crypto";
+const LINK_RE = new RegExp(
+  "(?:https?|hxxps?|wss?|ipfs|javascript)\\s*:|\\btg\\s*:\\s*/|\\bdata\\s*:\\s*[a-z]+/|\\bwww\\s*\\.|xn--|[\\p{L}\\p{N}-]\\s?(?:\\.|\\(dot\\)|\\[dot\\]|\\[\\.\\]|\\(\\.\\))\\s?(?:" + LINK_ENDINGS + ")(?![\\p{L}\\p{N}])(?:\\s?[/?:#]|(?=\\s|$|[^\\p{L}\\p{N}\\s]))",
+  "iu",
+);
+
+/** True when text holds a web address, also one written as "example [dot] com" or with styled letters. */
+export function containsLink(text: string): boolean {
+  const plain = text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[\u3002\uff61\u2024\ufe52]/g, ".");
+  // "sold. To me" is a sentence, so a space around the dot only counts next to a path or a bracketed dot.
+  return LINK_RE.test(plain.replace(/\.\s+/g, ".  "));
+}
+
 /**
  * Strips control/bidi characters, normalizes line endings, trims whitespace,
  * and enforces the 1–500 character plain-text bound.
@@ -88,6 +104,9 @@ export function sanitizeCommentBody(raw: unknown): string {
   }
   if (cleaned.length > MAX_COMMENT_LENGTH) {
     throw new CommentValidationError(`Comment cannot exceed ${MAX_COMMENT_LENGTH} characters`, 400);
+  }
+  if (containsLink(cleaned)) {
+    throw new CommentValidationError("Links aren't allowed in comments, because fake claim pages spread that way. Remove the link and try again.", 400);
   }
   return cleaned;
 }
@@ -158,6 +177,15 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
     }
     const next = [comment, ...existing].slice(0, MAX_COMMENTS_PER_TOKEN);
     this.commentsByToken.set(key, next);
+  }
+
+  async remove(tokenAddress: Address, id: string): Promise<boolean> {
+    const key = tokenAddress.toLowerCase();
+    const list = this.commentsByToken.get(key) ?? [];
+    const next = list.filter((row) => row.id !== id);
+    if (next.length === list.length) return false;
+    this.commentsByToken.set(key, next);
+    return true;
   }
 
   consumeNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<boolean> {
@@ -233,10 +261,13 @@ export class InMemoryCommentStore implements CommentStorageAdapter {
  * and sets a 90-day TTL on per-token comment lists so Redis memory stays bounded.
  */
 export class UpstashRestCommentStore implements CommentStorageAdapter {
-  constructor(
-    private readonly restUrl: string,
-    private readonly restToken: string,
-  ) {}
+  private readonly restUrl: string;
+  private readonly restToken: string;
+
+  constructor(restUrl: string, restToken: string) {
+    this.restUrl = restUrl;
+    this.restToken = restToken;
+  }
 
   private async command(args: (string | number)[]): Promise<unknown> {
     const res = await fetch(this.restUrl, {
@@ -247,6 +278,7 @@ export class UpstashRestCommentStore implements CommentStorageAdapter {
       },
       body: JSON.stringify(args),
       cache: "no-store",
+      signal: AbortSignal.timeout(2_500),
     });
     if (!res.ok) {
       throw new Error(`Comment KV request failed (${res.status})`);
@@ -279,6 +311,20 @@ export class UpstashRestCommentStore implements CommentStorageAdapter {
     await this.command(["LPUSH", key, JSON.stringify(comment)]);
     await this.command(["LTRIM", key, 0, MAX_COMMENTS_PER_TOKEN - 1]);
     await this.command(["EXPIRE", key, COMMENT_LIST_TTL_SECONDS]);
+  }
+
+  async remove(tokenAddress: Address, id: string): Promise<boolean> {
+    const key = `okpad:comments:${tokenAddress.toLowerCase()}`;
+    const rows = (await this.command(["LRANGE", key, 0, -1])) as string[] | null;
+    let removed = 0;
+    for (const row of rows ?? []) {
+      try {
+        if ((JSON.parse(row) as TokenComment).id === id) removed += Number(await this.command(["LREM", key, 0, row]));
+      } catch {
+        // Skip malformed entry
+      }
+    }
+    return removed > 0;
   }
 
   async consumeNonce(author: Address, nonce: string, expiresAtMs: number, nowMs: number): Promise<boolean> {
@@ -338,6 +384,57 @@ export function getDefaultCommentStore(): CommentStorageAdapter {
   return globalForComments.__okpadCommentStore;
 }
 
+/** False when comments live in one server's memory only, where they disappear with that server. */
+export function commentsArePermanent(store: CommentStorageAdapter = getDefaultCommentStore()): boolean {
+  return !(store instanceof InMemoryCommentStore);
+}
+
+const COMMENTS_FRESH_MS = 10_000;
+const MAX_COMMENT_CACHE = 500;
+const listCache = new Map<string, { rows: TokenComment[]; until: number }>();
+const listInflight = new Map<string, Promise<TokenComment[]>>();
+
+/**
+ * Newest comments of one token. Every token page asks for them, so storage is read at most once per ten
+ * seconds and token on each server. While storage fails, the last list stays.
+ */
+export async function readComments(tokenAddress: Address, limit = 50): Promise<TokenComment[]> {
+  const key = tokenAddress.toLowerCase();
+  const hit = listCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.rows.slice(0, limit);
+  let pending = listInflight.get(key);
+  if (!pending) {
+    pending = getDefaultCommentStore()
+      .list(tokenAddress, 100)
+      .catch((error: unknown) => {
+        if (hit) return hit.rows;
+        throw error;
+      })
+      .then((rows) => {
+        if (listCache.size >= MAX_COMMENT_CACHE) listCache.delete(listCache.keys().next().value!);
+        listCache.set(key, { rows, until: Date.now() + COMMENTS_FRESH_MS });
+        return rows;
+      })
+      .finally(() => listInflight.delete(key));
+    listInflight.set(key, pending);
+  }
+  return (await pending).slice(0, limit);
+}
+
+/** The next read asks storage again. The old list is kept in case storage fails, without a removed comment. */
+export function commentsChanged(tokenAddress: Address, removedId?: string): void {
+  const key = tokenAddress.toLowerCase();
+  const hit = listCache.get(key);
+  if (hit) listCache.set(key, { rows: hit.rows.filter((row) => row.id !== removedId), until: 0 });
+}
+
+/** Owner takedown. */
+export async function removeStoredComment(tokenAddress: Address, id: string): Promise<boolean> {
+  const removed = await getDefaultCommentStore().remove(tokenAddress, id);
+  if (removed) commentsChanged(tokenAddress, id);
+  return removed;
+}
+
 /**
  * Verifies an EIP-191 wallet-signed comment submission and stores it.
  *
@@ -355,6 +452,8 @@ export async function verifyAndStoreComment(
     store?: CommentStorageAdapter;
     nowMs?: number;
   },
+  /** Runs once the signature is proven, so unsigned requests cannot use up a shared limit. */
+  beforeStore?: () => Promise<void>,
 ): Promise<TokenComment> {
   if (!submission || typeof submission !== "object") {
     throw new CommentValidationError("Invalid request payload", 400);
@@ -409,6 +508,7 @@ export async function verifyAndStoreComment(
   }
 
   const store = options?.store ?? getDefaultCommentStore();
+  await beforeStore?.();
 
   const nonceClaimed = await store.consumeNonce(author, submission.nonce, nowMs + REPLAY_WINDOW_MS * 2, nowMs);
   if (!nonceClaimed) {
