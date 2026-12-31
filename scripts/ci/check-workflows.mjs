@@ -11,6 +11,7 @@ import { isMain, option, repoRoot, safe, workingTree } from "./lib.mjs";
 
 const PULL_REQUEST_TARGET_ALLOWED = new Set([".github/workflows/address-guard.yml"]);
 const WRITE_ALLOWED = new Set([".github/workflows/dividend-keeper.yml", ".github/workflows/metrics-snapshot.yml"]);
+const ISSUES_WRITE_ALLOWED = new Set([".github/workflows/launch-monitor.yml"]);
 const SECRETS_ALLOWED = new Map([
   [".github/workflows/dividend-keeper.yml", new Set(["OKPAD_KEEPER_PRIVATE_KEY", "KEEPER_ALERT_WEBHOOK_URL", "KEEPER_HEARTBEAT_URL"])],
   // Read-only watcher: it may send alerts, and never gets the wallet key.
@@ -49,7 +50,10 @@ export function checkWorkflow(file, text) {
     if (uses && !uses.startsWith("./") && !/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(uses)) say(n, `action is not pinned to a full commit hash: ${safe(uses)}`);
     if (/\bpull_request_target\b/.test(line) && !PULL_REQUEST_TARGET_ALLOWED.has(file)) say(n, "pull_request_target is not allowed here");
     if (/\bworkflow_run\b/.test(line)) say(n, "workflow_run is not allowed");
-    if (/\bwrite-all\b/.test(line) || (/^\s*["']?[\w-]+["']?:\s*["']?write\b/.test(line) && !(WRITE_ALLOWED.has(file) && /^\s*contents:\s*write\s*$/.test(line)))) say(n, "write permission is not allowed here");
+    const writeOk =
+      (WRITE_ALLOWED.has(file) && /^\s*contents:\s*write\s*$/.test(line)) ||
+      (ISSUES_WRITE_ALLOWED.has(file) && /^\s*issues:\s*write\s*$/.test(line));
+    if (/\bwrite-all\b/.test(line) || (/^\s*["']?[\w-]+["']?:\s*["']?write\b/.test(line) && !writeOk)) say(n, "write permission is not allowed here");
     // GitHub reads names in any case, and a # inside quotes is not a comment: look at everything but whole comment lines.
     const whole = /^\s*#/.test(raw) ? "" : raw;
     if (/toJSON\(\s*secrets|\bsecrets\s*\[|\bsecrets\.\*|secrets:\s*inherit/i.test(whole)) say(n, "secrets must be named one by one");
