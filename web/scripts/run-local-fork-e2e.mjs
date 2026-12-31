@@ -19,7 +19,7 @@ const response = await fetch(rpc, {
   signal: AbortSignal.timeout(5000),
 });
 const result = await response.json();
-if (!response.ok || result.error || result.result !== true) {
+if (!response.ok || result.error || !Object.hasOwn(result, "result") || (result.result !== null && result.result !== true)) {
   throw new Error("Could not fund the ephemeral account on the local fork.");
 }
 
