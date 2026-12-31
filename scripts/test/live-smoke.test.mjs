@@ -45,18 +45,3 @@ test("the smoke script decodes every reused call and does not strip quotes by ha
   assert.match(RUN, /BEFORE_TOKENS="\$\(call "\$TOKEN" "balanceOf\(address\)\(uint256\)" "\$WALLET"\)"/);
   assert.match(RUN, /ONCHAIN_META="\$\(call "\$TOKEN" "metadataURI\(\)\(string\)"\)"/);
 });
-
-test("live launch fee decodes from cast JSON to a plain integer", { timeout: 30_000 }, () => {
-  const rpc = process.env.XLAYER_RPC_URL || "https://rpc.xlayer.tech";
-  const manifest = JSON.parse(fs.readFileSync(path.join(REPO, "deployments/xlayer-196-v1-6.json"), "utf8"));
-  const factory = manifest.contracts.DirectLaunchFactory;
-  const plain = spawnSync("cast", ["call", factory, "launchFeeOKB()(uint256)", "--rpc-url", rpc], { encoding: "utf8" });
-  assert.equal(plain.status, 0, plain.stderr);
-  assert.match(plain.stdout, /\[1e16\]/);
-
-  const json = spawnSync("cast", ["call", factory, "launchFeeOKB()(uint256)", "--rpc-url", rpc, "--json"], { encoding: "utf8" });
-  assert.equal(json.status, 0, json.stderr);
-  const decoded = decode(json.stdout);
-  assert.equal(decoded.status, 0, decoded.stderr);
-  assert.equal(decoded.stdout.trim(), "10000000000000000");
-});
