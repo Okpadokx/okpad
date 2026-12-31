@@ -24,7 +24,6 @@ export function TokenFigures({
   paysHolders: boolean;
   pool: PoolReserves | null;
 }) {
-  const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee, estimated from volume`;
   const trades = txns24h.buys + txns24h.sells;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4" data-testid="token-figures">
@@ -38,7 +37,7 @@ export function TokenFigures({
       <Figure
         term={paysHolders ? "Fees for holders, 24h" : "Creator earned, 24h"}
         value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : "Unknown"}
-        note={share}
+        note="Estimated from trading volume"
       />
       {pool ? (
         <div className="col-span-full border-t border-white/[0.06] pt-4" data-testid="pool-reserves">
