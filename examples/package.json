@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@okpad/sdk": "file:../sdk",
-    "viem": "2.35.1"
+    "viem": "2.58.13"
   },
   "engines": {
     "node": ">=20.0.0"
