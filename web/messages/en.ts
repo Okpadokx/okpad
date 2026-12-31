@@ -1797,6 +1797,18 @@ export const en = {
     tradeUpdatesLast: "Trade updates are unavailable. Showing the last available trades.",
     tradeUpdatesUnavailable: "Trade updates are unavailable.",
     retryUpdates: "Retry updates",
+    burnRunning: "{share} of every trading fee on OKPad is used to automatically buy back and burn the official token, <token></token>. Burned tokens are destroyed, so there are fewer left.",
+    burnChosen: "The official token is <token></token>. Once it is locked in the contract, the {share} of trading fees saved here will automatically buy back and burn it.",
+    burnUnknown: "{share} of every trading fee is set aside to automatically buy back and burn the official OKPad token.",
+    burnWaiting: "The official OKPad token is not out yet. Until it is, {share} of every trading fee is saved in the fee contract. Once it launches, that money will automatically buy back and burn the token, so there are fewer left.",
+    tokensBurned: "Tokens burned",
+    goneForGood: "Gone for good",
+    spentOnBuybacks: "Spent on buybacks",
+    waitingForBuyback: "Waiting for the next buyback",
+    savedSoFar: "Saved so far",
+    everyCoinBurned: "Every coin can be burned too.",
+    seeBurnMap: "See the Burn Map",
+    tokensBurnedFor: "tokens burned for",
   },
 } as const;
 
