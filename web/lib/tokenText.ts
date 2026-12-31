@@ -26,7 +26,8 @@ export function stripHiddenChars(raw: string): string {
 
 /** One line of display text, at most `max` visible characters, with stacked accents limited. */
 export function cleanDisplayText(raw: unknown, max: number): string {
-  if (typeof raw !== "string") return "";
+  if (typeof raw !== "string" || !Number.isFinite(max) || max < 1) return "";
+  max = Math.floor(max);
   const text = stripHiddenChars(raw.slice(0, 4_096))
     .replace(/\s+/gu, " ")
     .replace(/(\p{M}{3})\p{M}+/gu, "$1")
