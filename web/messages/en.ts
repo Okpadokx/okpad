@@ -1771,6 +1771,19 @@ export const en = {
     listedPairFound: "Listed pair found. Select it below to continue.",
     addressUnavailable: "This address is unavailable as a pair. Only listed pairs can be selected.",
   },
+  releaseUi: {
+    searchAllPairsIncludingStocks: "Search all {v0} pairs, including stocks and OKPad coins",
+    feeRecipientFixed: "You can't change who earns these fees after launch.",
+    optionalTaxFixed: "Optional extra tax, fixed at launch.",
+    connectCreatorAndHolder: "Connect your wallet to see your creator fees and holder rewards.",
+    creatorFeesOnTrades: "Creator fees on trades",
+    creatorEarningsEstimated: "Creator earnings are estimated from the last 24 hours of volume.",
+    estimatedOnTokens: "Estimated from trading volume on their tokens.",
+    estimatedFromVolume: "Estimated from trading volume",
+    tradeUpdatesLast: "Trade updates are unavailable. Showing the last available trades.",
+    tradeUpdatesUnavailable: "Trade updates are unavailable.",
+    retryUpdates: "Retry updates",
+  },
 } as const;
 
 type Widen<T> = T extends string ? string : { [K in keyof T]: Widen<T[K]> };

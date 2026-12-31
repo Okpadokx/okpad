@@ -1773,4 +1773,17 @@ export const zhCN: Messages = {
     listedPairFound: "已找到列出的交易对。请选择下方交易对继续。",
     addressUnavailable: "此地址无法用作交易对。只能选择已列出的交易对。",
   },
+  releaseUi: {
+    searchAllPairsIncludingStocks: "搜索全部 {v0} 个交易对，包括股票和 OKPad 代币",
+    feeRecipientFixed: "发币后无法更改这些费用的收款方。",
+    optionalTaxFixed: "可选的额外税率，发币后不可更改。",
+    connectCreatorAndHolder: "连接钱包，查看你的创建者费用和持有者奖励。",
+    creatorFeesOnTrades: "交易产生的创建者费用",
+    creatorEarningsEstimated: "创建者收益根据过去 24 小时的交易量估算。",
+    estimatedOnTokens: "根据其代币的交易量估算。",
+    estimatedFromVolume: "根据交易量估算",
+    tradeUpdatesLast: "暂时无法更新交易。正在显示最近可用的交易记录。",
+    tradeUpdatesUnavailable: "暂时无法更新交易。",
+    retryUpdates: "重试更新",
+  },
 };
