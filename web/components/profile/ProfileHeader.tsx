@@ -69,7 +69,7 @@ export function ProfileHeader({
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-mute">
             {own ? <span>Your profile{owned ? ", ownership verified" : ""}</span> : <span>Wallet on X Layer</span>}
             {links.map((l) => (
-              <a key={l.label} className="text-cobalt hover:underline" href={l.href} target="_blank" rel="noopener noreferrer nofollow">
+              <a key={l.label} className="text-cobalt underline underline-offset-4" href={l.href} target="_blank" rel="noopener noreferrer nofollow">
                 {linkLabel(l.href)}
               </a>
             ))}

@@ -58,12 +58,12 @@ export function TokenHero({
         </div>
         <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center sm:mt-2.5 sm:[&>a]:min-h-0">
           {links.map((link) => (
-            <a key={link.label} aria-label={`${link.label}: ${linkLabel(link.href)}`} className="text-cobalt hover:underline" href={link.href} target="_blank" rel="noopener noreferrer nofollow ugc">
+            <a key={link.label} aria-label={`${link.label}: ${linkLabel(link.href)}`} className="text-cobalt underline underline-offset-4" href={link.href} target="_blank" rel="noopener noreferrer nofollow ugc">
               {linkLabel(link.href)}
             </a>
           ))}
-          {meta?.website ? <OutsideLink href={meta.website} className="min-h-10 text-cobalt hover:underline sm:min-h-0" /> : null}
-          <a className="text-cobalt hover:underline" href={explorerAddressUrl(chainKey, token.address)} target="_blank" rel="noopener noreferrer">
+          {meta?.website ? <OutsideLink href={meta.website} className="min-h-10 text-cobalt underline underline-offset-4 sm:min-h-0" /> : null}
+          <a className="text-cobalt underline underline-offset-4" href={explorerAddressUrl(chainKey, token.address)} target="_blank" rel="noopener noreferrer">
             OKX Explorer
           </a>
         </p>

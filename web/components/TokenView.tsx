@@ -300,7 +300,7 @@ export function TokenView({
             </p>
             <p className="mt-2 text-sm text-mute">
               It is hidden from OKPad lists and search. Its address is{" "}
-              <a className="text-cobalt hover:underline" href={explorerAddressUrl(wallet.chainKey, rawAddress)} target="_blank" rel="noopener noreferrer">
+              <a className="text-cobalt underline underline-offset-4" href={explorerAddressUrl(wallet.chainKey, rawAddress)} target="_blank" rel="noopener noreferrer">
                 {rawAddress}
               </a>
               .
@@ -333,7 +333,7 @@ export function TokenView({
             {holderDividends ? (
               <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
                 Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}
-                <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline">
+                <a href="#holder-dividends" className="whitespace-nowrap text-cobalt underline underline-offset-4">
                   See payouts and claim
                 </a>
               </p>
@@ -418,7 +418,7 @@ export function TokenView({
                     <li>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax on each buy and sell` : "No tax"}</li>
                     <li>
                       <a
-                        className="text-cobalt hover:underline"
+                        className="text-cobalt underline underline-offset-4"
                         href={`https://repo.sourcify.dev/196/${suite.factory}`}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -428,7 +428,7 @@ export function TokenView({
                     </li>
                     <li>
                       <a
-                        className="text-cobalt hover:underline"
+                        className="text-cobalt underline underline-offset-4"
                         href={explorerAddressUrl(chainKey, suite.lpLocker)}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -451,7 +451,7 @@ export function TokenView({
                   </p>
                 </section>
                 <TokenComments tokenAddress={token.address} />
-                <Link href="/" className="text-sm text-cobalt hover:underline">
+                <Link href="/" className="text-sm text-cobalt underline underline-offset-4">
                   Back to Explore
                 </Link>
               </div>

@@ -16,7 +16,7 @@ export function Holdings({ rows, partial, own }: { rows: { token: TokenRow; bala
       ) : sorted.length === 0 && !partial ? (
         <p className="mt-2 text-sm text-mute">
           {own ? "You don't hold any OKPad tokens. " : "This wallet holds no OKPad tokens. "}
-          {own ? <Link href="/" className="text-cobalt hover:underline">Explore tokens</Link> : null}
+          {own ? <Link href="/" className="text-cobalt underline underline-offset-4">Explore tokens</Link> : null}
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-white/[0.06] border-t border-line">
