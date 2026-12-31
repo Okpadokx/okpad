@@ -144,7 +144,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
               ? "Share a thesis or note (signed with your wallet, plain text only)..."
               : "Connect your wallet to sign and post a thesis..."
           }
-          className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
+          className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-chrome focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="tabular text-xs text-mute">

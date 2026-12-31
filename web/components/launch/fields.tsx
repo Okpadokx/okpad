@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export const inputClass = (invalid: boolean) =>
-  "w-full min-w-0 rounded-lg border px-3 py-2.5 text-base text-ink outline-none sm:text-sm " +
+  "w-full min-w-0 rounded-lg border px-3 py-2.5 text-base text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta sm:text-sm " +
   (invalid ? "border-sell focus:border-sell" : "border-white/[0.12] focus:border-emerald/60");
 
 export const quietButton =

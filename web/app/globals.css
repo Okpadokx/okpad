@@ -125,8 +125,14 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  outline: none;
   border-color: rgba(230, 235, 242, 0.55);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #00e38a;
+  outline-offset: 2px;
 }
 
 img {
