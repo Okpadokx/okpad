@@ -34,7 +34,9 @@ function run(cwd, cmd, args, env = {}) {
   return spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, OKPAD_SKIP_LIVE: "1", OKPAD_SKIP_LIVE_TESTS: "1", ...env } });
 }
 
-test("after a practice V1.6 migration, sdk, mcp, cli and indexer still serve V1.5 tokens", { timeout: 600_000 }, (t) => {
+// Once the repository itself is on V1.6 there is nothing left to practice: the packages' own suite tests cover it.
+const switched = !/^1\.5/.test(JSON.parse(fs.readFileSync(path.join(REPO, "deployments/xlayer-196.json"), "utf8")).version) && "the repository is already on V1.6";
+test("after a practice V1.6 migration, sdk, mcp, cli and indexer still serve V1.5 tokens", { timeout: 600_000, skip: switched }, (t) => {
   if (!fs.existsSync(path.join(REPO, "sdk/node_modules"))) return t.skip("sdk dependencies not installed");
   const dir = checkout();
   try {

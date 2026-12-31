@@ -12,6 +12,9 @@ export type BoardToken = {
   volume24hUsd: number;
   priceChange24hPct: number | null;
   txns24h: { buys: number; sells: number };
+  /** In the pair coin. A cap above the starting one means the token traded. */
+  marketCap?: bigint;
+  startingMc?: bigint;
 };
 
 export type BoardTrade = { txHash: string; kind: "buy" | "sell"; trader: string; volumeUsd: number; timestamp: number };
@@ -85,7 +88,25 @@ export function rankTraders(
   return [...rows.values()].sort((a, b) => b.boughtUsd - a.boughtUsd).slice(0, limit);
 }
 
-/** The tokens whose recent trades are worth loading for the trader ranking. */
+/**
+ * The tokens whose recent trades are worth loading for the trader ranking. The trade counts come from an
+ * outside service and are zero while it is down, so tokens whose price moved are asked for as well.
+ */
 export function busiestTokens<T extends BoardToken>(tokens: readonly T[], limit: number): T[] {
-  return rankTokens(tokens.filter((t) => trades(t) > 0), "trades").slice(0, limit);
+  const counted = rankTokens(tokens.filter((t) => trades(t) > 0), "trades");
+  const moved = tokens.filter((t) => trades(t) === 0 && (t.marketCap ?? 0n) * 100n > (t.startingMc ?? 0n) * 102n);
+  return [...counted, ...rankTokens(moved, "mcap")].slice(0, limit);
+}
+
+export type TraderBoard = { rows: TraderRow[]; /** Tokens whose trades could not be loaded. */ failed: number; asked: number };
+
+/** Loads the latest trades of these tokens and ranks their buyers. A failed read is counted, never taken for "no trades". */
+export async function readTraderBoard(
+  tokens: readonly Pick<BoardToken, "address">[],
+  readTrades: (address: string) => Promise<readonly BoardTrade[]>,
+  options: { ignore: ReadonlySet<string>; since: number; nowSeconds: number },
+): Promise<TraderBoard> {
+  const lists = await Promise.all(tokens.map((token) => readTrades(token.address).catch(() => null)));
+  const list = lists.flatMap((rows) => rows ?? []).filter((trade) => trade.timestamp >= options.since);
+  return { rows: rankTraders(list, options.ignore, options.nowSeconds), failed: lists.filter((rows) => rows === null).length, asked: tokens.length };
 }

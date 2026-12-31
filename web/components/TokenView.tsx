@@ -280,12 +280,9 @@ export function TokenView({
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <a href="#main" className="skip-link">
-        Skip to the page
-      </a>
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Token" phoneBar={Boolean(token)} />
-      <main id="main" className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-6">
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-6">
         {!valid ? (
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">Invalid address</h1>
@@ -379,7 +376,7 @@ export function TokenView({
                   volume24hUsd={volume24hUsd}
                   txns24h={txns24h}
                   partial24h={partial24h}
-                  holderCount={market && market.holderCount > 0 ? market.holderCount : null}
+                  holderCount={market && (market.holderCount > 0 || market.holderCountComplete) ? market.holderCount : null}
                   holderCountComplete={market?.holderCountComplete ?? false}
                   top10Pct={top10Pct}
                   paysHolders={holderDividends}

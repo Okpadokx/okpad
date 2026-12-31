@@ -3,13 +3,13 @@
  * These functions do not talk to RPC. A runner feeds decoded events in chain order.
  */
 
-export const DEPLOY_BLOCK = 79_809_137n;
+export const DEPLOY_BLOCK = 79_879_987n;
 
 export const CONTRACTS = {
-  DirectLaunchFactory: "0xcf454931d8f6bf6cc13dbfff85ff1fc320319529",
-  FeeRouter: "0x029e47a8358a689a7935a9c4ad0ecf54a5b0076a",
-  LpLocker: "0x07fb4ce7d8c3cc34c3b048d4122e86a173f8d060",
-  TaxRouter: "0xa4e37db99444dda262e6f3ceb5a075b3ac1bd621",
+  DirectLaunchFactory: "0x025ff92ea4ab5d33949b8c6afa0e162bcf2e1cae",
+  FeeRouter: "0x8f8c14014d215ad892454f93cfbb925073b1b8cf",
+  LpLocker: "0x25bfb725dff3c0c0ff0c4e0153d7694368bc4d64",
+  TaxRouter: "0x060ac19c5f88f92ecd58ffb8ba542e329f8d9e8d",
 } as const;
 
 export interface TokenRecord {

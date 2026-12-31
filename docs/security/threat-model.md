@@ -2,7 +2,7 @@
 
 > **Audit status:** There has been **no independent third-party audit yet**. This document records internal security review and testing by the OKPad team.
 
-V1.5 is live on X Layer Mainnet (`196`), and V1.4 is superseded. This threat model covers V1.5 and, where noted, the earlier V1.4 contracts. It describes what these contracts do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
+V1.6 is live on X Layer Mainnet (`196`). V1.5 no longer gets new launches from the site, but its tokens still trade, earn and pay dividends on it. V1.4 is superseded. This threat model covers V1.6 and V1.5 and, where noted, the earlier V1.4 contracts. What it says about V1.5 also holds for V1.6 unless a line says otherwise; the differences are listed in [Contracts](../contracts.md#what-changed-in-v16). It describes what these contracts do and do not guarantee, who can do what, and which risks remain. It is written from `contracts/src/` and from read-only checks of live state. This is internal analysis.
 
 V2 (`contracts/src/v2/`) is in the repository but not deployed. Its known limitations are listed in section 8 and in [section 8](#8-v2-status).
 
@@ -44,7 +44,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 - **Off-chain boundary.** The web app, SDK, and RPC proxy are convenience layers. A compromised frontend can mislead a user about what they sign, but cannot move funds without a user signature. Users should check the contract addresses in [Deploy and Release](../deploy.md).
 - **Owner boundary.** The owner key controls launch configuration and the one-time main-token lock. It has no custody over LP or user balances.
 
-## 4. Non-custodial guarantees (V1.4 and V1.5)
+## 4. Non-custodial guarantees (V1.4, V1.5 and V1.6)
 
 | Guarantee | Why it holds | Source |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ User wallet ──signed tx──▶ X Layer ──▶ OKPad contracts ──▶
 | **One-shot wiring** | Locker factory, fee router wiring, and tax router pointers lock after first set | `LpLocker.sol`, `FeeRouter.sol` |
 | **No admin on dividends** | V1.4: `HolderDividendFactory` and `HolderDividendPool` have no owner. V1.5: the `HolderDividendPool` clones have no owner, but `HolderDividendFactory` inherits `Ownable2Step` and has one owner-only, one-shot call, `setTaxRouter` | `HolderDividendFactory.sol`, `HolderDividendPool.sol` |
 
-Live confirmation: all seven V1.5 contracts are Sourcify `exact_match` on X Layer 196, the wiring locks are set, and all launched LP NFTs are owned by `LpLocker` (`0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060`). Run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` to re-check.
+To check the live contracts, run `forge script script/VerifyMainnet196.s.sol --rpc-url https://rpc.xlayer.tech` in `contracts/`. It checks the wiring, the locks, the quotes and the owner of every launched LP NFT on V1.6. For V1.5, all seven contracts are Sourcify `exact_match`, and its launched LP NFTs are owned by its own `LpLocker` (`0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060`).
 
 ## 5. Threats and mitigations
 
@@ -115,7 +115,7 @@ Live confirmation: all seven V1.5 contracts are Sourcify `exact_match` on X Laye
 
 The owner cannot withdraw LP, change splits, alter launched tokens, or seize creator, treasury, or holder dividend balances.
 
-### 5.6 Chain compatibility (V1.5)
+### 5.6 Chain compatibility (V1.5 and V1.6)
 
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ The owner cannot withdraw LP, change splits, alter launched tokens, or seize cre
 
 ## 7. Verification
 
-- Source verification: all six deployed addresses are Sourcify `exact_match` (see runbook).
+- Source verification: every deployed address is verified on Sourcify (see [Contracts](../contracts.md)), and CI compares the live bytecode with a build of the deployed commit.
 - Live invariants: `contracts/script/VerifyMainnet196.s.sol` (read-only).
 - Tests: `cd contracts && forge test`.
 

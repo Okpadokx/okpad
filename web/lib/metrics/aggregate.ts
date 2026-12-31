@@ -9,6 +9,7 @@ import type {
   DecodedLaunchFeeEvent,
   MetricsComputeInput,
   MetricsCoverage,
+  MetricsPart,
   MetricsResponse,
   MetricsSummary,
   QuoteMeta,
@@ -146,54 +147,59 @@ function deduplicateBuybackEvents(events: DecodedBuybackEvent[]): DecodedBuyback
   });
 }
 
-function buildCoverage(
-  deployBlock: bigint,
-  latestBlock: bigint,
-  scannedFromBlock: bigint,
-  scannedToBlock: bigint,
-  completeHistory: boolean,
-  storage: "kv" | "file" | "memory" | "snapshot",
-): MetricsCoverage {
-  const effectiveDeploy = deployBlock > 0n ? deployBlock : scannedFromBlock;
-  const totalBlocksBig = latestBlock >= effectiveDeploy ? latestBlock - effectiveDeploy + 1n : 0n;
-  const totalBlocks = Number(totalBlocksBig);
+type ScanRange = { from: bigint; to: bigint; deploy: bigint; latest: bigint; total: number; scanned: number };
 
-  let scannedBlocks = 0;
-  if (completeHistory) {
-    scannedBlocks = totalBlocks;
-  } else if (scannedToBlock >= scannedFromBlock) {
-    const clampedFrom = scannedFromBlock < effectiveDeploy ? effectiveDeploy : scannedFromBlock;
-    const clampedTo = scannedToBlock > latestBlock ? latestBlock : scannedToBlock;
-    if (clampedTo >= clampedFrom) {
-      scannedBlocks = Number(clampedTo - clampedFrom + 1n);
-    }
+function scanRange({ state, events }: MetricsPart): ScanRange {
+  const { scannedFromBlock, scannedToBlock, completeHistory } = events;
+  const latest = state.latestBlock;
+  const deployBlock = events.deployBlock ?? scannedFromBlock;
+  const deploy = deployBlock > 0n ? deployBlock : scannedFromBlock;
+  const total = latest >= deploy ? Number(latest - deploy + 1n) : 0;
+  if (completeHistory) return { from: deploy, to: latest, deploy, latest, total, scanned: total };
+  let scanned = 0;
+  if (scannedToBlock >= scannedFromBlock) {
+    const clampedFrom = scannedFromBlock < deploy ? deploy : scannedFromBlock;
+    const clampedTo = scannedToBlock > latest ? latest : scannedToBlock;
+    if (clampedTo >= clampedFrom) scanned = Number(clampedTo - clampedFrom + 1n);
   }
+  return { from: scannedFromBlock, to: scannedToBlock, deploy, latest, total, scanned };
+}
 
-  const percentScanned =
-    totalBlocks <= 0
-      ? 100
-      : completeHistory
-        ? 100
-        : Math.min(99.9, Math.round((scannedBlocks / totalBlocks) * 1000) / 10);
+const lowest = (values: bigint[]) => values.reduce((a, b) => (b < a ? b : a));
+const highest = (values: bigint[]) => values.reduce((a, b) => (b > a ? b : a));
 
-  const fromStr = (completeHistory ? effectiveDeploy : scannedFromBlock).toString();
-  const toStr = (completeHistory ? latestBlock : scannedToBlock).toString();
+/** Complete only when every set of contracts answered, every launch was read and every block was scanned. */
+function buildCoverage(parts: readonly MetricsPart[], missingContracts: readonly string[]): MetricsCoverage {
+  const ranges = parts.map(scanRange);
+  const scannedAll = parts.every((part) => part.events.completeHistory);
+  const unreadTokens = parts.reduce((sum, part) => sum + (part.state.unreadTokens ?? 0), 0);
+  const totalBlocks = ranges.reduce((sum, range) => sum + range.total, 0);
+  const scannedBlocks = ranges.reduce((sum, range) => sum + range.scanned, 0);
+  const percentScanned = scannedAll || totalBlocks <= 0 ? 100 : Math.min(99.9, Math.round((scannedBlocks / totalBlocks) * 1000) / 10);
+  const fromStr = lowest(ranges.map((range) => range.from)).toString();
+  const toStr = lowest(ranges.map((range) => range.to)).toString();
+  const deployStr = lowest(ranges.map((range) => range.deploy)).toString();
+  const latestStr = highest(ranges.map((range) => range.latest)).toString();
 
-  const note = completeHistory
-    ? null
-    : `Partial history: scanned ${percentScanned}% of blocks (${fromStr}–${toStr} of ${effectiveDeploy.toString()}–${latestBlock.toString()}). Totals reflect the scanned range only and continue backfilling on refresh.`;
+  const notes = [
+    missingContracts.length > 0 ? `Not included, because they could not be read: ${missingContracts.join(", ")}.` : "",
+    unreadTokens > 0 ? `Not included, because their details could not be read: ${unreadTokens} launches.` : "",
+    scannedAll ? "" : `Partial history: scanned ${percentScanned}% of blocks (${fromStr}–${toStr} of ${deployStr}–${latestStr}). Totals reflect the scanned range only and continue backfilling on refresh.`,
+  ].filter(Boolean);
 
   return {
-    complete: completeHistory,
+    complete: notes.length === 0,
     fromBlock: fromStr,
     toBlock: toStr,
-    deployBlock: effectiveDeploy.toString(),
-    latestBlock: latestBlock.toString(),
+    deployBlock: deployStr,
+    latestBlock: latestStr,
     scannedBlocks,
     totalBlocks,
     percentScanned,
-    storage,
-    note,
+    missingContracts: [...missingContracts],
+    unreadTokens,
+    storage: parts[0]!.events.storageKind ?? "memory",
+    note: notes.join(" ") || null,
   };
 }
 
@@ -293,7 +299,9 @@ function computePublicBuybackReserves(args: {
 }
 
 export function computeMetricsResponse(input: MetricsComputeInput): MetricsResponse {
-  const { state, events, usdPricesByAddress, nowMs, includeHiddenTokens = false } = input;
+  const { state, usdPricesByAddress, nowMs, includeHiddenTokens = false } = input;
+  const parts: MetricsPart[] = [{ state, events: input.events }, ...(input.others ?? [])];
+  const states = parts.map((part) => part.state);
   const isExcludedToken = (addr: string) => !includeHiddenTokens && isHiddenExploreToken(addr);
   const wokbLower = state.wokb.toLowerCase();
   const cutoff24h = Math.floor(nowMs / 1000) - 86_400;
@@ -306,7 +314,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     decimals: 18,
     isNativeOkb: true,
   });
-  for (const q of state.quotes) {
+  for (const q of states.flatMap((s) => s.quotes)) {
     const key = q.address.toLowerCase();
     if (!quoteByAddr.has(key)) {
       quoteByAddr.set(key, q);
@@ -353,7 +361,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   };
 
   // Filter out hidden pre-launch verification tokens (unless explicitly overridden for local reconciliation)
-  const visibleTokens = state.tokens.filter((t) => !isExcludedToken(t.address));
+  const visibleTokens = states.flatMap((s) => s.tokens).filter((t) => !isExcludedToken(t.address));
   const dividendPoolByToken = new Map<string, string>();
   const tokenMetaByAddr = new Map<string, (typeof visibleTokens)[number]>();
   for (const t of visibleTokens) {
@@ -363,7 +371,8 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       dividendPoolByToken.set(key, t.dividendPool.toLowerCase());
     }
   }
-  for (const dp of state.dividendPools) {
+  const dividendPools = states.flatMap((s) => s.dividendPools);
+  for (const dp of dividendPools) {
     if (!isExcludedToken(dp.launchToken) && dp.pool.toLowerCase() !== ZERO_ADDRESS) {
       dividendPoolByToken.set(dp.launchToken.toLowerCase(), dp.pool.toLowerCase());
     }
@@ -413,10 +422,15 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   };
 
   // 1. Launches & launch fees (tracked separately in launchFeesUsd — NEVER added to treasuryUsd)
-  const sortedFeeUpdates = [...events.launchFeeUpdates].sort((a, b) => a.timestamp - b.timestamp);
+  // Each factory has its own launch fee.
   const okbPrice = priceFor(wokbLower);
-  for (const token of visibleTokens) {
-    const fee = launchFeeAt(token.createdAt, sortedFeeUpdates, state.launchFeeOKB);
+  const launchFees = parts.flatMap((part) => {
+    const updates = [...part.events.launchFeeUpdates].sort((a, b) => a.timestamp - b.timestamp);
+    return part.state.tokens
+      .filter((token) => !isExcludedToken(token.address))
+      .map((token) => ({ token, fee: launchFeeAt(token.createdAt, updates, part.state.launchFeeOKB) }));
+  });
+  for (const { token, fee } of launchFees) {
     totals.launches += 1;
     totals.launchFeesUsd.add(fee, 18, okbPrice);
     if (token.createdAt > 0) {
@@ -446,15 +460,20 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
 
   // Buyback reserves are filled after fee events are attributed (hidden verification tokens
   // contribute to the on-chain reserve but are excluded from the public view).
-  const publicReserveByAsset = computePublicBuybackReserves({
-    state,
-    feeRouted: events.feeRouted,
-    completeHistory: events.completeHistory,
-    includeHiddenTokens,
-    wokbLower,
-    priceFor,
-    decimalsFor: (addr) => metaFor(addr)?.decimals ?? 18,
-  });
+  const publicReserveByAsset = new Map<string, bigint>();
+  // Each FeeRouter holds its own reserve.
+  for (const part of parts) {
+    const reserves = computePublicBuybackReserves({
+      state: part.state,
+      feeRouted: part.events.feeRouted,
+      completeHistory: part.events.completeHistory,
+      includeHiddenTokens,
+      wokbLower,
+      priceFor,
+      decimalsFor: (addr) => metaFor(addr)?.decimals ?? 18,
+    });
+    for (const [asset, reserve] of reserves) publicReserveByAsset.set(asset, (publicReserveByAsset.get(asset) ?? 0n) + reserve);
+  }
   const okbAsset = ensureAsset(state.wokb);
   if (okbAsset) okbAsset.buybackReserve = publicReserveByAsset.get(wokbLower) ?? 0n;
   for (const [quoteAddr, reserve] of publicReserveByAsset) {
@@ -467,7 +486,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
 
   const routedToDividendPool = new Map<string, bigint>();
 
-  for (const ev of events.feeRouted) {
+  for (const ev of parts.flatMap((part) => part.events.feeRouted)) {
     if (isExcludedToken(ev.token)) continue;
     const tokenKey = ev.token.toLowerCase();
     const tokenInfo = tokenMetaByAddr.get(tokenKey);
@@ -523,7 +542,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   }
 
   // Reconcile any direct transfers into active HolderDividendPools beyond FeeRouter logs
-  for (const dp of state.dividendPools) {
+  for (const dp of dividendPools) {
     if (isExcludedToken(dp.launchToken)) continue;
     const tokenKey = dp.launchToken.toLowerCase();
     const routed = routedToDividendPool.get(tokenKey) ?? 0n;
@@ -537,7 +556,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   }
 
   // 3. Uniswap V3 Swap events on visible token pools (volume & trade count)
-  for (const rollup of events.swapRollups ?? []) {
+  for (const rollup of parts.flatMap((part) => part.events.swapRollups ?? [])) {
     if (isExcludedToken(rollup.token)) continue;
     const tokenInfo = tokenMetaByAddr.get(rollup.token.toLowerCase());
     const meta = metaFor(rollup.quote, tokenInfo);
@@ -549,7 +568,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       getDailyDate(rollup.date).volumeUsd.add(rollup.quoteVolume, meta.decimals, price);
     }
   }
-  for (const swap of events.swaps) {
+  for (const swap of parts.flatMap((part) => part.events.swaps)) {
     if (isExcludedToken(swap.token)) continue;
     const tokenInfo = tokenMetaByAddr.get(swap.token.toLowerCase());
     const meta = metaFor(swap.quote, tokenInfo);
@@ -616,12 +635,12 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     reserveAcc.add(reserve, meta.decimals, priceFor(meta.address));
   }
 
-  const buybackActive = Boolean(
-    state.mainTokenLocked && state.mainToken && state.mainToken.toLowerCase() !== ZERO_ADDRESS,
-  );
+  const buys = (part: MetricsPart) =>
+    Boolean(part.state.mainTokenLocked && part.state.mainToken && part.state.mainToken.toLowerCase() !== ZERO_ADDRESS);
+  const buyer = parts.find(buys);
 
   let buyback: BuybackMetrics;
-  if (!buybackActive) {
+  if (!buyer) {
     buyback = {
       active: false,
       mainToken: null,
@@ -634,24 +653,28 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       recent: [],
     };
   } else {
+    const main = buyer.state;
+    // Several FeeRouters can burn the same token. Another token's burns are a different amount and stay out.
+    const sameToken = parts.filter((part) => buys(part) && part.state.mainToken.toLowerCase() === main.mainToken.toLowerCase());
+    const totalBurned = sameToken.reduce((sum, part) => sum + part.state.totalMainTokenBurned, 0n);
     const spentAcc = new UsdAccumulator();
-    spentAcc.add(state.totalOkbSpentOnBuybacks, 18, okbPrice);
-    const burnedStr = formatUnitsTrimmed(state.totalMainTokenBurned, state.mainTokenDecimals);
-    const burnedWhole = Number(formatUnits(state.totalMainTokenBurned, state.mainTokenDecimals));
+    spentAcc.add(sameToken.reduce((sum, part) => sum + part.state.totalOkbSpentOnBuybacks, 0n), 18, okbPrice);
+    const burnedStr = formatUnitsTrimmed(totalBurned, main.mainTokenDecimals);
+    const burnedWhole = Number(formatUnits(totalBurned, main.mainTokenDecimals));
     const percentSupplyBurned = Number.isFinite(burnedWhole)
       ? roundPct((burnedWhole / MAIN_TOKEN_TOTAL_SUPPLY_WHOLE) * 100)
       : null;
 
-    const unitScale = 10n ** BigInt(state.mainTokenDecimals);
+    const unitScale = 10n ** BigInt(main.mainTokenDecimals);
     const baseSupply =
-      state.mainTokenTotalSupply !== undefined && state.mainTokenTotalSupply > 0n
-        ? state.mainTokenTotalSupply
+      main.mainTokenTotalSupply !== undefined && main.mainTokenTotalSupply > 0n
+        ? main.mainTokenTotalSupply
         : BigInt(MAIN_TOKEN_TOTAL_SUPPLY_WHOLE) * unitScale;
-    const deadBal = state.mainTokenDeadBalance ?? state.totalMainTokenBurned;
+    const deadBal = main.mainTokenDeadBalance ?? totalBurned;
     const circulatingWei = baseSupply > deadBal ? baseSupply - deadBal : 0n;
-    const circulatingSupply = formatUnitsTrimmed(circulatingWei, state.mainTokenDecimals);
+    const circulatingSupply = formatUnitsTrimmed(circulatingWei, main.mainTokenDecimals);
 
-    const deduped = deduplicateBuybackEvents(events.buybacks).slice(0, 25);
+    const deduped = deduplicateBuybackEvents(sameToken.flatMap((part) => part.events.buybacks)).slice(0, 25);
     const recent: BuybackRecentItem[] = deduped.flatMap((ev) => {
       const meta = metaFor(ev.kind === "okb" ? state.wokb : ev.quote);
       if (!meta) return [];
@@ -660,13 +683,13 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
         timestamp: ev.timestamp,
         spent: formatUnitsTrimmed(ev.spent, meta.decimals),
         spentSymbol: meta.symbol,
-        tokensBurned: formatUnitsTrimmed(ev.tokensBurned, state.mainTokenDecimals),
+        tokensBurned: formatUnitsTrimmed(ev.tokensBurned, main.mainTokenDecimals),
       }];
     });
 
     buyback = {
       active: true,
-      mainToken: state.mainToken,
+      mainToken: main.mainToken,
       reserveUsd: reserveAcc.value(),
       spentUsd: spentAcc.value(),
       tokensBought: burnedStr,
@@ -676,15 +699,6 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       recent,
     };
   }
-
-  const coverage = buildCoverage(
-    events.deployBlock ?? events.scannedFromBlock,
-    state.latestBlock,
-    events.scannedFromBlock,
-    events.scannedToBlock,
-    events.completeHistory,
-    events.storageKind ?? "memory",
-  );
 
   return {
     updatedAt: new Date(nowMs).toISOString(),
@@ -699,6 +713,6 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       treasuryBps: state.treasuryBps,
       buybackBps: state.buybackBps,
     },
-    coverage,
+    coverage: buildCoverage(parts, input.missingContracts ?? []),
   };
 }

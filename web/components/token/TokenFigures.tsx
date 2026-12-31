@@ -33,7 +33,7 @@ export function TokenFigures({
       <Figure
         term="Holders"
         value={holderCount === null ? "Unknown" : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}
-        note={holderCount === null ? undefined : holderCountComplete ? `Top 10 hold ${top10Pct}%` : `Found so far. Top 10 hold ${top10Pct}%`}
+        note={holderCount === null ? undefined : holderCount === 0 ? "Nobody holds it right now" : holderCountComplete ? `Top 10 hold ${top10Pct}%` : `Found so far. Top 10 hold ${top10Pct}%`}
       />
       <Figure
         term={paysHolders ? "Fees for holders, 24h" : "Creator earned, 24h"}

@@ -7,6 +7,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { pillAddr } from "@/lib/format";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot, searchAllTokens, type SearchHit } from "@/lib/snapshotClient";
+import { matchesSearch } from "@/lib/homeFeed";
 import { isHiddenFromPublicLists } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
 
@@ -83,7 +84,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
     for (const token of tokens) {
       // Internal pre-launch verification tokens never appear in search results.
       if (isHiddenFromPublicLists(token)) continue;
-      if (!needle || token.name.toLowerCase().includes(needle) || token.symbol.toLowerCase().includes(needle) || token.address.toLowerCase().includes(needle)) {
+      if (matchesSearch(token, needle)) {
         rows.push({ href: `/token/${token.address}`, label: `${token.name} (${token.symbol})`, detail: pillAddr(token.address) });
       }
     }

@@ -1,6 +1,6 @@
 # Security evidence (internal verification)
 
-`make security-evidence` regenerates internal verification evidence for the deployed OKPad V1.5 contracts on X Layer Mainnet (196). It records:
+`make security-evidence` regenerates internal verification evidence for the deployed OKPad V1.6 contracts on X Layer Mainnet (196). It records:
 
 - the commit SHA, branch, working-tree state, and tool versions (forge, cast, node, solc)
 - the live source-parity check from `scripts/verify-live-mainnet.mjs` (Sourcify `exact_match` plus byte-for-byte comparison with `contracts/src`)

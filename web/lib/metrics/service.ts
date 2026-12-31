@@ -11,18 +11,15 @@ import {
   BUYBACK_BPS,
   CREATOR_BPS,
   DEPLOY_BLOCK,
-  FEE_ROUTER_ADDRESS,
-  HOLDER_DIVIDEND_FACTORY_ADDRESS,
-  LAUNCHPAD_ADDRESS,
   POOL_FEE,
   TREASURY_BPS,
   ZERO_ADDRESS,
   contractsReady,
-  holderDividendFactoryReady,
   isHiddenExploreToken,
 } from "../config.ts";
 import { readQuoteUsdPrices } from "../prices.ts";
 import { QUOTE_ASSETS, quoteByAddress } from "../quotes.ts";
+import { ALL_SUITES, CURRENT_SUITE, suiteContractsLabel, type ProtocolSuite } from "../suites.ts";
 import {
   metricsDividendFactoryAbi,
   metricsDividendPoolAbi,
@@ -67,11 +64,14 @@ const EVENT_TOPICS = [metricsFactoryAbi, metricsFeeRouterAbi, metricsV3PoolAbi, 
 );
 /** The checkpoint can be large, and the shared store counts every write. */
 const KV_SAVE_GAP_MS = 2 * 60_000;
-let lastKvSave = 0;
+/** Last save by scope key. */
+const lastKvSave = new Map<string, number>();
 /** A node that reports an absurd count must not make the site ask for millions of tokens. */
 const MAX_METRICS_TOKENS = 50_000;
 /** After a failed build the last figures are kept and the chain gets a rest, instead of a retry per request. */
 const METRICS_RETRY_MS = 15_000;
+/** Full figures this recent are better than new ones that leave out one set of contracts. */
+const METRICS_LAST_FULL_MS = 15 * 60_000;
 let metricsRetryAfter = 0;
 
 type ResponseCacheEntry = {
@@ -95,15 +95,16 @@ type EventCacheState = {
 
 const responseCache = new Map<ChainKey, ResponseCacheEntry>();
 const responseInflight = new Map<ChainKey, Promise<MetricsResponse>>();
-const eventCacheByChain = new Map<ChainKey, EventCacheState>();
+/** Events by scope key, so each set of contracts keeps its own history. */
+const eventCacheByScope = new Map<string, EventCacheState>();
 const blockTsCache = new Map<string, number>();
 
 export function resetMetricsCaches(): void {
   responseCache.clear();
   responseInflight.clear();
-  eventCacheByChain.clear();
+  eventCacheByScope.clear();
   metricsRetryAfter = 0;
-  lastKvSave = 0;
+  lastKvSave.clear();
   blockTsCache.clear();
 }
 
@@ -182,12 +183,13 @@ async function resolveBlockTimestamps(
 export async function readOnChainProtocolState(
   client: MetricsRpcClient,
   chainKey: ChainKey,
-  options?: { includeHiddenTokens?: boolean },
+  options?: { includeHiddenTokens?: boolean; suite?: ProtocolSuite },
 ): Promise<OnChainProtocolState> {
   const includeHiddenTokens = Boolean(options?.includeHiddenTokens);
+  const suite = options?.suite ?? CURRENT_SUITE;
   const chain = CHAINS[chainKey];
-  const launchpad = LAUNCHPAD_ADDRESS as Address;
-  const feeRouter = FEE_ROUTER_ADDRESS as Address;
+  const launchpad = suite.factory;
+  const feeRouter = suite.feeRouter;
   const fallbackWokb = (chain.wokb ?? "0xe538905cf8410324e03A5A23C1c177a474D59b2b") as Address;
 
   const [latestBlock, header] = await Promise.all([
@@ -212,7 +214,11 @@ export async function readOnChainProtocolState(
 
   const latestTimestamp = (await client.getBlockTimestamp(latestBlock).catch(() => 0)) || Math.floor(Date.now() / 1000);
 
-  const tokenCount = Math.min(MAX_METRICS_TOKENS, Number(decodeRow<bigint>(header[0], metricsFactoryAbi, "tokenCount") ?? 0n));
+  // "No launches" and "no answer" are different. Without this an unread contract would count as zero.
+  const countRead = decodeRow<bigint>(header[0], metricsFactoryAbi, "tokenCount");
+  const mainTokenRead = decodeRow<Address>(header[5], metricsFeeRouterAbi, "mainToken");
+  if (countRead === null || mainTokenRead === null) throw new Error(`The ${suiteContractsLabel(suite)} could not be read`);
+  const tokenCount = Math.min(MAX_METRICS_TOKENS, Number(countRead));
   const launchFeeOKB = decodeRow<bigint>(header[1], metricsFactoryAbi, "launchFeeOKB") ?? 10n ** 16n;
   const quoteCount = Math.min(500, Number(decodeRow<bigint>(header[2], metricsFactoryAbi, "allowedQuoteCount") ?? 0n));
   const wokb = (decodeRow<Address>(header[3], metricsFactoryAbi, "wokb") ?? fallbackWokb) as Address;
@@ -220,12 +226,12 @@ export async function readOnChainProtocolState(
   const divFactoryAddr =
     onChainDivFactory && onChainDivFactory.toLowerCase() !== ZERO_ADDRESS
       ? onChainDivFactory
-      : holderDividendFactoryReady()
-        ? (HOLDER_DIVIDEND_FACTORY_ADDRESS as Address)
+      : /^0x[a-fA-F0-9]{40}$/.test(suite.dividendFactory)
+        ? suite.dividendFactory
         : null;
 
-  const mainToken = (decodeRow<Address>(header[5], metricsFeeRouterAbi, "mainToken") ?? ZERO_ADDRESS) as Address;
-  noteOfficialToken(mainToken);
+  const mainToken = mainTokenRead;
+  if (!suite.legacy) noteOfficialToken(mainToken);
   const mainTokenLocked = Boolean(decodeRow<boolean>(header[6], metricsFeeRouterAbi, "mainTokenLocked"));
   const pendingBuybackOKB = decodeRow<bigint>(header[7], metricsFeeRouterAbi, "pendingBuybackOKB") ?? 0n;
   const totalOkbSpentOnBuybacks = decodeRow<bigint>(header[8], metricsFeeRouterAbi, "totalOkbSpentOnBuybacks") ?? 0n;
@@ -464,6 +470,7 @@ export async function readOnChainProtocolState(
     treasuryBps,
     buybackBps,
     tokens,
+    unreadTokens: tokenCount - tokens.length,
     quotes,
     dividendPools,
   };
@@ -478,11 +485,10 @@ function ingestRawLogs(
   timestamps: Map<bigint, number>,
   state: OnChainProtocolState,
   cache: EventCacheState,
-  _includeHiddenTokens = false,
+  suite: ProtocolSuite,
 ): void {
-  void _includeHiddenTokens;
-  const feeRouterLower = FEE_ROUTER_ADDRESS.toLowerCase();
-  const launchpadLower = LAUNCHPAD_ADDRESS.toLowerCase();
+  const feeRouterLower = suite.feeRouter.toLowerCase();
+  const launchpadLower = suite.factory.toLowerCase();
   const poolToToken = new Map<string, TokenMetricsInfo>();
   const divPoolToToken = new Map<string, TokenMetricsInfo>();
   for (const t of state.tokens) {
@@ -658,8 +664,9 @@ function ingestRawLogs(
   }
 }
 
-export function metricsScopeKey(chainKey: ChainKey): string {
-  return `${chainKey}:${FEE_ROUTER_ADDRESS.toLowerCase()}:${LAUNCHPAD_ADDRESS.toLowerCase()}:${DEPLOY_BLOCK.toString()}:all`;
+/** Names one set of contracts, so its stored history stays valid when the site moves on to a newer one. */
+export function metricsScopeKey(chainKey: ChainKey, suite: ProtocolSuite = CURRENT_SUITE): string {
+  return `${chainKey}:${suite.feeRouter.toLowerCase()}:${suite.factory.toLowerCase()}:${suite.deployBlock.toString()}:all`;
 }
 
 export async function syncProtocolEvents(
@@ -667,19 +674,19 @@ export async function syncProtocolEvents(
   chainKey: ChainKey,
   state: OnChainProtocolState,
   budgetMs: number = DEFAULT_SCAN_BUDGET_MS,
-  options?: { includeHiddenTokens?: boolean; chunkSize?: bigint; concurrency?: number },
+  options?: { chunkSize?: bigint; concurrency?: number; suite?: ProtocolSuite },
 ): Promise<IndexedMetricsEvents> {
-  const includeHiddenTokens = Boolean(options?.includeHiddenTokens);
+  const suite = options?.suite ?? CURRENT_SUITE;
+  const deployBlock = suite.deployBlock;
   const chunkSize = options?.chunkSize ?? DEFAULT_LOG_CHUNK_SIZE;
   const concurrency = options?.concurrency ?? DEFAULT_SCAN_CONCURRENCY;
   const store = getMetricsCheckpointStore();
   // One scope for public and internal views: hidden verification tokens are indexed too so the
   // public view can subtract their share of the buyback reserve, and filtered at aggregation.
-  void includeHiddenTokens;
-  const scopeKey = metricsScopeKey(chainKey);
+  const scopeKey = metricsScopeKey(chainKey, suite);
 
-  let cache = eventCacheByChain.get(chainKey);
-  if (!cache || cache.scopeKey !== scopeKey) {
+  let cache = eventCacheByScope.get(scopeKey);
+  if (!cache) {
     const persisted = await store.load(scopeKey);
     if (persisted) {
       cache = {
@@ -698,7 +705,7 @@ export async function syncProtocolEvents(
       cache = {
         scopeKey,
         oldestScanned: state.latestBlock + 1n,
-        newestScanned: DEPLOY_BLOCK > 0n ? DEPLOY_BLOCK - 1n : 0n,
+        newestScanned: deployBlock > 0n ? deployBlock - 1n : 0n,
         completeHistory: false,
         feeRouted: new Map(),
         swaps: new Map(),
@@ -708,12 +715,12 @@ export async function syncProtocolEvents(
         swapRollups: [],
       };
     }
-    eventCacheByChain.set(chainKey, cache);
+    eventCacheByScope.set(scopeKey, cache);
   }
 
   const addressSet = new Set<string>([
-    FEE_ROUTER_ADDRESS.toLowerCase(),
-    LAUNCHPAD_ADDRESS.toLowerCase(),
+    suite.feeRouter.toLowerCase(),
+    suite.factory.toLowerCase(),
   ]);
   // Hidden tokens' pools are indexed as well; aggregate.ts drops their swaps from the public view.
   for (const t of state.tokens) {
@@ -727,8 +734,8 @@ export async function syncProtocolEvents(
   let checkpointDirty = false;
 
   // 1. Scan forward from newestScanned + 1 -> latestBlock
-  const hasPreviousRange = cache.newestScanned >= DEPLOY_BLOCK && cache.oldestScanned <= cache.newestScanned;
-  const forwardFrom = hasPreviousRange ? cache.newestScanned + 1n : DEPLOY_BLOCK;
+  const hasPreviousRange = cache.newestScanned >= deployBlock && cache.oldestScanned <= cache.newestScanned;
+  const forwardFrom = hasPreviousRange ? cache.newestScanned + 1n : deployBlock;
   if (forwardFrom <= state.latestBlock) {
     const remaining = Math.max(500, budgetMs - (Date.now() - startMs));
     const fwd = await scanLogsAdaptive(client, {
@@ -750,19 +757,19 @@ export async function syncProtocolEvents(
       } else if (fwd.scannedToBlock > cache.newestScanned) {
         cache.newestScanned = fwd.scannedToBlock;
       }
-      if (fwd.complete && cache.oldestScanned <= DEPLOY_BLOCK && cache.newestScanned >= state.latestBlock) {
+      if (fwd.complete && cache.oldestScanned <= deployBlock && cache.newestScanned >= state.latestBlock) {
         cache.completeHistory = true;
       }
     }
   }
 
-  // 2. Backfill older blocks toward DEPLOY_BLOCK if budget remains
-  if (!cache.completeHistory && cache.oldestScanned > DEPLOY_BLOCK) {
+  // 2. Backfill older blocks toward deployBlock if budget remains
+  if (!cache.completeHistory && cache.oldestScanned > deployBlock) {
     const remaining = budgetMs - (Date.now() - startMs);
     if (remaining > 500) {
       const backTo = cache.oldestScanned - 1n;
       const back = await scanLogsAdaptive(client, {
-        fromBlock: DEPLOY_BLOCK,
+        fromBlock: deployBlock,
         toBlock: backTo,
         addresses,
         eventTopics: EVENT_TOPICS,
@@ -777,7 +784,7 @@ export async function syncProtocolEvents(
         if (back.scannedFromBlock < cache.oldestScanned) {
           cache.oldestScanned = back.scannedFromBlock;
         }
-        if (back.complete && cache.oldestScanned <= DEPLOY_BLOCK && cache.newestScanned >= state.latestBlock) {
+        if (back.complete && cache.oldestScanned <= deployBlock && cache.newestScanned >= state.latestBlock) {
           cache.completeHistory = true;
         }
       }
@@ -786,7 +793,7 @@ export async function syncProtocolEvents(
 
   // Re-verify completeness against current head
   const isComplete =
-    cache.oldestScanned <= DEPLOY_BLOCK &&
+    cache.oldestScanned <= deployBlock &&
     cache.newestScanned >= state.latestBlock &&
     cache.oldestScanned <= cache.newestScanned;
   cache.completeHistory = isComplete;
@@ -800,11 +807,11 @@ export async function syncProtocolEvents(
       state.latestBlock,
       state.latestTimestamp,
     );
-    ingestRawLogs(rawLogs, timestamps, state, cache, includeHiddenTokens);
+    ingestRawLogs(rawLogs, timestamps, state, cache, suite);
   }
 
-  if (checkpointDirty && (store.kind !== "kv" || Date.now() - lastKvSave >= KV_SAVE_GAP_MS)) {
-    if (store.kind === "kv") lastKvSave = Date.now();
+  if (checkpointDirty && (store.kind !== "kv" || Date.now() - (lastKvSave.get(scopeKey) ?? 0) >= KV_SAVE_GAP_MS)) {
+    if (store.kind === "kv") lastKvSave.set(scopeKey, Date.now());
     await store.save({
       version: 1,
       scopeKey,
@@ -830,7 +837,7 @@ export async function syncProtocolEvents(
     swapRollups: cache.swapRollups,
     scannedFromBlock: cache.oldestScanned,
     scannedToBlock: cache.newestScanned,
-    deployBlock: DEPLOY_BLOCK,
+    deployBlock,
     completeHistory: cache.completeHistory,
     storageKind: store.kind,
   };
@@ -838,12 +845,13 @@ export async function syncProtocolEvents(
 
 async function resolveUsdPricesByAddress(
   chainKey: ChainKey,
-  state: OnChainProtocolState,
+  states: readonly OnChainProtocolState[],
 ): Promise<Record<string, number>> {
+  const quotes = states.flatMap((state) => state.quotes);
   const neededAssets = QUOTE_ASSETS.filter(
     (asset) =>
       asset.kind === "okb" ||
-      state.quotes.some((q) => q.address.toLowerCase() === asset.address.toLowerCase()),
+      quotes.some((q) => q.address.toLowerCase() === asset.address.toLowerCase()),
   );
   let byId: Record<string, number> = {};
   try {
@@ -859,11 +867,11 @@ async function resolveUsdPricesByAddress(
       byAddr[asset.address.toLowerCase()] = price;
       if (asset.kind === "okb") {
         byAddr["okb"] = price;
-        byAddr[state.wokb.toLowerCase()] = price;
+        for (const state of states) byAddr[state.wokb.toLowerCase()] = price;
       }
     }
   }
-  for (const q of state.quotes) {
+  for (const q of quotes) {
     const key = q.address.toLowerCase();
     if (!byAddr[key] && (q.symbol === "USDC" || q.symbol === "USDG" || q.symbol === "USDT0")) {
       byAddr[key] = 1;
@@ -929,6 +937,8 @@ export async function buildLiveMetrics(
         scannedBlocks: 0,
         totalBlocks: 0,
         percentScanned: 100,
+        missingContracts: [],
+        unreadTokens: 0,
         storage: getMetricsCheckpointStore().kind,
         note: null,
       },
@@ -937,17 +947,37 @@ export async function buildLiveMetrics(
 
   const client = new MetricsRpcClient({ urls: metricsRpcUrlsFor(chainKey) });
   const includeHiddenTokens = Boolean(options?.includeHiddenTokens);
-  const state = await readOnChainProtocolState(client, chainKey, { includeHiddenTokens });
-  const [events, usdPricesByAddress] = await Promise.all([
-    syncProtocolEvents(client, chainKey, state, options?.budgetMs ?? DEFAULT_SCAN_BUDGET_MS, {
-      includeHiddenTokens,
-    }),
-    resolveUsdPricesByAddress(chainKey, state),
+  const failures: unknown[] = [];
+  const failed = (error: unknown) => {
+    failures.push(error);
+    return null;
+  };
+  const states = await Promise.all(ALL_SUITES.map((suite) => readOnChainProtocolState(client, chainKey, { includeHiddenTokens, suite }).catch(failed)));
+  const [logs, usdPricesByAddress] = await Promise.all([
+    Promise.all(
+      ALL_SUITES.map((suite, index) => {
+        const state = states[index];
+        if (!state) return null;
+        return syncProtocolEvents(client, chainKey, state, options?.budgetMs ?? DEFAULT_SCAN_BUDGET_MS, {
+          suite,
+          // The nodes see the same number of requests at a time, however many sets of contracts there are.
+          concurrency: Math.max(1, Math.floor(DEFAULT_SCAN_CONCURRENCY / ALL_SUITES.length)),
+        }).catch(failed);
+      }),
+    ),
+    resolveUsdPricesByAddress(chainKey, states.filter((state) => state !== null)),
   ]);
+  const parts = ALL_SUITES.map((_, index) => {
+    const [state, events] = [states[index], logs[index]];
+    return state && events ? { state, events } : null;
+  });
+  const [first, ...others] = parts.filter((part) => part !== null);
+  if (!first) throw failures[0];
 
   return computeMetricsResponse({
-    state,
-    events,
+    ...first,
+    others,
+    missingContracts: ALL_SUITES.filter((_, index) => parts[index] === null).map(suiteContractsLabel),
     usdPricesByAddress,
     nowMs: Date.now(),
     includeHiddenTokens,
@@ -970,6 +1000,11 @@ export async function getMetrics(chainKey: ChainKey = "mainnet"): Promise<Metric
     pending = buildLiveMetrics(chainKey)
       .then((value) => {
         const stamped = Date.now();
+        const kept = responseCache.get(chainKey);
+        if (value.coverage.missingContracts.length > 0 && kept && kept.value.coverage.missingContracts.length === 0 && stamped - Date.parse(kept.value.updatedAt) < METRICS_LAST_FULL_MS) {
+          metricsRetryAfter = stamped + METRICS_RETRY_MS;
+          return kept.value;
+        }
         responseCache.set(chainKey, {
           value,
           freshUntil: stamped + METRICS_FRESH_MS,

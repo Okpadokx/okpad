@@ -47,6 +47,9 @@ export function SiteHeader({
   const docsTab = onDocs ? {} : { target: "_blank", rel: "noopener noreferrer" };
   return (
     <>
+      <a href="#main" className="skip-link">
+        Skip to the page
+      </a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
           <Link href="/" className={`flex shrink-0 items-center gap-2 rounded font-display text-sm font-semibold tracking-tight ${focus}`}>

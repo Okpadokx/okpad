@@ -1,4 +1,4 @@
-/** Minimal ABIs used by the keeper (V1.5 contracts, synced with auto-buyback bbc6559). */
+/** Minimal ABIs used by the keeper (V1.6 contracts, synced with auto-buyback bbc6559). */
 import { parseAbi } from "viem";
 
 export const factoryAbi = parseAbi([

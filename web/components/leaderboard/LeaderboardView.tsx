@@ -11,9 +11,10 @@ import { CHAINS } from "@/lib/chains";
 import { CREATOR_BPS, POOL_FEE, visibleExploreTokens } from "@/lib/config";
 import { formatUsdVolume, pillAddr, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
-import { busiestTokens, creatorEarned, rankCreators, rankTokens, rankTraders, type BoardSort, type BoardTrade, type TraderRow } from "@/lib/leaderboard";
+import { busiestTokens, creatorEarned, rankCreators, rankTokens, readTraderBoard, type BoardSort, type BoardTrade, type TraderBoard } from "@/lib/leaderboard";
 import { parseMetadata } from "@/lib/metadata";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
+import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { ALL_SUITES } from "@/lib/suites";
 import { TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE } from "@/lib/topTraders";
@@ -42,16 +43,20 @@ export function LeaderboardView() {
   const { chainKey } = useWalletSession();
   const [tokens, setTokens] = useState<TokenRow[] | null>(null);
   const [failed, setFailed] = useState(false);
+  /** True when one set of OKPad contracts could not be read, so the ranking misses its tokens. */
+  const [incomplete, setIncomplete] = useState(false);
   const [sort, setSort] = useState<BoardSort>("volume");
   const [shown, setShown] = useState(PAGE);
   /** Null while loading. */
-  const [traders, setTraders] = useState<TraderRow[] | null>(null);
+  const [traders, setTraders] = useState<TraderBoard | null>(null);
+  const [traderReads, setTraderReads] = useState(0);
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
       const state = await fetchLaunchSnapshot(chainKey).catch(() => readLaunchpadState(chainKey));
       setTokens(visibleExploreTokens(state.tokens));
+      setIncomplete("incomplete" in state ? state.incomplete : Boolean(state.incompleteSuites?.length));
     } catch {
       setFailed(true);
     }
@@ -64,20 +69,20 @@ export function LeaderboardView() {
   useEffect(() => {
     if (!tokens) return;
     let cancelled = false;
-    void Promise.all(
-      busiestTokens(tokens, TRADER_TOKENS).map((token) =>
-        fetch(`/api/token/${token.address}/market?chain=${chainKey}`)
-          .then((res) => (res.ok ? (res.json() as Promise<{ trades?: BoardTrade[] }>) : null))
-          .then((data) => data?.trades ?? [])
-          .catch(() => []),
-      ),
-    ).then((lists) => {
-      if (!cancelled) setTraders(rankTraders(lists.flat().filter((trade) => trade.timestamp >= TOP_TRADERS_SINCE), NOT_PEOPLE, Math.floor(Date.now() / 1000)));
+    setTraders(null);
+    const readTrades = async (address: string) => {
+      const res = await fetch(`/api/token/${address}/market?chain=${chainKey}`);
+      const trades = res.ok ? ((await res.json()) as { trades?: BoardTrade[] }).trades : null;
+      if (!trades) throw new Error("Trades could not be read");
+      return trades;
+    };
+    void readTraderBoard(busiestTokens(tokens, TRADER_TOKENS), readTrades, { ignore: NOT_PEOPLE, since: TOP_TRADERS_SINCE, nowSeconds: Math.floor(Date.now() / 1000) }).then((board) => {
+      if (!cancelled) setTraders(board);
     });
     return () => {
       cancelled = true;
     };
-  }, [tokens, chainKey]);
+  }, [tokens, chainKey, traderReads]);
 
   const ranked = useMemo(() => rankTokens(tokens ?? [], sort), [tokens, sort]);
   const earning = useMemo(() => rankTokens((tokens ?? []).filter((t) => t.volume24hUsd > 0), "volume").slice(0, 30), [tokens]);
@@ -85,11 +90,14 @@ export function LeaderboardView() {
   const creators = useMemo(() => rankCreators(tokens ?? [], paysHolders), [tokens, paysHolders]);
 
   return (
-    <main className="mx-auto max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
+    <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
       <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Leaderboard</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mute">
         The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.
       </p>
+      {tokens && incomplete ? (
+        <p role="status" className="mt-3 max-w-2xl text-sm text-ink" data-testid="board-incomplete">{INCOMPLETE_LIST_TEXT}</p>
+      ) : null}
 
       {!tokens && failed ? (
         <Notice title="The rankings didn't load">
@@ -158,8 +166,10 @@ export function LeaderboardView() {
               id="top-traders"
               title="Top traders"
               note={`By value bought, from the latest trades of the ${TRADER_TOKENS} busiest tokens.`}
-              empty="Nobody has bought anything in the last 24 hours."
-              rows={traders?.map((t) => ({ address: t.address, detail: t.buys === 1 ? "1 buy" : `${t.buys} buys`, value: formatUsdVolume(t.boughtUsd) })) ?? null}
+              empty={traders?.asked ? "No buys to rank in the latest trades." : "Nobody has bought anything in the last 24 hours."}
+              problem={traders?.failed ? (traders.rows.length > 0 ? "Some trades didn't load, so wallets can be missing." : "The latest trades didn't load.") : null}
+              onRetry={() => setTraderReads((n) => n + 1)}
+              rows={traders?.rows.map((t) => ({ address: t.address, detail: t.buys === 1 ? "1 buy" : `${t.buys} buys`, value: formatUsdVolume(t.boughtUsd) })) ?? null}
             />
           </div>
         </>
@@ -236,13 +246,16 @@ function Change({ value }: { value: number | null }) {
   return value === null || !Number.isFinite(value) ? <span className="font-sans font-normal text-mute">New</span> : <PriceChange value={value} />;
 }
 
-function PeopleBoard({ id, title, note, empty, rows }: {
+function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: {
   id: string;
   title: string;
   note: string;
   empty: string;
   /** Null while loading. */
   rows: { address: string; detail: string; value: string }[] | null;
+  /** Said instead of `empty`, or next to the rows, when something could not be read. */
+  problem?: string | null;
+  onRetry?: () => void;
 }) {
   return (
     <section aria-labelledby={id} className="min-w-0">
@@ -251,7 +264,7 @@ function PeopleBoard({ id, title, note, empty, rows }: {
       {rows === null ? (
         <p role="status" className="mt-4 text-sm text-mute">Loading trades.</p>
       ) : rows.length === 0 ? (
-        <p className="mt-4 text-sm text-ink">{empty}</p>
+        problem ? null : <p className="mt-4 text-sm text-ink">{empty}</p>
       ) : (
         <ol className="mt-3 divide-y divide-white/[0.06] border-y border-white/[0.06]">
           {rows.map((row, i) => (
@@ -266,6 +279,14 @@ function PeopleBoard({ id, title, note, empty, rows }: {
           ))}
         </ol>
       )}
+      {rows !== null && problem ? (
+        <p role="status" className="mt-4 text-sm text-ink">
+          {problem}{" "}
+          <button type="button" onClick={onRetry} className={`rounded underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`}>
+            Try again
+          </button>
+        </p>
+      ) : null}
     </section>
   );
 }

@@ -8,7 +8,7 @@ import { waitForSuccessfulReceipt } from "../receipts.ts";
 import { tradeErrorMessage } from "../tradeChecks.ts";
 
 const ME = "0x00000000000000000000000000000000000000c1";
-const FACTORY = "0xcf454931d8f6bf6cc13dbfff85ff1fc320319529";
+const FACTORY = "0x025ff92ea4ab5d33949b8c6afa0e162bcf2e1cae";
 const SENT = `0x${"a".repeat(64)}` as Hex;
 const OTHER = `0x${"b".repeat(64)}` as Hex;
 const zero = `0x${"0".repeat(64)}`;

@@ -1,6 +1,6 @@
 # @okpad/sdk
 
-TypeScript SDK for **OKPad** — the direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain 196)**. It targets the live V1.5 contracts on X Layer Mainnet (`196`), whose `DirectLaunchFactory` is at `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`.
+TypeScript SDK for **OKPad** — the direct-to-Uniswap V3 token launchpad on **X Layer Mainnet (Chain 196)**. New launches go to the live V1.6 contracts, whose `DirectLaunchFactory` is at `0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe`.
 
 > **Not published on npm:** Build `@okpad/sdk` from source in this repository (`cd sdk && npm ci && npm run build`).
 
@@ -57,8 +57,8 @@ npm test
 
 | File | Role |
 | --- | --- |
-| `src/addresses.ts` | X Layer Mainnet `196` addresses, deploy block `79809137`, explorer links |
-| `src/abis.ts` | Typed ABIs for the deployed V1.5 contracts |
+| `src/addresses.ts` | X Layer Mainnet `196` addresses, deploy block `79879987`, explorer links |
+| `src/abis.ts` | Typed ABIs for the deployed V1.6 contracts |
 | `src/quotes.ts` | The 29 configured quote assets and tax presets |
 | `src/math.ts` | 70/10/20 split, extra-tax math, `sqrtPriceX96` conversion, WOKB preset ticks |
 | `src/types.ts` | Shared public types re-exported by the package |

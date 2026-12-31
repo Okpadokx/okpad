@@ -2,9 +2,21 @@
 
 All notable changes to OKPad are documented in this file.
 
-## Unreleased
+## [1.9.0] - Unreleased
 
+### OKPad V1.6 on X Layer Mainnet 196
+- **New launches use V1.6** (blocks `79,879,987`–`79,880,122`, built from `e6c1fcc`). Addresses and the list of contract changes are in [Contracts](./docs/contracts.md).
+- **V1.5 tokens keep working.** They stay on the V1.5 contracts, kept as `previousV1_5` in the manifest, and still list, trade, earn and pay dividends. The keeper serves both versions.
+- Manifest, web, SDK, CLI, MCP, indexer, keeper and docs moved to V1.6, with the LaunchpadToken bytecode of the deployed `LaunchpadTokenDeployer` for custom token addresses.
+- V1.6 live test tokens (V16USD, V16DIV, V16TAX) added to `HIDDEN_EXPLORE_TOKENS`.
+- Top Traders leaves out the contracts of both versions, and Analytics says that it counts the current contracts only.
+
+### Web, Tools & Docs
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.
+
+- **Analytics across contract versions:** volume, fees, launches and buybacks are counted over every OKPad contract set, each once, and stay counted after the site moves to newer contracts. When one set can't be read, `/analytics`, the leaderboard and the home page say so. The published history file keeps one history per contract set.
+
+- **Search over every token:** with more than 500 tokens, search on the home page and the Trade tab now also asks the server, so older tokens are found. It says when it is searching, when it failed and when there are more matches than it shows. The trade form stays on the chosen token when the list leaves it out.
 
 ## [1.8.0] - 2026-12-29
 
