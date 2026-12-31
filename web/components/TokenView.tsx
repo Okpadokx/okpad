@@ -195,21 +195,36 @@ export function TokenView({
   // OKPad's own market data is down: read holders and trades from X Layer in the browser instead.
   const needsChain = marketFailed && !market;
   useEffect(() => {
-    if (!needsChain || !latestToken.current) return;
+    if (!needsChain || !address) return;
     let cancelled = false;
-    void import("@/components/token/chainFallback")
-      .then(({ readMarketFromChain }) => readMarketFromChain(chainKey, latestToken.current as TokenRow))
-      .then((next) => {
+    let reading = false;
+    const read = async () => {
+      const row = latestToken.current;
+      if (reading || !row || row.address !== address) return;
+      reading = true;
+      try {
+        const { readMarketFromChain } = await import("@/components/token/chainFallback");
+        const next = await readMarketFromChain(chainKey, row);
         if (cancelled) return;
         setHolders(next.holders);
         setTape(next.tape);
         setPoints(next.points);
-      })
-      .catch(() => undefined);
+      } catch {
+        // Keep the last available data while the RPC is unavailable.
+      } finally {
+        reading = false;
+      }
+    };
+    void read();
+    // Limit extra RPC work while the market service is unavailable.
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void read();
+    }, 60_000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [chainKey, needsChain]);
+  }, [address, chainKey, needsChain]);
 
   const displayHolders = market && market.holders.length > 0
     ? market.holders
