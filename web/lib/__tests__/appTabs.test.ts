@@ -11,11 +11,13 @@ test("every tab has its own address and title, and the address opens the same ta
   assert.equal(tabHref("explore"), "/");
   assert.equal(new Set(APP_TABS.map(tabTitle)).size, APP_TABS.length);
   for (const bad of ["", "?tab=", "?tab=nope", "?ref=abc"]) assert.equal(tabFromSearch(bad), "explore");
+  assert.equal(tabFromSearch("?tab=claim"), "earn");
+  assert.equal(tabTitle("earn"), "Claim | OKPad");
 });
 
 test("switching tabs goes through the address, and the back button is followed", () => {
   // setTab may only be called by openTab and by the code that reads the address.
-  assert.equal(app.match(/\bsetTab\(/g)?.length, 3);
+  assert.equal(app.match(/\bsetTab\(/g)?.length, 4);
   assert.match(app, /history\.pushState\(null, "", tabHref\(next\)\)/);
   assert.match(app, /addEventListener\("popstate", follow\)/);
   assert.equal(app.match(/aria-current=\{tab ===/g)?.length, 3);

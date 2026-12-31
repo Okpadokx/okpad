@@ -2,6 +2,7 @@ import { ShieldIcon } from "@/components/BrandMark";
 import { TokenAvatar } from "@/components/TokenAvatar";
 import { pillAddr } from "@/lib/format";
 import { quoteFor, type LaunchForm } from "@/lib/launchForm";
+import { tryNormalizeTelegramLink, tryNormalizeWebsite, tryNormalizeXLink } from "@/lib/metadata";
 import { pairCode } from "@/lib/pairs";
 import { startingMcLabel } from "@/lib/prices";
 
@@ -15,7 +16,11 @@ export function feeTargetLabel(form: LaunchForm, account: string | null): string
 export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; account: string | null; usdPrices: Record<string, number> }) {
   const quote = quoteFor(form);
   const preset = quote.presets.find((item) => item.id === form.preset) ?? quote.presets[0]!;
-  const shownLinks = [form.twitter.trim() && "X", form.telegram.trim() && "Telegram", form.website.trim() && "Website"].filter(Boolean);
+  const shownLinks = [
+    tryNormalizeXLink(form.twitter) || "",
+    tryNormalizeTelegramLink(form.telegram) || "",
+    tryNormalizeWebsite(form.website) || "",
+  ].filter(Boolean);
   const rows = [
     ["Market cap", startingMcLabel(quote, preset.amount, usdPrices[quote.id] ?? 0)],
     ["Pair", pairCode(quote)],
@@ -34,7 +39,9 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
           </div>
         </div>
         {form.description ? <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-mute">{form.description}</p> : null}
-        {shownLinks.length > 0 ? <p className="mt-3 text-sm text-cobalt">{shownLinks.join(", ")}</p> : null}
+        {shownLinks.length > 0 ? (
+          <p className="mt-3 text-sm text-cobalt [overflow-wrap:anywhere]">{shownLinks.map((link) => link.replace(/^https:\/\//, "")).join(" · ")}</p>
+        ) : null}
         <dl className="mt-4 border-t border-white/[0.08] text-sm">
           {rows.map(([label, value]) => (
             <div key={label} className="flex items-baseline justify-between gap-3 border-b border-white/[0.08] py-2">
