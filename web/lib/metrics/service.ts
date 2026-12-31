@@ -358,7 +358,7 @@ export async function readOnChainProtocolState(
       feeRecipient: info.feeRecipient,
       pool: info.pool,
       quote,
-      quoteDecimals: Number(info.quoteDecimals || 18),
+      quoteDecimals: Number(info.quoteDecimals ?? 18),
       tokenIsToken0: Boolean(info.tokenIsToken0),
       extraTaxBps: Number(info.extraTaxBps || 0),
       createdAt: Number(info.createdAt || 0n),
