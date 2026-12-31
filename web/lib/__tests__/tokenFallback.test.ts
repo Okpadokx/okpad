@@ -41,5 +41,6 @@ test("strict swap history reports log failures and still accepts a successful em
 
 test("token view state is keyed by both chain and address", () => {
   const source = readFileSync(new URL("../../components/TokenView.tsx", import.meta.url), "utf8");
+  assert.match(source, /initialSnapshot=\{chainKey === "mainnet" \? props\.initialSnapshot : null\}/);
   assert.match(source, /<TokenViewContent key=\{chainKey \+ ":" \+ props\.rawAddress\.toLowerCase\(\)\}/);
 });
