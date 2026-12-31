@@ -9,8 +9,8 @@ const SENDS = /^(use)?(send(Raw|Unsigned|Sponsored)?Transactions?|sendCalls|send
 const RPC_SENDS = /^(eth_send|eth_sign|personal_sign|wallet_(send|grant|prepare|invoke))/i;
 /** Client libraries whose bare functions take a wallet client. */
 const RAW_MODULES = /^(viem\/(actions|experimental|account-abstraction|accounts|zksync|op-stack|wallet)|ethers|web3|@wagmi\/|wagmi)/;
-/** lib/wallet.ts connects and switches networks. It may ask for nothing else. */
-const CONNECT_METHODS = new Set(["eth_chainId", "eth_accounts", "eth_requestAccounts", "wallet_switchEthereumChain", "wallet_addEthereumChain"]);
+/** lib/wallet.ts may connect, switch networks, and read the pending nonce. */
+const CONNECT_METHODS = new Set(["eth_chainId", "eth_accounts", "eth_requestAccounts", "wallet_switchEthereumChain", "wallet_addEthereumChain", "eth_getTransactionCount"]);
 
 const inside = (file: string, path: string) => file.replaceAll("\\", "/").endsWith(path);
 
