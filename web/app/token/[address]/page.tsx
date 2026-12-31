@@ -36,9 +36,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
-async function loadTokenMeta(address: string): Promise<TokenMeta | null> {
-  const snapshot = (await withTimeout(lookUp(address), METADATA_TIMEOUT_MS))?.snapshot;
-  if (!snapshot?.token) return null;
+/** "absent" and "fake" are certain answers. Null means X Layer could not say in time. */
+async function loadTokenMeta(address: string): Promise<TokenMeta | "absent" | "fake" | null> {
+  const found = await withTimeout(lookUp(address), METADATA_TIMEOUT_MS);
+  const snapshot = found?.snapshot;
+  if (snapshot?.impersonation) return "fake";
+  if (!snapshot?.token) return found?.check === "unknown" ? "absent" : null;
   const token = tokenFromJson(snapshot.token);
   return {
     name: token.name?.trim() || token.symbol,
@@ -62,6 +65,20 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   const raw = getAddress(wanted);
   const url = `/token/${raw}`;
   const meta = await loadTokenMeta(raw);
+  // A shared link must never read "Trade this on OKPad" for something that can't be traded here.
+  if (meta === "absent") return { title: `Token not found | ${APP_NAME}` };
+  if (meta === "fake") {
+    const title = `Unofficial token | ${APP_NAME}`;
+    const description = `A token that pretends to be from ${APP_NAME}. It is hidden from lists and can't be traded here.`;
+    return {
+      title,
+      description,
+      alternates: { canonical: url },
+      robots: { index: false },
+      openGraph: { title, description, url, siteName: APP_NAME, type: "website" },
+      twitter: { card: "summary_large_image", title, description, site: APP_X_HANDLE },
+    };
+  }
 
   let title: string;
   let description: string;
