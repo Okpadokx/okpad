@@ -1,5 +1,5 @@
 "use client";
-import { isHiddenExploreToken } from "@/lib/config";
+import { isHiddenFromPublicLists, visibleExploreTokens } from "@/lib/config";
 import { filterModeratedTokens } from "@/lib/moderation";
 
 import { bufferedContractGas, launchContractGas } from "@/lib/gasBuffer";
@@ -63,7 +63,6 @@ import {
   aggregateExploreTokens,
   contractsReady,
   visibleExploreTape,
-  visibleExploreTokens,
 } from "@/lib/config";
 import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains";
 import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, parseTradeAmount,
@@ -195,7 +194,7 @@ export default function LaunchApp({
   const [feedOptions, setFeedOptions] = useState<FeedOptions>(DEFAULT_FEED);
   // Null until the factory's launch fee was read, so the page never shows an assumed one.
   const [launchFee, setLaunchFee] = useState<bigint | null>(boot?.launchFee ?? null);
-  const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
+  const [selected, setSelected] = useState<Address | null>(visibleExploreTokens(boot?.tokens ?? [])[0]?.address ?? null);
   /** Last known row of the selected token, for when the list leaves it out. */
   const [picked, setPicked] = useState<TokenRow | null>(null);
   const [status, setStatus] = useState("");
@@ -234,7 +233,7 @@ export default function LaunchApp({
         ]);
         tel = fallbackTel;
         const visibleFallback = filterModeratedTokens(
-          fallbackState.tokens.filter((t) => !isHiddenExploreToken(t.address)),
+          fallbackState.tokens.filter((t) => !isHiddenFromPublicLists(t)),
           modRes.hidden ?? [],
         );
         const priced = await attachUsdPrices(chainKey, visibleFallback);
@@ -249,7 +248,10 @@ export default function LaunchApp({
       setQuoteUsdPrices((prev) => mergeUsdPrices(prev, nextQuoteUsdPrices));
       setReady(true);
       if (tel.rpcOk) setLaunchFee(state.launchFee);
-      if (!selected && state.tokens[0]) setSelected(state.tokens[0].address);
+      if (!selected) {
+        const first = visibleExploreTokens(state.tokens)[0];
+        if (first) setSelected(first.address);
+      }
 
       void Promise.all([
         readBurnTape(chainKey).catch(() => []),
