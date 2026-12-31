@@ -4,6 +4,7 @@ import { erc20Abi, holderDividendFactoryAbi, holderDividendPoolAbi, lpLockerAbi,
 import { viemChainFor, type ChainKey } from "./chains";
 import { NONFUNGIBLE_POSITION_MANAGER_ADDRESS, ZERO_ADDRESS } from "./config";
 import { creatorShareOf, dividendPoolFor } from "./earnings";
+import { dividendWalletAmounts } from "./dividendClaims";
 import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { quoteByAddress } from "./quotes";
@@ -76,7 +77,7 @@ export type DividendRow = {
   decimals: number;
   /** What the wallet can claim now. pendingRewards() already includes payouts that could not be delivered. */
   amount: bigint;
-  balance: bigint;
+  balance: bigint | null;
 };
 
 export type DividendPoolSummary = {
@@ -141,11 +142,9 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
     const quote = native ? undefined : (quoteByAddress(asset) ?? quoteByAddress(token.quote));
     const meta = { symbol: native ? "OKB" : (quote?.symbol ?? token.quoteSymbol), decimals: native ? 18 : (quote?.decimals ?? token.quoteDecimals) };
     summaries.push({ token, pool, ...meta, paid: typeof paid === "bigint" ? paid : null, claimable: typeof amount === "bigint" ? amount : null });
-    if (typeof paid !== "bigint" || typeof amount !== "bigint" || typeof balance !== "bigint") {
-      failed = true;
-      return;
-    }
-    if (amount > 0n || balance > 0n) rows.push({ token, pool, ...meta, amount, balance });
+    if (typeof paid !== "bigint" || typeof amount !== "bigint" || typeof balance !== "bigint") failed = true;
+    const walletAmounts = dividendWalletAmounts(amount, balance);
+    if (walletAmounts) rows.push({ token, pool, ...meta, ...walletAmounts });
   });
   rows.sort((a, b) => Number(b.amount > 0n) - Number(a.amount > 0n));
   return { rows, pools: summaries, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
