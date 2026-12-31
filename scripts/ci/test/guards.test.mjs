@@ -221,6 +221,22 @@ test("keeper state: entries that would mislead the bot are dropped", () => {
   assert.throws(() => cleanState({ ...good(), chainId: 1 }));
 });
 
+test("keeper state: a saved pending transaction is kept through cleanup", () => {
+  const s = good();
+  s.pendingTx = { hash: "0x" + "ab".repeat(32), nonce: "7", label: "batchClaimFor", raw: "0x02f86c" };
+  const { state, dropped } = cleanState(s);
+  assert.deepEqual(dropped, []);
+  assert.deepEqual(state.pendingTx, s.pendingTx);
+});
+
+test("keeper state: a malformed pending transaction is dropped", () => {
+  const s = good();
+  s.pendingTx = { hash: "not-a-hash", nonce: "7", label: "batchClaimFor" };
+  const { state, dropped } = cleanState(s);
+  assert.deepEqual(dropped, ["pendingTx"]);
+  assert.equal(state.pendingTx, undefined);
+});
+
 test("keeper state: a forged start block cannot hide a token's holders", () => {
   const s = good();
   s.holders[addr("c")] = { ...cursor, deploymentBlock: "999999999999", balances: {}, seen: {} };

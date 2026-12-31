@@ -83,6 +83,7 @@ class Chain {
         return hash;
       }
       case "eth_getTransactionReceipt": return this.receipts.has(params[0]) ? { transactionHash: params[0], status: "0x1", blockNumber: "0x1", gasUsed: "0x1" } : null;
+      case "eth_getTransactionByHash": return this.receipts.has(params[0]) || this.waiting.includes(params[0]) ? { hash: params[0] } : null;
       case "eth_call": return this.call(params[0].data);
       default: throw new Error("unsupported " + method);
     }
@@ -235,6 +236,64 @@ test("wrong holder balances are read again from the chain instead of stopping pa
   const healed = await k.run();
   assert.equal(healed.tokens[0]!.balanceMismatches, 0);
   assert.ok(healed.tokens[0]!.outcomes.some((o) => o.label.startsWith("batchClaimFor") && o.status === "confirmed"));
+});
+
+test("a saved hash that was never broadcast is rebroadcast as the same payment", async () => {
+  const chain = new Chain();
+  chain.owed = 10n ** 15n;
+  const k = setup(chain);
+  const account = privateKeyToAccount(KEY);
+  const raw = await account.signTransaction({
+    chainId: 196,
+    type: "legacy",
+    to: POOL,
+    data: "0x",
+    nonce: 5,
+    gas: 100_000n,
+    gasPrice: 20_000_000n,
+    value: 0n,
+  });
+  const hash = keccak256(raw);
+  writeFileSync(k.statePath, JSON.stringify({
+    version: 1,
+    chainId: 196,
+    factory: FACTORY,
+    holders: {},
+    pendingTx: { hash, nonce: "5", label: "batchClaimFor", raw },
+    lastRunAt: null,
+    runs: 1,
+  }));
+  const sent: string[] = [];
+  const handle = chain.handle.bind(chain);
+  chain.handle = async (method, params) => {
+    if (method === "eth_sendRawTransaction") sent.push(params[0]);
+    return handle(method, params);
+  };
+  const report = await k.run();
+  assert.equal(sent[0], raw, "the saved bytes must be sent again");
+  assert.ok(sent.every((item) => item === raw || parseTransaction(item as Hex).nonce !== 5), "nonce 5 must not be signed again");
+  assert.equal(loadState(k.statePath, 196, FACTORY).pendingTx ?? null, null);
+  assert.equal(reportHasFailure(report), false);
+});
+
+test("a hash with no raw bytes that was never broadcast does not stall later sends", async () => {
+  const chain = new Chain();
+  chain.treasury = 10n ** 16n;
+  const k = setup(chain);
+  writeFileSync(k.statePath, JSON.stringify({
+    version: 1,
+    chainId: 196,
+    factory: FACTORY,
+    holders: {},
+    pendingTx: { hash: "0x" + "ab".repeat(32), nonce: "5", label: "claimTreasuryFees" },
+    lastRunAt: null,
+    runs: 1,
+  }));
+  const report = await k.run();
+  assert.equal(report.aborted, undefined);
+  assert.ok(!report.warnings.some((w) => /still pending/.test(w)), report.warnings.join(" | "));
+  assert.ok(chain.receipts.size >= 1, "later sends must go out after the missing hash is cleared");
+  assert.equal(loadState(k.statePath, 196, FACTORY).pendingTx ?? null, null);
 });
 
 test("a damaged state file is set aside and rebuilt from the chain", async () => {

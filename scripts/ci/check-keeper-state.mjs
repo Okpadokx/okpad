@@ -74,7 +74,30 @@ export function cleanState(state, now = Date.now()) {
     const n = state.alerts?.consecutiveFailures;
     clean.alerts = { consecutiveFailures: Number.isSafeInteger(n) && n >= 0 ? n : 0, active };
   }
+  if (state.pendingTx !== undefined) {
+    const pending = pendingTxOk(state.pendingTx);
+    if (pending === undefined) dropped.push("pendingTx");
+    else clean.pendingTx = pending;
+  }
   return { state: clean, dropped };
+}
+
+const RAW = /^0x[0-9a-fA-F]{2,200000}$/;
+const LABEL = /^[\x20-\x7e]{1,200}$/;
+
+/** Keep a saved hash the keeper still needs. Drop a malformed record so it cannot stall every later run. */
+function pendingTxOk(value) {
+  if (value === null) return null;
+  if (!isObject(value)) return undefined;
+  if (typeof value.hash !== "string" || !HASH.test(value.hash)) return undefined;
+  if (typeof value.nonce !== "string" || !DECIMAL.test(value.nonce)) return undefined;
+  if (typeof value.label !== "string" || !LABEL.test(value.label)) return undefined;
+  const pending = { hash: value.hash, nonce: value.nonce, label: value.label };
+  if (value.raw !== undefined) {
+    if (typeof value.raw !== "string" || !RAW.test(value.raw)) return undefined;
+    pending.raw = value.raw;
+  }
+  return pending;
 }
 
 export function cleanDirectory(dir, now = Date.now()) {

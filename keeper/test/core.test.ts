@@ -208,10 +208,17 @@ test("native min payout rises to the gas cost of one payment", () => {
   assert.equal(minPayoutCoveringGas(5n, gasPrice, false), 5n);
 });
 
+test("native min payout covers the 100000 gas a holder push can forward plus call overhead", () => {
+  const gasPrice = 20_000_000n;
+  const floor = minPayoutCoveringGas(1n, gasPrice, true);
+  assert.equal(floor, (60_000n + 100_000n) * gasPrice);
+  assert.ok(floor > 92_000n * gasPrice);
+});
+
 test("payout cost model for 100 holders", () => {
   const c = payoutCostWei(100, 100, true, 20_000_001n);
   assert.equal(c.txs, 1);
-  assert.equal(c.gas, 3_260_000n);
+  assert.equal(c.gas, 10_060_000n);
   assert.equal(payoutCostWei(250, 100, true, 1n).txs, 3);
 });
 

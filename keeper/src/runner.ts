@@ -13,7 +13,7 @@
  *
  * Pending transactions halt further sends for the rest of the run (no nonce collision) and are NOT failures.
  */
-import { formatEther, getAddress, type Address } from "viem";
+import { formatEther, getAddress, keccak256, type Address, type Hex } from "viem";
 import { factoryAbi, feeRouterAbi, lpLockerAbi, TRANSFER_TOPIC, v3PoolOracleAbi } from "./abis.js";
 import type { DividendAdapter, PlannedCall, RewardAsset } from "./adapters.js";
 import { encodeCall, readContract } from "./chain.js";
@@ -51,6 +51,7 @@ import {
   saveState,
   type FailedPayoutScanState,
   type KeeperState,
+  type PendingTxState,
 } from "./state.js";
 import {
   loadThresholds,
@@ -163,6 +164,49 @@ function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Reconcile a transaction saved before broadcast.
+ * Rebroadcast the same signed bytes when they are stored. Clear a hash that was never sent and cannot be found.
+ * Never sign a second payment while the saved hash can still land.
+ */
+async function recoverPendingTx(
+  rpc: RpcClient,
+  pending: PendingTxState,
+  keeper: Address | null,
+  txTimeoutMs: number,
+): Promise<"confirmed" | "cleared" | "pending"> {
+  const receipt = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
+  if (receipt) return "confirmed";
+
+  const raw = pending.raw && /^0x[0-9a-fA-F]+$/.test(pending.raw) && keccak256(pending.raw as Hex).toLowerCase() === pending.hash.toLowerCase()
+    ? (pending.raw as Hex)
+    : null;
+  if (raw) {
+    await rpc.sendRawTransaction(raw).catch(() => undefined);
+    const until = Date.now() + Math.min(txTimeoutMs, 60_000);
+    while (Date.now() < until) {
+      const mined = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
+      if (mined) return "confirmed";
+      await new Promise((r) => setTimeout(r, Math.min(2_000, txTimeoutMs)));
+    }
+    const late = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
+    return late ? "confirmed" : "pending";
+  }
+
+  const seen = await rpc.getTransaction(pending.hash).catch(() => null);
+  if (seen) return "pending";
+  if (!keeper) return "pending";
+  const savedNonce = BigInt(pending.nonce);
+  const [latest, sent] = await Promise.all([
+    rpc.getTransactionCount(keeper, "latest"),
+    rpc.getTransactionCount(keeper, "pending"),
+  ]).catch(() => [null, null] as const);
+  if (latest === null || sent === null) return "pending";
+  // The nonce is still unused and the node has no record of the hash, so the signed bytes never left this process.
+  if (latest <= savedNonce && sent <= savedNonce) return "cleared";
+  return "pending";
+}
+
 export async function runOnce(deps: RunDeps): Promise<RunReport> {
   const { rpc, config, adapter, executor } = deps;
   const log = deps.log ?? (() => {});
@@ -251,20 +295,24 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     if (deps.persistState !== false) saveState(config.statePath, state);
   };
 
-  executor.setOnPrepared?.(({ hash, nonce, label }) => {
-    state.pendingTx = { hash, nonce: nonce.toString(), label };
+  executor.setOnPrepared?.(({ hash, nonce, label, raw }) => {
+    state.pendingTx = { hash, nonce: nonce.toString(), label, raw };
     checkpoint();
   });
 
   let pendingTxHash: string | null = null;
   if (!config.dryRun && state.pendingTx?.hash) {
-    const receipt = await rpc.getTransactionReceipt(state.pendingTx.hash).catch(() => null);
-    if (!receipt) {
-      pendingTxHash = state.pendingTx.hash;
-      warnings.push(`saved transaction ${state.pendingTx.hash} is still pending; not sending a replacement`);
-    } else {
+    const recovered = await recoverPendingTx(rpc, state.pendingTx, keeper, config.txTimeoutMs);
+    if (recovered === "cleared") {
+      warnings.push(`saved transaction ${state.pendingTx.hash} was never broadcast and was not found; clearing it`);
       state.pendingTx = null;
       checkpoint();
+    } else if (recovered === "confirmed") {
+      state.pendingTx = null;
+      checkpoint();
+    } else {
+      pendingTxHash = state.pendingTx.hash;
+      warnings.push(`saved transaction ${state.pendingTx.hash} is still pending; not sending a replacement`);
     }
   }
   if (!config.dryRun && keeper) {

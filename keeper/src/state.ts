@@ -29,6 +29,8 @@ export interface PendingTxState {
   hash: string;
   nonce: string;
   label: string;
+  /** Signed transaction bytes. A later run rebroadcasts these instead of signing a second payment. */
+  raw?: string;
 }
 
 export interface KeeperState {
