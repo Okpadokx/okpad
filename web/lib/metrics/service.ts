@@ -209,6 +209,8 @@ export async function readOnChainProtocolState(
       { target: feeRouter, callData: encodeFunctionData({ abi: metricsFeeRouterAbi, functionName: "TREASURY_BPS" }) },
       { target: feeRouter, callData: encodeFunctionData({ abi: metricsFeeRouterAbi, functionName: "BUYBACK_BPS" }) },
       { target: feeRouter, callData: encodeFunctionData({ abi: metricsFeeRouterAbi, functionName: "POOL_FEE" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: metricsFeeRouterAbi, functionName: "totalTreasuryFeesAccrued" }) },
+      { target: feeRouter, callData: encodeFunctionData({ abi: metricsFeeRouterAbi, functionName: "totalCreatorFeesAccrued" }) },
     ]),
   ]);
 
@@ -241,6 +243,8 @@ export async function readOnChainProtocolState(
   const buybackBps = Number(decodeRow<bigint>(header[12], metricsFeeRouterAbi, "BUYBACK_BPS") ?? BigInt(BUYBACK_BPS));
   const poolFeeRaw = Number(decodeRow<number>(header[13], metricsFeeRouterAbi, "POOL_FEE") ?? POOL_FEE);
   const feeBps = Math.round(poolFeeRaw / 100); // 10_000 (1.00%) -> 100 bps
+  const totalTreasuryFeesAccrued = decodeRow<bigint>(header[14], metricsFeeRouterAbi, "totalTreasuryFeesAccrued") ?? undefined;
+  const totalCreatorFeesAccrued = decodeRow<bigint>(header[15], metricsFeeRouterAbi, "totalCreatorFeesAccrued") ?? undefined;
 
   // Batch tokenAt + allowedQuotes
   const listCalls: Array<{ target: Address; callData: `0x${string}` }> = [];
@@ -465,6 +469,8 @@ export async function readOnChainProtocolState(
     pendingBuybackByQuote,
     totalOkbSpentOnBuybacks,
     totalMainTokenBurned,
+    totalTreasuryFeesAccrued,
+    totalCreatorFeesAccrued,
     feeBps,
     creatorBps,
     treasuryBps,
@@ -928,6 +934,7 @@ export async function buildLiveMetrics(
         treasuryBps: TREASURY_BPS,
         buybackBps: BUYBACK_BPS,
       },
+      proof: { versions: [] },
       coverage: {
         complete: true,
         fromBlock: DEPLOY_BLOCK.toString(),
@@ -969,7 +976,7 @@ export async function buildLiveMetrics(
   ]);
   const parts = ALL_SUITES.map((_, index) => {
     const [state, events] = [states[index], logs[index]];
-    return state && events ? { state, events } : null;
+    return state && events ? { state, events, suite: ALL_SUITES[index] } : null;
   });
   const [first, ...others] = parts.filter((part) => part !== null);
   if (!first) throw failures[0];

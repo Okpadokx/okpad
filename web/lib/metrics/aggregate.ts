@@ -1,5 +1,6 @@
 import { formatUnits } from "viem";
 import { isHiddenExploreToken, ZERO_ADDRESS } from "../config.ts";
+import { quoteByAddress } from "../quotes.ts";
 import type {
   AssetMetricsRow,
   BuybackMetrics,
@@ -12,6 +13,10 @@ import type {
   MetricsPart,
   MetricsResponse,
   MetricsSummary,
+  ProofQuoteAmount,
+  ProofReport,
+  ProofTx,
+  ProofVersion,
   QuoteMeta,
 } from "./types.ts";
 
@@ -316,7 +321,7 @@ function computePublicBuybackReserves(args: {
 
 export function computeMetricsResponse(input: MetricsComputeInput): MetricsResponse {
   const { state, usdPricesByAddress, nowMs, includeHiddenTokens = false } = input;
-  const parts: MetricsPart[] = [{ state, events: input.events }, ...(input.others ?? [])];
+  const parts: MetricsPart[] = [{ state, events: input.events, suite: input.suite }, ...(input.others ?? [])];
   const states = parts.map((part) => part.state);
   const isExcludedToken = (addr: string) => !includeHiddenTokens && isHiddenExploreToken(addr);
   const wokbLower = state.wokb.toLowerCase();
@@ -731,5 +736,103 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       buybackBps: state.buybackBps,
     },
     coverage: buildCoverage(parts, input.missingContracts ?? []),
+    proof: buildProof(parts, isExcludedToken, dividendPoolByToken),
   };
+}
+
+function proofVersionName(part: MetricsPart): string {
+  if (!part.suite) return "Contracts";
+  return part.suite.legacy ? part.suite.label : "V1.6";
+}
+
+function addQuote(
+  map: Map<string, { symbol: string; address: string; raw: bigint; decimals: number }>,
+  symbol: string,
+  address: string,
+  amount: bigint,
+  decimals: number,
+) {
+  if (amount <= 0n) return;
+  const key = address.toLowerCase();
+  const prev = map.get(key);
+  map.set(key, { symbol, address, raw: (prev?.raw ?? 0n) + amount, decimals });
+}
+
+function quoteRows(map: Map<string, { symbol: string; address: string; raw: bigint; decimals: number }>): ProofQuoteAmount[] {
+  return [...map.values()].map((row) => ({
+    symbol: row.symbol,
+    address: row.address,
+    amount: formatUnitsTrimmed(row.raw, row.decimals),
+  }));
+}
+
+/** Figures for /proof, taken from the same contract reads and logs as the rest of the metrics response. */
+export function buildProof(
+  parts: readonly MetricsPart[],
+  isExcludedToken: (token: string) => boolean,
+  dividendPoolByToken: Map<string, string>,
+): ProofReport {
+  const versions: ProofVersion[] = parts.map((part) => {
+    const wokb = part.state.wokb.toLowerCase();
+    let treasuryOkb = 0n;
+    let creatorOkb = 0n;
+    const treasuryQuote = new Map<string, { symbol: string; address: string; raw: bigint; decimals: number }>();
+    const creatorQuote = new Map<string, { symbol: string; address: string; raw: bigint; decimals: number }>();
+
+    for (const ev of part.events.feeRouted) {
+      if (isExcludedToken(ev.token)) continue;
+      const holder = dividendPoolByToken.get(ev.token.toLowerCase()) === ev.feeRecipient.toLowerCase();
+      if (ev.kind === "okb") {
+        treasuryOkb += ev.treasuryShare;
+        if (!holder) creatorOkb += ev.creatorShare;
+      } else {
+        const quote = quoteByAddress(ev.quote);
+        if (!quote) continue;
+        addQuote(treasuryQuote, quote.symbol, quote.address, ev.treasuryShare, quote.decimals);
+        if (!holder) addQuote(creatorQuote, quote.symbol, quote.address, ev.creatorShare, quote.decimals);
+      }
+    }
+
+    const burns: ProofTx[] = [];
+    for (const ev of part.events.buybacks) {
+      burns.push({
+        txHash: ev.txHash,
+        amount: formatUnitsTrimmed(ev.tokensBurned, part.state.mainTokenDecimals || 18),
+        blockNumber: ev.blockNumber.toString(),
+      });
+    }
+
+    let holderPayoutOkb = 0n;
+    const holderPayouts: ProofTx[] = [];
+    for (const ev of part.events.dividendEvents) {
+      if (ev.kind !== "claimed" || isExcludedToken(ev.launchToken)) continue;
+      const asset = ev.rewardAsset.toLowerCase();
+      if (asset !== wokb && asset !== ZERO_ADDRESS) continue;
+      holderPayoutOkb += ev.amount;
+      holderPayouts.push({
+        txHash: ev.txHash,
+        amount: formatUnitsTrimmed(ev.amount, 18),
+        blockNumber: ev.blockNumber.toString(),
+      });
+    }
+
+    const main = part.state.mainToken;
+    return {
+      version: proofVersionName(part),
+      factory: part.suite?.factory ?? "",
+      feeRouter: part.suite?.feeRouter ?? "",
+      buybackOkb: formatUnitsTrimmed(part.state.totalOkbSpentOnBuybacks, 18),
+      tokensBurned: formatUnitsTrimmed(part.state.totalMainTokenBurned, part.state.mainTokenDecimals || 18),
+      mainToken: main && main.toLowerCase() !== ZERO_ADDRESS ? main : null,
+      mainTokenDecimals: part.state.mainTokenDecimals || 18,
+      burns,
+      holderPayoutOkb: formatUnitsTrimmed(holderPayoutOkb, 18),
+      holderPayouts,
+      treasuryOkb: formatUnitsTrimmed(part.state.totalTreasuryFeesAccrued ?? treasuryOkb, 18),
+      creatorOkb: formatUnitsTrimmed(part.state.totalCreatorFeesAccrued ?? creatorOkb, 18),
+      treasuryQuote: quoteRows(treasuryQuote),
+      creatorQuote: quoteRows(creatorQuote),
+    };
+  });
+  return { versions };
 }
