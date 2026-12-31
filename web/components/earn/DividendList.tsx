@@ -59,7 +59,7 @@ export function DividendList({
         setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: claims.length }) });
         await claimWalletDividends({
           chainKey, walletClient, account, pool: row.pool,
-          onConfirm: (detail) => setNote({ tone: "info", message: `Confirm the ${row.token.symbol} claim in your wallet (${completed + 1} of ${claims.length}).`, detail }),
+          onConfirm: (detail) => setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: claims.length }), detail }),
         });
         completed++;
       }
@@ -86,7 +86,7 @@ export function DividendList({
         <T k="earn_DividendList.overview" />
         {usd !== null && usd > 0 ? ` ${t("earn_DividendList.availableToClaim", { v0: formatUsdVolume(usd) })}` : ""}
       </p>
-      {!data ? <p className="mt-3 text-sm text-ink">Checking holder rewards…</p> :
+      {!data ? <p className="mt-3 text-sm text-ink">{t("earn_DividendList.checkingTheTokensYouHold")}</p> :
         !data.pools?.length ? <p className="mt-3 text-sm text-ink">{data.failed ? t("earn_DividendList.rewardsUnavailable") : t("earn_DividendList.noHolderRewards")}</p> : (
           <ul className="mt-3 divide-y divide-white/[0.06] border-t border-line">
             {data.pools.map((pool) => {
@@ -97,11 +97,11 @@ export function DividendList({
                   <dl className="grid grid-cols-2 gap-x-5 gap-y-1 text-right text-sm">
                     <div>
                       <dt className="text-[13px] text-mute"><T k="earn_DividendList.paidToHolders" /></dt>
-                      <dd className="tabular font-semibold text-ink">{pool.paid === null ? t("earn_DividendList.unknown") : `${formatQuote(pool.paid, pool.decimals)} ${pool.symbol}`}</dd>
+                      <dd className="tabular font-semibold text-ink">{pool.paid === null ? tx("Unknown") : `${formatQuote(pool.paid, pool.decimals)} ${pool.symbol}`}</dd>
                     </div>
                     <div>
                       <dt className="text-[13px] text-mute"><T k="earn_DividendList.yourClaimableRewards" /></dt>
-                      <dd className="tabular font-semibold text-ink">{pool.claimable === null ? t("earn_DividendList.unknown") : `${formatQuote(pool.claimable, pool.decimals)} ${pool.symbol}`}</dd>
+                      <dd className="tabular font-semibold text-ink">{pool.claimable === null ? tx("Unknown") : `${formatQuote(pool.claimable, pool.decimals)} ${pool.symbol}`}</dd>
                     </div>
                   </dl>
                 </li>
@@ -109,7 +109,7 @@ export function DividendList({
             })}
           </ul>
         )}
-      {data?.failed && data.pools?.length ? <p className="mt-2 text-[13px] text-sell">Some rewards could not be read, so totals may be incomplete.</p> : null}
+      {data?.failed && data.pools?.length ? <p className="mt-2 text-[13px] text-sell">{t("earn_DividendList.incompleteRewards")}</p> : null}
       <ActionFeedback note={note} testId="dividends-feedback" />
     </section>
   );
