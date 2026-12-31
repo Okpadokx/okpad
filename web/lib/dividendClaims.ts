@@ -29,3 +29,13 @@ export function singleDividendClaim(key: string, run: () => Promise<void>): Prom
   inFlightClaims.set(normalized, task);
   return task;
 }
+
+/** Ignore results from a wallet or network that is no longer selected. */
+export function matchesDividendScope(
+  result: { account?: string; chainKey?: string; rows: readonly unknown[]; pools?: readonly unknown[] },
+  account: string | null,
+  chainKey: string,
+): boolean {
+  if (!result.account && !result.chainKey) return result.rows.length === 0 && !result.pools?.length;
+  return Boolean(account && result.account?.toLowerCase() === account.toLowerCase() && result.chainKey === chainKey);
+}
