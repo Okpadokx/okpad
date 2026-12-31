@@ -12,7 +12,7 @@ All notable changes to OKPad are documented in this file.
 - Top Traders leaves out the contracts of both versions, and Analytics says that it counts the current contracts only.
 
 ### Web, Tools & Docs
-- **Wallet login after connect:** the sign-in chooser opens first. After a wallet is picked, the site connects it and switches it to X Layer 196 before Privy asks for the sign-in signature. A wallet that never answers times out with a message, and email, passkey and X stay available. The page policy also allows Privy's sign-in worker and frames.
+- **Wallet login after connect:** the sign-in chooser opens first. After a wallet is picked, the site connects it and switches it to X Layer 196 before Privy asks for the sign-in signature. A wallet that never answers times out with a message, and that request is not sent again while the first one is still open. Email, passkey and X stay available. The page policy also allows Privy's sign-in worker and frames.
 - **MetaMask without X Layer:** connecting asks the wallet to add X Layer 196 (`https://rpc.xlayer.tech`, OKB, `https://www.oklink.com/xlayer`) and switch to it. A wallet that stays on another network shows a Switch to X Layer button.
 
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.

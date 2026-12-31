@@ -102,10 +102,44 @@ test("a wallet that never answers times out with a clear message", async () => {
     },
   });
   const pending = wallet.request({ method: "eth_requestAccounts" });
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  await assert.rejects(pending, /timed out/);
   assert.equal(message, "The wallet didn't respond. Unlock it and try again, or sign in with email, a passkey, or X.");
+  // The timed-out request is not forwarded, so the wallet is not asked a second time.
+  assert.deepEqual(
+    wallet.calls.map((call) => call.method),
+    ["eth_accounts"],
+  );
   stop();
-  void pending;
+});
+
+test("a late wallet answer can finish login without a second connect request", async () => {
+  let release: ((accounts: string[]) => void) | null = null;
+  const calls: Call[] = [];
+  let chain = "0xc4";
+  const wallet = {
+    calls,
+    request: async ({ method, params }: Call) => {
+      calls.push({ method, params });
+      if (method === "eth_accounts") {
+        return new Promise<string[]>((resolve) => {
+          release = resolve;
+        });
+      }
+      if (method === "eth_requestAccounts") return ["0x1111111111111111111111111111111111111111"];
+      if (method === "eth_chainId") return chain;
+      throw new Error("unexpected " + method);
+    },
+  };
+  installWindow(wallet);
+  const { watchSelectedInjectedWallet } = await import("../wallet.ts?late" as string);
+  const stop = watchSelectedInjectedWallet({ timeoutMs: 40, onTimeout() {} });
+  await assert.rejects(wallet.request({ method: "eth_requestAccounts" }), /timed out/);
+  assert.equal(wallet.calls.filter((call) => call.method === "eth_accounts").length, 1);
+  const retry = wallet.request({ method: "eth_requestAccounts" });
+  release?.(["0x1111111111111111111111111111111111111111"]);
+  assert.deepEqual(await retry, ["0x1111111111111111111111111111111111111111"]);
+  assert.equal(wallet.calls.filter((call) => call.method === "eth_accounts").length, 1);
+  stop();
 });
 
 test("picking MetaMask still adds X Layer and switches to it", async () => {
