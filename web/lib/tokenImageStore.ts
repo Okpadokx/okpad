@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { del, get, head, put } from "@vercel/blob";
+import { BlobNotFoundError, del, get, head, put } from "@vercel/blob";
+import sharp from "sharp";
 import {
   TOKEN_IMAGE_MAX_BYTES,
   TOKEN_IMAGE_MISSING_TOKEN,
@@ -9,6 +10,13 @@ import {
   tokenImagePath,
   type TokenImageType,
 } from "./tokenImage.ts";
+
+/** Same pixel cap as artwork uploads. */
+export const TOKEN_IMAGE_MAX_PIXELS = 40_000_000;
+const STORED_MAX_SIDE = 512;
+const STORED_MAX_BYTES = 300 * 1024;
+const MAX_GIF_FRAMES = 300;
+const PROCESS_SECONDS = 10;
 
 /**
  * Public token images live in their own Blob store. The private moderation store
@@ -78,6 +86,16 @@ export function memoryTokenImageStore(origin = "https://example.public.blob.verc
   };
 }
 
+/** True for the Vercel Blob miss. The SDK message is "The requested blob does not exist", and error.name stays "Error". */
+export function isMissingBlob(err: unknown): boolean {
+  if (err instanceof BlobNotFoundError) return true;
+  if (!err || typeof err !== "object") return false;
+  const name = "name" in err ? String((err as { name?: unknown }).name ?? "") : "";
+  const ctor = "constructor" in err && (err as { constructor?: { name?: string } }).constructor?.name;
+  const message = err instanceof Error ? err.message : "";
+  return name === "BlobNotFoundError" || ctor === "BlobNotFoundError" || /does not exist/i.test(message);
+}
+
 function blobStore(token: string): TokenImageStore {
   return {
     async head(pathname) {
@@ -85,7 +103,7 @@ function blobStore(token: string): TokenImageStore {
         const info = await head(pathname, { token });
         return { url: info.url, size: info.size, contentType: info.contentType || "application/octet-stream" };
       } catch (err) {
-        if (err instanceof Error && /not found/i.test(err.name + " " + err.message)) return null;
+        if (isMissingBlob(err)) return null;
         throw err;
       }
     },
@@ -139,6 +157,60 @@ export function inspectTokenImageBytes(bytes: Uint8Array, expectedPath?: string)
 }
 
 /**
+ * Decodes the upload, rejects pictures over 40 megapixels, and re-encodes them.
+ * Animated GIFs stay GIF. Everything else becomes a small WebP.
+ */
+export async function processTokenImage(bytes: Uint8Array): Promise<{ data: Buffer; type: TokenImageType }> {
+  inspectTokenImageBytes(bytes);
+  const sniffed = sniffTokenImageType(bytes)!;
+  let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
+  try {
+    meta = await sharp(bytes, { limitInputPixels: TOKEN_IMAGE_MAX_PIXELS, animated: sniffed === "image/gif" }).metadata();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (/pixel/i.test(message)) throw new TokenImageError("That image is too large. Use a smaller picture.", 413);
+    throw new TokenImageError("That image couldn't be read. Try a different file.", 415);
+  }
+  const expected = sniffed.split("/")[1];
+  if (meta.format !== expected) throw new TokenImageError("That image couldn't be read. Try a different file.", 415);
+  const pixels = (meta.width ?? 0) * (meta.height ?? 0) * (meta.pages ?? 1);
+  if (pixels > TOKEN_IMAGE_MAX_PIXELS) throw new TokenImageError("That image is too large. Use a smaller picture.", 413);
+  if ((meta.pages ?? 1) > MAX_GIF_FRAMES) throw new TokenImageError("That GIF has too many frames. Use a shorter GIF.", 413);
+
+  try {
+    if (sniffed === "image/gif" && (meta.pages ?? 1) > 1) {
+      const data = await sharp(bytes, { limitInputPixels: TOKEN_IMAGE_MAX_PIXELS, animated: true })
+        .resize(STORED_MAX_SIDE, STORED_MAX_SIDE, { fit: "inside", withoutEnlargement: true })
+        .gif()
+        .timeout({ seconds: PROCESS_SECONDS })
+        .toBuffer();
+      if (data.length > TOKEN_IMAGE_MAX_BYTES) throw new TokenImageError("That GIF is too large. Use a smaller GIF.", 413);
+      return { data, type: "image/gif" };
+    }
+    let quality = 82;
+    let data = await encodeWebp(bytes, quality);
+    while (data.length > STORED_MAX_BYTES && quality > 50) {
+      quality -= 12;
+      data = await encodeWebp(bytes, quality);
+    }
+    if (data.length > STORED_MAX_BYTES) throw new TokenImageError("That image couldn't be compressed enough. Try a simpler image.", 413);
+    return { data, type: "image/webp" };
+  } catch (err) {
+    if (err instanceof TokenImageError) throw err;
+    throw new TokenImageError("That image couldn't be read. Try a different file.", 415);
+  }
+}
+
+async function encodeWebp(bytes: Uint8Array, quality: number): Promise<Buffer> {
+  return sharp(bytes, { limitInputPixels: TOKEN_IMAGE_MAX_PIXELS })
+    .rotate()
+    .resize(STORED_MAX_SIDE, STORED_MAX_SIDE, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality })
+    .timeout({ seconds: PROCESS_SECONDS })
+    .toBuffer();
+}
+
+/**
  * Reads a stored image, checks the bytes, and returns the public https URL.
  * A file that fails the check is removed so a bad upload cannot stay public.
  */
@@ -165,14 +237,15 @@ export async function verifyStoredTokenImageUrl(store: TokenImageStore, rawUrl: 
 
 /** Stores bytes at the content-hash path. The same image keeps the same URL and is never overwritten. */
 export async function saveTokenImage(store: TokenImageStore, bytes: Uint8Array): Promise<{ url: string; hash: string; type: TokenImageType; existed: boolean }> {
-  const inspected = inspectTokenImageBytes(bytes);
+  const processed = await processTokenImage(bytes);
+  const inspected = inspectTokenImageBytes(processed.data);
   const existing = await store.head(inspected.pathname);
   if (existing) {
     const verified = await verifyStoredTokenImage(store, inspected.pathname);
     return { ...verified, existed: true };
   }
   try {
-    const saved = await store.put(inspected.pathname, bytes, inspected.type);
+    const saved = await store.put(inspected.pathname, processed.data, inspected.type);
     return { url: saved.url, hash: inspected.hash, type: inspected.type, existed: false };
   } catch (err) {
     const raced = await store.head(inspected.pathname);
