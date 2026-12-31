@@ -148,6 +148,44 @@ function revertData(err: unknown): Hex | null {
   return null;
 }
 
+/** A check that never reached the contract. The send is stopped, and the user can try again. */
+export const PREFLIGHT_UNREAD =
+  "Couldn't check this with X Layer, so nothing was sent. Try again in a moment.";
+
+export class PreflightUnreadError extends Error {
+  override name = "PreflightUnreadError";
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : PREFLIGHT_UNREAD);
+    this.cause = cause;
+  }
+}
+
+export function isPreflightUnread(err: unknown): boolean {
+  return err instanceof Error && err.name === "PreflightUnreadError";
+}
+
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  return "";
+}
+
+/** True when the node answered and the contract refused the call. Timeouts and HTTP failures are not reverts. */
+export function isContractRevert(err: unknown): boolean {
+  let cursor: unknown = err;
+  for (let depth = 0; depth < 6 && cursor && typeof cursor === "object"; depth++) {
+    const row = cursor as { name?: unknown; cause?: unknown; data?: unknown };
+    if (row.name === "ContractFunctionRevertedError") return true;
+    if (typeof row.data === "string" && row.data.startsWith("0x") && row.data.length >= 10) return true;
+    cursor = row.cause;
+  }
+  const text = errorText(err);
+  if (/timed? ?out|timeout|HTTP request failed|fetch failed|Failed to fetch|network error|ECONNREFUSED|429/i.test(text)) {
+    return false;
+  }
+  return /execution reverted|reverted with/i.test(text);
+}
+
 export async function preflightContract(
   client: PublicClient,
   request: {
@@ -169,6 +207,7 @@ export async function preflightContract(
       value: request.value,
     });
   } catch (err) {
+    if (!isContractRevert(err)) throw new PreflightUnreadError(err);
     throw new Error(explainRevert(err));
   }
 }

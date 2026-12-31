@@ -38,7 +38,7 @@ import { ActionFeedback } from "@/components/ActionFeedback";
 import { useSiteControl } from "@/components/useSiteControl";
 import { useWalletSession } from "@/components/WalletSession";
 import { pauseReason } from "@/lib/siteControl";
-import { preflightContract } from "@/lib/preflight";
+import { isPreflightUnread, PREFLIGHT_UNREAD, preflightContract } from "@/lib/preflight";
 import {
   READ_TIMEOUT_MS,
   countLaunchErrors,
@@ -950,6 +950,10 @@ function LaunchView({
           value,
         }), READ_TIMEOUT_MS);
       } catch (err) {
+        // A read that never reached the contract is not a failed launch. Only a revert gets the chain reason.
+        if (isPreflightUnread(err)) {
+          throw new Error(plainActionError(err, PREFLIGHT_UNREAD, quoteAsset.symbol));
+        }
         // The preflight wraps the revert reason in a plain Error, so re-simulate to read the raw chain error.
         let raw: unknown = err;
         try {
