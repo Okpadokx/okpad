@@ -32,3 +32,14 @@ test("the launch form checks the fields first, then asks for a wallet before any
   const [fields, ask, lock, send] = ["validateLaunchForm(toLaunchInput(form))", "connectFirst();", "launchLock.current = true;\n    setLaunching(true);\n    setNote({ tone: \"info\", message: \"Checking your wallet", "guarded("].map((part) => submit.indexOf(part));
   assert.ok(fields! > 0 && ask! > fields! && lock! > ask! && send! > lock!, [fields, ask, lock, send].join());
 });
+
+test("with no wallet connected, launch asks to connect before the empty form", () => {
+  const wizard = readFileSync(new URL("../../components/launch/LaunchWizard.tsx", import.meta.url), "utf8");
+  const gate = wizard.indexOf("if (!account)");
+  const form = wizard.indexOf("launch-step-");
+  const connect = wizard.indexOf('data-testid="launch-connect-button"');
+  assert.ok(gate > 0 && connect > gate && form > connect, "the connect ask must come before the form");
+  assert.match(wizard, /Connect a wallet to launch your token/);
+  const app = readFileSync(new URL("../../components/LaunchApp.tsx", import.meta.url), "utf8");
+  assert.match(app, /onConnect=\{session\.openLogin\}/);
+});
