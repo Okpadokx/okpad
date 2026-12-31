@@ -33,7 +33,6 @@ export async function generateMetadata(): Promise<Metadata> {
   metadataBase: new URL(APP_SITE_URL),
   title: translateText(locale, `${APP_NAME} on X Layer`),
   description: translateText(locale, defaultDescription),
-  alternates: { canonical: new URL(localizeHref(stripLocalePrefix((await headers()).get(PATH_HEADER)?.split("?")[0] || "/"), locale), APP_SITE_URL).href },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
@@ -92,6 +91,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               '(function(){try{var p=location.pathname.replace(/^\\/zh(?=\\/|$)/,"")||"/";var m=p.match(/^\\/token\\/(0x[a-fA-F0-9]{40})$/);if(m){window.__okpadTokenSnapshot=fetch("/api/token/"+m[1]+"?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("token");return r.json();});window.__okpadTokenSnapshot.catch(function(){});}else{window.__okpadLaunchSnapshot=fetch("/api/snapshot?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("snapshot");return r.json();});window.__okpadLaunchSnapshot.catch(function(){});}}catch(e){}})();',
           }}
         />
+        <link rel="canonical" href={new URL(localizeHref(basePath, locale), site).href} />
         <link rel="alternate" hrefLang="en" href={enUrl} />
         {CHINESE_SITE_ENABLED ? <link rel="alternate" hrefLang="zh-CN" href={zhUrl} /> : null}
         <link rel="alternate" hrefLang="x-default" href={enUrl} />
