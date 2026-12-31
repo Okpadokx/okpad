@@ -173,6 +173,11 @@ export default function LaunchApp({
     rpcOk: boot?.chainId != null,
   });
   const [tokens, setTokens] = useState<TokenRow[]>(boot?.tokens ?? []);
+  /** What the list leaves out: how many tokens exist in all, and whether some contracts could not be read. */
+  const [listed, setListed] = useState<{ tokenCount: number | null; incomplete: boolean }>({
+    tokenCount: initialSnapshot?.tokenCount ?? null,
+    incomplete: Boolean(initialSnapshot?.incompleteSuites?.length),
+  });
   const [feeRouter, setFeeRouter] = useState<FeeRouterState | null>(boot?.feeRouter ?? null);
   const [deployed, setDeployed] = useState(boot?.deployed ?? false);
   const [ready, setReady] = useState(Boolean(boot));
@@ -201,6 +206,7 @@ export default function LaunchApp({
       try {
         const snapshot = await fetchLaunchSnapshot(chainKey);
         state = snapshot;
+        setListed({ tokenCount: snapshot.tokenCount, incomplete: snapshot.incomplete });
         nextQuoteUsdPrices = mergeUsdPrices(snapshot.quoteUsdPrices, pricesFromTokens(snapshot.tokens));
         tel = {
           chainId: snapshot.chainId,
@@ -223,6 +229,7 @@ export default function LaunchApp({
         );
         const priced = await attachUsdPrices(chainKey, visibleFallback);
         state = { ...fallbackState, tokens: priced };
+        setListed({ tokenCount: null, incomplete: Boolean(fallbackState.incompleteSuites?.length) });
         nextQuoteUsdPrices = pricesFromTokens(priced);
       }
       setTelemetry(tel);
@@ -411,6 +418,8 @@ export default function LaunchApp({
             chainKey={chainKey}
             explorer={chain.explorer}
             tokens={exploreTokens}
+            tokenCount={listed.tokenCount}
+            incomplete={listed.incomplete}
             tape={exploreTape}
             ready={ready}
             online={telemetry.rpcOk}

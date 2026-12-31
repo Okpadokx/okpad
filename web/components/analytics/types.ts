@@ -60,6 +60,8 @@ export interface MetricsCoverage {
   scannedBlocks: number;
   totalBlocks: number;
   percentScanned: number;
+  missingContracts: string[];
+  unreadTokens: number;
   storage: "kv" | "file" | "memory" | "snapshot";
   note: string | null;
 }
@@ -223,6 +225,8 @@ function parseCoverage(raw: unknown): MetricsCoverage | undefined {
     scannedBlocks: asInt(c.scannedBlocks),
     totalBlocks: asInt(c.totalBlocks),
     percentScanned: asNullableNumber(c.percentScanned) ?? 0,
+    missingContracts: Array.isArray(c.missingContracts) ? c.missingContracts.filter((name): name is string => typeof name === "string") : [],
+    unreadTokens: asInt(c.unreadTokens),
     storage,
     note: typeof c.note === "string" && c.note.trim() ? c.note.trim() : null,
   };

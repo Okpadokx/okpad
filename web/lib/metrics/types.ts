@@ -74,7 +74,12 @@ export type MetricsCoverage = {
   latestBlock: string;
   scannedBlocks: number;
   totalBlocks: number;
+  /** Blocks read, for the contracts that answered. */
   percentScanned: number;
+  /** Contracts that did not answer, such as "V1.5 contracts". The totals leave them out. */
+  missingContracts: string[];
+  /** Launches whose details could not be read, so they are not in the totals. */
+  unreadTokens: number;
   storage: MetricsStorageKind;
   note: string | null;
 };
@@ -138,6 +143,8 @@ export type OnChainProtocolState = {
   treasuryBps: number;
   buybackBps: number;
   tokens: TokenMetricsInfo[];
+  /** Launches the factory counts that are missing from `tokens`. */
+  unreadTokens?: number;
   quotes: QuoteMeta[];
   dividendPools: DividendPoolSnapshot[];
 };
@@ -221,9 +228,14 @@ export type IndexedMetricsEvents = {
   storageKind?: MetricsStorageKind;
 };
 
-export type MetricsComputeInput = {
-  state: OnChainProtocolState;
-  events: IndexedMetricsEvents;
+/** One set of contracts: what it says now, and what it logged. */
+export type MetricsPart = { state: OnChainProtocolState; events: IndexedMetricsEvents };
+
+export type MetricsComputeInput = MetricsPart & {
+  /** Other sets of contracts whose activity counts too. */
+  others?: readonly MetricsPart[];
+  /** Contracts that could not be read. */
+  missingContracts?: readonly string[];
   /** Map from lowercase quote address (and "okb" for native OKB) to USD price. */
   usdPricesByAddress: Record<string, number>;
   nowMs: number;

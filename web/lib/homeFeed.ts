@@ -1,4 +1,5 @@
 /** Sorting, filtering and trending rules for the home page feed. */
+import { formatUsdVolume } from "./format.ts";
 import { pairCoinOf, QUOTE_ASSETS, quoteByAddress, type QuoteGroupId } from "./quotes.ts";
 
 export type FeedSort = "hot" | "mcap" | "volume" | "new";
@@ -84,6 +85,14 @@ export function trendingTokens<T extends FeedToken>(tokens: readonly T[], limit 
     .filter((t) => activityScore(t) > 0)
     .sort(SORTERS.hot)
     .slice(0, limit);
+}
+
+/** "12 tokens, $3K traded…", or "500 of 812 tokens…" when the list holds only some of them. */
+export function feedTotalText(shown: number, total: number | null, volumeUsd: number): string {
+  const some = total !== null && total > shown;
+  const count = some ? `${shown} of ${total} tokens are listed here` : `${shown} ${shown === 1 ? "token" : "tokens"}`;
+  if (!(volumeUsd > 0)) return count + ".";
+  return `${count}${some ? ", with " : ", "}${formatUsdVolume(volumeUsd)} traded in the last 24 hours.`;
 }
 
 /** Pair choices: the families, then each pair that a listed token really uses. */

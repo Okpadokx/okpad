@@ -12,6 +12,8 @@ export type ClientSnapshot = {
   quoteUsdPrices: Record<string, number>;
   /** Public tokens in total when `tokens` holds only some of them. */
   tokenCount: number | null;
+  /** True when one set of OKPad contracts could not be read, so tokens can be missing or out of date. */
+  incomplete: boolean;
 };
 
 type PrefetchWindow = Window & {
@@ -57,6 +59,7 @@ export async function fetchLaunchSnapshot(chainKey: ChainKey): Promise<ClientSna
     tokens: payload.tokens.map(tokenFromJson),
     quoteUsdPrices: quoteUsdPricesFromJson(payload.quoteUsdPrices),
     tokenCount: payload.tokenCount ?? null,
+    incomplete: Boolean(payload.incompleteSuites?.length),
   };
 }
 

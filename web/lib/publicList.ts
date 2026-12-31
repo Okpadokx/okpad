@@ -73,6 +73,9 @@ function compactMetadata(raw: string): string {
   }
 }
 
+/** For totals made from a list that came back without one set of OKPad contracts. */
+export const INCOMPLETE_LIST_TEXT = "Some of OKPad's contracts couldn't be read just now, so tokens and totals here can be missing or out of date.";
+
 export function publicList(snapshot: LaunchSnapshot, max: number): LaunchSnapshot {
   const listed = pickListed(snapshot.tokens, max);
   if (listed.length === snapshot.tokens.length) return snapshot;

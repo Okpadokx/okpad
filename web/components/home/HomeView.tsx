@@ -11,8 +11,8 @@ import { TokenCard } from "@/components/home/TokenCard";
 import { TokenTable } from "@/components/home/TokenTable";
 import { TrendingRow } from "@/components/home/TrendingRow";
 import type { ChainKey } from "@/lib/chains";
-import { formatUsdVolume } from "@/lib/format";
-import { DEFAULT_FEED, selectFeed, trendingTokens, type FeedOptions } from "@/lib/homeFeed";
+import { DEFAULT_FEED, feedTotalText, selectFeed, trendingTokens, type FeedOptions } from "@/lib/homeFeed";
+import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 
 const EAGER_CARDS = 5;
@@ -21,6 +21,8 @@ export function HomeView({
   chainKey,
   explorer,
   tokens: liveTokens,
+  tokenCount,
+  incomplete,
   tape,
   ready,
   online,
@@ -36,6 +38,10 @@ export function HomeView({
   chainKey: ChainKey;
   explorer: string;
   tokens: TokenRow[];
+  /** Public tokens in total when `tokens` holds only some of them. */
+  tokenCount: number | null;
+  /** True when one set of OKPad contracts could not be read. */
+  incomplete: boolean;
   tape: TradeTapeItem[];
   ready: boolean;
   /** False when the last read could not reach X Layer. */
@@ -105,7 +111,7 @@ export function HomeView({
               </ul>
             )}
             <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
-              {tokens.length} {tokens.length === 1 ? "token" : "tokens"}{volume > 0 ? `, ${formatUsdVolume(volume)} traded in the last 24 hours` : ""}.{" "}
+              {feedTotalText(tokens.length, tokenCount, volume)} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
               Anyone can launch a token here. OKPad does not review them.
             </p>
           </section>

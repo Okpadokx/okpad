@@ -14,6 +14,7 @@ import { tradeCount } from "@/lib/homeFeed";
 import { busiestTokens, creatorEarned, rankCreators, rankTokens, rankTraders, type BoardSort, type BoardTrade, type TraderRow } from "@/lib/leaderboard";
 import { parseMetadata } from "@/lib/metadata";
 import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
+import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { ALL_SUITES } from "@/lib/suites";
 import { TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE } from "@/lib/topTraders";
@@ -42,6 +43,8 @@ export function LeaderboardView() {
   const { chainKey } = useWalletSession();
   const [tokens, setTokens] = useState<TokenRow[] | null>(null);
   const [failed, setFailed] = useState(false);
+  /** True when one set of OKPad contracts could not be read, so the ranking misses its tokens. */
+  const [incomplete, setIncomplete] = useState(false);
   const [sort, setSort] = useState<BoardSort>("volume");
   const [shown, setShown] = useState(PAGE);
   /** Null while loading. */
@@ -52,6 +55,7 @@ export function LeaderboardView() {
     try {
       const state = await fetchLaunchSnapshot(chainKey).catch(() => readLaunchpadState(chainKey));
       setTokens(visibleExploreTokens(state.tokens));
+      setIncomplete("incomplete" in state ? state.incomplete : Boolean(state.incompleteSuites?.length));
     } catch {
       setFailed(true);
     }
@@ -90,6 +94,9 @@ export function LeaderboardView() {
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mute">
         The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.
       </p>
+      {tokens && incomplete ? (
+        <p role="status" className="mt-3 max-w-2xl text-sm text-ink" data-testid="board-incomplete">{INCOMPLETE_LIST_TEXT}</p>
+      ) : null}
 
       {!tokens && failed ? (
         <Notice title="The rankings didn't load">
