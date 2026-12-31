@@ -296,3 +296,15 @@ test("resolveOhlcv keeps dense GeckoTerminal candles and fills sparse ones from 
   // No trades and no GeckoTerminal candles yields an empty series.
   assert.deepEqual(resolveOhlcv([], [], "5m"), []);
 });
+
+test("several swaps in one transaction are all listed, so the list matches the trade count", () => {
+  const swap = (kind: "buy" | "sell", tokenAmount: number, source: "geckoterminal" | "onchain", timestamp = 1798416010): MarketTrade => ({
+    txHash: ("0x" + "3".repeat(64)) as `0x${string}`, kind, trader: TRADER, tokenAmount, quoteAmount: 0.05, quoteSymbol: "OKB", volumeUsd: 4.2, priceUsd: 0.0000027, blockNumber: 100, timestamp, source,
+  });
+  const both = [swap("buy", 1000, "geckoterminal"), swap("sell", 900, "geckoterminal")];
+  assert.deepEqual(mergeTrades(both, []).map((t) => t.kind).sort(), ["buy", "sell"]);
+  assert.equal(mergeTrades(both, [swap("buy", 1000, "onchain"), swap("sell", 900, "onchain")]).length, 2);
+  // A source that saw only one of the swaps does not hide the other.
+  assert.equal(mergeTrades([both[0]!], [swap("buy", 1000, "onchain"), swap("sell", 900, "onchain")]).length, 2);
+  assert.equal(mergeTrades([swap("buy", 1000, "geckoterminal", 0)], [swap("buy", 1000, "onchain")])[0]!.timestamp, 1798416010);
+});
