@@ -43,6 +43,8 @@ jobs:
         working-directory: web
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_PRIVY_APP_ID: disabled
+          NEXT_PUBLIC_XLAYER_RPC_URL: http://127.0.0.1:8546
           E2E_RPC_URL: http://127.0.0.1:8546
           E2E_APP_URL: http://127.0.0.1:3000
         run: |
