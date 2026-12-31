@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import http from "node:http";
 import {
   CONTRACTS,
   OWNER,
+  WOKB,
+  buybackPathReady,
   encodeAddressCall,
   isLocalRpc,
   sameAddr,
@@ -66,4 +69,93 @@ test("docs stress the one-shot dry run", () => {
 
 test("owner constant matches the live owner", () => {
   assert.equal(sameAddr(OWNER, "0x448311052223c8B090e9f5d0D5E33881f3AE97af"), true);
+});
+
+test("buyback path fails when the RPC call has no revert data", () => {
+  assert.equal(buybackPathReady({ ok: true, result: "0x" }, "0x19c48dd7"), true);
+  assert.equal(buybackPathReady({ ok: false, data: "0x0665443c" }, "0x19c48dd7"), true);
+  assert.equal(buybackPathReady({ ok: false, data: "0x19c48dd7" }, "0x19c48dd7"), false);
+  assert.equal(buybackPathReady({ ok: false, data: "" }, "0x19c48dd7"), false);
+  assert.equal(buybackPathReady({ ok: false, data: "0x" }, "0x19c48dd7"), false);
+});
+
+function padAddr(addr) {
+  return addr.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+}
+
+function startMockRpc({ pokeStatus = 200, pokeBody = null } = {}) {
+  const token = "0x1111111111111111111111111111111111111111";
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = JSON.parse(raw || "{}");
+      const reply = (result) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+      };
+      if (body.method === "eth_chainId") return reply("0xc4");
+      if (body.method !== "eth_call") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, error: { message: "unsupported" } }));
+      }
+      const data = String(body.params?.[0]?.data || "").toLowerCase();
+      const to = String(body.params?.[0]?.to || "").toLowerCase();
+      if (data.startsWith("0xa0d0ebc0")) {
+        if (pokeStatus !== 200) {
+          res.writeHead(pokeStatus, { "content-type": "text/plain" });
+          return res.end("unavailable");
+        }
+        if (pokeBody) {
+          res.writeHead(200, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, ...pokeBody }));
+        }
+      }
+      if (data.startsWith("0x8da5cb5b")) return reply("0x" + padAddr(OWNER));
+      if (data.startsWith("0x3fc15f15")) return reply("0x" + padAddr(token));
+      if (data.startsWith("0x47c11372")) return reply("0x" + "1".padStart(64, "0"));
+      if (data.startsWith("0x110aa907")) return reply("0x" + "1".padStart(64, "0"));
+      if (data.startsWith("0x9898f1ca")) return reply("0x" + "1".padStart(64, "0"));
+      if (data.startsWith("0xed8be217")) return reply("0x" + padAddr(WOKB));
+      if (data.startsWith("0xa5e7afc0")) return reply("0x" + "1".padStart(64, "0"));
+      if (data.startsWith("0xcab1ef67")) return reply("0x" + padAddr(WOKB));
+      reply("0x" + "0".padStart(64, "0"));
+      void to;
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      resolve({ server, url: `http://127.0.0.1:${port}`, token });
+    });
+  });
+}
+
+function runNode(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { encoding: "utf8" });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+test("verify-main-token fails when pokeBuyback hits HTTP 503", async () => {
+  const mock = await startMockRpc({ pokeStatus: 503 });
+  try {
+    const r = await runNode([
+      path.join(root, "scripts/launch-day/verify-main-token.mjs"),
+      "--rpc",
+      mock.url,
+      "--token",
+      mock.token,
+    ]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /FAIL\s+pokeBuyback no longer MainTokenNotLocked/);
+    assert.match(r.stdout, /verify-main-token failed/);
+  } finally {
+    mock.server.close();
+  }
 });

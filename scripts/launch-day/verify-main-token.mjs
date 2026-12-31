@@ -16,10 +16,12 @@ import {
   OWNER,
   WOKB,
   ZERO,
+  buybackPathReady,
   ethCallResult,
   fetchText,
   hasFlag,
   isAddress,
+  isContractRevert,
   option,
   readLaunchState,
   readTokenMeta,
@@ -105,10 +107,12 @@ try {
     );
     record(
       "pokeBuyback no longer MainTokenNotLocked",
-      poke.ok || pokeSel !== MAIN_TOKEN_NOT_LOCKED,
+      buybackPathReady(poke, MAIN_TOKEN_NOT_LOCKED),
       poke.ok
         ? "dry-run succeeded"
-        : `dry-run reverted ${pokeSel || poke.error?.message} (later guards such as cooldown or TWAP are allowed)`,
+        : isContractRevert(poke)
+          ? `dry-run reverted ${pokeSel} (later guards such as cooldown or TWAP are allowed)`
+          : `buyback call failed without a contract revert: ${poke.error?.message || pokeSel || "no revert data"}`,
     );
   }
 
