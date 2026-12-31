@@ -5,7 +5,6 @@ import {
   computeDailyRevenue,
   computeProtocolRevenue,
   filterDailyByRange,
-  formatBpsPercent,
   formatCount,
   formatPercent,
   formatShortDate,
@@ -134,8 +133,6 @@ test("formatters render USD, token amounts, bps, dates, timestamps, and hashes c
   assert.equal(formatTokenAmount("0.00001"), "<0.0001");
   assert.equal(formatTokenAmount("180.5"), "180.5");
   assert.equal(formatPercent(3.456, 2), "3.46%");
-  assert.equal(formatBpsPercent(100), "1%");
-  assert.equal(formatBpsPercent(7000), "70%");
   assert.equal(formatShortDate("2026-12-29"), "Dec 29");
   assert.equal(shortenHash("0x1234567890abcdef1234567890abcdef12345678"), "0x1234…5678");
   assert.notEqual(formatTimestamp("2026-12-29T18:00:00.000Z"), "—");

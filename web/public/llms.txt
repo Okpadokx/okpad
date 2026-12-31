@@ -1,6 +1,6 @@
 # OKPad
 
-> OKPad is a direct-to-Uniswap V3 token launchpad on X Layer Mainnet (chain ID 196). Every token launches with a fixed supply of 1,000,000,000 directly into a single-sided 1% Uniswap V3 pool, and its LP NFT is permanently locked in LpLocker. Trading fees and optional token tax (0-5%) are split 70% creator / 10% platform treasury / 20% buyback-and-burn.
+> OKPad is a direct-to-Uniswap V3 token launchpad on X Layer Mainnet (chain ID 196). Every token launches with a fixed supply of 1,000,000,000 directly into a single-sided 1% Uniswap V3 pool, and its LP NFT is permanently locked in LpLocker. Creators earn on every trade. How fees are shared: https://okpad.family/docs#fee-structure
 
 Site: https://okpad.family
 Docs: https://okpad.family/docs

@@ -1,5 +1,4 @@
 import { pageTitle, primaryButton } from "@/components/earn/styles";
-import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 
 /** Shown without a wallet: one action, and the two ways to earn. */
 export function EarnIntro({ onConnect }: { onConnect: () => void }) {
@@ -7,8 +6,7 @@ export function EarnIntro({ onConnect }: { onConnect: () => void }) {
     <div className="pb-8 pt-2 sm:pt-4" data-testid="earn-intro">
       <h1 className={pageTitle}>Get paid when your token trades</h1>
       <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-mute">
-        Every trade pays a {POOL_FEE / 10_000}% fee, and {CREATOR_BPS / 100}% of it goes to the token&apos;s creator. Connect your
-        wallet to see what is waiting for you.
+        Creators earn on every trade of their token. Connect your wallet to see what is waiting for you.
       </p>
       <button type="button" data-testid="earn-connect" onClick={onConnect} className={primaryButton + " mt-5 w-full sm:w-auto sm:px-7"}>
         Connect wallet

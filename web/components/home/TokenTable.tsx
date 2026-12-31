@@ -3,6 +3,7 @@ import type { Address } from "viem";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
+import { QuickBuyButton, type QuickBuyAction } from "@/components/home/QuickBuyButton";
 import { Sparkline } from "@/components/home/Sparkline";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { aboutUsd, formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "@/lib/format";
@@ -20,12 +21,15 @@ export function TokenTable({
   watchlist,
   onToggleWatch,
   onTrade,
+  quickBuy,
 }: {
   tokens: TokenRow[];
   sparks: Record<string, number[]>;
   watchlist: string[];
   onToggleWatch: (address: string) => void;
   onTrade: (address: Address) => void;
+  /** Null while quick buy is off. */
+  quickBuy: QuickBuyAction | null;
 }) {
   const anySpark = tokens.some((t) => sparks[t.address.toLowerCase()]);
   return (
@@ -41,7 +45,7 @@ export function TokenTable({
             <th scope="col" className={head + " hidden lg:table-cell"}>24h trades</th>
             <th scope="col" className={head + " hidden lg:table-cell"}>Liquidity in pool</th>
             {anySpark ? <th scope="col" className={head + " hidden lg:table-cell"}>Last 24h</th> : null}
-            <th scope="col" className="hidden w-[116px] md:table-cell">
+            <th scope="col" className={`hidden md:table-cell ${quickBuy ? "w-[164px]" : "w-[116px]"}`}>
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -70,6 +74,7 @@ export function TokenTable({
                   <span className="block text-xs font-normal sm:hidden">
                     <PriceChange value={token.priceChange24hPct} />
                   </span>
+                  {quickBuy ? <QuickBuyButton token={token} action={quickBuy} className="mt-1.5 h-9 max-w-full md:hidden" /> : null}
                 </td>
                 <td className={cell + " hidden md:table-cell"}>{tokenPriceText(token)}</td>
                 <td className={cell + " hidden sm:table-cell"}>
@@ -89,15 +94,19 @@ export function TokenTable({
                 <td className="hidden pr-3 md:table-cell">
                   <div className="flex items-center justify-end gap-1">
                     <WatchButton name={token.name} watched={watchlist.includes(key)} onToggle={() => onToggleWatch(token.address)} />
-                    <button
-                      type="button"
-                      data-testid="token-trade"
-                      aria-label={"Trade " + token.name}
-                      className="h-8 rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:border-chrome hover:text-chrome"
-                      onClick={() => onTrade(token.address)}
-                    >
-                      Trade
-                    </button>
+                    {quickBuy ? (
+                      <QuickBuyButton token={token} action={quickBuy} className="h-8" />
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid="token-trade"
+                        aria-label={"Trade " + token.name}
+                        className="h-8 rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:border-chrome hover:text-chrome"
+                        onClick={() => onTrade(token.address)}
+                      >
+                        Trade
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

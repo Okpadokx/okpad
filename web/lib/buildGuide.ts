@@ -131,7 +131,7 @@ for (const event of state?.events ?? []) {
     id: "examples",
     name: "Example scripts",
     folder: "examples",
-    what: "Three short scripts to copy from: list coins and pairs, rehearse a launch, and read the fee split. None of them needs a key.",
+    what: "Three short scripts to copy from: list coins and pairs, rehearse a launch, and work out the fees. None of them needs a key.",
     docs: "examples/README.md",
     sample: {
       title: "Run them after building the SDK",

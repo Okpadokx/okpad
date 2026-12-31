@@ -170,10 +170,6 @@ export function formatPercent(value: number | null | undefined, digits = 2): str
   return `${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`;
 }
 
-export function formatBpsPercent(bps: number): string {
-  const pct = bps / 100;
-  return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(2).replace(/\.?0+$/, "")}%`;
-}
 
 export function formatShortDate(isoDate: string): string {
   const parts = isoDate.split("-");

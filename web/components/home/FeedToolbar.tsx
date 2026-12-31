@@ -28,6 +28,8 @@ export function FeedToolbar({
   setQuery,
   view,
   setView,
+  quickBuy,
+  setQuickBuy,
 }: {
   tokens: TokenRow[];
   options: FeedOptions;
@@ -36,11 +38,13 @@ export function FeedToolbar({
   setQuery: (value: string) => void;
   view: FeedView;
   setView: (view: FeedView) => void;
+  quickBuy: boolean;
+  setQuickBuy: (on: boolean) => void;
 }) {
   const { groups, pairs } = pairOptions(tokens);
   return (
-    <div className="flex min-w-0 flex-col gap-3 border-b border-line md:flex-row md:items-end md:justify-between" data-testid="explore-toolbar">
-      <div className="order-2 flex items-end justify-between md:order-1">
+    <div className="flex min-w-0 flex-col gap-3 border-b border-line lg:flex-row lg:items-end lg:justify-between" data-testid="explore-toolbar">
+      <div className="order-2 flex items-end justify-between lg:order-1">
         <div className="flex gap-5" role="group" aria-label="Sort tokens by">
           {SORTS.map((sort) => {
             const on = options.sort === sort.id;
@@ -57,11 +61,11 @@ export function FeedToolbar({
             );
           })}
         </div>
-        <div className="pb-1.5 md:hidden">
+        <div className="pb-1.5 lg:hidden">
           <ViewToggle view={view} setView={setView} />
         </div>
       </div>
-      <div className="order-1 flex min-w-0 flex-wrap items-center gap-2 md:order-2 md:flex-nowrap md:pb-2">
+      <div className="order-1 flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap lg:order-2 lg:pb-2">
         <SearchBox query={query} setQuery={setQuery} />
         <select aria-label="Filter by pair" className={select} value={options.pair} onChange={(e) => onOptions({ ...options, pair: e.target.value })}>
           <option value="all">All pairs</option>
@@ -83,7 +87,15 @@ export function FeedToolbar({
             <option key={s.id} value={s.id}>{s.label}</option>
           ))}
         </select>
-        <div className="hidden md:block">
+        <button
+          type="button"
+          aria-pressed={quickBuy}
+          onClick={() => setQuickBuy(!quickBuy)}
+          className={`h-9 shrink-0 rounded-lg border px-2.5 text-[13px] transition-colors ${quickBuy ? "border-ink bg-white/10 text-ink" : "border-line text-mute hover:text-ink"}`}
+        >
+          Quick buy
+        </button>
+        <div className="hidden lg:block">
           <ViewToggle view={view} setView={setView} />
         </div>
       </div>
@@ -93,7 +105,7 @@ export function FeedToolbar({
 
 function SearchBox({ query, setQuery }: { query: string; setQuery: (value: string) => void }) {
   return (
-    <div className="relative w-full min-w-0 md:w-52 lg:w-64">
+    <div className="relative w-full min-w-0 lg:w-56">
       <input
         data-token-search
         type="search"

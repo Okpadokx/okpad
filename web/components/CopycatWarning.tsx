@@ -68,12 +68,24 @@ function targetQuery({ name, symbol, image, address }: Candidate, imageHash?: st
 
 const clientImageHashCache = new Map<string, string | null>();
 
+/** Null when the artwork could not be read. */
+async function readImageHash(url: string): Promise<string | null> {
+  const known = clientImageHashCache.get(url);
+  if (known !== undefined) return known;
+  const res = await fetch("/api/image-hash?url=" + encodeURIComponent(url));
+  const hash = res.ok ? (((await res.json()) as { hash?: string | null }).hash ?? null) : null;
+  clientImageHashCache.set(url, hash);
+  return hash;
+}
+
+const hasReadableImage = (url: string) => /^(https|ipfs|ar):\/\//i.test(url);
+
 function useImageContentHash(image?: string): string | undefined {
   const [hash, setHash] = useState<string | undefined>(undefined);
   const trimmed = image?.trim() ?? "";
 
   useEffect(() => {
-    if (!trimmed || (!/^https:\/\//i.test(trimmed) && !/^ipfs:\/\//i.test(trimmed) && !/^ar:\/\//i.test(trimmed))) {
+    if (!hasReadableImage(trimmed)) {
       setHash(undefined);
       return;
     }
@@ -83,11 +95,8 @@ function useImageContentHash(image?: string): string | undefined {
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      fetch("/api/image-hash?url=" + encodeURIComponent(trimmed))
-        .then((r) => (r.ok ? (r.json() as Promise<{ hash?: string | null }>) : { hash: null }))
-        .then((data) => {
-          const h = data?.hash ?? null;
-          clientImageHashCache.set(trimmed, h);
+      readImageHash(trimmed)
+        .then((h) => {
           if (!cancelled) setHash(h ?? undefined);
         })
         .catch(() => {
@@ -135,6 +144,18 @@ function useCopycatMatches(candidate: Candidate): CopycatMatch[] {
       ]),
     [name, symbol, image, imageHash, address, tokenTargets],
   );
+}
+
+/** The token page's copycat check, asked once. Throws when the launches could not be compared. */
+export async function isPossibleCopycat(token: { address: string; name: string; symbol: string; metadataURI: string }): Promise<boolean> {
+  const { address, name, symbol } = token;
+  const image = parseMetadata(token.metadataURI).image?.trim() ?? "";
+  const [tokenTargets, imageHash] = await Promise.all([
+    loadTokenTargets(targetQuery({ name, symbol, address })),
+    hasReadableImage(image) ? readImageHash(image).catch(() => null) : null,
+  ]);
+  const candidate = { name, symbol, image, imageHash: imageHash ?? undefined, address };
+  return findCopycatMatches(candidate, [...tokenTargets, ...withLaunchOrder(BASE_TARGETS, tokenTargets)]).length > 0;
 }
 
 function MatchList({ matches, heading }: { matches: CopycatMatch[]; heading: string }) {

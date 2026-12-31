@@ -20,6 +20,7 @@ import { TokenAvatar } from "@/components/TokenAvatar";
 import { HomeView } from "@/components/home/HomeView";
 import { BurnView } from "@/components/burn/BurnView";
 import { EarnView } from "@/components/earn/EarnView";
+import type { TradeStart } from "@/components/token/useTrade";
 import { LaunchWizard } from "@/components/launch/LaunchWizard";
 import { useConnectFirst } from "@/components/launch/useConnectFirst";
 import { useLaunchForm } from "@/components/launch/useLaunchForm";
@@ -192,6 +193,8 @@ export default function LaunchApp({
   const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
   /** Last known row of the selected token, for when the list leaves it out. */
   const [picked, setPicked] = useState<TokenRow | null>(null);
+  /** A quick buy that has to go through the normal form. */
+  const [tradeStart, setTradeStart] = useState<TradeStart | null>(null);
   const [status, setStatus] = useState("");
   const [creatorClaim, setCreatorClaim] = useState<CreatorOkbFees>(NO_CREATOR_FEES);
   const [quoteUsdPrices, setQuoteUsdPrices] = useState<Record<string, number>>(boot?.quoteUsdPrices ?? {});
@@ -480,8 +483,10 @@ export default function LaunchApp({
             setOptions={setFeedOptions}
             onRetry={() => void refresh()}
             onLaunch={() => openTab("launch")}
-            onTrade={(addr, row) => {
+            onDone={() => void refresh()}
+            onTrade={(addr, row, start) => {
               setSelected(addr);
+              setTradeStart(start ?? null);
               if (row) setPicked(row);
               openTab("trade");
             }}
@@ -507,8 +512,10 @@ export default function LaunchApp({
             chainKey={chainKey}
             ready={ready}
             online={telemetry.rpcOk}
+            start={tradeStart}
             onSelect={(address, row) => {
               setSelected(address);
+              setTradeStart(null);
               if (row) setPicked(row);
             }}
             onDone={() => void refresh()}

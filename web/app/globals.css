@@ -180,6 +180,28 @@ input[type="range"] {
   }
 }
 
+/* The line of latest trades on the home page. It scrolls sideways and fades out at the right edge. */
+.live-trades {
+  margin-inline: -4px;
+  padding-inline: 4px 40px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.live-trades::-webkit-scrollbar {
+  display: none;
+}
+
+.live-trade {
+  animation: live-trade-in 0.5s ease-out;
+}
+
+@keyframes live-trade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 :where(a, button, summary, [tabindex="0"]):focus-visible {
   outline: 2px solid #00e38a;
   outline-offset: 2px;

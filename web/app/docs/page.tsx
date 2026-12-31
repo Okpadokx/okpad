@@ -84,7 +84,7 @@ const SDK_SNIPPET = `import {
 const snapshot = await getProtocolSnapshot();
 console.log("Tokens launched:", snapshot.tokenCount);
 
-// The 70 / 10 / 20 split, with the same rounding as FeeRouter
+// Shares a fee the way FeeRouter does, with the same rounding
 const split = splitProtocolFee(1_000_000_000_000_000_000n);
 
 // Unsigned launch call: launch fee plus a first buy of 0.005 OKB
@@ -255,12 +255,8 @@ export default function DocsPage() {
 
             <SectionCard id="creator-earnings" title="How creators earn">
               <P>
-                Every buy and sell pays a {poolFee} fee to the token&apos;s pool. The creator side gets {pct(CREATOR_BPS)} of that fee, for as long as
-                people trade the token.
-              </P>
-              <P>
-                For example, $10,000 of trading makes $100 in pool fees. $70 of that is for the creator, $20 is set aside for buybacks and $10 goes to
-                OKPad.
+                Every buy and sell pays a {poolFee} fee to the token&apos;s pool. Most of it goes to the creator, for as long as people trade the
+                token. The exact shares are under <a className={linkClass} href="#fee-structure">Where fees go</a>.
               </P>
               <Sub title="Getting paid">
                 <p>
@@ -276,8 +272,8 @@ export default function DocsPage() {
 
             <SectionCard id="token-tax" title="The optional tax">
               <P>
-                A creator can add a tax of 1% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is split the
-                same way ({pct(CREATOR_BPS)} to the creator side), and can&apos;t be raised, lowered or removed later.
+                A creator can add a tax of 1% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is shared
+                the same way, and can&apos;t be raised, lowered or removed later.
               </P>
               <P>
                 <strong className="font-semibold text-ink">The tax only applies to trades made through OKPad.</strong> The token is a normal token with
@@ -288,7 +284,7 @@ export default function DocsPage() {
 
             <SectionCard id="holder-dividends" title="Paying holders">
               <P>
-                At launch, a creator can send their whole {pct(CREATOR_BPS)} share to the people holding the token. The creator wallet then earns no
+                At launch, a creator can send their whole share to the people holding the token. The creator wallet then earns no
                 creator fees, though it still gets paid as a holder for any tokens it keeps. You don&apos;t stake or sign up. You just hold the token.
               </P>
               <Sub title="How a payout is worked out">

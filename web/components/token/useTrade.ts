@@ -49,19 +49,23 @@ const SLOW_MS: Partial<Record<TradeStage, number>> = { switch: 25_000, approve: 
 const EMPTY_WALLET: Wallet = { okb: null, quote: null, token: null };
 
 /** A small OKB buy is filled in so a price shows straight away. Pair tokens differ too much in value for that. */
-function startAmounts(token: TokenRow): Record<TradeSide, string> {
-  return { buy: quoteKind(token.quote) === "okb" || token.extraTaxBps === 0 ? "0.1" : "", sell: "" };
+function startAmounts(token: TokenRow, start?: TradeStart | null): Record<TradeSide, string> {
+  const okb = start?.token.toLowerCase() === token.address.toLowerCase() ? start.okb : "0.1";
+  return { buy: quoteKind(token.quote) === "okb" || token.extraTaxBps === 0 ? okb : "", sell: "" };
 }
+
+/** An OKB buy that was started somewhere else on the site, for one token. */
+export type TradeStart = { token: string; okb: string; slippage: string };
 
 type Quote = { key: string; out: bigint; error: string | null };
 
-export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; chainKey: ChainKey; side: TradeSide; onDone?: () => void }) {
+export function useTrade({ token, chainKey, side, start, onDone }: { token: TokenRow; chainKey: ChainKey; side: TradeSide; start?: TradeStart | null; onDone?: () => void }) {
   const session = useWalletSession();
   const paused = pauseReason(useSiteControl(), side);
   const chain = CHAINS[chainKey];
-  const [amounts, setAmounts] = useState<Record<TradeSide, string>>(() => startAmounts(token));
+  const [amounts, setAmounts] = useState<Record<TradeSide, string>>(() => startAmounts(token, start));
   const [wantsOkb, setWantsOkb] = useState(true);
-  const [slippage, setSlippage] = useState("1");
+  const [slippage, setSlippage] = useState(start?.slippage ?? "1");
   const [quote, setQuote] = useState<Quote>({ key: "", out: 0n, error: null });
   const [poolSpot, setPoolSpot] = useState<{ sqrtPriceX96: bigint; tokenIsToken0: boolean } | null>(null);
   const [hopQuotePerOkb, setHopQuotePerOkb] = useState<bigint | null>(null);
@@ -101,7 +105,7 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
 
   // A different token starts clean.
   useEffect(() => {
-    setAmounts(startAmounts(token));
+    setAmounts(startAmounts(token, start));
     setFeedback(null);
     setBalances(EMPTY_WALLET);
     setPoolSpot(null);

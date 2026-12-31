@@ -35,7 +35,7 @@ export function StepFees({
 
   return (
     <div className="grid gap-7">
-      <ChoiceGroup legend="Who earns the creator fees?" hint="Every trade pays a 1% pool fee, and the creator side gets 70% of it. You can't change who earns it after launch.">
+      <ChoiceGroup legend="Who earns the creator fees?" hint="Whoever you pick earns 0.7% of every trade. You can't change this after launch.">
         <div className="grid gap-2">
           {targets.map((item) => (
             <label key={item.id} className={tileClass(form.feeTarget === item.id) + " px-3.5 py-3"}>
@@ -71,7 +71,7 @@ export function StepFees({
         legend="Extra tax on trades"
         hint={
           <>
-            Added on top of the 1% pool fee and split the same way. Fixed forever at launch.{" "}
+            Paid on top of the 1% pool fee, mostly to whoever earns the creator fees. Fixed forever at launch.{" "}
             <span data-testid="tax-scope-note">Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.</span>
           </>
         }

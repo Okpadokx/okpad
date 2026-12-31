@@ -6,7 +6,7 @@ import { elements, render, text } from "./helpers/reactStub.ts";
 
 register("../../scripts/react-test-loader.mjs", {
   parentURL: import.meta.url,
-  data: { mocks: { "@/lib/snapshotCache": ["getAllPublicTokens"], "@/components/token/TradePanel": ["TradePanel"] } },
+  data: { mocks: { "@/lib/snapshotCache": ["getAllPublicTokens"], "@/components/token/TradePanel": ["TradePanel"], "@/components/WalletSession": ["useWalletSession"], "next/navigation": ["useRouter"] } },
 });
 const mocks = ((globalThis as Record<string, unknown>).__mocks = {} as Record<string, Record<string, (...args: never[]) => unknown>>);
 const load = (path: string) => import(path) as Promise<Record<string, never>>;
@@ -32,6 +32,8 @@ const HERON = address(201);
 const LISTED = pickListed(ALL as never, MAX_LISTED).map(tokenFromJson as never) as { address: string }[];
 
 mocks["@/lib/snapshotCache"] = { getAllPublicTokens: async () => ALL };
+mocks["next/navigation"] = { useRouter: () => ({ push() {} }) };
+mocks["@/components/WalletSession"] = { useWalletSession: () => ({ account: null, openLogin() {} }) };
 mocks["@/components/token/TradePanel"] = { TradePanel: () => null };
 let asked: string[] = [];
 let down = false;

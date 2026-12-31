@@ -9,6 +9,7 @@ import { OpenAddress, SearchNote } from "@/components/home/SearchNote";
 import { marketCapText } from "@/components/home/TokenCard";
 import { useTokenSearch, type TokenSearch } from "@/components/home/useTokenSearch";
 import { TradePanel } from "@/components/token/TradePanel";
+import type { TradeStart } from "@/components/token/useTrade";
 import type { ChainKey } from "@/lib/chains";
 import { DEFAULT_FEED, selectFeed, withFound } from "@/lib/homeFeed";
 import { searchRank, searchText } from "@/lib/publicList";
@@ -39,6 +40,7 @@ export function TradeTab({
   chainKey,
   ready,
   online,
+  start,
   onSelect,
   onDone,
   onLaunch,
@@ -52,6 +54,8 @@ export function TradeTab({
   ready: boolean;
   /** False when the last read could not reach X Layer. */
   online: boolean;
+  /** A buy started on the home page. */
+  start?: TradeStart | null;
   /** `row` is there because a searched token can be missing from the list. */
   onSelect: (address: Address, row?: TokenRow) => void;
   onDone: () => void;
@@ -106,7 +110,7 @@ export function TradeTab({
         <div id="trade-token-list" className={choosing ? "mb-4 md:hidden" : "hidden"}>
           {choosing ? <TokenPicker {...picker} /> : null}
         </div>
-        <TradePanel token={token} chainKey={chainKey} side={side} onSide={setSide} onDone={onDone} />
+        <TradePanel token={token} chainKey={chainKey} side={side} onSide={setSide} start={start} onDone={onDone} />
         <p className="mt-4 text-[13px]">
           <Link href={`/token/${token.address}`} className="text-cobalt hover:underline">
             Chart, holders and trades for {token.symbol}

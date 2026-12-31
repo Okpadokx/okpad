@@ -2,7 +2,7 @@
 
 import type { RefObject } from "react";
 import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
-import { useTrade } from "@/components/token/useTrade";
+import { useTrade, type TradeStart } from "@/components/token/useTrade";
 import { CHAINS, type ChainKey } from "@/lib/chains";
 import { pairCoinOf } from "@/lib/quotes";
 import type { TokenRow } from "@/lib/rpc";
@@ -29,6 +29,7 @@ export function TradePanel({
   side,
   onSide,
   amountRef,
+  start,
   onDone,
 }: {
   token: TokenRow;
@@ -36,9 +37,11 @@ export function TradePanel({
   side: TradeSide;
   onSide: (side: TradeSide) => void;
   amountRef?: RefObject<HTMLInputElement | null>;
+  /** A buy started on the home page, to carry on with here. */
+  start?: TradeStart | null;
   onDone?: () => void;
 }) {
-  const trade = useTrade({ token, chainKey, side, onDone });
+  const trade = useTrade({ token, chainKey, side, start, onDone });
   const { session, stage, hopDisabledForTax, payWithOkb, slippage, slippageBps, unit } = trade;
   const buying = side === "buy";
   const connected = Boolean(session.account);

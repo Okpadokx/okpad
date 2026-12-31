@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
+import { QuickBuyButton, type QuickBuyAction } from "@/components/home/QuickBuyButton";
 import { Sparkline } from "@/components/home/Sparkline";
 import { aboutUsd, formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
@@ -30,18 +31,21 @@ export function TokenCard({
   watched,
   eager,
   onToggleWatch,
+  quickBuy = null,
 }: {
   token: TokenRow;
   spark?: number[];
   watched: boolean;
   eager: boolean;
   onToggleWatch: () => void;
+  /** Null while quick buy is off. */
+  quickBuy?: QuickBuyAction | null;
 }) {
   return (
-    <li className="relative min-w-0" data-testid="token-card">
+    <li className={`relative min-w-0 ${quickBuy ? "flex flex-col gap-1.5" : ""}`} data-testid="token-card">
       <Link
         href={`/token/${token.address}`}
-        className="flex h-full flex-col rounded-[10px] border border-line bg-card p-1.5 shadow-card transition-all hover:-translate-y-0.5 hover:border-chrome/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chrome sm:p-2"
+        className="flex h-full min-h-0 flex-1 flex-col rounded-[10px] border border-line bg-card p-1.5 shadow-card transition-all hover:-translate-y-0.5 hover:border-chrome/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chrome sm:p-2"
       >
         <span className="block overflow-hidden rounded-md border border-white/[0.08] bg-raised">
           <TokenArtwork address={token.address} image={parseMetadata(token.metadataURI).image} eager={eager} className="w-full" />
@@ -73,6 +77,7 @@ export function TokenCard({
         onToggle={onToggleWatch}
         className="absolute right-2.5 top-2.5 bg-paper/75 sm:right-3 sm:top-3"
       />
+      {quickBuy ? <QuickBuyButton token={token} action={quickBuy} className="h-10 w-full shrink-0 bg-card sm:h-9" /> : null}
     </li>
   );
 }
