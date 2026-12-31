@@ -266,6 +266,34 @@ jobs:
           path: contracts/mainnet-196-verifier.log
           if-no-files-found: warn
 
+  burn-map-preflight:
+    name: Burn Map Live Preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.1
+      - name: Ask X Layer's ML-DSA-65 precompile about known good and bad signatures
+        run: |
+          set -euo pipefail
+          # Read-only calls. No private key.
+          node scripts/burn-map/check-verifier.mjs --rpc https://rpc.xlayer.tech
+          node scripts/burn-map/check-verifier.mjs --rpc https://xlayerrpc.okx.com
+      - name: Simulate the Burn Map deployment without sending it
+        run: |
+          set -euo pipefail
+          npm --prefix web ci --ignore-scripts --no-audit --no-fund
+          node scripts/burn-map/deploy-burn-map.mjs --commit "$(git rev-parse HEAD)"
+
   risk-map:
     name: Risk-to-Test Map
     runs-on: ubuntu-latest

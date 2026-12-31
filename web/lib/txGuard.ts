@@ -25,6 +25,8 @@ import {
   type WalletClient,
 } from "viem";
 import { erc20Abi, feeRouterAbi, holderDividendFactoryAbi, holderDividendPoolAbi, launchpadAbi, lpLockerAbi, quoteConfigAbi, swapRouterAbi, taxRouterAbi } from "./abi.ts";
+import { burnMapAbi, MAP_TILES } from "./burnMap.ts";
+import { BURN_MAP_ADDRESS, BURN_MAP_COMMAND_ADDRESS } from "./burnMapConfig.ts";
 import { CHAINS, rpcUrlsFor } from "./chains.ts";
 import { PINNED_CODE_HASHES } from "./codeHashes.ts";
 import { APP_DOMAIN, LAUNCH_FEE_OKB, POOL_FEE, ZERO_ADDRESS } from "./config.ts";
@@ -36,6 +38,7 @@ import { quoteByAddress, type QuoteAsset } from "./quotes.ts";
 import { siteVersionState } from "./siteVersion.ts";
 import { ALL_SUITES, CURRENT_SUITE, takesPairCoins, type ProtocolSuite } from "./suites.ts";
 import { cleanDisplayText } from "./tokenText.ts";
+import { PUBLIC_KEY_BYTES, SIGNATURE_BYTES, warChestAbi, type ChestRow } from "./warChest.ts";
 
 export const GUARD_CHAIN_ID = 196;
 /** A price older than this is not good enough to sign against. */
@@ -97,9 +100,32 @@ export type LaunchIntent = {
   /** Which starting market cap was picked. Required for a pair with another OKPad coin. */
   preset?: number;
 };
+/** Buys `coin` with `value` OKB, burns all of it and puts the coin on one tile of the Burn Map. */
+export type TakeTileIntent = {
+  kind: "take-tile";
+  tile: number;
+  coin: Address;
+  /** Ticker on the screen. Must be the one stored on chain. */
+  symbol?: string;
+  /** The tile's price on the screen. The contract refuses when it costs more by then. */
+  maxPrice: bigint;
+  minCoinsOut: bigint;
+  /** Everything that is spent. At least the price; more is the person's own choice. */
+  value: bigint;
+  quotedAt: number;
+};
+/** War chests. `keyHash` is the commander key on the screen, `coin` the coin the chest plays for. */
+export type ChestIntent =
+  | { kind: "open-chest"; coin: Address; symbol?: string; keyHash: Hex; maxPerTile: bigint; value: bigint }
+  | { kind: "fund-chest"; chest: bigint; coin: Address; opener: Address; value: bigint }
+  | { kind: "withdraw-chest"; chest: bigint; amount: bigint }
+  | { kind: "set-commander"; chest: bigint; keyHash: Hex; maxPerTile: bigint }
+  | { kind: "submit-order"; chest: bigint; coin: Address; tile: number; spend: bigint; minCoinsOut: bigint; nonce: bigint; deadline: bigint; keyHash: Hex; signature: Hex };
 export type GuardIntent =
   | TradeIntent
   | LaunchIntent
+  | TakeTileIntent
+  | ChestIntent
   /** amount 0 clears an old approval. */
   | { kind: "approve"; amount: bigint; for: TradeIntent | LaunchIntent }
   | { kind: "collect-fees"; token: Address }
@@ -129,6 +155,10 @@ export type ChainFacts = {
   poolSuite?: ProtocolSuite;
   /** For a launch priced in another OKPad coin: what the launch contract takes, and what that coin is. */
   pairCoin?: { config: readonly [boolean, number, bigint, bigint, bigint]; launched: { suite: ProtocolSuite; info: LaunchInfo } };
+  /** What the Burn Map contract asks for the tile right now. */
+  tilePrice?: bigint;
+  /** The war chest as its contract holds it. */
+  chest?: ChestRow;
 };
 
 const same = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
@@ -153,16 +183,20 @@ export function pinnedContracts(): { name: string; address: Address }[] {
       { name: `${suite.label} TaxRouter`, address: suite.taxRouter },
       { name: `${suite.label} HolderDividendFactory`, address: suite.dividendFactory },
     ]),
+    ...(BURN_MAP_ADDRESS ? [{ name: "BurnMap", address: BURN_MAP_ADDRESS }] : []),
+    ...(BURN_MAP_COMMAND_ADDRESS ? [{ name: "BurnMapCommand", address: BURN_MAP_COMMAND_ADDRESS }] : []),
   ];
 }
 
 function readCall(abi: Abi | readonly unknown[], data: Hex): { functionName: string; args: readonly unknown[] } {
   try {
     const { functionName, args } = decodeFunctionData({ abi: abi as Abi, data });
-    return { functionName, args: (args ?? []) as readonly unknown[] };
+    // Decoding skips bytes it does not need. Encoded again, the call must be the same bytes, so nothing extra rides along.
+    if (encodeFunctionData({ abi: abi as Abi, functionName, args } as never) === data) return { functionName, args: (args ?? []) as readonly unknown[] };
   } catch {
-    return refuse("function", "Stopped: this request calls something OKPad never asks for. Nothing was sent.");
+    /* Refused below. */
   }
+  return refuse("function", "Stopped: this request calls something OKPad never asks for. Nothing was sent.");
 }
 
 function wantFunction(got: string, want: string) {
@@ -276,6 +310,83 @@ function launchRules(intent: LaunchIntent, facts: ChainFacts) {
   return { asset, native: asset.kind === "okb", fee: parseOkb(LAUNCH_FEE_OKB) };
 }
 
+/** A price on the screen may be this much above the real one: it falls by less than 0.1% a minute. */
+const TILE_PRICE_SLACK_BPS = 200n;
+const MAX_TAKE_DEADLINE_S = 30 * 60;
+
+function checkTake(to: Address, call: { functionName: string; args: readonly unknown[] }, value: bigint, intent: TakeTileIntent, facts: ChainFacts) {
+  const { info } = facts.launched ?? refuse("provenance", NOT_OURS);
+  wantTarget(to, BURN_MAP_ADDRESS ?? "");
+  wantFunction(call.functionName, "take");
+  const [tile, coin, maxPrice, minCoinsOut, deadline] = call.args as [number, Address, bigint, bigint, bigint];
+  want(Number(tile) === intent.tile && Number.isInteger(intent.tile) && intent.tile >= 0 && intent.tile < MAP_TILES, "tile");
+  want(same(coin, intent.coin) && same(info.token, intent.coin), "coin");
+  want(quoteByAddress(info.quote)?.kind === "okb", "pair coin");
+  want(intent.symbol === undefined || shownSymbol(intent.symbol) === shownSymbol(info.symbol), "token name");
+  want(intent.maxPrice > 0n && maxPrice === intent.maxPrice, "tile price");
+  if (intent.value < intent.maxPrice) refuse("value", "Stopped: this is less than the tile costs. Nothing was sent.");
+  wantValue(value, intent.value);
+  if (intent.minCoinsOut <= 0n || minCoinsOut < intent.minCoinsOut) refuse("min-out", "Stopped: this could burn fewer coins than the page shows. Nothing was sent.");
+  const now = Math.floor(Date.now() / 1000);
+  want(deadline > BigInt(now) && deadline <= BigInt(now + MAX_TAKE_DEADLINE_S), "time limit");
+  const price = facts.tilePrice ?? refuse("unread", UNREAD);
+  if (price > intent.maxPrice) refuse("stale-price", "Someone took this tile a moment ago, so it costs more now. Nothing was sent. Check the new price.");
+  if (intent.maxPrice * 10_000n > price * (10_000n + TILE_PRICE_SLACK_BPS)) refuse("mismatch", "Stopped: this tile costs less than the page shows. Nothing was sent. Reload the page.");
+}
+
+function wantKey(raw: unknown, keyHash: Hex) {
+  want(typeof raw === "string" && raw.length === 2 + PUBLIC_KEY_BYTES * 2 && same(keccak256(raw as Hex), keyHash), "commander key");
+}
+
+function checkChest(to: Address, call: { functionName: string; args: readonly unknown[] }, value: bigint, account: Address, intent: ChestIntent, facts: ChainFacts) {
+  wantTarget(to, BURN_MAP_COMMAND_ADDRESS ?? "");
+  const { args } = call;
+  if (intent.kind === "open-chest") {
+    const { info } = facts.launched ?? refuse("provenance", NOT_OURS);
+    wantFunction(call.functionName, "open");
+    want(same(args[0], intent.coin) && same(info.token, intent.coin), "coin");
+    want(quoteByAddress(info.quote)?.kind === "okb", "pair coin");
+    want(intent.symbol === undefined || shownSymbol(intent.symbol) === shownSymbol(info.symbol), "token name");
+    wantKey(args[1], intent.keyHash);
+    want(intent.maxPerTile > 0n && args[2] === intent.maxPerTile, "limit per order");
+    return wantValue(value, intent.value);
+  }
+  const chest = facts.chest ?? refuse("unread", UNREAD);
+  want(args[0] === intent.chest, "war chest");
+  if (intent.kind === "fund-chest") {
+    wantFunction(call.functionName, "fund");
+    want(same(chest.coin, intent.coin) && same(chest.opener, intent.opener), "war chest");
+    if (intent.value <= 0n) refuse("value", "Stopped: there is no OKB to add. Nothing was sent.");
+    return wantValue(value, intent.value);
+  }
+  wantValue(value, 0n);
+  if (intent.kind === "submit-order") {
+    wantFunction(call.functionName, "execute");
+    want(same(chest.coin, intent.coin), "coin");
+    want(args[1] === intent.tile && intent.tile >= 0 && intent.tile < MAP_TILES, "tile");
+    want(args[2] === intent.spend && intent.spend > 0n, "amount");
+    want(args[3] === intent.minCoinsOut && intent.minCoinsOut > 0n, "lowest number of coins");
+    want(args[4] === intent.deadline && intent.deadline > BigInt(Math.floor(Date.now() / 1000)), "time limit");
+    want(same(chest.keyHash, intent.keyHash), "commander key");
+    wantKey(args[5], intent.keyHash);
+    want(typeof args[6] === "string" && args[6].length === 2 + SIGNATURE_BYTES * 2 && same(args[6], intent.signature), "signature");
+    if (chest.nonce !== intent.nonce) refuse("mismatch", chest.nonce > intent.nonce ? "This order was already used or cancelled. Nothing was sent." : "Another order has to run before this one. Nothing was sent.");
+    if (intent.spend > chest.balance || intent.spend > chest.maxPerTile) refuse("value", "Stopped: this order spends more than the war chest allows. Nothing was sent.");
+    if ((facts.tilePrice ?? refuse("unread", UNREAD)) > intent.spend) refuse("stale-price", "This tile now costs more than the order spends. Nothing was sent. It needs a new order.");
+    return;
+  }
+  if (!same(chest.opener, account)) refuse("account", "Only the wallet that opened this war chest can do this. Nothing was sent.");
+  if (intent.kind === "withdraw-chest") {
+    wantFunction(call.functionName, "withdraw");
+    want(args[1] === intent.amount && intent.amount > 0n, "amount");
+    if (intent.amount > chest.balance) refuse("value", "Stopped: the war chest holds less than that. Nothing was sent.");
+    return;
+  }
+  wantFunction(call.functionName, "setCommander");
+  wantKey(args[1], intent.keyHash);
+  want(intent.maxPerTile > 0n && args[2] === intent.maxPerTile, "limit per order");
+}
+
 /** Every rule that needs no network. Throws TxGuardError when one fails. */
 export function checkCall(request: TxRequest, intent: GuardIntent, facts: ChainFacts): void {
   const { account, address: to } = request;
@@ -326,6 +437,14 @@ export function checkCall(request: TxRequest, intent: GuardIntent, facts: ChainF
       }
       return;
     }
+    case "take-tile":
+      return checkTake(to, readCall(burnMapAbi, data), value, intent, facts);
+    case "open-chest":
+    case "fund-chest":
+    case "withdraw-chest":
+    case "set-commander":
+    case "submit-order":
+      return checkChest(to, readCall(warChestAbi, data), value, account, intent, facts);
     case "collect-fees": {
       const launched = facts.launched ?? refuse("provenance", NOT_OURS);
       const call = readCall(lpLockerAbi, data);
@@ -395,6 +514,19 @@ export function describeCall(request: TxRequest, intent: GuardIntent, facts: Cha
     const extra = !native && intent.buyAmount > 0n ? ` and ${formatUnits(intent.buyAmount, asset.decimals)} ${asset.symbol}` : "";
     return `You send ${formatUnits(okb, 18)} OKB${extra}, and ${intent.symbol} is created.` + contract("OKPad factory");
   }
+  if (intent.kind === "take-tile") {
+    const symbol = cleanDisplayText(facts.launched!.info.symbol, 20) || "tokens";
+    return `You send ${formatUnits(intent.value, 18)} OKB. It buys at least ${formatTokens(intent.minCoinsOut)} ${symbol} and burns all of it. No coins come back to you.` + contract("OKPad BurnMap");
+  }
+  const okb = (amount: bigint) => `${formatUnits(amount, 18)} OKB`;
+  if (intent.kind === "open-chest") {
+    const symbol = cleanDisplayText(facts.launched!.info.symbol, 20) || "its coin";
+    return `You put ${okb(intent.value)} into a new war chest for ${symbol}. Its commander can spend up to ${okb(intent.maxPerTile)} per order. Only you can withdraw.` + contract("OKPad BurnMapCommand");
+  }
+  if (intent.kind === "fund-chest") return `You add ${okb(intent.value)} to war chest ${intent.chest}. Only its opener, ${pillAddr(facts.chest!.opener)}, can withdraw it, and could keep it.` + contract("OKPad BurnMapCommand");
+  if (intent.kind === "withdraw-chest") return `${okb(intent.amount)} comes back to your wallet from war chest ${intent.chest}.` + contract("OKPad BurnMapCommand");
+  if (intent.kind === "set-commander") return `War chest ${intent.chest} gets a new commander key and a limit of ${okb(intent.maxPerTile)} per order. Only the network fee leaves your wallet.` + contract("OKPad BurnMapCommand");
+  if (intent.kind === "submit-order") return `War chest ${intent.chest} spends ${okb(intent.spend)} of its own OKB and burns at least ${formatTokens(intent.minCoinsOut)} coins. Only the network fee leaves your wallet.` + contract("OKPad BurnMapCommand");
   const names: Record<string, string> = {
     "collect-fees": "OKPad LpLocker", "claim-fees": "OKPad FeeRouter", "claim-dividends": "OKPad dividend pool", "sync-dividends": "OKPad dividend pool",
   };
@@ -510,6 +642,26 @@ async function readPairCoin(client: Reader, coin: Address): Promise<NonNullable<
   return { config, launched };
 }
 
+async function readTilePrice(client: Reader, map: Address, tile: number): Promise<bigint> {
+  try {
+    return (await client.readContract({ address: map, abi: burnMapAbi, functionName: "priceOf", args: [tile] })) as bigint;
+  } catch (error) {
+    if (isRevert(error)) refuse("mismatch", "Stopped: there is no such tile on the map. Nothing was sent.");
+    return refuse("unread", UNREAD);
+  }
+}
+
+async function readChest(client: Reader, command: Address, id: bigint): Promise<ChestRow> {
+  let chest: ChestRow;
+  try {
+    chest = (await client.readContract({ address: command, abi: warChestAbi, functionName: "chest", args: [id] })) as ChestRow;
+  } catch {
+    return refuse("unread", UNREAD);
+  }
+  if (same(chest.opener, ZERO_ADDRESS)) refuse("mismatch", "Stopped: there is no such war chest. Nothing was sent.");
+  return chest;
+}
+
 /** The pool names its token, and one of our dividend factories must name this pool back. */
 async function readPoolSuite(client: Reader, pool: Address): Promise<ProtocolSuite> {
   let unread = false;
@@ -566,7 +718,7 @@ async function checkWallet(walletClient: GuardWallet, account: Address) {
 }
 
 function checkFresh(intent: GuardIntent) {
-  if (intent.kind !== "trade") return;
+  if (intent.kind !== "trade" && intent.kind !== "take-tile") return;
   const age = Date.now() - intent.quotedAt;
   if (!(age >= -5_000 && age <= MAX_QUOTE_AGE_MS)) refuse("stale-price", "That price is too old to trade on. Nothing was sent. Try again for a new one.");
 }
@@ -668,12 +820,14 @@ export function guarded(options: GuardOptions, intent: GuardIntent) {
       };
 
       const facts: ChainFacts = {};
-      const token = intent.kind === "trade" || intent.kind === "collect-fees" ? intent.token : intent.kind === "approve" && intent.for.kind === "trade" ? intent.for.token : null;
+      const token = intent.kind === "take-tile" || intent.kind === "open-chest" ? intent.coin : intent.kind === "trade" || intent.kind === "collect-fees" ? intent.token : intent.kind === "approve" && intent.for.kind === "trade" ? intent.for.token : null;
       // What our server says is never remembered, so the next attempt asks X Layer again.
       if (token) facts.launched = await read((from, own) => readLaunch(from, token, own ? launchedCache : new Map()));
       const launch = intent.kind === "launch" ? intent : intent.kind === "approve" && intent.for.kind === "launch" ? intent.for : null;
       if (launch && quoteByAddress(launch.quote)?.kind === "coin") facts.pairCoin = await read((from) => readPairCoin(from, launch.quote));
       if (intent.kind === "claim-dividends" || intent.kind === "sync-dividends") facts.poolSuite = await read((from) => readPoolSuite(from, request.address));
+      if ((intent.kind === "take-tile" || intent.kind === "submit-order") && BURN_MAP_ADDRESS) facts.tilePrice = await read((from) => readTilePrice(from, BURN_MAP_ADDRESS!, intent.tile));
+      if ("chest" in intent && BURN_MAP_COMMAND_ADDRESS) facts.chest = await read((from) => readChest(from, BURN_MAP_COMMAND_ADDRESS!, intent.chest));
       checkCall(request, intent, facts);
 
       // For an approval the contract that gets the permission matters, not the token.
