@@ -7,7 +7,7 @@ import { parseLaunchMention } from "../src/parse.js";
 import { handleMention } from "../src/service.js";
 import { emptyStore } from "../src/store.js";
 import { noteSpend, spendProblem } from "../src/spend.js";
-import { DAILY_SPEND_CAP_WEI, LAUNCH_COST_WEI } from "../src/config.js";
+import { canEnableXLaunch, DAILY_SPEND_CAP_WEI, LAUNCH_COST_WEI } from "../src/config.js";
 import { mockXClient } from "../src/xapi.js";
 
 const KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as const;
@@ -115,4 +115,9 @@ test("the X mock records replies and never needs credentials", async () => {
   assert.equal((await x.listMentions()).length, 1);
   await x.reply("9", "no");
   assert.deepEqual(x.replies, [{ postId: "9", text: "no" }]);
+});
+
+test("requesting X launches cannot bypass missing claim storage", () => {
+  assert.equal(canEnableXLaunch(false), false);
+  assert.equal(canEnableXLaunch(true), false);
 });
