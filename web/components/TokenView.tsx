@@ -55,13 +55,18 @@ const REFRESH_MS = 20_000;
 
 const TRADE_PANEL_ID = "token-swap-panel";
 
-export function TokenView({
-  rawAddress,
-  initialSnapshot = null,
-}: {
+type TokenViewProps = {
   rawAddress: string;
   initialSnapshot?: TokenSnapshot | null;
-}) {
+};
+
+/** Each token and chain gets an independent view, including its pending reads and cached data. */
+export function TokenView(props: TokenViewProps) {
+  const { chainKey } = useWalletSession();
+  return <TokenViewContent key={chainKey + ":" + props.rawAddress.toLowerCase()} {...props} />;
+}
+
+function TokenViewContent({ rawAddress, initialSnapshot = null }: TokenViewProps) {
   const wallet = useWalletSession();
   const valid = ADDRESS.test(rawAddress);
   const bootToken = initialSnapshot?.token ? tokenFromJson(initialSnapshot.token) : null;
