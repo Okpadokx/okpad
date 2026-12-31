@@ -395,11 +395,15 @@ async function sentTrade(
   call: { address: Address; abi: Abi; functionName: string; args: readonly unknown[]; value?: bigint },
 ): Promise<SentTransaction | undefined> {
   try {
-    const nonce = await client.getTransactionCount({ address: account, blockTag: "pending" });
-    if (!Number.isInteger(nonce) || nonce < 0) return undefined;
+    const [nonce, fromBlock] = await Promise.all([
+      withTimeout(client.getTransactionCount({ address: account, blockTag: "pending" }), READ_TIMEOUT_MS),
+      withTimeout(client.getBlockNumber({ cacheTime: 0 }), READ_TIMEOUT_MS).catch(() => undefined),
+    ]);
+    if (!Number.isSafeInteger(nonce) || nonce < 0) return undefined;
     return {
       from: account,
       nonce,
+      fromBlock,
       to: call.address,
       data: encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args as never }),
       value: call.value ?? 0n,
