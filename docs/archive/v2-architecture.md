@@ -1,4 +1,4 @@
-> **Draft / Not Deployed:** OKPad V2 (Uniswap V4 hooks) is not deployed on X Layer Mainnet. For the live V1.5 deployment, see [Overview](../overview.md) and [Contracts](../contracts.md).
+> **Draft / Not Deployed:** OKPad V2 (Uniswap V4 hooks) is not deployed on X Layer Mainnet. For the current V1.6 deployment, see [Overview](../overview.md) and [Contracts](../contracts.md).
 
 # OKPad V2 Architecture — Native Uniswap V4 Hooks on X Layer (196)
 

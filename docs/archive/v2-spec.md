@@ -1,8 +1,8 @@
-> **Draft / Not Deployed:** OKPad V2 (Uniswap V4 hooks) is not deployed on X Layer Mainnet. For the live V1.5 deployment, see [Overview](../overview.md) and [Contracts](../contracts.md).
+> **Draft / Not Deployed:** OKPad V2 (Uniswap V4 hooks) is not deployed on X Layer Mainnet. For the current V1.6 deployment, see [Overview](../overview.md) and [Contracts](../contracts.md).
 
 # OKPad V2 Technical Specification — Planned (V2)
 
-> **Status: Planned (V2).** None of the contracts or mechanics in this document are deployed or live in V1.5. V1.4 is superseded. All currently live V1.5 X Layer Mainnet `196` contracts are documented in [Contracts](../contracts.md).
+> **Status: Planned (V2).** None of the contracts or mechanics in this document are deployed. V1.4 and V1.5 are superseded for new launches. Current X Layer Mainnet `196` contracts are documented in [Contracts](../contracts.md).
 
 ## Overview
 
