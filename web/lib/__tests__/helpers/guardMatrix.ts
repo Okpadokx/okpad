@@ -200,7 +200,7 @@ export async function runGuardMatrix(name: string, pick: (suites: typeof import(
   test(`${name}: with code hashes pinned honest calls pass, and changed or unlisted code is refused`, async () => {
     const world = start();
     const { chain, walletClient } = world;
-    const pins: Record<string, string> = Object.fromEntries(pinnedContracts().map(({ address }) => [address.toLowerCase(), keccak256(chain.code.get(address.toLowerCase())!)]));
+    const pins: Record<string, string> = Object.fromEntries(pinnedContracts().filter(({ address }) => chain.code.has(address.toLowerCase())).map(({ address }) => [address.toLowerCase(), keccak256(chain.code.get(address.toLowerCase())!)]));
     const sale = () => swap(world, "tax", "sell", true);
     const send = (use: Record<string, string>, made = sale()) => guarded({ walletClient, account: ME, pins: use }, made.intent).writeContract(made.request);
     await send(pins);

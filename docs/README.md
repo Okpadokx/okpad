@@ -11,7 +11,7 @@ Use this index to find the right document for your role.
 | [Fees and Buybacks](./fees-and-buybacks.md) | Creators and token holders | Launch fee, 70/10/20 split, optional 0-5% tax, and automatic buyback-and-burn |
 | [Holder Dividends](./dividends.md) | Creators and dividend token holders | Balance-time reward rounds (no staking), worked math example, and claiming |
 | [Pair Coins](./pair-coins.md) | Owner, creators and reviewers | Pairing a new coin with another OKPad coin: rules, listing steps and risks. Off until the first coin is listed |
-| [Burn Map](./burn-map.md) | Coin communities and developers | Map rules, war chests with ML-DSA-65 orders, and their limits (not deployed yet) |
+| [Burn Map](./burn-map.md) | Coin communities and developers | Map rules, war chests with ML-DSA-65 orders, and their limits |
 | [Admin Powers](./admin-powers.md) | Reviewers and operators | Every owner-only function, what the owner cannot do, and multisig migration steps |
 | [Known Risks](./risks.md) | Everyone | Current protocol limits, operational assumptions, and code-level tradeoffs |
 

@@ -63,7 +63,8 @@ test("pinning writes one hash for every contract, twice gives the same file, and
     // The contracts of every version the site knows, from the suite list rather than from the script under test.
     const list = `const { ALL_SUITES } = await import(${JSON.stringify(path.join(dir, "web/lib/suites.ts"))}); console.log(JSON.stringify(ALL_SUITES.flatMap((s) => [s.factory, s.feeRouter, s.lpLocker, s.taxRouter, s.dividendFactory])))`;
     const suites = JSON.parse(await new Promise((done) => execFile("node", ["--input-type=module", "-e", `import { register } from "node:module"; register("./scripts/ts-ext-loader.mjs", ${JSON.stringify("file://" + dir + "/web/")}); ` + list], { cwd: path.join(dir, "web") }, (_e, out) => done(out))));
-    const wanted = [...suites, "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA"];
+    const { contracts } = JSON.parse(readFileSync(path.join(REPO, "deployments/xlayer-196-burn-map.json"), "utf8"));
+    const wanted = [...suites, ...Object.values(contracts), "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA"];
     assert.ok(suites.length >= 5);
     for (const address of wanted) assert.equal(PINNED_CODE_HASHES[address.toLowerCase()], keccak256(codeAt(address)), address);
     assert.equal(Object.keys(PINNED_CODE_HASHES).length, wanted.length);

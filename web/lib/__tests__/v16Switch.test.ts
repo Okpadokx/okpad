@@ -32,8 +32,8 @@ test("Okcat stays listed and on the V1.5 contracts, and the V1.6 test launches d
   assert.equal(suiteForToken(OKCAT), V1_5_SUITE);
 });
 
-test("the code of both versions is pinned", () => {
+test("the code of both versions and of the Burn Map is pinned", () => {
   const pinned = pinnedContracts().map(({ address }) => address.toLowerCase());
-  assert.equal(pinned.length, 11);
+  assert.equal(pinned.length, 13);
   assert.deepEqual(Object.keys(PINNED_CODE_HASHES).sort(), pinned.sort());
 });

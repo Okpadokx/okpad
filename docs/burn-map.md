@@ -2,7 +2,7 @@
 
 One shared map of 100 tiles for every OKPad coin that is paired with OKB. To put a coin on a tile you buy that coin with OKB in its own pool, and every coin bought is burned in the same transaction.
 
-Status: the contracts are written and tested, but not deployed. There has been no independent audit.
+Status: live on X Layer Mainnet 196. The addresses are in [Contracts](contracts.md#burn-map). There has been no independent audit.
 
 Contracts: [`BurnMap.sol`](../contracts/src/addons/BurnMap.sol) and [`BurnMapCommand.sol`](../contracts/src/addons/BurnMapCommand.sol). They are add-ons. The launch contracts do not know about them and were not changed.
 
