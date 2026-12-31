@@ -1,11 +1,15 @@
 import { AddressLink } from "@/components/AddressLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
+import { OutsideLink } from "@/components/OutsideLink";
 import { PriceChange } from "@/components/PriceChange";
+import { ReportTokenButton } from "@/components/ReportTokenButton";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
+import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
 import { tokenPriceText } from "@/lib/format";
-import type { TokenMeta } from "@/lib/metadata";
+import { isTelegramLink, isXLink, type TokenMeta } from "@/lib/metadata";
+import { linkLabel } from "@/lib/outsideLink";
 import type { TokenRow } from "@/lib/rpc";
 
 const action =
@@ -15,25 +19,60 @@ const action =
 export function TokenHero({
   token,
   meta,
+  chainKey,
   change24h,
   watched,
   onToggleWatch,
+  onShare,
+  xShareUrl,
   onTrade,
   warning = null,
 }: {
   token: TokenRow;
   meta: TokenMeta | null;
+  chainKey: ChainKey;
   change24h: number | null;
   watched: boolean;
   onToggleWatch: () => void;
+  onShare: () => void;
+  xShareUrl: string;
   onTrade: (side: "buy" | "sell") => void;
   /** One plain sentence when this token may be posing as OKPad. Null shows nothing. */
   warning?: string | null;
 }) {
+  const links = [
+    { label: "X", href: isXLink(meta?.twitter) ? meta?.twitter : undefined },
+    { label: "Telegram", href: isTelegramLink(meta?.telegram) ? meta?.telegram : undefined },
+  ].filter((l): l is { label: string; href: string } => Boolean(l.href));
+  const actions = (
+      <>
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyAddressButton address={token.address} label="Copy address" showAddress className={action + " gap-2"} />
+          <button type="button" className={action} onClick={onShare}>
+            Share
+          </button>
+          <a className={action} href={xShareUrl} target="_blank" rel="noopener noreferrer">
+            Post on X
+          </a>
+          <ReportTokenButton tokenAddress={token.address} />
+        </div>
+        <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center sm:mt-2.5 sm:[&>a]:min-h-0">
+          {links.map((link) => (
+            <a key={link.label} aria-label={`${link.label}: ${linkLabel(link.href)}`} className="text-cobalt hover:underline" href={link.href} target="_blank" rel="noopener noreferrer nofollow ugc">
+              {linkLabel(link.href)}
+            </a>
+          ))}
+          {meta?.website ? <OutsideLink href={meta.website} className="min-h-10 text-cobalt hover:underline sm:min-h-0" /> : null}
+          <a className="text-cobalt hover:underline" href={explorerAddressUrl(chainKey, token.address)} target="_blank" rel="noopener noreferrer">
+            OKX Explorer
+          </a>
+        </p>
+      </>
+  );
   return (
     <header className="grid gap-5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-10" data-testid="token-hero">
-      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-4 sm:gap-x-5 sm:gap-y-3">
-        <TokenArtwork address={token.address} image={meta?.image} eager className="w-16 self-start rounded-xl sm:w-20 sm:rounded-2xl" />
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-4 sm:grid-rows-[auto_1fr] sm:gap-x-5 sm:gap-y-3">
+        <TokenArtwork address={token.address} image={meta?.image} eager className="w-20 self-start rounded-xl sm:row-span-2 sm:w-[140px] sm:rounded-2xl" />
         <div className="min-w-0">
           <div className="flex items-start justify-between gap-2 md:justify-start">
             <h1 className="min-w-0 font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">
@@ -57,9 +96,7 @@ export function TokenHero({
             <span>{token.quoteSymbol} pair</span>
           </p>
         </div>
-        <div className="col-span-2 min-w-0 sm:col-span-1">
-          <CopyAddressButton address={token.address} label="Copy address" showAddress className={action + " gap-2"} />
-        </div>
+        <div className="col-span-2 min-w-0 sm:col-span-1">{actions}</div>
       </div>
       <div className="md:text-right">
         <p className="text-[13px] text-mute">Market cap</p>

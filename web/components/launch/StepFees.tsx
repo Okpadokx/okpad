@@ -6,12 +6,13 @@ import { holderDividendFactoryReady } from "@/lib/config";
 import type { FeeTarget } from "@/lib/launchForm";
 import { TAX_PRESETS } from "@/lib/quotes";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
+import { LinkFields } from "./LinkFields";
 import type { LaunchFormState } from "./useLaunchForm";
 
 const TARGETS: { id: FeeTarget; title: string; text: string }[] = [
-  { id: "self", title: "My wallet", text: "Fees build up for the wallet you launch with. Claim them on the Claim tab." },
-  { id: "other", title: "Another wallet", text: "A team, treasury or friend earns and claims them instead." },
-  { id: "holders", title: "Token holders", text: "Everyone holding the token gets paid automatically, in rounds. No staking." },
+  { id: "self", title: "My wallet", text: "" },
+  { id: "other", title: "Another wallet", text: "" },
+  { id: "holders", title: "Token holders", text: "" },
 ];
 
 export function StepFees({
@@ -34,18 +35,19 @@ export function StepFees({
 
   return (
     <div className="grid gap-7">
-      <ChoiceGroup legend="Fee recipient" >
+      <ChoiceGroup legend="Who earns the creator fees?">
         <div className="grid gap-2">
           {targets.map((item) => (
             <label key={item.id} className={tileClass(form.feeTarget === item.id) + " px-3.5 py-3"}>
               <input type="radio" name="launch-fee-target" className="sr-only" checked={form.feeTarget === item.id} onChange={() => update({ feeTarget: item.id })} />
               <span className="block text-sm font-medium text-ink">{item.title}</span>
-                </label>
+              {item.text ? <span className="mt-0.5 block text-sm leading-snug text-mute">{item.text}</span> : null}
+            </label>
           ))}
         </div>
         {form.feeTarget === "other" ? (
           <div className="mt-3">
-            <Field id="launch-fee-recipient" label="Wallet address" error={errors.feeRecipient} >
+            <Field id="launch-fee-recipient" label="Wallet address" error={errors.feeRecipient} hint="An X Layer wallet you know can claim. Exchange deposit addresses can't.">
               {(props) => (
                 <input
                   {...props}
@@ -66,7 +68,7 @@ export function StepFees({
       </ChoiceGroup>
 
       <ChoiceGroup
-        legend="Creator fee (tax)"
+        legend="Extra tax on trades"
       >
         <div className="grid grid-cols-6 gap-1.5">
           {TAX_PRESETS.map((item) => (
@@ -76,6 +78,10 @@ export function StepFees({
             </label>
           ))}
         </div>
+      </ChoiceGroup>
+
+      <ChoiceGroup legend="Links">
+        <LinkFields values={form} errors={errors} onChange={update} onBlur={check} />
       </ChoiceGroup>
 
       <div>

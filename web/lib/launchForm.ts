@@ -38,8 +38,10 @@ export const EMPTY_LAUNCH_FORM: LaunchForm = {
 };
 
 export const LAUNCH_STEPS = [
-  { id: "token", label: "Token", title: "Launch a token" },
-  { id: "fees", label: "Trading", title: "Trading" },
+  { id: "token", label: "Token", title: "What are you launching?" },
+  { id: "market", label: "Market", title: "Set up the market" },
+  { id: "fees", label: "Fees", title: "Fees and links" },
+  { id: "review", label: "Review", title: "Check it, then launch" },
 ] as const;
 
 export type LaunchStepId = (typeof LAUNCH_STEPS)[number]["id"];
@@ -49,11 +51,11 @@ const STEP_OF_FIELD: Record<LaunchField, LaunchStepId> = {
   name: "token",
   symbol: "token",
   description: "token",
-  devBuy: "fees",
+  devBuy: "market",
   feeRecipient: "fees",
-  twitter: "token",
-  telegram: "token",
-  website: "token",
+  twitter: "fees",
+  telegram: "fees",
+  website: "fees",
 };
 
 export function stepIndex(id: LaunchStepId): number {
@@ -185,7 +187,7 @@ export function readLaunchDraft(storage: StorageLike | null = browserStorage(), 
     if (typeof saved.savedAt !== "number" || nowMs - saved.savedAt > DRAFT_MAX_AGE_MS) return null;
     const form = reviveLaunchForm(saved.form);
     if (isEmptyForm(form)) return null;
-    return { form, step: saved.step === "token" ? "token" : "fees" };
+    return { form, step: LAUNCH_STEPS.find((step) => step.id === saved.step)?.id ?? "token" };
   } catch {
     return null;
   }

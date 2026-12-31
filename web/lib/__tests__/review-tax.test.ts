@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-// Item 10. The token page shows the tax only when the token has one.
-test("a taxed token's About panel shows its tax", () => {
-  assert.match(read("components/token/TokenAbout.tsx"), /if \(token\.extraTaxBps > 0\) rows\.push/);
+// Item 10
+test("tax setting and taxed token pages say direct Uniswap trades skip the tax", () => {
+  const note = "Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.";
+  const view = read("components/TokenView.tsx");
+  assert.ok(view.includes(note));
+  assert.match(view, /token\.extraTaxBps > 0 \? \(/);
 });

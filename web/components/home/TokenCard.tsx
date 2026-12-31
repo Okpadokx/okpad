@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
+import { WatchButton } from "@/components/WatchButton";
+import { Sparkline } from "@/components/home/Sparkline";
 import { aboutUsd, formatQuote, formatRelativeTime, formatUsdCompact, timestampIso } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
@@ -23,13 +26,19 @@ export function TokenAge({ createdAt }: { createdAt: bigint }) {
 
 export function TokenCard({
   token,
+  spark,
+  watched,
   eager,
+  onToggleWatch,
 }: {
   token: TokenRow;
+  spark?: number[];
+  watched: boolean;
   eager: boolean;
+  onToggleWatch: () => void;
 }) {
   return (
-    <li className="min-w-0" data-testid="token-card">
+    <li className="relative min-w-0" data-testid="token-card">
       <Link
         href={`/token/${token.address}`}
         className="flex h-full flex-col rounded-[10px] border border-line bg-card p-1.5 shadow-card transition-all hover:-translate-y-0.5 hover:border-chrome/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-chrome sm:p-2"
@@ -47,12 +56,20 @@ export function TokenCard({
               <span className="sr-only">Market cap </span>
               {marketCapText(token)}
             </span>
-            <span className="text-[11px] text-mute">
-              <TokenAge createdAt={token.createdAt} />
-            </span>
+            <PriceChange value={token.priceChange24hPct} className="text-xs font-semibold" />
+          </span>
+          {spark ? <Sparkline values={spark} className="mt-2 h-5 w-full sm:h-6" /> : null}
+          <span className="mt-auto flex justify-end border-t border-white/[0.06] pt-2 text-[11px] text-mute">
+            <TokenAge createdAt={token.createdAt} />
           </span>
         </span>
       </Link>
+      <WatchButton
+        name={token.name}
+        watched={watched}
+        onToggle={onToggleWatch}
+        className="absolute right-2.5 top-2.5 bg-paper/75 sm:right-3 sm:top-3"
+      />
     </li>
   );
 }

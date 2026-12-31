@@ -54,8 +54,9 @@ test("every field belongs to a step, and errors open the earliest one", () => {
     last = at;
   }
   const errors = validateLaunchForm(toLaunchInput({ ...filled, name: "", website: "nope" }));
-  assert.deepEqual(Object.keys(errorsForStep(errors, "token")), ["name", "website"]);
-  assert.deepEqual(errorsForStep(errors, "fees"), {});
+  assert.deepEqual(Object.keys(errorsForStep(errors, "token")), ["name"]);
+  assert.deepEqual(errorsForStep(errors, "market"), {});
+  assert.deepEqual(Object.keys(errorsForStep(errors, "fees")), ["website"]);
 });
 
 test("fee choice maps to the same launch inputs as before", () => {
@@ -126,7 +127,7 @@ test("pair groups cover every pair once and search finds company names", () => {
   assert.deepEqual(pairGroups("nvidia").flatMap((group) => group.items.map((item) => item.id)), ["wNVDAx"]);
   assert.deepEqual(pairGroups("usdc").flatMap((group) => group.items.map((item) => item.id)), ["USDC"]);
   assert.deepEqual(pairGroups("zzz"), []);
-  assert.equal(LAUNCH_STEPS.length, 2);
+  assert.equal(LAUNCH_STEPS.length, 4);
 });
 
 test("the launched token is read only from the launchpad's own event", () => {
