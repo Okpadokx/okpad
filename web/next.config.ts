@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   compress: true,
   poweredByHeader: false,
+  // Dynamic pages otherwise stream metadata into the body, so the description is missing from <head>.
+  htmlLimitedBots: /.*/,
   async headers() {
     return [
       {
