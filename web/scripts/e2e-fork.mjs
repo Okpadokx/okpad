@@ -156,7 +156,7 @@ async function connectWallet(page) {
     button.textContent?.trim() === "Connect" && Object.keys(button).some((key) =>
       key.startsWith("__reactProps$") && typeof button[key]?.onClick === "function"
     )
-  ), { timeout: 60_000 });
+  ), undefined, { timeout: 60_000 });
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Connect Wallet" });
   await dialog.waitFor();
