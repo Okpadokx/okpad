@@ -18,7 +18,7 @@ const TABS: { id: AppTab; label: string }[] = [
  * Phone bar on the token page: Buy and Sell above the same navigation the home page has. The buttons
  * step aside while the trade panel itself is on screen.
  */
-export function PhoneBar({ panelId, onTrade }: { panelId: string; onTrade: (side: "buy" | "sell") => void }) {
+export function PhoneBar({ panelId, onTrade, tradeBusy = false }: { panelId: string; onTrade: (side: "buy" | "sell") => void; tradeBusy?: boolean }) {
   const { tx } = useLocale();
   const [panelVisible, setPanelVisible] = useState(false);
   useEffect(() => {
@@ -38,8 +38,8 @@ export function PhoneBar({ panelId, onTrade }: { panelId: string; onTrade: (side
     >
       {panelVisible ? null : (
         <div className="grid grid-cols-2 gap-2 px-3 pt-2" role="group" aria-label={tx(en.token_PhoneBar.tradeThisToken)}>
-          <button type="button" onClick={() => onTrade("buy")} className="h-11 rounded-lg bg-cta text-sm font-semibold text-cta-ink active:opacity-80"><T k="token_PhoneBar.buy" /></button>
-          <button type="button" onClick={() => onTrade("sell")} className="h-11 rounded-lg bg-sell text-sm font-semibold text-paper active:opacity-80"><T k="token_PhoneBar.sell" /></button>
+          <button type="button" disabled={tradeBusy} onClick={() => onTrade("buy")} className="h-11 rounded-lg bg-cta text-sm font-semibold text-cta-ink active:opacity-80 disabled:opacity-50"><T k="token_PhoneBar.buy" /></button>
+          <button type="button" disabled={tradeBusy} onClick={() => onTrade("sell")} className="h-11 rounded-lg bg-sell text-sm font-semibold text-paper active:opacity-80 disabled:opacity-50"><T k="token_PhoneBar.sell" /></button>
         </div>
       )}
       <nav className="grid grid-cols-5" aria-label={tx(en.LaunchApp.appSections)}>
