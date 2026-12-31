@@ -12,19 +12,22 @@ import {
   formatUsdMetric,
   getDailyMetricValue,
 } from "./formatters";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const METRICS: { id: ChartMetric; label: string; about: string }[] = [
-  { id: "volume", label: "Volume", about: "Value of all trades that day" },
-  { id: "fees", label: "Fees", about: "Pool fees and token taxes collected that day" },
-  { id: "revenue", label: "OKPad's share", about: "Buyback and treasury shares of the fees, plus launch fees" },
-  { id: "launches", label: "Launches", about: "New tokens that day" },
+  { id: "volume", label: en.analytics_DailyChart.volume, about: en.analytics_DailyChart.valueOfAllTradesThat },
+  { id: "fees", label: en.terms_page.fees, about: en.analytics_DailyChart.poolFeesAndTokenTaxes },
+  { id: "revenue", label: en.analytics_DailyChart.okpadSShare, about: en.analytics_DailyChart.buybackAndTreasurySharesOf },
+  { id: "launches", label: en.analytics_DailyChart.launches, about: en.analytics_DailyChart.newTokensThatDay },
 ];
 
 const RANGES: { id: ChartRange; label: string }[] = [
-  { id: "7d", label: "7 days" },
-  { id: "30d", label: "30 days" },
-  { id: "90d", label: "90 days" },
-  { id: "all", label: "All" },
+  { id: "7d", label: en.analytics_DailyChart.n7Days },
+  { id: "30d", label: en.analytics_DailyChart.n30Days },
+  { id: "90d", label: en.analytics_DailyChart.n90Days },
+  { id: "all", label: en.analytics_DailyChart.all },
 ];
 
 const HEIGHT = 250;
@@ -33,7 +36,7 @@ const PAD = { top: 12, right: 4, bottom: 26, left: 52 };
 const BAR = "#00A96A";
 const BAR_ON = "#E6EBF2";
 
-const show = (metric: ChartMetric, value: number | null) => (metric === "launches" ? formatCount(value) : value === null ? "No price" : formatUsdMetric(value));
+const show = (metric: ChartMetric, value: number | null) => (metric === "launches" ? formatCount(value) : value === null ? en.analytics_AssetBreakdown.noPrice : formatUsdMetric(value));
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 
 /** Bar with a rounded top that sits flat on the baseline. */
@@ -43,6 +46,7 @@ function barPath(x: number, y: number, w: number, h: number): string {
 }
 
 export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; updatedAt: string }) {
+  const { tx } = useLocale();
   const [metric, setMetric] = useState<ChartMetric>("volume");
   const [range, setRange] = useState<ChartRange>("30d");
   const [active, setActive] = useState<number | null>(null);
@@ -92,9 +96,9 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
 
   return (
     <section className="mt-10" aria-labelledby="daily-heading" data-testid="analytics-chart">
-      <h2 id="daily-heading" className="sr-only">Day by day</h2>
+      <h2 id="daily-heading" className="sr-only"><T k="analytics_DailyChart.dayByDay" /></h2>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 border-b border-line">
-        <div className="flex max-w-full flex-wrap gap-x-5" role="group" aria-label="What to show">
+        <div className="flex max-w-full flex-wrap gap-x-5" role="group" aria-label={tx(en.analytics_DailyChart.whatToShow)}>
           {METRICS.map((m) => (
             <button
               key={m.id}
@@ -103,11 +107,11 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
               onClick={() => choose(m.id)}
               className={`-mb-px border-b-2 pb-2.5 pt-1.5 text-sm font-medium transition-colors ${focus} ${metric === m.id ? "border-emerald text-ink" : "border-transparent text-mute hover:text-ink"}`}
             >
-              {m.label}
+              {tx(m.label)}
             </button>
           ))}
         </div>
-        <div className="flex gap-1 pb-1.5" role="group" aria-label="Days to show">
+        <div className="flex gap-1 pb-1.5" role="group" aria-label={tx(en.analytics_DailyChart.daysToShow)}>
           {RANGES.map((r) => (
             <button
               key={r.id}
@@ -119,18 +123,18 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
               }}
               className={`rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${focus} ${range === r.id ? "bg-white/10 text-ink" : "text-mute hover:text-ink"}`}
             >
-              {r.label}
+              {tx(r.label)}
             </button>
           ))}
         </div>
       </div>
-      <p className="mt-3 text-[13px] text-mute">{about.about}. Days are in UTC.</p>
+      <p className="mt-3 text-[13px] text-mute"><T k="analytics_DailyChart.daysAreInUtc" vars={{ v0: about.about }} /></p>
 
       <div ref={frame} className="relative mt-3">
         {known.length === 0 ? (
-          <p className="py-16 text-sm text-mute">There is no dollar price for these days, so there is nothing to draw. Launches still works.</p>
+          <p className="py-16 text-sm text-mute"><T k="analytics_DailyChart.thereIsNoDollarPrice" /></p>
         ) : max === 0 ? (
-          <p className="py-16 text-sm text-mute">Nothing in this period.</p>
+          <p className="py-16 text-sm text-mute"><T k="analytics_DailyChart.nothingInThisPeriod" /></p>
         ) : width > 0 ? (
           <>
             <svg
@@ -138,7 +142,7 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
               height={HEIGHT}
               tabIndex={0}
               role="img"
-              aria-label={`${about.label} per day. Use the left and right arrow keys to read each day.`}
+              aria-label={tx(`${about.label} per day. Use the left and right arrow keys to read each day.`)}
               className={`block select-none rounded ${focus}`}
               onKeyDown={onKey}
               onBlur={() => setActive(null)}
@@ -186,14 +190,14 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
       </div>
 
       <details className="mt-2 text-sm">
-        <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}>Show as a table</summary>
+        <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}><T k="analytics_DailyChart.showAsATable" /></summary>
         <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-line">
           <table className="w-full min-w-[420px] text-sm">
             <thead className="sticky top-0 bg-raised text-xs text-mute">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-normal">Day</th>
+                <th scope="col" className="px-3 py-2 text-left font-normal"><T k="analytics_DailyChart.day" /></th>
                 {METRICS.map((m) => (
-                  <th key={m.id} scope="col" className="px-3 py-2 text-right font-normal">{m.label}</th>
+                  <th key={m.id} scope="col" className="px-3 py-2 text-right font-normal">{tx(m.label)}</th>
                 ))}
               </tr>
             </thead>

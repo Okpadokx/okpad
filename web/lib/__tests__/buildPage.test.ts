@@ -81,7 +81,7 @@ test("the form reads the setup once, saves it, and never submits because of it",
 
 test("every example card says Example and shows its settings", () => {
   const card = read("web/components/build/ExampleCard.tsx");
-  assert.match(card, /data-testid="example-label"[^>]*>\s*Example\s*</);
+  assert.match(card, /data-testid="example-label"[^>]*>\s*\{tx\("Example"\)\}\s*</);
   assert.equal(EXAMPLE_COINS.length, 6);
   assert.deepEqual(EXAMPLE_COINS.map((coin) => coin.setup).sort(), [...ids].sort());
   for (const id of ids) assert.deepEqual(setupRows(id).map((row) => row.term), ["Pair", "Starting market cap", "Creator fees go to", "Extra tax"]);

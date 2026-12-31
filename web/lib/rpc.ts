@@ -896,7 +896,7 @@ function busiestTokens(tokens: TokenRow[], limit: number): TokenRow[] {
   return [...tokens].sort((a, b) => trades(b) - trades(a) || Number(b.createdAt - a.createdAt)).slice(0, limit);
 }
 
-export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): Promise<TradeTapeItem[]> {
+export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[], strict = false): Promise<TradeTapeItem[]> {
   if (!contractsReady(chainKey) || tokens.length === 0) return [];
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
@@ -915,7 +915,10 @@ export async function readSwapHistory(chainKey: ChainKey, tokens: TokenRow[]): P
       event: swapEvent,
       fromBlock,
       toBlock: latest,
-    }).catch(() => []);
+    }).catch((error: unknown) => {
+      if (strict) throw error;
+      return [];
+    });
     return { token, logs };
   });
 

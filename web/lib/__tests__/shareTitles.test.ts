@@ -6,13 +6,25 @@ import test from "node:test";
 
 register("../../scripts/react-test-loader.mjs", {
   parentURL: import.meta.url,
-  data: { mocks: { "@/lib/snapshotCache": ["findToken"], "@/components/TokenView": ["TokenView"], "next/navigation": ["notFound"] } },
+  data: { mocks: { "@/lib/snapshotCache": ["findToken"], "@/components/TokenView": ["TokenView"], "@/lib/i18n/server": ["localizedPath", "requestLocale", "serverText"] } },
 });
+// Next's navigation module relies on the Next runtime. Provide its real 404 control-flow
+// boundary to the page under test without loading that runtime in Node.
+const navigationLoader = `
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier === "next/navigation") {
+    return { url: "data:text/javascript,export function notFound(){throw new Error(404)}", shortCircuit: true };
+  }
+  return nextResolve(specifier, context);
+}
+`;
+register("data:text/javascript," + encodeURIComponent(navigationLoader));
+
 let answer: unknown;
 (globalThis as Record<string, unknown>).__mocks = {
   "@/lib/snapshotCache": { findToken: async () => { if (answer instanceof Error) throw answer; return answer; } },
   "@/components/TokenView": { TokenView: () => null },
-  "next/navigation": { notFound: () => { throw new Error("404"); } },
+  "@/lib/i18n/server": { localizedPath: async (path: string) => path, requestLocale: async () => "en", serverText: async () => ({ tx: (text: string) => text }) },
 };
 const token = await import("../../app/token/[address]/page.tsx" as string);
 const profile = await import("../../app/profile/[address]/layout.tsx" as string);

@@ -14,6 +14,8 @@ import {
 } from "@/lib/copycat";
 import { parseMetadata } from "@/lib/metadata";
 import { QUOTE_ASSETS } from "@/lib/quotes";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 type ListedToken = {
   address: string;
@@ -158,8 +160,9 @@ function MatchList({ matches, heading }: { matches: CopycatMatch[]; heading: str
 
 /** Launch form warning: shown while typing when the name, ticker or artwork copies something known. */
 export function LaunchCopycatWarning({ name, symbol, image }: { name: string; symbol: string; image: string }) {
+  const { tx } = useLocale();
   const matches = useCopycatMatches({ name, symbol, image });
-  return <MatchList matches={matches} heading="This looks like a copy of another token" />;
+  return <MatchList matches={matches} heading={tx(en.CopycatWarning.thisLooksLikeACopy)} />;
 }
 
 /** Token page warning: shown when a launched token copies another OKPad token, a quote asset or a well-known coin. */
@@ -174,6 +177,7 @@ export function TokenCopycatWarning({
   symbol: string;
   image?: string;
 }) {
+  const { tx } = useLocale();
   const matches = useCopycatMatches({ name, symbol, image, address });
-  return <MatchList matches={matches} heading="Possible copycat token" />;
+  return <MatchList matches={matches} heading={tx(en.CopycatWarning.possibleCopycatToken)} />;
 }

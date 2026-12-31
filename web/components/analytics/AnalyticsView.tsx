@@ -1,7 +1,9 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { explorerAddressUrl } from "@/lib/chains";
 import { ALL_SUITES, V1_5_SUITE } from "@/lib/suites";
 import { AssetBreakdown } from "./AssetBreakdown";
@@ -49,7 +51,7 @@ export function AnalyticsView() {
     <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-2xl">
-          <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Analytics</h1>
+          <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]"><T k="LaunchApp.analytics" /></h1>
           <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope">
             Everything launched and traded on OKPad&apos;s{" "}
             {CONTRACTS.map(({ factory, name }, i) => (
@@ -76,9 +78,9 @@ export function AnalyticsView() {
         <Loading />
       ) : !data ? (
         <Notice title="The numbers didn't load">
-          <p role="alert">OKPad couldn&apos;t read them from X Layer just now. Your tokens and funds are not affected.</p>
+          <p role="alert"><T k="analytics_AnalyticsView.okpadCouldnTReadThem" /></p>
           <button type="button" onClick={() => void load()} className={quietButton + " mt-4"}>
-            Try again
+            <T k="analytics_AnalyticsView.tryAgain" />
           </button>
         </Notice>
       ) : (
@@ -108,7 +110,7 @@ function Filled({ data }: { data: MetricsResponse }) {
       ) : null}
       <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-6 sm:mt-8 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:items-end" data-testid="analytics-totals">
         <div className="col-span-2 min-w-0 lg:col-span-1">
-          <dt className="text-[13px] text-mute">Traded in total</dt>
+          <dt className="text-[13px] text-mute"><T k="analytics_AnalyticsView.tradedInTotal" /></dt>
           <dd className="mt-1 font-display text-4xl font-semibold leading-none tracking-tight text-ink sm:text-5xl">
             {formatUsdMetric(totals.volumeUsd, true)}
           </dd>
@@ -169,10 +171,10 @@ function Quiet({ data }: { data: MetricsResponse }) {
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
           <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}>
-            Launch a token
+            <T k="NotFoundPage.launchAToken" />
           </Link>
           <Link href="/docs#fee-structure" className={"text-sm text-mute hover:text-ink " + textLink}>
-            How the fees work
+            <T k="analytics_AnalyticsView.howTheFeesWork" />
           </Link>
         </div>
       </Notice>
@@ -194,7 +196,7 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
 function Loading() {
   return (
     <div className="mt-8" aria-busy="true">
-      <p className="sr-only" role="status">Loading the numbers</p>
+      <p className="sr-only" role="status"><T k="analytics_AnalyticsView.loadingTheNumbers" /></p>
       <div className="grid grid-cols-2 gap-6 lg:grid-cols-[1.5fr_1fr_1fr_1fr]" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={i === 0 ? "col-span-2 lg:col-span-1" : ""}>

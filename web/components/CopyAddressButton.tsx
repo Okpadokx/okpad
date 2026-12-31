@@ -2,6 +2,8 @@
 
 import { pillAddr } from "@/lib/format";
 import { copyText, useToast } from "@/components/ToastProvider";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /**
  * One-click copy for a token contract address, pool address, or any 0x value.
@@ -25,6 +27,7 @@ export function CopyAddressButton({
   /** Render the shortened address inside the button (clicking the address copies it). */
   showAddress?: boolean;
 }) {
+  const { tx } = useLocale();
   const { toast } = useToast();
   const short = pillAddr(address);
 
@@ -33,18 +36,18 @@ export function CopyAddressButton({
     event.stopPropagation();
     const ok = await copyText(address);
     if (!ok) {
-      toast("Copy failed. Select the address and copy it manually.");
+      toast(tx(en.runtime.copyFailedSelectTheAddressAnd));
       return;
     }
-    toast(prefix ? `${prefix} copied ${short}` : `Copied ${short}`);
+    toast(prefix ? tx(en.runtime.copied.replace("{v0}", prefix).replace("{v1}", short)) : tx(en.runtime.copiedAddress.replace("{v0}", short)));
   }
 
   return (
     <button
       type="button"
       onClick={copy}
-      title={title ?? `Copy ${address}`}
-      aria-label={`Copy ${prefix ? prefix.toLowerCase() + " " : ""}address ${address}`}
+      title={title ?? tx(en.runtime.copyAddressTitle.replace("{v0}", address))}
+      aria-label={prefix ? tx(en.runtime.copyAddress2.replace("{v0}", prefix.toLowerCase() + " ").replace("{v1}", address)) : tx(en.runtime.copyAddress3.replace("{v0}", address))}
       data-testid="copy-address"
       className={
         className ??
@@ -52,7 +55,7 @@ export function CopyAddressButton({
       }
     >
       {showAddress ? <span className="tabular">{short}</span> : null}
-      <span>{label ?? "Copy"}</span>
+      <span>{label ?? tx(en.docs_DocsComponents.copy)}</span>
     </button>
   );
 }

@@ -3,7 +3,7 @@
 import { plainActionError } from "@/lib/formErrors";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import type { Address } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import {
@@ -13,6 +13,9 @@ import {
 } from "@/lib/comments";
 import { shortAddr } from "@/lib/format";
 import { signOkpadMessage } from "@/lib/txGuard";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 function randomNonce(): string {
   const bytes = new Uint8Array(16);
@@ -29,6 +32,7 @@ function formatCommentTime(ts: number): string {
 }
 
 export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [comments, setComments] = useState<TokenComment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,7 +100,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       const signature = await signOkpadMessage(wallet.walletClient, wallet.account, message);
 
       const res = await fetch("/api/comments", {
-        method: "POST",
+        method: en.ArtworkField.post,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tokenAddress,
@@ -110,7 +114,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
 
       const data = (await res.json()) as { comment?: TokenComment; error?: string };
       if (!res.ok || !data.comment) {
-        setError(data.error || "Failed to post signed comment.");
+        setError(data.error || tx(en.TokenComments.failedToPostSignedComment));
         return;
       }
 
@@ -124,11 +128,11 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
   }
 
   return (
-    <section className="panel rounded-2xl p-4" aria-label="Token comments and theses">
+    <section className="panel rounded-2xl p-4" aria-label={tx(en.TokenComments.tokenCommentsAndTheses)}>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="font-display text-sm font-semibold text-ink">Comments &amp; Theses</h2>
+        <h2 className="font-display text-sm font-semibold text-ink"><T k="TokenComments.commentsAmpTheses" /></h2>
         <span className="tabular text-xs text-mute">
-          {comments.length} {comments.length === 1 ? "signed post" : "signed posts"}
+          {comments.length} {comments.length === 1 ? tx(en.TokenComments.signedPost) : tx(en.TokenComments.signedPosts)}
         </span>
       </div>
 
@@ -141,47 +145,43 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
           disabled={submitting}
           placeholder={
             wallet.account
-              ? "Share a thesis or note (signed with your wallet, plain text only)..."
-              : "Connect your wallet to sign and post a thesis..."
+              ? tx(en.TokenComments.shareAThesisOrNote)
+              : tx(en.TokenComments.connectYourWalletToSign)
           }
           className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="tabular text-xs text-mute">
-            {body.length} / {MAX_COMMENT_LENGTH} · EIP-191 wallet signed
-          </span>
+          <span className="tabular text-xs text-mute"><T k="TokenComments.eip191WalletSigned" vars={{ v0: body.length, v1: MAX_COMMENT_LENGTH }} /></span>
           {wallet.account ? (
             <button
               type="submit"
               disabled={submitting}
               className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? "Signing..." : "Sign & Post"}
+              {submitting ? tx(en.TokenComments.signing) : tx(en.TokenComments.signPost)}
             </button>
           ) : (
             <button
               type="button"
               onClick={wallet.openLogin}
               className="rounded-lg border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink hover:border-chrome"
-            >
-              Connect wallet to post
-            </button>
+            ><T k="TokenComments.connectWalletToPost" /></button>
           )}
         </div>
         {permanent ? null : (
           <p className="text-xs text-mute" data-testid="comments-not-permanent">
-            OKPad can&apos;t store comments for good yet, so a comment can disappear after a while.
+            <T k="runtime.okpadCanTStoreComments" />
           </p>
         )}
-        {error ? <p className="text-xs text-sell" role="alert">{error}</p> : null}
+        {error ? <p className="text-xs text-sell" role="alert">{tx(error)}</p> : null}
       </form>
 
       {loading ? (
-        <p className="text-sm text-mute">Loading comments...</p>
+        <p className="text-sm text-mute"><T k="TokenComments.loadingComments" /></p>
       ) : failed && comments.length === 0 ? (
-        <p className="text-sm text-mute">Comments couldn&apos;t be loaded right now. Reload the page to try again.</p>
+        <p className="text-sm text-mute"><T k="runtime.commentsCouldNotBeLoaded" /></p>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-mute">No comments yet. Connect your wallet to post the first one.</p>
+        <p className="text-sm text-mute"><T k="TokenComments.noCommentsYetConnectYour" /></p>
       ) : (
         <div className="space-y-2.5">
           {comments.map((item) => (
@@ -193,7 +193,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
                 >
                   {shortAddr(item.author)}
                 </Link>
-                <span className="tabular text-mute">{formatCommentTime(item.timestamp)}</span>
+                <span className="tabular text-mute">{tx(formatCommentTime(item.timestamp))}</span>
               </div>
               <p className="whitespace-pre-wrap break-words text-sm text-ink">{item.body}</p>
             </article>
