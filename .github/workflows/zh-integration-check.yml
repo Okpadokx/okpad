@@ -27,6 +27,17 @@ jobs:
           git config user.name "Integration check"
           git config user.email "integration-check@users.noreply.github.com"
           if ! git merge --no-commit --no-ff b4f5a7d2d5e934240975e72efd1091120b1a2fbd; then
+            echo "Cleanly merged file hashes:"
+            git hash-object -- 'web/app/docs/DocsComponents.tsx'
+            git hash-object -- 'web/components/CommandJump.tsx'
+            git hash-object -- 'web/components/SiteHeader.tsx'
+            git hash-object -- 'web/components/earn/FeeTokenList.tsx'
+            git hash-object -- 'web/components/home/TokenCard.tsx'
+            git hash-object -- 'web/components/home/TokenTable.tsx'
+            git hash-object -- 'web/components/launch/LaunchWizard.tsx'
+            git hash-object -- 'web/components/launch/StepReview.tsx'
+            git hash-object -- 'web/lib/__tests__/homeAndToken.test.ts'
+            git hash-object -- 'web/lib/__tests__/helpers/reactStub.ts'
             echo "Integration requires conflict resolution:"
             git diff --name-only --diff-filter=U
             exit 1
