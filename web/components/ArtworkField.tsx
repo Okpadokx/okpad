@@ -1,13 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  TOKEN_IMAGE_ACCEPT,
+  TOKEN_IMAGE_SIZE_ERROR,
+  TOKEN_IMAGE_TYPE_ERROR,
+  sniffTokenImageType,
+  tokenImageFileProblem,
+} from "@/lib/tokenImage";
 
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 const MAX_SIDE = 512;
 const TARGET_BYTES = 400 * 1024;
 
-type Mode = "checking" | "upload" | "link";
+type Mode = "checking" | "picker" | "upload" | "link";
 
 /** Shrinks and compresses an image in the browser before upload. Animated GIFs are sent as they are. */
 async function compressImage(file: File): Promise<Blob> {
@@ -54,6 +61,8 @@ export function ArtworkField({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [mode, setMode] = useState<Mode>("checking");
+  const [configured, setConfigured] = useState(true);
+  const [configError, setConfigError] = useState("");
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -63,10 +72,21 @@ export function ArtworkField({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/artwork", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : { enabled: false }))
-      .then((data: { enabled?: boolean }) => {
-        if (!cancelled) setMode(data?.enabled ? "upload" : "link");
+    fetch("/api/token-images", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : { picker: false }))
+      .then((data: { picker?: boolean; configured?: boolean; error?: string }) => {
+        if (cancelled) return;
+        if (data?.picker) {
+          setMode("picker");
+          setConfigured(data.configured !== false);
+          setConfigError(data.error || "");
+          return;
+        }
+        return fetch("/api/artwork", { cache: "no-store" })
+          .then((res) => (res.ok ? res.json() : { enabled: false }))
+          .then((artwork: { enabled?: boolean }) => {
+            if (!cancelled) setMode(artwork?.enabled ? "upload" : "link");
+          });
       })
       .catch(() => {
         if (!cancelled) setMode("link");
@@ -86,6 +106,41 @@ export function ArtworkField({
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = blob ? URL.createObjectURL(blob) : "";
     setPreview(objectUrl.current);
+  }
+
+  async function handlePickerFile(file: File | undefined) {
+    if (!file) return;
+    setLocalError("");
+    const problem = tokenImageFileProblem(file);
+    if (problem) {
+      setLocalError(problem);
+      return;
+    }
+    if (!configured) {
+      setLocalError(configError || "TOKEN_IMAGE_READ_WRITE_TOKEN is not set.");
+      return;
+    }
+    setBusyState(true);
+    try {
+      const bytes = await file.arrayBuffer();
+      const sniffed = sniffTokenImageType(new Uint8Array(bytes));
+      if (!sniffed) throw new Error(TOKEN_IMAGE_TYPE_ERROR);
+      if (bytes.byteLength > 4 * 1024 * 1024) throw new Error(TOKEN_IMAGE_SIZE_ERROR);
+      const uploaded = await fetch("/api/token-images", {
+        method: "POST",
+        headers: { "Content-Type": sniffed },
+        body: file,
+      });
+      const saved = (await uploaded.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!uploaded.ok || !saved.url) throw new Error(saved.error || "The image couldn't be uploaded. Try again.");
+      setLocalPreview(file);
+      onChange(saved.url);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "The image couldn't be uploaded. Try again.");
+    } finally {
+      setBusyState(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
   }
 
   async function handleFile(file: File | undefined) {
@@ -132,7 +187,89 @@ export function ArtworkField({
 
   const shownError = localError || error;
   const errorId = "launch-image-error";
-  const border = shownError ? "border-sell" : dragging ? "border-chrome/60" : "border-white/[0.08]";
+  const border = shownError ? "border-sell" : dragging ? "border-chrome/60" : "border-white/[0.12]";
+
+  if (mode === "picker") {
+    const shownPreview = preview || value;
+    return (
+      <div className="text-sm">
+        <div className="mb-1.5 text-sm font-medium text-ink">
+          Token image <span className="font-normal text-mute"> (optional)</span>
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={TOKEN_IMAGE_ACCEPT}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => void handlePickerFile(e.target.files?.[0])}
+        />
+        {value ? (
+          <div className={"flex flex-col gap-3 rounded-lg border px-3 py-3 sm:flex-row sm:items-center " + border}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shownPreview} alt="Token image preview" className="h-24 w-24 shrink-0 rounded-lg border border-white/[0.12] object-cover" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-ink">Image added</p>
+              <p className="mt-0.5 text-xs text-mute">PNG, JPG, WebP or GIF, up to 4 MB.</p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                ref={(el) => inputRef?.(el)}
+                id="launch-image"
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="text-sm text-mute underline decoration-white/25 underline-offset-4 transition-colors hover:text-ink"
+                disabled={busy}
+              >
+                Replace
+              </button>
+              <button type="button" onClick={remove} className="text-sm text-mute underline decoration-white/25 underline-offset-4 transition-colors hover:text-ink" disabled={busy}>
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            ref={(el) => inputRef?.(el)}
+            id="launch-image"
+            type="button"
+            aria-describedby={shownError ? errorId : "launch-image-help"}
+            aria-invalid={shownError ? true : undefined}
+            disabled={busy}
+            onClick={() => {
+              setLocalError("");
+              fileInput.current?.click();
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              void handlePickerFile(e.dataTransfer.files?.[0]);
+            }}
+            className={"flex w-full items-center gap-3 rounded-lg border border-dashed px-3 py-4 text-left transition-colors " + border}
+          >
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-white/[0.12] text-mute" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 20 20" fill="none">
+                <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2" stroke="currentColor" strokeWidth="1.3" />
+                <circle cx="7" cy="8" r="1.4" stroke="currentColor" strokeWidth="1.2" />
+                <path d="M4 14.5l4-4 3 3 2-2 3 3" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm text-ink">{busy ? "Uploading image…" : "Choose an image, or drag one here"}</span>
+              <span id="launch-image-help" className="mt-0.5 block text-xs text-mute">PNG, JPG, WebP or GIF, up to 4 MB.</span>
+            </span>
+          </button>
+        )}
+        {shownError ? <span id={errorId} className="mt-1.5 block text-sm text-sell">{shownError}</span> : null}
+      </div>
+    );
+  }
 
   if (mode !== "upload") {
     return (
