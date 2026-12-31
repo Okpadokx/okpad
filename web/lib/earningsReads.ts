@@ -92,6 +92,8 @@ export type DividendPoolSummary = {
 };
 
 export type DividendRead = {
+  account?: Address;
+  chainKey?: ChainKey;
   /** Tokens whose fees go to holders and that this wallet holds or can still claim from. */
   rows: DividendRow[];
   pools?: DividendPoolSummary[];
@@ -147,7 +149,7 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
     if (walletAmounts) rows.push({ token, pool, ...meta, ...walletAmounts });
   });
   rows.sort((a, b) => Number(b.amount > 0n) - Number(a.amount > 0n));
-  return { rows, pools: summaries, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
+  return { account, chainKey, rows, pools: summaries, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
 }
 
 /** Sends a holder's own dividends to their wallet. Same checks as Claim now on the token page. */
