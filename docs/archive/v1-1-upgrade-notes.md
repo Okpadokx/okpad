@@ -1,8 +1,8 @@
-> **Superseded:** This document records the superseded V1.1 deployment. For the live V1.5 deployment on X Layer Mainnet (196), see [Contracts](../contracts.md) and [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md).
+> **Superseded:** This document records the superseded V1.1 deployment. For the current V1.6 deployment on X Layer Mainnet (196), see [Contracts](../contracts.md). The V1.5 record is [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md).
 
 # OKPad V1.1 Upgrade Notes — Security Fixes & Redeploy Checklist
 
-> **Historical:** V1.1 (block `79,733,501`) has been superseded by later deployments, including V1.4 (block `79,791,453`), which V1.5 superseded. Live V1.5 addresses are in [`deployments/xlayer-196.json`](../../deployments/xlayer-196.json) and [`docs/V1_5_MAINNET_VERIFICATION.md`](../v1-5-mainnet-verification.md).
+> **Historical:** V1.1 (block `79,733,501`) has been superseded by later deployments, including V1.4 (block `79,791,453`) and V1.5 (block `79,809,137`). Current addresses are in [`deployments/xlayer-196.json`](../../deployments/xlayer-196.json) and [Contracts](../contracts.md). The V1.5 record is [V1.5 Mainnet Verification](../v1-5-mainnet-verification.md).
 
 - **Date:** December 28, 2026
 - **Branch:** `fix/v1-1-feerouter-and-slippage`

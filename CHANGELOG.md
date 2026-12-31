@@ -12,6 +12,7 @@ All notable changes to OKPad are documented in this file.
 - Top Traders leaves out the contracts of both versions, and Analytics says that it counts the current contracts only.
 
 ### Web, Tools & Docs
+- **Live-status notes:** archive banners, the historical security report, and the agent guide now say new launches use V1.6. V1.5 remains the record for tokens launched on it.
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.
 
 - **Analytics across contract versions:** volume, fees, launches and buybacks are counted over every OKPad contract set, each once, and stay counted after the site moves to newer contracts. When one set can't be read, `/analytics`, the leaderboard and the home page say so. The published history file keeps one history per contract set.
