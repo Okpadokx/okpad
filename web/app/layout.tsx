@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
   metadataBase: new URL(APP_SITE_URL),
   title: translateText(locale, `${APP_NAME} on X Layer`),
   description: translateText(locale, defaultDescription),
-  alternates: { canonical: (await headers()).get(PATH_HEADER)?.split("?")[0] || "/" },
+  alternates: { canonical: new URL(localizeHref(stripLocalePrefix((await headers()).get(PATH_HEADER)?.split("?")[0] || "/"), locale), APP_SITE_URL).href },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
