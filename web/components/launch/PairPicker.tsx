@@ -6,7 +6,7 @@ import { useLocale } from "@/components/LocaleProvider";
 import { useState } from "react";
 import { formatUsdPrice } from "@/lib/format";
 import { APP_GITHUB_URL } from "@/lib/config";
-import { pairAddressSearchStatus, pairCode, pairGroups, pairName } from "@/lib/pairs";
+import { pairAddressSearchEnabled, pairAddressSearchStatus, pairCode, pairGroups, pairName } from "@/lib/pairs";
 import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
 
@@ -43,7 +43,8 @@ export function PairPicker({
   const [query, setQuery] = useState("");
   const groups = pairGroups(query, pairCoins);
   const found = groups.reduce((sum, group) => sum + group.items.length, 0);
-  const addressStatus = pairAddressSearchStatus(query, groups.flatMap((group) => group.items));
+  const addressSearchEnabled = pairAddressSearchEnabled(process.env.NEXT_PUBLIC_OKPAD_PAIR_ADDRESS_ENABLED);
+  const addressStatus = addressSearchEnabled ? pairAddressSearchStatus(query, groups.flatMap((group) => group.items)) : null;
   // A chosen pair that isn't one of the common four takes the last place, so the choice stays visible.
   const ids = COMMON.includes(value) ? COMMON : [...COMMON.slice(0, 3), value];
   const option = (asset: QuoteAsset) => (
@@ -58,7 +59,7 @@ export function PairPicker({
             <input
               type="search"
               aria-label={tx("Search pairs")}
-              placeholder={tx("Search name, ticker or paste an address")}
+              placeholder={tx(addressSearchEnabled ? "Search name, ticker or paste an address" : "Search, for example Nvidia or USDC")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
