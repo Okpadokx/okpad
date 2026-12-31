@@ -11,7 +11,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
-import { APP_SITE_URL } from "@/lib/config";
+import { APP_SITE_URL, OK_ADDRESS_ENABLED } from "@/lib/config";
 import { CURRENT_SUITE, findSuite } from "@/lib/suites";
 import { CreatorHoldings } from "@/components/CreatorHoldings";
 import { PairCoinNote } from "@/components/token/PairCoinNote";
@@ -25,7 +25,7 @@ import { TokenCopycatWarning } from "@/components/CopycatWarning";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
-import { hasOkAddressEnding } from "@/lib/okAddress";
+import { shouldShowOkAddressSign } from "@/lib/okAddress";
 import { poolReserves } from "@/lib/poolReserves";
 import type { SwapPoint, TokenRow, TradeTapeItem } from "@/lib/rpc";
 import { fetchTokenSnapshot } from "@/lib/snapshotClient";
@@ -446,7 +446,7 @@ export function TokenView({
                       Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
                     </p>
                   ) : null}
-                  {hasOkAddressEnding(token.address) ? (
+                  {shouldShowOkAddressSign(token.address, OK_ADDRESS_ENABLED) ? (
                     <p className="mt-2 text-[13px] text-mute" data-testid="ok-address-sign">
                       This address ends in 0C0C, a sign the token was launched on OKPad. The ending is not proof on its own.
                     </p>
