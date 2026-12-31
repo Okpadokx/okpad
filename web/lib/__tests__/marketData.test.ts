@@ -185,7 +185,8 @@ test("labelHolder and computeTopHolders label Pool, LP Locker, Creator, Burn and
   assert.equal(result.holders[0].pct, 99);
   assert.equal(result.holders[1].label, "Creator");
   assert.equal(result.holders[1].pct, 1);
-  assert.equal(result.top10Pct, 100);
+  // The pool is still listed (labeled "Pool") but is not counted in the top 10 share.
+  assert.equal(result.top10Pct, 1);
 });
 
 test("usdVolumeToOkbWei and parseTimeframe handle valid and edge inputs", () => {

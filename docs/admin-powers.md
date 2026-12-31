@@ -45,20 +45,19 @@ Verified in contract source and tests ([threat model](./security/threat-model.md
 
 ## Moving Ownership to a Safe Multisig + Timelock
 
-Target architecture for production governance:
+Follow [`scripts/v16/MULTISIG.md`](../scripts/v16/MULTISIG.md). It covers V1.6 (two-step) and the live V1.5 contracts, where four of the five transfers take effect at once and cannot be undone. [`scripts/v16/handover-check.sh`](../scripts/v16/handover-check.sh) checks each stage and sends nothing.
 
-1. Deploy a 2-of-3 (or 3-of-5) Safe multisig on X Layer Mainnet (`196`).
-2. Deploy an OpenZeppelin `TimelockController` with a 48-hour minimum delay, setting the Safe as proposer and executor, and renouncing the deployer's `TIMELOCK_ADMIN_ROLE`.
-3. Transfer ownership of `DirectLaunchFactory`, `FeeRouter`, and `LpLocker` to the `TimelockController` (verify each `owner()` via `cast call` after transfer). These three use single-step `Ownable`, so check the timelock address carefully before sending.
-4. Keep `LaunchpadTokenDeployer` and `HolderDividendFactory` either transferred to the same timelock or renounced (their one-shot setters are already locked). `HolderDividendFactory` uses two-step `Ownable2Step`, so the timelock must then call `acceptOwnership()`.
+Target: a Safe with at least 2 of 3 signers, acting through an OpenZeppelin `TimelockController` with a delay of 24 to 48 hours, owning all five contracts. If the owner key may be stolen, use [Incident Response](./incident-response.md#stolen-owner-key) instead.
 
-Verify current owners on X Layer Mainnet (`196`):
+Verify the current owners on X Layer Mainnet (`196`):
 
 ```bash
 for addr in \
   0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529 \
   0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a \
-  0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060; do
+  0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060 \
+  0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189 \
+  0x874383527c3d2a4284F0CeC661631B8ef2452661; do
   echo -n "$addr -> "
   cast call "$addr" "owner()(address)" --rpc-url https://rpc.xlayer.tech
 done

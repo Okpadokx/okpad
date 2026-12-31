@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Test, console2} from "forge-std/Test.sol";
+import {StdStorage, stdStorage} from "forge-std/StdStorage.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 import {DeployMainnet} from "../script/DeployMainnet.s.sol";
@@ -30,6 +31,7 @@ import {
 ///         - Tests OKB buyback + proves Bug 2 permissionless sandwich attack fails
 ///         - Tests ERC-20 quote buyback (USDC & xBTC) + proves Bug 1 rigged 500-bps pool hijack fails
 contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
+    using stdStorage for StdStorage;
     address internal constant XBTC = 0xb7C00000bcDEeF966b20B3D884B98E64d2b06b4f;
     address internal constant TREASURY = 0x3679a78B588e75877017875Da74ea62ea966239A;
 
@@ -175,10 +177,11 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
             "TwapCoin", "TWAP", "", creator, 0, keccak256("v13-twap"), 1
         );
 
-        // Verify cardinality was grown to 32
+        // Verify cardinality target was grown to the V1.6 launch cardinality (300)
         address v3Pool = factory.getTokenInfo(tok).pool;
         (,,,, uint16 cardNext,,) = IUniswapV3Pool(v3Pool).slot0();
-        assertGe(cardNext, 32, "cardinalityNext should be >= 32");
+        assertGe(cardNext, factory.LAUNCH_OBSERVATION_CARDINALITY(), "cardinalityNext should be >= launch cardinality");
+        assertGe(cardNext, 300, "cardinalityNext should be >= 300");
 
         // Trader buys & sells to generate BOTH quote-side and token-side LP fees
         vm.startPrank(trader);
@@ -209,16 +212,53 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         );
         vm.stopPrank();
 
-        // Warp 600s, then execute 35 consecutive 1-second swaps to overwrite all 32 ring-buffer slots!
+        // Pool history is still < MIN_TWAP_WINDOW (60s) right after launch: exercise the no-TWAP guards here,
+        // then roll the state back so the ring-buffer attack below runs on the untouched fee balance.
+        {
+            assertLt(_oldestObservationAge(v3Pool), locker.MIN_TWAP_WINDOW(), "fresh pool history < 60s");
+            uint256 snap = vm.snapshotState();
+
+            // 1) Attacker calling collectFees(posId, 1) MUST revert TwapUnavailable (cannot sandwich!)
+            vm.prank(attacker);
+            vm.expectRevert(LpLocker.TwapUnavailable.selector);
+            locker.collectFees(posId, 1);
+
+            // 2) Attacker calling collectFees(posId) safely routes WOKB fees and parks tokenFees (NO zero-min swap!)
+            vm.prank(attacker);
+            uint256 routedQuoteOnly = locker.collectFees(posId);
+            assertGt(routedQuoteOnly, 0);
+            assertGt(locker.pendingTokenFees(tok), 0, "tokenFees safely parked without TWAP");
+
+            // 3) Creator CANNOT bypass missing TWAP either; only owner may collect without TWAP
+            vm.prank(creator);
+            vm.expectRevert(LpLocker.TwapUnavailable.selector);
+            locker.collectFees(posId, 1);
+
+            vm.prank(owner);
+            uint256 routedOwner = locker.collectFees(posId, 1);
+            assertGt(routedOwner, 0);
+            assertEq(locker.pendingTokenFees(tok), 0);
+
+            vm.revertToState(snap);
+        }
+
+        // Warp 600s, then execute consecutive 1-second swaps to overwrite the whole observation ring!
         vm.warp(vm.getBlockTimestamp() + 600);
         vm.roll(vm.getBlockNumber() + 600);
 
         vm.startPrank(attacker);
-        IWOKB(WOKB).deposit{value: 1 ether}();
+        // Derive the attack length from the pool's actual observation ring: enough 1-second swaps to
+        // overwrite every slot (ring size + 8 margin, the same margin the old 40-for-32 setup used).
+        (,,, uint16 cardBefore, uint16 cardNextBefore,,) = IUniswapV3Pool(v3Pool).slot0();
+        uint256 ring = cardBefore > cardNextBefore ? cardBefore : cardNextBefore;
+        assertGe(ring, 300, "V1.6 ring holds 300 observations");
+        uint256 attackSwaps = ring + 8;
+
+        IWOKB(WOKB).deposit{value: (attackSwaps * 0.005 ether) + 1 ether}();
         IERC20(WOKB).approve(SWAP_ROUTER, type(uint256).max);
         uint256 t = vm.getBlockTimestamp();
         uint256 b = vm.getBlockNumber();
-        for (uint256 i = 0; i < 40; i++) {
+        for (uint256 i = 0; i < attackSwaps; i++) {
             t += 1;
             b += 1;
             vm.warp(t);
@@ -236,26 +276,41 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
             );
         }
 
-        // Now oldest observation is ~31s old (< MIN_TWAP_WINDOW = 60s):
-        // 1) Attacker calling collectFees(posId, 1) MUST revert TwapUnavailable (cannot sandwich!)
-        vm.expectRevert(LpLocker.TwapUnavailable.selector);
-        locker.collectFees(posId, 1);
-
-        // 2) Attacker calling collectFees(posId) safely routes WOKB fees and parks tokenFees (NO zero-min swap!)
-        uint256 routedQuoteOnly = locker.collectFees(posId);
-        assertGt(routedQuoteOnly, 0);
-        assertGt(locker.pendingTokenFees(tok), 0, "tokenFees safely parked without TWAP");
         vm.stopPrank();
 
-        // 3) V1.4: Creator CANNOT bypass missing TWAP either; only owner may collect without TWAP
-        vm.prank(creator);
-        vm.expectRevert(LpLocker.TwapUnavailable.selector);
-        locker.collectFees(posId, 1);
+        // The ring really was overwritten: it is full and its oldest observation is the one written
+        // ring-1 swaps ago.
+        (,, uint16 idxAfter, uint16 cardAfter,,,) = IUniswapV3Pool(v3Pool).slot0();
+        assertEq(cardAfter, ring, "ring fully grown");
+        (,,, bool oldestInit) = IUniswapV3Pool(v3Pool).observations((idxAfter + 1) % cardAfter);
+        assertTrue(oldestInit, "ring fully overwritten (oldest slot initialized)");
 
-        vm.prank(owner);
-        uint256 routedOwner = locker.collectFees(posId, 1);
-        assertGt(routedOwner, 0);
-        assertEq(locker.pendingTokenFees(tok), 0);
+        // V1.6: a 300-slot ring written at most once per second still spans >= 299s (> MIN_TWAP_WINDOW),
+        // so the 1-second overwrite attack can no longer make the TWAP unavailable.
+        uint256 oldestAge = _oldestObservationAge(v3Pool);
+        assertGe(oldestAge, ring - 1, "oldest observation is ring-1 seconds old after overwrite");
+        assertGe(oldestAge, locker.MIN_TWAP_WINDOW(), "TWAP still available after ring overwrite");
+
+        // Bug 4 attack fails: attacker collectFees(posId, 1) now runs WITH TWAP protection and swaps the
+        // token-side fees under the TWAP floor (sqrtPriceLimitX96 partial fill), instead of being able to
+        // push the pool into the unprotected no-TWAP state.
+        uint256 tokFeesBefore = locker.totalTokenFeesSwapped();
+        vm.prank(attacker);
+        uint256 routedProtected = locker.collectFees(posId, 1);
+        assertGt(routedProtected, 0, "protected collect routes fees");
+        assertGt(locker.totalTokenFeesSwapped(), tokFeesBefore, "token fees swapped under TWAP floor");
+    }
+
+    /// @dev Age (seconds) of the oldest observation the pool still holds, mirroring LpLocker._twapInfo.
+    function _oldestObservationAge(address pool) internal view returns (uint256) {
+        (,, uint16 idx, uint16 card,,,) = IUniswapV3Pool(pool).slot0();
+        if (card == 0) return 0;
+        (uint32 oldestTs,,, bool initd) = IUniswapV3Pool(pool).observations((idx + 1) % card);
+        if (!initd) {
+            (oldestTs,,, initd) = IUniswapV3Pool(pool).observations(0);
+            if (!initd) return 0;
+        }
+        return vm.getBlockTimestamp() - oldestTs;
     }
 
     /// @notice Bug 1 & Bug 2 regression on live fork:
@@ -417,29 +472,68 @@ contract V1_3MainnetForkRehearsalTest is Test, DeployMainnet {
         vm.roll(vm.getBlockNumber() + 300);
 
         // Simulate 50M parked pendingTokenFees (>5% price impact vs TWAP)
-        bytes32 pSlot = keccak256(abi.encode(token, uint256(4)));
-        vm.store(address(locker), pSlot, bytes32(uint256(50_000_000 ether)));
+        // Locate pendingTokenFees dynamically so the fixture survives storage-layout changes
+        // (V1.6 Ownable2Step moved it from slot 4 to slot 5).
+        stdstore.target(address(locker)).sig("pendingTokenFees(address)").with_key(token).checked_write(
+            uint256(50_000_000 ether)
+        );
         deal(token, address(locker), 50_000_000 ether);
         assertEq(locker.pendingTokenFees(token), 50_000_000 ether);
 
-        // Permissionless collect routes WOKB fees and keeps 50M+ tokenFees parked
+        // V1.6: Permissionless collect routes WOKB fees and partial-fills the 50M+ tokenFees up to the
+        // 5% TWAP price limit, parking only the unspent remainder.
+        uint256 parkedBefore = locker.pendingTokenFees(token);
+        uint256 collectedBefore = locker.totalTokenFeesCollected();
+        uint256 lockerTokBefore = IERC20(token).balanceOf(address(locker));
+        uint256 swappedBefore = locker.totalTokenFeesSwapped();
         locker.collectFees(posId);
+        uint256 newlyCollected = locker.totalTokenFeesCollected() - collectedBefore;
+        // Locker balance rises by newly collected token fees and falls by the amount actually swapped.
+        uint256 spentByCollect = lockerTokBefore + newlyCollected - IERC20(token).balanceOf(address(locker));
         uint256 stuck = locker.pendingTokenFees(token);
-        assertGe(stuck, 50_000_000 ether);
+        assertGt(spentByCollect, 0, "partial fill swapped part of the parked fees");
+        assertEq(locker.totalTokenFeesSwapped() - swappedBefore, spentByCollect, "spent accounted");
+        assertEq(stuck, parkedBefore + newlyCollected - spentByCollect, "pending = parked + new fees - spent");
+        assertLt(stuck, parkedBefore, "pending reduced by the partial fill");
+        assertGt(stuck, 0, "unspent remainder stays parked");
 
         // Unauthorized cannot call swapPendingTokenFees
         vm.prank(attacker);
         vm.expectRevert(LpLocker.OnlyAuthorizedCollector.selector);
         locker.swapPendingTokenFees(token, 5_000_000 ether, 1);
 
-        // V1.4: Full 50M swap in one shot exceeds 5% TWAP floor and reverts Slippage even for creator!
+        // V1.6: collectFees above already partial-filled up to the TWAP-derived sqrtPriceLimitX96, so the
+        // pool sits at the edge of the 5% TWAP band. Asking for the full stuck balance in one shot still
+        // cannot sell past that band: nothing more fits, and the call reverts Slippage even for the creator.
         vm.prank(creator);
         vm.expectRevert(LpLocker.Slippage.selector);
         locker.swapPendingTokenFees(token, stuck, 1);
+        assertEq(locker.pendingTokenFees(token), stuck, "failed one-shot leaves parked fees untouched");
 
-        // Creator chunks 50M+ in TWAP-safe tranches with time spacing so each tranche respects the 5% TWAP floor!
+        // Once the TWAP catches up with the spot price, the same one-shot request succeeds as a PARTIAL fill:
+        // it sells only what fits in the 5% band and leaves the unspent remainder parked (no Slippage revert).
+        vm.warp(vm.getBlockTimestamp() + 301);
+        vm.roll(vm.getBlockNumber() + 301);
+        uint256 pendingBeforeFull = locker.pendingTokenFees(token);
+        uint256 lockerTokBeforeFull = IERC20(token).balanceOf(address(locker));
+        uint256 swappedBeforeFull = locker.totalTokenFeesSwapped();
+        vm.prank(creator);
+        uint256 fullOut = locker.swapPendingTokenFees(token, stuck, 1);
+        uint256 spentByFull = lockerTokBeforeFull - IERC20(token).balanceOf(address(locker));
+        assertGt(fullOut, 0, "partial fill routes quote");
+        assertGt(spentByFull, 0, "partial fill spends some tokens");
+        assertLt(spentByFull, stuck, "full amount does not fit in the 5% TWAP band");
+        assertEq(locker.totalTokenFeesSwapped() - swappedBeforeFull, spentByFull, "only spent amount counted");
+        assertEq(
+            locker.pendingTokenFees(token), pendingBeforeFull - spentByFull, "unspent remainder stays parked"
+        );
+        assertGt(locker.pendingTokenFees(token), 0, "remainder still parked after one-shot request");
+
+        // Creator clears the rest in TWAP-safe tranches with time spacing so each tranche respects the 5% TWAP floor!
         uint256 creatorFeesBefore = feeRouter.creatorFees(creator);
         uint256 chunk = 5_000_000 ether;
+        vm.warp(vm.getBlockTimestamp() + 301);
+        vm.roll(vm.getBlockNumber() + 301);
         while (locker.pendingTokenFees(token) > 0) {
             uint256 rem = locker.pendingTokenFees(token);
             uint256 amt = rem < chunk ? rem : chunk;

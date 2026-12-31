@@ -1,284 +1,189 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { parseMetricsResponse, type MetricsResponse } from "./types";
-import {
-  computeProtocolRevenue,
-  formatBpsPercent,
-  formatCount,
-  formatTimestamp,
-  formatUsdDelta,
-  formatUsdMetric,
-} from "./formatters";
-import { DailyChart } from "./DailyChart";
-import { BuybackSection } from "./BuybackSection";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { explorerAddressUrl } from "@/lib/chains";
+import { CURRENT_SUITE, V1_5_SUITE } from "@/lib/suites";
 import { AssetBreakdown } from "./AssetBreakdown";
+import { BuybackSection } from "./BuybackSection";
+import { DailyChart } from "./DailyChart";
+import { FeeShares } from "./FeeShares";
+import { formatCount, formatTimestamp, formatUsdMetric, hasActivity, sumUsd } from "./formatters";
+import { parseMetricsResponse, type MetricsResponse } from "./types";
 
-function LoadingSkeleton() {
-  return (
-    <div className="space-y-8" aria-busy="true" aria-label="Loading revenue analytics">
-      <div className="grid grid-cols-2 gap-px border border-line bg-white/[0.08] lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="bg-[#06080B] p-4 sm:p-5">
-            <div className="h-3 w-24 animate-pulse bg-white/[0.06]" />
-            <div className="mt-3 h-7 w-32 animate-pulse bg-white/[0.08]" />
-            <div className="mt-2 h-3 w-28 animate-pulse bg-white/[0.05]" />
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-px border border-line bg-white/[0.08] sm:grid-cols-3 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="bg-[#06080B] p-4">
-            <div className="h-3 w-20 animate-pulse bg-white/[0.06]" />
-            <div className="mt-3 h-6 w-24 animate-pulse bg-white/[0.08]" />
-          </div>
-        ))}
-      </div>
-      <div className="border-t border-line pt-7">
-        <div className="h-5 w-36 animate-pulse bg-white/[0.08]" />
-        <div className="mt-4 h-[200px] w-full animate-pulse bg-white/[0.04]" />
-      </div>
-    </div>
-  );
-}
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
+const quietButton = `h-9 rounded-lg border border-line px-3 text-sm text-ink transition-colors hover:border-white/25 disabled:opacity-50 ${focus}`;
+const textLink = `rounded underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`;
+
+/** The numbers cover one set of contracts, so the page names it. */
+const CONTRACTS_NAME =
+  CURRENT_SUITE.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase() ? "OKPad's V1.5 contracts" : "OKPad's current contracts";
 
 export function AnalyticsView() {
   const [data, setData] = useState<MetricsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [failed, setFailed] = useState(false);
 
-  const loadMetrics = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
+  const load = useCallback(async () => {
+    setBusy(true);
+    setFailed(false);
     try {
       const response = await fetch("/api/metrics", { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error("Metrics endpoint returned " + response.status);
-      }
-      const json: unknown = await response.json();
-      setData(parseMetricsResponse(json));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load protocol metrics.");
+      if (!response.ok) throw new Error("metrics " + response.status);
+      setData(parseMetricsResponse(await response.json()));
+    } catch {
+      setFailed(true);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      setBusy(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadMetrics(false);
-  }, [loadMetrics]);
-
-  const totalRevenue = useMemo(() => (data ? computeProtocolRevenue(data.totals) : null), [data]);
-  const revenue24h = useMemo(() => (data ? computeProtocolRevenue(data.last24h) : null), [data]);
-
-  const splitTotalBps = data
-    ? data.split.creatorBps + data.split.buybackBps + data.split.treasuryBps || 10_000
-    : 10_000;
-  const creatorPct = data ? (data.split.creatorBps / splitTotalBps) * 100 : 70;
-  const buybackPct = data ? (data.split.buybackBps / splitTotalBps) * 100 : 20;
-  const treasuryPct = data ? (data.split.treasuryBps / splitTotalBps) * 100 : 10;
+    void load();
+  }, [load]);
 
   return (
-    <main className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
-      <div className="flex flex-col justify-between gap-3 border-b border-line pb-5 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Revenue &amp; Analytics
-          </h1>
-          <p className="mt-1 text-sm text-mute">
-            Protocol revenue, trading volume, fee splits, and buyback burns on X Layer.
+    <main className="mx-auto max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 max-w-2xl">
+          <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Analytics</h1>
+          <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope">
+            Everything launched and traded on{" "}
+            <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", CURRENT_SUITE.factory)} target="_blank" rel="noopener noreferrer">
+              {CONTRACTS_NAME}
+            </a>{" "}
+            since they went live at block {Number(CURRENT_SUITE.deployBlock).toLocaleString("en-US")}. Read from X Layer. OKPad&apos;s own test tokens
+            are left out.
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {data?.updatedAt ? (
-            <span className="font-mono text-xs text-mute">Updated {formatTimestamp(data.updatedAt)}</span>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => void loadMetrics(true)}
-            disabled={loading || refreshing}
-            className="border border-line px-3 py-1.5 text-xs font-medium text-mute transition-colors hover:border-white/25 hover:text-ink disabled:opacity-50"
-          >
-            {refreshing ? "Refreshing…" : "Refresh"}
+          {data?.updatedAt ? <span className="text-xs text-mute">Updated {formatTimestamp(data.updatedAt)}</span> : null}
+          <button type="button" onClick={() => void load()} disabled={busy} className={quietButton}>
+            {busy ? "Loading" : "Refresh"}
           </button>
         </div>
       </div>
 
-      <div className="mt-6 space-y-8">
-        {loading && !data ? (
-          <LoadingSkeleton />
-        ) : error && !data ? (
-          <div className="border border-line bg-[#090C11] px-5 py-8 text-center" role="alert">
-            <p className="font-display text-base font-semibold text-ink">Unable to load analytics</p>
-            <p className="mt-1 text-xs text-mute">{error}</p>
-            <button
-              type="button"
-              onClick={() => void loadMetrics(false)}
-              className="mt-4 bg-[#00E38A] px-4 py-2 text-xs font-semibold text-[#05070B] transition-colors hover:bg-[#00CC7A]"
-            >
-              Try again
-            </button>
-          </div>
-        ) : data ? (
-          <>
-            {error ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 border border-line bg-[#090C11] px-4 py-2.5 text-xs text-mute" role="status">
-                <span>Refresh failed ({error}). Showing last loaded snapshot.</span>
-                <button
-                  type="button"
-                  onClick={() => void loadMetrics(true)}
-                  className="font-medium text-ink underline underline-offset-4 hover:text-[#00E38A]"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : null}
-
-            {data.coverage && !data.coverage.complete ? (
-              <div
-                role="status"
-                className="border border-amber-400/30 bg-amber-500/[0.06] px-4 py-3 text-xs text-amber-200"
-              >
-                <p className="font-medium text-amber-100">
-                  Partial history ({data.coverage.percentScanned.toFixed(1)}% of blocks scanned)
-                </p>
-                <p className="mt-1 leading-relaxed text-amber-200/85">
-                  {data.coverage.note ??
-                    `Showing metrics for blocks ${data.coverage.fromBlock}–${data.coverage.toBlock} of ${data.coverage.deployBlock}–${data.coverage.latestBlock}. Totals below reflect the scanned range only and continue backfilling on refresh.`}
-                </p>
-              </div>
-            ) : null}
-
-            <section aria-label="Headline totals">
-              <div className="grid grid-cols-2 gap-px border border-line bg-white/[0.08] lg:grid-cols-4">
-                <div className="bg-[#06080B] p-4 sm:p-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">
-                    {data.coverage && !data.coverage.complete ? "Revenue (Partial)" : "Total Revenue"}
-                  </div>
-                  <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-[#00E38A] sm:text-3xl">
-                    {formatUsdMetric(totalRevenue)}
-                  </div>
-                  <div className="tabular mt-1.5 text-xs text-mute">{formatUsdDelta(revenue24h)}</div>
-                </div>
-
-                <div className="bg-[#06080B] p-4 sm:p-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">
-                    {data.coverage && !data.coverage.complete ? "Volume (Partial)" : "Total Volume"}
-                  </div>
-                  <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                    {formatUsdMetric(data.totals.volumeUsd, true)}
-                  </div>
-                  <div className="tabular mt-1.5 text-xs text-mute">
-                    {formatUsdDelta(data.last24h.volumeUsd)} · {formatCount(data.totals.trades)} trades
-                  </div>
-                </div>
-
-                <div className="bg-[#06080B] p-4 sm:p-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">
-                    {data.coverage && !data.coverage.complete ? "Trading Fees (Partial)" : "Total Trading Fees"}
-                  </div>
-                  <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                    {formatUsdMetric(data.totals.feesUsd)}
-                  </div>
-                  <div className="tabular mt-1.5 text-xs text-mute">
-                    {formatUsdDelta(data.last24h.feesUsd)} · {formatBpsPercent(data.split.feeBps)} fee
-                  </div>
-                </div>
-
-                <div className="bg-[#06080B] p-4 sm:p-5">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Launches</div>
-                  <div className="tabular mt-2 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                    {formatCount(data.totals.launches)}
-                  </div>
-                  <div className="tabular mt-1.5 text-xs text-mute">
-                    +{formatCount(data.last24h.launches)} in 24h · {formatCount(data.last24h.trades)} trades (24h)
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-px border-x border-b border-line bg-white/[0.08] sm:grid-cols-3 lg:grid-cols-5">
-                <div className="bg-[#06080B] p-4">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Treasury</div>
-                  <div className="tabular mt-1.5 text-lg font-semibold text-ink">
-                    {formatUsdMetric(data.totals.treasuryUsd)}
-                  </div>
-                  <div className="tabular mt-1 text-[11px] text-mute">
-                    {formatUsdDelta(data.last24h.treasuryUsd)}
-                  </div>
-                </div>
-
-                <div className="bg-[#06080B] p-4">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Buyback Allocation</div>
-                  <div className="tabular mt-1.5 text-lg font-semibold text-ink">
-                    {formatUsdMetric(data.totals.buybackUsd)}
-                  </div>
-                  <div className="tabular mt-1 text-[11px] text-mute">
-                    {formatUsdDelta(data.last24h.buybackUsd)}
-                  </div>
-                </div>
-
-                <div className="bg-[#06080B] p-4">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Creator Earnings</div>
-                  <div className="tabular mt-1.5 text-lg font-semibold text-ink">
-                    {formatUsdMetric(data.totals.creatorUsd)}
-                  </div>
-                  <div className="tabular mt-1 text-[11px] text-mute">
-                    {formatUsdDelta(data.last24h.creatorUsd)}
-                  </div>
-                </div>
-
-                <div className="bg-[#06080B] p-4">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Holder Earnings</div>
-                  <div className="tabular mt-1.5 text-lg font-semibold text-ink">
-                    {formatUsdMetric(data.totals.holderUsd)}
-                  </div>
-                  <div className="tabular mt-1 text-[11px] text-mute">
-                    {formatUsdDelta(data.last24h.holderUsd)}
-                  </div>
-                </div>
-
-                <div className="col-span-2 bg-[#06080B] p-4 sm:col-span-1">
-                  <div className="text-[11px] uppercase tracking-[0.12em] text-mute">Launch Fees</div>
-                  <div className="tabular mt-1.5 text-lg font-semibold text-ink">
-                    {formatUsdMetric(data.totals.launchFeesUsd)}
-                  </div>
-                  <div className="tabular mt-1 text-[11px] text-mute">
-                    {formatUsdDelta(data.last24h.launchFeesUsd)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4">
-                <div className="flex h-1.5 w-full overflow-hidden bg-white/[0.06]" aria-hidden="true">
-                  <div style={{ width: creatorPct + "%" }} className="bg-white/45" />
-                  <div style={{ width: buybackPct + "%" }} className="bg-[#00E38A]" />
-                  <div style={{ width: treasuryPct + "%" }} className="bg-white/85" />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs text-mute">
-                  <span>
-                    Pool fee: <strong className="tabular font-medium text-ink">{formatBpsPercent(data.split.feeBps)}</strong>
-                  </span>
-                  <div className="flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px]">
-                    <span>Creators / Holders {formatBpsPercent(data.split.creatorBps)}</span>
-                    <span className="text-[#00E38A]">Buyback &amp; Burn {formatBpsPercent(data.split.buybackBps)}</span>
-                    <span className="text-ink">Treasury {formatBpsPercent(data.split.treasuryBps)}</span>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <DailyChart daily={data.daily} />
-            <BuybackSection buyback={data.buyback} />
-            <AssetBreakdown assets={data.byAsset} />
-          </>
-        ) : null}
-      </div>
+      {!data && busy ? (
+        <Loading />
+      ) : !data ? (
+        <Notice title="The numbers didn't load">
+          <p role="alert">OKPad couldn&apos;t read them from X Layer just now. Your tokens and funds are not affected.</p>
+          <button type="button" onClick={() => void load()} className={quietButton + " mt-4"}>
+            Try again
+          </button>
+        </Notice>
+      ) : (
+        <div className={busy ? "opacity-60 transition-opacity" : ""}>
+          {failed ? (
+            <p role="status" className="mt-5 text-sm text-mute">
+              The refresh didn&apos;t work, so these are the numbers from {formatTimestamp(data.updatedAt)}.
+            </p>
+          ) : null}
+          {hasActivity(data) ? <Filled data={data} /> : <Quiet data={data} />}
+        </div>
+      )}
     </main>
+  );
+}
+
+function Filled({ data }: { data: MetricsResponse }) {
+  const { totals, last24h } = data;
+  const partial = data.coverage && !data.coverage.complete ? data.coverage : null;
+  const paid = sumUsd(totals.creatorUsd, totals.holderUsd);
+  return (
+    <>
+      {partial ? (
+        <p role="status" className="mt-5 text-sm text-ink" data-testid="analytics-partial">
+          Still counting: {partial.percentScanned.toFixed(0)}% of the blocks are read, so the real totals can be higher.
+        </p>
+      ) : null}
+      <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-6 sm:mt-8 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:items-end" data-testid="analytics-totals">
+        <div className="col-span-2 min-w-0 lg:col-span-1">
+          <dt className="text-[13px] text-mute">Traded in total</dt>
+          <dd className="mt-1 font-display text-4xl font-semibold leading-none tracking-tight text-ink sm:text-5xl">
+            {formatUsdMetric(totals.volumeUsd, true)}
+          </dd>
+          <dd className="mt-2 text-[13px] text-mute">{day(last24h.volumeUsd)}</dd>
+        </div>
+        <Figure term="Trades" value={formatCount(totals.trades)} note={`${formatCount(last24h.trades)} in the last 24 hours`} />
+        <Figure term="Tokens launched" value={formatCount(totals.launches)} note={`${formatCount(last24h.launches)} in the last 24 hours`} />
+        <Figure
+          term="Earned by creators and holders"
+          value={formatUsdMetric(paid, true)}
+          note={day(sumUsd(last24h.creatorUsd, last24h.holderUsd))}
+        />
+      </dl>
+      <DailyChart daily={data.daily} updatedAt={data.updatedAt} />
+      <FeeShares totals={totals} split={data.split} />
+      <AssetBreakdown assets={data.byAsset} />
+      <BuybackSection buyback={data.buyback} />
+    </>
+  );
+}
+
+function day(value: number | null): string {
+  return value === null ? "Last 24 hours: no price" : `${formatUsdMetric(value, true)} in the last 24 hours`;
+}
+
+function Figure({ term, value, note }: { term: string; value: string; note: string }) {
+  return (
+    <div className="min-w-0 last:col-span-2 lg:last:col-span-1">
+      <dt className="text-[13px] text-mute">{term}</dt>
+      <dd className="mt-1 text-2xl font-semibold text-ink">{value}</dd>
+      <dd className="mt-1 text-[13px] text-mute">{note}</dd>
+    </div>
+  );
+}
+
+/** Nothing has happened yet: say it once, and explain what will be counted. */
+function Quiet({ data }: { data: MetricsResponse }) {
+  const partial = data.coverage && !data.coverage.complete ? data.coverage : null;
+  return (
+    <>
+      <Notice title={partial ? "Nothing found so far" : "No launches or trades yet"}>
+        <p>
+          {partial
+            ? `OKPad is still reading old blocks (${partial.percentScanned.toFixed(0)}% done). Totals and a daily chart appear here when it finds a launch or a trade.`
+            : "Nobody has launched a token on these contracts yet. Totals and a daily chart appear here after the first launch."}
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}>
+            Launch a token
+          </Link>
+          <Link href="/docs#fee-structure" className={"text-sm text-mute hover:text-ink " + textLink}>
+            How the fees work
+          </Link>
+        </div>
+      </Notice>
+      <FeeShares totals={null} split={data.split} />
+      <BuybackSection buyback={data.buyback} />
+    </>
+  );
+}
+
+function Notice({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-7 rounded-xl border border-line bg-card p-5 sm:p-7" data-testid="analytics-notice">
+      <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>
+      <div className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">{children}</div>
+    </section>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="mt-8" aria-busy="true">
+      <p className="sr-only" role="status">Loading the numbers</p>
+      <div className="grid grid-cols-2 gap-6 lg:grid-cols-[1.5fr_1fr_1fr_1fr]" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={i === 0 ? "col-span-2 lg:col-span-1" : ""}>
+            <div className="h-3.5 w-24 animate-pulse rounded bg-white/[0.06]" />
+            <div className="mt-2.5 h-8 w-32 animate-pulse rounded bg-white/[0.08]" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-10 h-[260px] animate-pulse rounded-xl bg-white/[0.03]" aria-hidden="true" />
+    </div>
   );
 }

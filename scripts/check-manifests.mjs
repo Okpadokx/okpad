@@ -7,6 +7,7 @@
  *   - deployments/xlayer-196-quotes.json
  *   - sdk/src/addresses.ts & sdk/src/quotes.ts
  *   - web/lib/config.ts & web/lib/quotes.ts
+ *   - web/lib/suites.ts (V1.5 record, kept after the site moves to a newer version)
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -144,6 +145,43 @@ assert.ok(
   indexerHandlersSrc.includes(deployBlock) || indexerHandlersSrc.includes(deployBlockUnderscored),
   `indexer/src/handlers.ts missing DEPLOY_BLOCK ${deployBlock}`,
 );
+
+// The V1.5 suite in web/lib/suites.ts must stay the real V1.5 deployment, before and after the V1.6 switch.
+const v15 = String(deploy.version).startsWith("1.5") ? deploy : deploy.previousV1_5;
+assert.ok(v15, "deployments/xlayer-196.json has no V1.5 record");
+const suitesSrc = readText("web/lib/suites.ts");
+const v15Suite = suitesSrc.match(/V1_5_SUITE: ProtocolSuite = \{([\s\S]*?)\n\};/)?.[1];
+assert.ok(v15Suite, "web/lib/suites.ts missing V1_5_SUITE");
+for (const [field, name] of [
+  ["factory", "DirectLaunchFactory"],
+  ["feeRouter", "FeeRouter"],
+  ["lpLocker", "LpLocker"],
+  ["taxRouter", "TaxRouter"],
+  ["dividendFactory", "HolderDividendFactory"],
+]) {
+  eqAddr(v15Suite.match(new RegExp(`${field}: "(0x[0-9a-fA-F]{40})"`))?.[1], v15.contracts[name], `suites.V1_5_SUITE.${field}`);
+}
+assert.equal(v15Suite.match(/deployBlock: (\d+)n/)?.[1], String(v15.deploymentBlock), "suites.V1_5_SUITE.deployBlock");
+
+// The SDK and indexer keep the same V1.5 record, so their tools still find V1.5 tokens after the switch.
+const sdkSuite = readText("sdk/src/suites.ts").match(/V1_5_SUITE: ProtocolSuite = \{([\s\S]*?)\n\};/)?.[1];
+assert.ok(sdkSuite, "sdk/src/suites.ts missing V1_5_SUITE");
+for (const [field, name] of [
+  ["factory", "DirectLaunchFactory"],
+  ["feeRouter", "FeeRouter"],
+  ["lpLocker", "LpLocker"],
+  ["taxRouter", "TaxRouter"],
+  ["dividendFactory", "HolderDividendFactory"],
+]) {
+  eqAddr(sdkSuite.match(new RegExp(`${field}: "(0x[0-9a-fA-F]{40})"`))?.[1], v15.contracts[name], `sdk.V1_5_SUITE.${field}`);
+}
+assert.equal(sdkSuite.match(/deployBlock: (\d[\d_]*)n/)?.[1]?.replace(/_/g, ""), String(v15.deploymentBlock), "sdk.V1_5_SUITE.deployBlock");
+const indexerSuite = readText("indexer/src/suites.ts").match(/V1_5_INDEXER_SUITE: LegacySuite = \{([\s\S]*?)\n\};/)?.[1];
+assert.ok(indexerSuite, "indexer/src/suites.ts missing V1_5_INDEXER_SUITE");
+for (const name of ["DirectLaunchFactory", "FeeRouter", "LpLocker", "TaxRouter", "HolderDividendFactory"]) {
+  eqAddr(indexerSuite.match(new RegExp(`${name}: "(0x[0-9a-fA-F]{40})"`))?.[1], v15.contracts[name], `indexer.V1_5_INDEXER_SUITE.${name}`);
+}
+assert.equal(indexerSuite.match(/deployBlock: (\d[\d_]*)n/)?.[1]?.replace(/_/g, ""), String(v15.deploymentBlock), "indexer.V1_5_INDEXER_SUITE.deployBlock");
 
 console.log(
   `Manifest parity check passed: 6 core contracts + treasury + deploy block ${deployBlock} + ${quotesJson.quotes.length} quote pairs + ${liveTests.launches.length} live test launches verified across deployments/, sdk/, web/, and indexer/.`,

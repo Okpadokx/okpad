@@ -1,0 +1,835 @@
+{
+  "version": "1.6.0",
+  "chainId": 196,
+  "network": "X Layer Mainnet",
+  "deployedAt": "2026-12-30T16:47:13.333Z",
+  "commit": "e6c1fccb050430b4f39be9843358b48a358ed9c1",
+  "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+  "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+  "buybackExecutor": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+  "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
+  "deploymentBlock": 79879987,
+  "deployBlock": 79879987,
+  "deployEndBlock": 79880122,
+  "finalizationBlock": 79880122,
+  "contracts": {
+    "FeeRouter": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+    "LpLocker": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+    "LaunchpadTokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+    "DirectLaunchFactory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+    "TaxRouter": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+    "HolderDividendFactory": "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7",
+    "HolderDividendPool": "0x8d55832CC5499a4dB0733f3637fe1b66B9EEd173"
+  },
+  "deployments": {
+    "FeeRouter": {
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "txHash": "0x0bc3b7d85f51705374a2dbe5798b3478a4100d714237b4129876d115e2d19aaa",
+      "blockNumber": 79879987,
+      "gasUsed": 5466087,
+      "sourcify": "verified"
+    },
+    "LpLocker": {
+      "address": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+      "txHash": "0x8ed7ece0f7682dbb9cb66ee4e064594e31a52117a42bbba47650e6f665c80220",
+      "blockNumber": 79879990,
+      "gasUsed": 3471864,
+      "sourcify": "verified"
+    },
+    "LaunchpadTokenDeployer": {
+      "address": "0x04dC30216042379926887F1B29beFF071c891233",
+      "txHash": "0x60cda0245687c8cfb61505d7c0c7a7e39506496288c51db4808bd99fe7c1e2f8",
+      "blockNumber": 79879992,
+      "gasUsed": 1217586,
+      "sourcify": "verified"
+    },
+    "DirectLaunchFactory": {
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "txHash": "0x4befea278f41ca4ae7bba51bb87659cd0252cd56029e91c001f42dc161bd1daf",
+      "blockNumber": 79879994,
+      "gasUsed": 3788882,
+      "sourcify": "verified"
+    },
+    "TaxRouter": {
+      "address": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "txHash": "0xe29049839b2ab96329f3896621f7636cec4f61e31d42ca037c54d68a0b2a921d",
+      "blockNumber": 79879998,
+      "gasUsed": 1161694,
+      "sourcify": "verified"
+    },
+    "HolderDividendFactory": {
+      "address": "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7",
+      "txHash": "0xaded11add0ed165d46da4dc4ef2c35343a231f45b635667c5f4e01045f8b9a53",
+      "blockNumber": 79880000,
+      "gasUsed": 3627774,
+      "sourcify": "verified"
+    },
+    "HolderDividendPoolImplementation": {
+      "address": "0x8d55832CC5499a4dB0733f3637fe1b66B9EEd173",
+      "txHash": "0xaded11add0ed165d46da4dc4ef2c35343a231f45b635667c5f4e01045f8b9a53",
+      "blockNumber": 79880000,
+      "sourcify": "verified"
+    }
+  },
+  "deploymentTransactions": [
+    {
+      "type": "CREATE",
+      "contract": "FeeRouter",
+      "function": null,
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x0bc3b7d85f51705374a2dbe5798b3478a4100d714237b4129876d115e2d19aaa",
+      "status": "0x1",
+      "block": 79879987,
+      "gasUsed": 5466087,
+      "feeWei": "109321745466087"
+    },
+    {
+      "type": "CREATE",
+      "contract": "LpLocker",
+      "function": null,
+      "address": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+      "hash": "0x8ed7ece0f7682dbb9cb66ee4e064594e31a52117a42bbba47650e6f665c80220",
+      "status": "0x1",
+      "block": 79879990,
+      "gasUsed": 3471864,
+      "feeWei": "69437283471864"
+    },
+    {
+      "type": "CREATE",
+      "contract": "LaunchpadTokenDeployer",
+      "function": null,
+      "address": "0x04dC30216042379926887F1B29beFF071c891233",
+      "hash": "0x60cda0245687c8cfb61505d7c0c7a7e39506496288c51db4808bd99fe7c1e2f8",
+      "status": "0x1",
+      "block": 79879992,
+      "gasUsed": 1217586,
+      "feeWei": "24351721217586"
+    },
+    {
+      "type": "CREATE",
+      "contract": "DirectLaunchFactory",
+      "function": null,
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x4befea278f41ca4ae7bba51bb87659cd0252cd56029e91c001f42dc161bd1daf",
+      "status": "0x1",
+      "block": 79879994,
+      "gasUsed": 3788882,
+      "feeWei": "75777643788882"
+    },
+    {
+      "type": "CALL",
+      "contract": "LaunchpadTokenDeployer",
+      "function": "setFactory(address)",
+      "address": "0x04dC30216042379926887F1B29beFF071c891233",
+      "hash": "0x10557f6c97df6ceace48be80b962b6ce17659db1a702205f5a6dc72dbc9d7fee",
+      "status": "0x1",
+      "block": 79879996,
+      "gasUsed": 47093,
+      "feeWei": "941860047093"
+    },
+    {
+      "type": "CREATE",
+      "contract": "TaxRouter",
+      "function": null,
+      "address": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+      "hash": "0xe29049839b2ab96329f3896621f7636cec4f61e31d42ca037c54d68a0b2a921d",
+      "status": "0x1",
+      "block": 79879998,
+      "gasUsed": 1161694,
+      "feeWei": "23233881161694"
+    },
+    {
+      "type": "CREATE",
+      "contract": "HolderDividendFactory",
+      "function": null,
+      "address": "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7",
+      "hash": "0xaded11add0ed165d46da4dc4ef2c35343a231f45b635667c5f4e01045f8b9a53",
+      "status": "0x1",
+      "block": 79880000,
+      "gasUsed": 3627774,
+      "feeWei": "72555483627774"
+    },
+    {
+      "type": "CALL",
+      "contract": "HolderDividendFactory",
+      "function": "setTaxRouter(address)",
+      "address": "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7",
+      "hash": "0xc42e0f23d85ada1e970e5438540cba5e1972d21263a41fd56dd9a9aec2eed662",
+      "status": "0x1",
+      "block": 79880002,
+      "gasUsed": 47371,
+      "feeWei": "947420047371"
+    },
+    {
+      "type": "CALL",
+      "contract": "LpLocker",
+      "function": "setFactory(address)",
+      "address": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+      "hash": "0x7e8c803afebf5e9d68cf5544cf02a0fea2408dbf9c4cfff414ac68748c9e8694",
+      "status": "0x1",
+      "block": 79880004,
+      "gasUsed": 47305,
+      "feeWei": "946100047305"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setWiring(address,address)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x58dbf238361e99373e4f4c569761e903b95824927bc200fcc16fc9b39766da19",
+      "status": "0x1",
+      "block": 79880006,
+      "gasUsed": 93864,
+      "feeWei": "1877280093864"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setTaxRouter(address)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xd3461985615f3e3ba832d4aea3215d9dd4afca52cb325cbd286c70f8b837faab",
+      "status": "0x1",
+      "block": 79880008,
+      "gasUsed": 31245,
+      "feeWei": "624900031245"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setDividendFactory(address)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x236f8ee45fe3f3d6ee58e8ea14eaee0fdaf1988af3ed5e16caa6cac61c797130",
+      "status": "0x1",
+      "block": 79880010,
+      "gasUsed": 48070,
+      "feeWei": "961400048070"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x76ca20da45de1163d96f25d7861e1c95e088f6cbcb590af8c3ef6dfa4a846d9f",
+      "status": "0x1",
+      "block": 79880012,
+      "gasUsed": 166810,
+      "feeWei": "3336200166810"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xe7b0fd59b64ec79e2d8e6293be7a562636aa4267765bb4ff27d2011b0327788e",
+      "status": "0x1",
+      "block": 79880014,
+      "gasUsed": 166942,
+      "feeWei": "3338840166942"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xd10526f3d5fa802875e1ddffe5cad9fce0196fbc7b04290c3f498b93af06b010",
+      "status": "0x1",
+      "block": 79880016,
+      "gasUsed": 166930,
+      "feeWei": "3338600166930"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x19e6750adc9afbc913557220b65ffd018f28775c9fba8f21c4b96a09f45b9f39",
+      "status": "0x1",
+      "block": 79880018,
+      "gasUsed": 166942,
+      "feeWei": "3338840166942"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x44f7dab93c117ea0c2d2ea96c5a65ccee46d262b11fead9a15268757a3e03f08",
+      "status": "0x1",
+      "block": 79880020,
+      "gasUsed": 166930,
+      "feeWei": "3338600166930"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xae2305e414014adfef382e009a6e28ba25f4e926bd20125613fed4b9fa5d4216",
+      "status": "0x1",
+      "block": 79880022,
+      "gasUsed": 166918,
+      "feeWei": "3338360166918"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xd7d273f9cac5210fdd9ff7613145f2932cb80cbabcf9e11aea007ef34841d0fa",
+      "status": "0x1",
+      "block": 79880024,
+      "gasUsed": 166942,
+      "feeWei": "3338840166942"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x17cab53f2ab2eb3c35aa255b1a9d69f5b88d7e2de3a6584ed8b02d3e3aac1312",
+      "status": "0x1",
+      "block": 79880026,
+      "gasUsed": 166918,
+      "feeWei": "3338360166918"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xdc3b27ebe30d87c5557b226e52123a8f4076ad6c878de75c2279d185de24c5ae",
+      "status": "0x1",
+      "block": 79880029,
+      "gasUsed": 166930,
+      "feeWei": "3338600166930"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x31ee9f091a579039124e73d8d42ae6971b4821f33d8e62af673d41d88e410d36",
+      "status": "0x1",
+      "block": 79880031,
+      "gasUsed": 166942,
+      "feeWei": "3338840166942"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xe2eba3987e8fc329184f89bd3600839a43602b3cb3b090ea4cec231b804120f3",
+      "status": "0x1",
+      "block": 79880034,
+      "gasUsed": 166942,
+      "feeWei": "3338840166942"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xc46b4485310a6ea1fef726b1b872a4e086e0216dee8c70de32bcce2a3731d3bb",
+      "status": "0x1",
+      "block": 79880036,
+      "gasUsed": 166822,
+      "feeWei": "3336440166822"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x40f1cd0c0e929995de8bec122b856292761016362f867cc5e64f1808dd276212",
+      "status": "0x1",
+      "block": 79880038,
+      "gasUsed": 166822,
+      "feeWei": "3336440166822"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x780230b041b95cc481cd09d817e2223ba380b0c7fac15f7b46b3e394426f31f7",
+      "status": "0x1",
+      "block": 79880039,
+      "gasUsed": 166762,
+      "feeWei": "3335240166762"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x77a5c8c2f03278ef013133b58237826cda11407c0e4430f41437ed2638df4e6e",
+      "status": "0x1",
+      "block": 79880041,
+      "gasUsed": 166918,
+      "feeWei": "3338360166918"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x5816e123c9d6539f647c1b565badd12e728d2b07769dc8f29d7255224082b332",
+      "status": "0x1",
+      "block": 79880043,
+      "gasUsed": 166810,
+      "feeWei": "3336200166810"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x9923d2566ce0dab56859d69daca3e8be33ff622df92e16b3f99f3de2c5d48bd9",
+      "status": "0x1",
+      "block": 79880045,
+      "gasUsed": 166954,
+      "feeWei": "3339080166954"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x76e1022b333442563d09a1237d5239e70a3de0e17319b52ab9c80c07f5f88b8a",
+      "status": "0x1",
+      "block": 79880047,
+      "gasUsed": 166978,
+      "feeWei": "3339560166978"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xa65a855a757dfe012c0f0a409c983cea2bcea4b01873e9ab75418de13a113af2",
+      "status": "0x1",
+      "block": 79880049,
+      "gasUsed": 166990,
+      "feeWei": "3339800166990"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xd75020f7407b2595715952abf901d5331f6004e94446dc4ee89de68a0464dea4",
+      "status": "0x1",
+      "block": 79880051,
+      "gasUsed": 166978,
+      "feeWei": "3339560166978"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x0db6510dc9f9980369e8ebc87c0c844dca30ef93d8cc0865c8095984bba71950",
+      "status": "0x1",
+      "block": 79880052,
+      "gasUsed": 166978,
+      "feeWei": "3339560166978"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x5c806dd963f1f0edde4273a73dd85ac37f8f4934d519a9841f7a71a7a8fe8dc1",
+      "status": "0x1",
+      "block": 79880055,
+      "gasUsed": 166954,
+      "feeWei": "3339080166954"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x8a4f40cd9fe66a9927b64b2968c596d4762c7ef535f96bae929ec296baa9b67b",
+      "status": "0x1",
+      "block": 79880057,
+      "gasUsed": 166978,
+      "feeWei": "3339560166978"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xf2f35c8c319c61166298c8ac0ea14cdf5e6c92935f419f7222d3e6b0a693e44d",
+      "status": "0x1",
+      "block": 79880059,
+      "gasUsed": 166978,
+      "feeWei": "3339560166978"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x2eee22d6308962ea9eb26d084a6770a7fc398e42b36876088bfda45b2b8948e7",
+      "status": "0x1",
+      "block": 79880061,
+      "gasUsed": 166966,
+      "feeWei": "3339320166966"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x520f444ca00026495b19f14cd047e2f9be4c6bf5c414bd00789008dfc4c5ae5e",
+      "status": "0x1",
+      "block": 79880063,
+      "gasUsed": 166978,
+      "feeWei": "3339560166978"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0x98e56b262d367fc2727cdfb7eb391da9248ba4647dca71c09a6cd225e1dac403",
+      "status": "0x1",
+      "block": 79880065,
+      "gasUsed": 166942,
+      "feeWei": "3338840166942"
+    },
+    {
+      "type": "CALL",
+      "contract": "DirectLaunchFactory",
+      "function": "setQuote(address,bool,uint8,uint256,uint256,uint256)",
+      "address": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+      "hash": "0xe85d6f761881be4c37747c10e629c65b4b9356189027581f3b409657dd75277a",
+      "status": "0x1",
+      "block": 79880067,
+      "gasUsed": 166978,
+      "feeWei": "3339560166978"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xedb91b902b3d263542e68e8578d04d742c5bb4d662160336e41d340ca7f9868a",
+      "status": "0x1",
+      "block": 79880069,
+      "gasUsed": 112331,
+      "feeWei": "2246620112331"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xe86a941656f5318fda4ff61fab8938763d8d95f6814ed31f84f57d81243be4dd",
+      "status": "0x1",
+      "block": 79880071,
+      "gasUsed": 112331,
+      "feeWei": "2246620112331"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x2098b478280e3419d6de6cd98bfee7b06bbcf57883b2a9fcfe7582e863a140ba",
+      "status": "0x1",
+      "block": 79880073,
+      "gasUsed": 112331,
+      "feeWei": "2246620112331"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xd5fecaa54a57da36e692812f1119c1dc8502deb18926fa22ced9b58b9b72d996",
+      "status": "0x1",
+      "block": 79880075,
+      "gasUsed": 124626,
+      "feeWei": "2492520124626"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xee210229688de67010ef607bdfbd14fa38f171d1a785f9e3589e4c22c7fa1d25",
+      "status": "0x1",
+      "block": 79880077,
+      "gasUsed": 124710,
+      "feeWei": "2494200124710"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x602773256b6de0b95fd160685c678e1d77223c9a4c9150f145a6350897043d23",
+      "status": "0x1",
+      "block": 79880079,
+      "gasUsed": 124650,
+      "feeWei": "2493000124650"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x5e6bedcd8d3425fcbf15b6a3ddac483573792da9e34b168c776e1e0cac34e2fb",
+      "status": "0x1",
+      "block": 79880081,
+      "gasUsed": 124734,
+      "feeWei": "2494680124734"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xcae52d2aa4101528515c692f3e6d9761361a15bafe08de75c95ad1d3ec2b24ee",
+      "status": "0x1",
+      "block": 79880084,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x33945e72c3daada46e3c1de182310f74d1052a26f7e5ee3ff51807e0cac47a39",
+      "status": "0x1",
+      "block": 79880086,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x1d8e79f3154db4a5ef7fab3ede6d9fdaca1a68624caea5adac62bac67c5dd168",
+      "status": "0x1",
+      "block": 79880089,
+      "gasUsed": 124734,
+      "feeWei": "2494680124734"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x2bca70abe02a91f5fb3b0a6326db1121fcbd476dc83d11a15ab77a05a6aeb7b6",
+      "status": "0x1",
+      "block": 79880091,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xacc55fccf8233236d1f2758c9cdd3e3e77c973d1324f86281359e6987e25c620",
+      "status": "0x1",
+      "block": 79880094,
+      "gasUsed": 124746,
+      "feeWei": "2494920124746"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xa1c7a93724639b47e1a749d95a60d5c794b6126339218462b7f54ffa91d8b23b",
+      "status": "0x1",
+      "block": 79880096,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x17769ad145f95e3921c86726974f2f961ba2e9ad61d00955b11cdc7a7243e495",
+      "status": "0x1",
+      "block": 79880098,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xd587bce1b06a68a17e3c432f55888009f5c992dc3dea60f1f215984cb9d10cdc",
+      "status": "0x1",
+      "block": 79880100,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xb18c6023f2fd6c7f589724638dc418810a6f46fbf548ca51a80251e92d7a7731",
+      "status": "0x1",
+      "block": 79880102,
+      "gasUsed": 124734,
+      "feeWei": "2494680124734"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x076647f1330c5d85b5ba0be486ada3bbca052c42c0b009fce78016ccb3a0dae2",
+      "status": "0x1",
+      "block": 79880104,
+      "gasUsed": 124746,
+      "feeWei": "2494920124746"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xf8cdd686710afac396fa2b8c087c69c08eec8eb12be243391312a7b8e563879d",
+      "status": "0x1",
+      "block": 79880106,
+      "gasUsed": 124710,
+      "feeWei": "2494200124710"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x4639dc1f5eb63e5ed44bcc68d41e8ec09a45e670af64c6abf4b4bf82606311cc",
+      "status": "0x1",
+      "block": 79880108,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x93e7079616f416013056373fdce70548894684aed501293e0ca50262528d60ff",
+      "status": "0x1",
+      "block": 79880110,
+      "gasUsed": 124722,
+      "feeWei": "2494440124722"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x20720243c385ec74d1d5cdd8e71db5319d5dfbd485b6c7431c00f61791b31a07",
+      "status": "0x1",
+      "block": 79880112,
+      "gasUsed": 124734,
+      "feeWei": "2494680124734"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xdf74010dd92dd178976d6660812e947da7a318df67403de685de173d3c207ade",
+      "status": "0x1",
+      "block": 79880114,
+      "gasUsed": 124734,
+      "feeWei": "2494680124734"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0x72739ecbf52e6b77c8052676460f00e0d0140642f4d0f591fee9a588c589ca6b",
+      "status": "0x1",
+      "block": 79880116,
+      "gasUsed": 124746,
+      "feeWei": "2494920124746"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xf4846531c6646d3fb45f19747b20dccfb692bb1b48d623d64fa97972388e1a82",
+      "status": "0x1",
+      "block": 79880118,
+      "gasUsed": 124746,
+      "feeWei": "2494920124746"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "setQuoteConversionRoute(address,uint24,address,uint24,uint16,uint256,uint256)",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xb9c7ad196e6baaddcb16164507265a2c48a67bb54c4b9d7bf0d7beb5df5fc8e7",
+      "status": "0x1",
+      "block": 79880120,
+      "gasUsed": 124746,
+      "feeWei": "2494920124746"
+    },
+    {
+      "type": "CALL",
+      "contract": "FeeRouter",
+      "function": "lockQuoteConversionRoutes()",
+      "address": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+      "hash": "0xe11c603a1aa7bf3b35208538756dddc10f0a17d632e7487a23b48b1d45a28782",
+      "status": "0x1",
+      "block": 79880122,
+      "gasUsed": 46906,
+      "feeWei": "938120046906"
+    }
+  ],
+  "v16Checks": {
+    "ownership": {
+      "DirectLaunchFactory": {
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "twoStep": true,
+        "pendingOwner": "0x0000000000000000000000000000000000000000"
+      },
+      "FeeRouter": {
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "twoStep": true,
+        "pendingOwner": "0x0000000000000000000000000000000000000000"
+      },
+      "LpLocker": {
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "twoStep": true,
+        "pendingOwner": "0x0000000000000000000000000000000000000000"
+      },
+      "LaunchpadTokenDeployer": {
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "twoStep": true,
+        "pendingOwner": "0x0000000000000000000000000000000000000000"
+      },
+      "HolderDividendFactory": {
+        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "twoStep": true,
+        "pendingOwner": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    "launchObservationCardinality": "300",
+    "maxLaunchFeeOKB": "1000000000000000000",
+    "allTwoStep": true
+  },
+  "launchpadTokenCreationCode": "0x60a0806040523461025b57610e65803803809161001c8285610476565b833981019060608183031261025b5780516001600160401b03811161025b5782610047918301610499565b60208201519092906001600160401b03811161025b5760409161006b918401610499565b9101516001600160a01b0381169081810361025b5783516001600160401b03811161037c57600354600181811c9116801561046c575b602082101461035e57601f81116103fe575b50602094601f821160011461039b579481929394955f92610390575b50508160011b915f199060031b1c1916176003555b82516001600160401b03811161037c57600454600181811c91168015610372575b602082101461035e57601f81116102f0575b506020601f821160011461028d57819293945f92610282575b50508160011b915f199060031b1c1916176004555b8115610273576080526002546b033b2e3c9fd0803ce8000000810180911161025f57600255805f525f60205260405f206b033b2e3c9fd0803ce80000008154019055805f7fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef60206040516b033b2e3c9fd0803ce80000008152a36005546001600160a01b031690816101f1575b60405161097690816104ef823960805181818161012a01526101a50152f35b813b1561025b575f9160648392604051948593849263677ba3d360e01b845282600485015260248401526b033b2e3c9fd0803ce800000060448401525af1801561025057610240575b806101d2565b5f61024a91610476565b5f61023a565b6040513d5f823e3d90fd5b5f80fd5b634e487b7160e01b5f52601160045260245ffd5b63d92e233d60e01b5f5260045ffd5b015190505f80610130565b601f1982169060045f52805f20915f5b8181106102d8575095836001959697106102c0575b505050811b01600455610145565b01515f1960f88460031b161c191690555f80806102b2565b9192602060018192868b01518155019401920161029d565b818111156101175760045f52601f820160051c7f8a35acfbc15ff81a39ae7d344fd709f28e8600b4aa8c65c6b64bfe7fe36bd19b60208410610356575b81601f9101920160051c03905f5b828110610349575050610117565b5f8282015560010161033b565b5f915061032d565b634e487b7160e01b5f52602260045260245ffd5b90607f1690610105565b634e487b7160e01b5f52604160045260245ffd5b015190505f806100cf565b601f1982169560035f52805f20915f5b8881106103e6575083600195969798106103ce575b505050811b016003556100e4565b01515f1960f88460031b161c191690555f80806103c0565b919260206001819286850151815501940192016103ab565b818111156100b35760035f52601f820160051c7fc2575a0e9e593c00f959f8c92f12db2869c3395a3b0502d05e2516446f71f85b60208410610464575b81601f9101920160051c03905f5b8281106104575750506100b3565b5f82820155600101610449565b5f915061043b565b90607f16906100a1565b601f909101601f19168101906001600160401b0382119082101761037c57604052565b81601f8201121561025b578051906001600160401b03821161037c57604051926104cd601f8401601f191660200185610476565b8284526020838301011161025b57815f9260208093018386015e830101529056fe6080806040526004361015610012575f80fd5b5f3560e01c90816306fdde031461054757508063095ea7b31461049f57806318160ddd1461048257806323b872dd1461044a57806330d172d514610422578063313ce5671461040757806332cb6b0c146103e157806342966c68146103c457806370a082311461038d57806379cc67901461035b57806395d89b4114610257578063a7bd3e9d1461018a578063a9059cbb14610159578063c45a0155146101155763dd62ed3e146100c1575f80fd5b34610111576040366003190112610111576100da610629565b6100e261063f565b6001600160a01b039182165f908152600160209081526040808320949093168252928352819020549051908152f35b5f80fd5b34610111575f366003190112610111576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b346101115760403660031901126101115761017f610175610629565b602435903361072e565b602060405160018152f35b34610111576020366003190112610111576101a3610629565b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316330361024857600554906001600160a01b038216610239576001600160a01b031690811561022a576001600160a01b03191681176005557fdd832f055f005754aacb2ac44767f121c4385d726c00a3dc684c6183186722845f80a2005b63d92e233d60e01b5f5260045ffd5b632efb665b60e11b5f5260045ffd5b630636a15760e11b5f5260045ffd5b34610111575f366003190112610111576040515f6004548060011c90600181168015610351575b60208310811461033d5782855290811561031957506001146102bb575b6102b7836102ab81850382610655565b604051918291826105ff565b0390f35b91905060045f527f8a35acfbc15ff81a39ae7d344fd709f28e8600b4aa8c65c6b64bfe7fe36bd19b915f905b8082106102ff575090915081016020016102ab61029b565b9192600181602092548385880101520191019092916102e7565b60ff191660208086019190915291151560051b840190910191506102ab905061029b565b634e487b7160e01b5f52602260045260245ffd5b91607f169161027e565b346101115760403660031901126101115761038b610377610629565b6024359061038682338361068b565b610862565b005b34610111576020366003190112610111576001600160a01b036103ae610629565b165f525f602052602060405f2054604051908152f35b346101115760203660031901126101115761038b60043533610862565b34610111575f3660031901126101115760206040516b033b2e3c9fd0803ce80000008152f35b34610111575f36600319011261011157602060405160128152f35b34610111575f366003190112610111576005546040516001600160a01b039091168152602090f35b346101115760603660031901126101115761017f610466610629565b61046e61063f565b6044359161047d83338361068b565b61072e565b34610111575f366003190112610111576020600254604051908152f35b34610111576040366003190112610111576104b8610629565b602435903315610534576001600160a01b031690811561052157335f52600160205260405f20825f526020528060405f20556040519081527f8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b92560203392a3602060405160018152f35b634a1406b160e11b5f525f60045260245ffd5b63e602df0560e01b5f525f60045260245ffd5b34610111575f366003190112610111575f6003548060011c906001811680156105f5575b60208310811461033d578285529081156103195750600114610597576102b7836102ab81850382610655565b91905060035f527fc2575a0e9e593c00f959f8c92f12db2869c3395a3b0502d05e2516446f71f85b915f905b8082106105db575090915081016020016102ab61029b565b9192600181602092548385880101520191019092916105c3565b91607f169161056b565b602060409281835280519182918282860152018484015e5f828201840152601f01601f1916010190565b600435906001600160a01b038216820361011157565b602435906001600160a01b038216820361011157565b90601f8019910116810190811067ffffffffffffffff82111761067757604052565b634e487b7160e01b5f52604160045260245ffd5b6001600160a01b039081165f818152600160209081526040808320948616835293905291909120549291905f1984106106c5575b50505050565b82841061070b578015610534576001600160a01b03821615610521575f52600160205260405f209060018060a01b03165f5260205260405f20910390555f8080806106bf565b508290637dc7a0d960e11b5f5260018060a01b031660045260245260445260645ffd5b6001600160a01b031690811561084f576001600160a01b0316801561083c57815f525f60205260405f2054838110610821578390835f525f6020520360405f2055805f525f60205260405f2083815401905580827fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef6020604051878152a36005546001600160a01b0316806107c35750505050565b803b15610111575f9283606492604051968795869463677ba3d360e01b86526004860152602485015260448401525af1801561081657610806575b8080806106bf565b5f61081091610655565b5f6107fe565b6040513d5f823e3d90fd5b91905063391434e360e21b5f5260045260245260445260645ffd5b63ec442f0560e01b5f525f60045260245ffd5b634b637e8f60e11b5f525f60045260245ffd5b6001600160a01b0316801561084f57805f525f60205260405f2054828110610927578290825f525f6020520360405f205581600254036002555f817fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef6020604051868152a36005546001600160a01b031691826108de57505050565b823b156101115760645f9283604051958694859363677ba3d360e01b8552600485015282602485015260448401525af180156108165761091b5750565b5f61092591610655565b565b9063391434e360e21b5f5260045260245260445260645ffdfea264697066735822122099a15967ca4467724643a9d05b8a683442edf9a752944535663a98905291964764736f6c63430008210033"
+}

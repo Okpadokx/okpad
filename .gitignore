@@ -41,3 +41,8 @@ keeper/.test-dist/
 keeper/keeper-data/
 keeper/node_modules
 local-e2e/
+
+# deploy-v16.mjs saved broadcasts (may contain an RPC URL with an API key) and lockfiles
+*.broadcast/
+*.json.lock
+*.tsbuildinfo

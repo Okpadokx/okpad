@@ -1,3 +1,5 @@
+# Version updates go to develop, never straight to main. New releases wait two weeks: most hijacked npm packages are
+# found and removed within days. The wait does not apply to security updates.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -5,21 +7,61 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
   - package-ecosystem: npm
     target-branch: "develop"
     directory: /sdk
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
   - package-ecosystem: npm
     target-branch: "develop"
     directory: /mcp
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    target-branch: "develop"
+    directory: /keeper
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    target-branch: "develop"
+    directory: /cli
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    target-branch: "develop"
+    directory: /indexer
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    target-branch: "develop"
+    directory: /examples
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     target-branch: "develop"
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14

@@ -15,7 +15,7 @@ export function GithubStarButton() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Star on GitHub"
-      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-2 text-xs text-ink hover:border-lime/40 hover:text-lime"
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-2 text-xs text-ink hover:border-chrome/40 hover:text-chrome"
     >
       <GithubMark size={15} />
       <span className="hidden sm:inline">Star</span>

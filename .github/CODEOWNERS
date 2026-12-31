@@ -1,2 +1,17 @@
-# Default owner for the OKPad repository.
+# Who must approve a change. This only works once the owner's account is used by the owner alone and "Require review
+# from Code Owners" is on for main: see docs/security/github-hardening.md.
 * @Okpadokx
+
+# Whoever controls these files controls the money or the live site.
+/.github/ @Okpadokx
+/scripts/ci/ @Okpadokx
+/deployments/ @Okpadokx
+/contracts/ @Okpadokx
+/keeper/ @Okpadokx
+/web/next.config.ts @Okpadokx
+/web/lib/config.ts @Okpadokx
+/web/lib/chains.ts @Okpadokx
+/sdk/src/addresses.ts @Okpadokx
+package.json @Okpadokx
+package-lock.json @Okpadokx
+.npmrc @Okpadokx

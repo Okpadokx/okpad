@@ -1,5 +1,5 @@
 import type { ChainKey } from "./chains";
-import { isImpersonationToken, type ImpersonationCandidate } from "./impersonation.ts";
+import { isImpersonationToken, setOfficialToken, type ImpersonationCandidate } from "./impersonation.ts";
 
 export { isImpersonationToken, KNOWN_IMPERSONATION_TOKENS } from "./impersonation.ts";
 
@@ -68,6 +68,8 @@ export const PLATFORM_TREASURY_ADDRESS = envAddress(
   MAINNET_DEPLOYMENT.platformTreasury,
 );
 export const MAIN_TOKEN_ADDRESS = envAddress(process.env.NEXT_PUBLIC_MAIN_TOKEN_ADDRESS, MAINNET_DEPLOYMENT.mainToken);
+// Without this the real OKPad token would be hidden as a fake of itself.
+setOfficialToken(MAIN_TOKEN_ADDRESS);
 export const HOLDER_DIVIDEND_FACTORY_ADDRESS = (
   process.env.NEXT_PUBLIC_HOLDER_DIVIDEND_FACTORY_ADDRESS || "0x874383527c3d2a4284F0CeC661631B8ef2452661"
 ).trim();
@@ -117,6 +119,10 @@ export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
   "0x9a8bf712ceb556c6c3ac65584fc2cd4d6b85026c", // TSTB (V1.5 live site test "Test B")
   "0xf87c26940d4586cb428b309cad3889073f04fd57", // TSTC (V1.5 live site test "Test C")
   "0x312e716655f55c00b38c32d19da0e68dc368c527", // TSTD (V1.5 live site test "Test D")
+  "0x1ed94b541fd8fa7be0b2cd32a9c4c7768e8f5bbe", // TSTE (V1.5 live site test "Test E")
+  "0x2f3707deff5dda67120a92b8c55be04aea97f42a", // TSTF (V1.5 live site test "Test F")
+  "0x8041fa07a8aa5f2d8f45daacf7bad5c31c812f6a", // TSTG (V1.5 live site test "Test G")
+  "0xbcf3d8dbdaa5088778a7b6a80babdece3b34395a", // TSTH (V1.5 live site test "Test H")
 ]);
 
 /**
@@ -221,14 +227,17 @@ export function publicPendingBuybackOkb(
  * empty list when the contracts look unconfigured, and skips token rows whose reads fail.
  * Merging instead of replacing means an incomplete chain read can never drop a token the
  * page already knows about, so normal creators keep collecting exactly as before. Rows are
- * matched case-insensitively; the loaded row is kept when both lists contain a token.
+ * matched case-insensitively; the loaded row is kept when both lists contain a token, taking the
+ * launch factory from the chain row when the loaded one lacks it.
  */
-export function mergeCollectTokens<T extends { address: string }>(loaded: readonly T[], fromChain: readonly T[]): T[] {
+export function mergeCollectTokens<T extends { address: string; factory?: string }>(loaded: readonly T[], fromChain: readonly T[]): T[] {
   const merged = new Map<string, T>();
   for (const token of loaded) merged.set(token.address.toLowerCase(), token);
   for (const token of fromChain) {
     const key = token.address.toLowerCase();
-    if (!merged.has(key)) merged.set(key, token);
+    const known = merged.get(key);
+    if (!known) merged.set(key, token);
+    else if (!known.factory && token.factory) merged.set(key, { ...known, factory: token.factory });
   }
   return [...merged.values()];
 }

@@ -8,21 +8,17 @@ import {LpLocker} from "../src/LpLocker.sol";
 import {TaxRouter} from "../src/TaxRouter.sol";
 
 /// @notice Read-only inspection of the live OKPad deployment on X Layer Mainnet (196).
-/// @dev Does not broadcast. Run with:
+/// @dev Reads the addresses from deployments/xlayer-196.json. Does not broadcast. Run with:
 ///      forge script script/InspectFactory.s.sol --rpc-url https://rpc.xlayer.tech
 contract InspectFactory is Script {
-    address public constant FACTORY = 0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529;
-    address public constant FEE_ROUTER = 0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a;
-    address public constant LP_LOCKER = 0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060;
-    address public constant TAX_ROUTER = 0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621;
-
     function run() external view {
         require(block.chainid == 196, "InspectFactory: expected X Layer Mainnet 196");
 
-        DirectLaunchFactory factory = DirectLaunchFactory(FACTORY);
-        FeeRouter feeRouter = FeeRouter(payable(FEE_ROUTER));
-        LpLocker locker = LpLocker(payable(LP_LOCKER));
-        TaxRouter taxRouter = TaxRouter(payable(TAX_ROUTER));
+        string memory json = vm.readFile("../deployments/xlayer-196.json");
+        DirectLaunchFactory factory = DirectLaunchFactory(vm.parseJsonAddress(json, ".contracts.DirectLaunchFactory"));
+        FeeRouter feeRouter = FeeRouter(payable(vm.parseJsonAddress(json, ".contracts.FeeRouter")));
+        LpLocker locker = LpLocker(payable(vm.parseJsonAddress(json, ".contracts.LpLocker")));
+        TaxRouter taxRouter = TaxRouter(payable(vm.parseJsonAddress(json, ".contracts.TaxRouter")));
 
         console2.log("chainId", block.chainid);
         console2.log("tokenCount", factory.tokenCount());

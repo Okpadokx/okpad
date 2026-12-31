@@ -77,7 +77,7 @@ Live confirmation: all seven V1.5 contracts are Sourcify `exact_match` on X Laye
 | --- | --- | --- |
 | Sniping at launch | Dev buy can be bundled in the launch transaction with `minTokensOut` | V1.4 has no anti-sniper opening fee; early buyers can buy in the launch block |
 | Sandwiching the dev buy | `minTokensOut` on the initial buy | Creator must set a sensible minimum |
-| Sandwiching fee collection swaps | `LpLocker` uses an adaptive `[60s, 300s]` Uniswap V3 TWAP oracle (with pool cardinality initialized to 32) and enforces a 5% max slippage bound (`9500 / 10000`) with NO zero-minimum fallback. If TWAP is unavailable, quote fees still route safely while token-side fees park in `pendingTokenFees`; callers other than `owner()` passing `minQuoteOut > 0` revert `TwapUnavailable()` | When TWAP is unavailable, only `owner()` may swap token-side fees without a TWAP floor (V1.4). Authorized collectors (`creator`, `feeRecipient`, `owner`) can use chunked `swapPendingTokenFees(token, amountIn, minQuoteOut)` when a full-balance swap would exceed 5% price impact; every chunk still respects the TWAP floor whenever TWAP is available |
+| Sandwiching fee collection swaps | `LpLocker` uses an adaptive `[60s, 300s]` Uniswap V3 TWAP oracle (V1.6 initializes pool cardinality to `LAUNCH_OBSERVATION_CARDINALITY = 300`) and enforces a 5% max slippage bound (`9500 / 10000`) with a TWAP-derived `sqrtPriceLimitX96` (V1.6) so partial fills swap what fits and park any unspent remainder. If TWAP is unavailable, quote fees still route safely while token-side fees park in `pendingTokenFees`; callers other than `owner()` revert `TwapUnavailable()` | When TWAP is unavailable, only `owner()` may swap token-side fees without a TWAP floor. Authorized collectors (`creator`, `feeRecipient`/`HolderDividendPool`, `owner`) can clear parked fees via chunked `swapPendingTokenFees(token, amountIn, minQuoteOut)` when TWAP is available; every chunk enforces the TWAP floor, and dividend-token parked releases stream linearly over 24 hours (`PARKED_STREAM_DURATION`) in `HolderDividendPool` |
 | Parked / high-impact token fees | If TWAP is unavailable or the swap fails/returns 0, token-side fees are parked in `pendingTokenFees` without blocking quote-side fee routing. Authorized collectors can clear large parked balances in chunks via `swapPendingTokenFees(token, amountIn, minQuoteOut)` | `pendingTokenFees` remain parked until TWAP matures and an authorized collector clears them, or until `owner()` clears them while TWAP is unavailable |
 
 ### 5.3 Fees and buyback
@@ -106,12 +106,12 @@ Live confirmation: all seven V1.5 contracts are Sourcify `exact_match` on X Laye
 
 | Owner action | Effect |
 | --- | --- |
-| `setLaunchFeeOKB` | Changes the fee for future launches (no upper bound in code) |
+| `setLaunchFeeOKB` | Changes the fee for future launches, hard-capped at `MAX_LAUNCH_FEE_OKB = 1 OKB` (V1.6) |
 | `setQuote` | Enables, disables, or reconfigures quotes for future launches |
 | `setAndLockMainToken` | Chooses the buyback token once |
 | `setBuybackExecutor` (V1.4 only; removed in V1.5) | Rotates the address authorized to execute buyback-and-burn swaps |
 | `setBuybackSchedule`, `setBuybackCallerReward`, `setBuybackPriceGuard`, `setQuoteConversionRoute` (V1.5) | Change automatic buyback cadence, clip sizes, caller reward, TWAP price guard, and quote conversion routes, within fixed on-chain bounds (see [Contracts](../contracts.md)) |
-| `transferOwnership` / `renounceOwnership` | Moves or removes owner control. If renounced before the main token is locked, buybacks can never be enabled |
+| `transferOwnership` / `acceptOwnership` / `renounceOwnership` | Two-step `Ownable2Step` handoff on every ownable contract (V1.6) prevents accidental transfer to a wrong address. If renounced before the main token is locked, buybacks can never be enabled |
 
 The owner cannot withdraw LP, change splits, alter launched tokens, or seize creator, treasury, or holder dividend balances.
 

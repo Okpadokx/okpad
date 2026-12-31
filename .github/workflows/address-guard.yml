@@ -1,0 +1,64 @@
+name: Address guard
+
+# Fails a pull request that changes a contract, treasury or quote address without the signed-off record, and shows the
+# owner when addresses, security headers, workflows, dependencies or transaction code change.
+#
+# pull_request_target is deliberate here: it runs the guard from the main branch, so a pull request cannot switch its
+# own check off. That is only safe because the pull request is read as data. Keep it that way: never check out, build,
+# install or run anything from the pull request in this file, and give it no secret and no write permission.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: address-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    name: Address sign-off
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      notice: ${{ steps.guard.outputs.notice }}
+      headline: ${{ steps.guard.outputs.headline }}
+    steps:
+      - name: Checkout the guard from the main branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare the pull request with the signed-off record
+        id: guard
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --no-recurse-submodules origin "refs/pull/${PR_NUMBER}/head"
+          git cat-file -e "${HEAD_SHA}^{commit}"
+          node scripts/ci/address-guard.mjs --review --base "$BASE_SHA" --head "$HEAD_SHA"
+
+  # The name of this job is the message, so it shows in the list of checks. It turns red on the way to main, which
+  # means "read this first". Do not make it a required check: red here is a stop sign, not a verdict.
+  owner-notice:
+    name: ${{ needs.inspect.outputs.headline || 'Owner notice (nothing to show)' }}
+    needs: inspect
+    if: always() && needs.inspect.outputs.notice == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Open the summary of this run for the list
+        env:
+          HEADLINE: ${{ needs.inspect.outputs.headline }}
+          TO_MAIN: ${{ github.event.pull_request.base.ref == 'main' }}
+        run: |
+          echo "::warning title=Owner check needed::$HEADLINE. The full list is in the summary of this run."
+          echo "# $HEADLINE" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$TO_MAIN" = "true" ]; then exit 1; fi

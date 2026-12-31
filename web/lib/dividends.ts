@@ -10,10 +10,8 @@ import {
   nonfungiblePositionManagerAbi,
 } from "./abi";
 import {
-  FEE_ROUTER_ADDRESS,
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   LAUNCHPAD_ADDRESS,
-  LP_LOCKER_ADDRESS,
   NONFUNGIBLE_POSITION_MANAGER_ADDRESS,
   ZERO_ADDRESS,
   holderDividendFactoryReady,
@@ -24,6 +22,8 @@ import { preflightContract } from "./preflight";
 import { waitForSuccessfulReceipt } from "./receipts";
 import { getPublicClient } from "./rpc";
 import type { TokenRow } from "./rpc";
+import { findSuite } from "./suites";
+import { guarded, isRevert } from "./txGuard";
 
 export const DIVIDEND_NATIVE_ASSET = ZERO_ADDRESS;
 
@@ -90,7 +90,114 @@ export type DividendPoolState = {
   roundWeight: DividendRoundWeight | null;
   /** Connected wallet's isolated failed push payout from failedPayoutOf(user). */
   failedPayout: DividendFailedPayout | null;
+  /**
+   * V1.6: parked token-fee proceeds released into this pool and streaming linearly into the rounds
+   * over 24 hours. Null when the pool predates V1.6 (no streamedReserve()).
+   */
+  parkedStream: ParkedReleaseStream | null;
 };
+
+/** PARKED_STREAM_DURATION on V1.6 HolderDividendPool clones (24 hours). */
+export const PARKED_STREAM_DURATION_SECONDS = 86_400n;
+
+export type ParkedReleaseStream = {
+  /** streamedReserve() as stored at the last syncRewards(). */
+  storedReserve: bigint;
+  lastStreamUpdate: bigint;
+  streamEnd: bigint;
+  /** pendingParkedNotification(): released proceeds tagged by LpLocker, queued into the stream by the next syncRewards(). */
+  pendingNotification: bigint;
+  /** Reserve still waiting to vest at asOf. */
+  remaining: bigint;
+  /** Part of storedReserve that has vested by asOf but is credited to the rounds only at the next syncRewards(). */
+  vestedNotSynced: bigint;
+  /** Seconds until streamEnd at asOf (0 when finished or idle). */
+  secondsRemaining: bigint;
+  duration: bigint;
+  asOf: bigint;
+  /** True when anything is still streaming or waiting to be queued. */
+  active: boolean;
+};
+
+/**
+ * Interpolate the V1.6 parked-release stream to nowSec (pure), mirroring HolderDividendPool._dripStreamedReserve.
+ * The stored streamedReserve only shrinks when syncRewards() runs, so remaining/vested are computed for "now".
+ */
+export function computeParkedReleaseStream(
+  raw: {
+    streamedReserve: bigint;
+    lastStreamUpdate: bigint;
+    streamEnd: bigint;
+    pendingParkedNotification: bigint;
+    duration?: bigint;
+  },
+  nowSec: bigint,
+): ParkedReleaseStream {
+  const reserve = raw.streamedReserve;
+  const last = raw.lastStreamUpdate;
+  const end = raw.streamEnd;
+  let remaining = reserve;
+  if (reserve > 0n) {
+    if (nowSec <= last) remaining = reserve;
+    else if (nowSec >= end) remaining = 0n;
+    else {
+      const drip = (reserve * (nowSec - last)) / (end - last);
+      remaining = drip > 0n ? reserve - drip : reserve;
+    }
+  }
+  const duration = raw.duration && raw.duration > 0n ? raw.duration : PARKED_STREAM_DURATION_SECONDS;
+  return {
+    storedReserve: reserve,
+    lastStreamUpdate: last,
+    streamEnd: end,
+    pendingNotification: raw.pendingParkedNotification,
+    remaining,
+    vestedNotSynced: reserve - remaining,
+    secondsRemaining: reserve > 0n && end > nowSec ? end - nowSec : 0n,
+    duration,
+    asOf: nowSec,
+    active: remaining > 0n || raw.pendingParkedNotification > 0n,
+  };
+}
+
+async function readParkedReleaseStream(client: PublicClient, pool: Address): Promise<ParkedReleaseStream | null> {
+  try {
+    const [streamedReserve, lastStreamUpdate, streamEnd, pendingParkedNotification] = await Promise.all([
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "streamedReserve" }) as Promise<bigint>,
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "lastStreamUpdate" }) as Promise<
+        number | bigint
+      >,
+      client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "streamEnd" }) as Promise<
+        number | bigint
+      >,
+      client.readContract({
+        address: pool,
+        abi: holderDividendPoolAbi,
+        functionName: "pendingParkedNotification",
+      }) as Promise<bigint>,
+    ]);
+    const duration = await (
+      client.readContract({
+        address: pool,
+        abi: holderDividendPoolAbi,
+        functionName: "PARKED_STREAM_DURATION",
+      }) as Promise<bigint>
+    ).catch(() => PARKED_STREAM_DURATION_SECONDS);
+    return computeParkedReleaseStream(
+      {
+        streamedReserve,
+        lastStreamUpdate: BigInt(lastStreamUpdate),
+        streamEnd: BigInt(streamEnd),
+        pendingParkedNotification,
+        duration,
+      },
+      BigInt(Math.floor(Date.now() / 1000)),
+    );
+  } catch {
+    // Pools deployed before V1.6 do not expose the parked-release getters.
+    return null;
+  }
+}
 
 export type SyncDividendResult = {
   txHash: `0x${string}` | null;
@@ -128,45 +235,45 @@ export async function predictLaunchDividendPool(
   return { token, pool };
 }
 
-async function poolLaunchToken(client: PublicClient, pool: Address): Promise<Address | null> {
-  try {
-    return (await client.readContract({
-      address: pool,
-      abi: holderDividendPoolAbi,
-      functionName: "launchToken",
-    })) as Address;
-  } catch {
-    return null;
+/** The factory saying no, or having no code. Anything else is a failed read, which must not turn into "pays nobody". */
+function isNoAnswer(error: unknown): boolean {
+  let at: unknown = error;
+  for (let depth = 0; at && depth < 8; depth += 1) {
+    if ((at as { name?: string }).name === "ContractFunctionZeroDataError") return true;
+    at = (at as { cause?: unknown }).cause;
   }
+  return isRevert(error);
 }
 
+/** Throws when X Layer could not be read. */
 export async function resolveDividendPool(
   chainKey: ChainKey,
-  token: Pick<TokenRow, "address" | "feeRecipient">,
+  token: Pick<TokenRow, "address" | "feeRecipient" | "factory">,
 ): Promise<{ enabled: boolean; pool: Address | null; deployed: boolean }> {
   const client = getPublicClient(chainKey);
   let predicted: Address | null = null;
   let mapped: Address | null = null;
-  if (holderDividendFactoryReady()) {
+  const dividendFactory = findSuite(token.factory)?.dividendFactory ?? "";
+  if (/^0x[a-fA-F0-9]{40}$/.test(dividendFactory)) {
     try {
       mapped = (await client.readContract({
-        address: HOLDER_DIVIDEND_FACTORY_ADDRESS as Address,
+        address: dividendFactory as Address,
         abi: holderDividendFactoryAbi,
         functionName: "poolOf",
         args: [token.address],
       })) as Address;
-    } catch {
-      mapped = null;
+    } catch (error) {
+      if (!isNoAnswer(error)) throw error;
     }
     try {
       predicted = (await client.readContract({
-        address: HOLDER_DIVIDEND_FACTORY_ADDRESS as Address,
+        address: dividendFactory as Address,
         abi: holderDividendFactoryAbi,
         functionName: "predictPool",
         args: [token.address],
       })) as Address;
-    } catch {
-      predicted = null;
+    } catch (error) {
+      if (!isNoAnswer(error)) throw error;
     }
   }
 
@@ -174,15 +281,9 @@ export async function resolveDividendPool(
   const matchesFactory =
     (mapped && mapped !== ZERO_ADDRESS && sameAddress(feeRecipient, mapped)) ||
     (predicted && sameAddress(feeRecipient, predicted));
-  let matchesPool = false;
-  if (!matchesFactory) {
-    const code = await client.getBytecode({ address: feeRecipient });
-    if (code && code !== "0x") {
-      const launchToken = await poolLaunchToken(client, feeRecipient);
-      matchesPool = sameAddress(launchToken, token.address);
-    }
-  }
-  if (!matchesFactory && !matchesPool) return { enabled: false, pool: null, deployed: false };
+  // Only a pool made by our own factory counts. A creator can set any contract as fee recipient, and a
+  // contract that merely claims this token as its own could show made-up rewards.
+  if (!matchesFactory) return { enabled: false, pool: null, deployed: false };
 
   const pool = (mapped && mapped !== ZERO_ADDRESS ? mapped : predicted || feeRecipient) as Address;
   const code = await client.getBytecode({ address: pool });
@@ -195,13 +296,14 @@ export async function resolveDividendPool(
  */
 async function readUncollectedLpQuoteShare(
   client: PublicClient,
+  lpLocker: Address | undefined,
   tokenAddress: Address,
   quoteAddress: Address,
 ): Promise<bigint> {
-  if (!LP_LOCKER_ADDRESS || !NONFUNGIBLE_POSITION_MANAGER_ADDRESS) return 0n;
+  if (!lpLocker || !NONFUNGIBLE_POSITION_MANAGER_ADDRESS) return 0n;
   try {
     const positionId = (await client.readContract({
-      address: LP_LOCKER_ADDRESS as Address,
+      address: lpLocker,
       abi: lpLockerAbi,
       functionName: "positionOf",
       args: [tokenAddress],
@@ -216,14 +318,14 @@ async function readUncollectedLpQuoteShare(
         args: [positionId],
       }),
       client.simulateContract({
-        account: LP_LOCKER_ADDRESS as Address,
+        account: lpLocker,
         address: NONFUNGIBLE_POSITION_MANAGER_ADDRESS as Address,
         abi: nonfungiblePositionManagerAbi,
         functionName: "collect",
         args: [
           {
             tokenId: positionId,
-            recipient: LP_LOCKER_ADDRESS as Address,
+            recipient: lpLocker,
             amount0Max: MAX_UINT128,
             amount1Max: MAX_UINT128,
           },
@@ -248,7 +350,7 @@ async function readUncollectedLpQuoteShare(
 
 export async function readDividendState(
   chainKey: ChainKey,
-  token: Pick<TokenRow, "address" | "feeRecipient" | "quote" | "quoteSymbol">,
+  token: Pick<TokenRow, "address" | "feeRecipient" | "factory" | "quote" | "quoteSymbol">,
   user?: Address | null,
 ): Promise<DividendPoolState> {
   const empty: DividendPoolState = {
@@ -265,6 +367,7 @@ export async function readDividendState(
     roundsPaid: null,
     roundWeight: null,
     failedPayout: null,
+    parkedStream: null,
   };
   const resolved = await resolveDividendPool(chainKey, token);
   if (!resolved.enabled || !resolved.pool) return empty;
@@ -272,6 +375,7 @@ export async function readDividendState(
 
   const client = getPublicClient(chainKey);
   const pool = resolved.pool;
+  const suite = findSuite(token.factory);
   const [
     roundsPaid,
     currentRoundTuple,
@@ -352,23 +456,24 @@ export async function readDividendState(
           }) as Promise<readonly [bigint, number | bigint]>
         ).catch(() => null)
       : Promise.resolve(null),
-    readUncollectedLpQuoteShare(client, token.address, token.quote),
+    readUncollectedLpQuoteShare(client, suite?.lpLocker, token.address, token.quote),
     (client.readContract({ address: pool, abi: holderDividendPoolAbi, functionName: "minRoundReward" }) as Promise<bigint>).catch(
       () => 0n,
     ),
   ]);
+  const parkedStream = await readParkedReleaseStream(client, pool);
 
   const [uncollectedFeeRouter, lastRoundSnapshot] = await Promise.all([
-    FEE_ROUTER_ADDRESS
+    suite?.feeRouter
       ? (sameAddress(rewardAsset, ZERO_ADDRESS)
           ? (client.readContract({
-              address: FEE_ROUTER_ADDRESS as Address,
+              address: suite.feeRouter,
               abi: feeRouterAbi,
               functionName: "creatorFees",
               args: [pool],
             }) as Promise<bigint>)
           : (client.readContract({
-              address: FEE_ROUTER_ADDRESS as Address,
+              address: suite.feeRouter,
               abi: feeRouterAbi,
               functionName: "creatorFeesQuote",
               args: [pool, rewardAsset],
@@ -417,6 +522,7 @@ export async function readDividendState(
     roundsPaid,
     roundWeight: roundWeightTuple ? { userWeight: roundWeightTuple[0], totalWeight: roundWeightTuple[1] } : null,
     failedPayout: failedPayoutTuple ? { amount: failedPayoutTuple[0], failedAt: BigInt(failedPayoutTuple[1]) } : null,
+    parkedStream,
     round: {
       roundId: currentRoundTuple ? currentRoundTuple[0] : null,
       lastRoundAmount,
@@ -426,7 +532,9 @@ export async function readDividendState(
       undistributed,
       uncollectedFeeRouter,
       uncollectedLpShare,
-      waitingRewards: undistributed + uncollectedFeeRouter + uncollectedLpShare,
+      // V1.6: include the part of the parked-release stream that has vested since the last syncRewards().
+      waitingRewards:
+        undistributed + uncollectedFeeRouter + uncollectedLpShare + (parkedStream?.vestedNotSynced ?? 0n),
       minRoundReward,
       totalReceived,
       totalClaimed,
@@ -460,11 +568,13 @@ export async function syncDividendPoolRewards({
   walletClient,
   account,
   pool,
+  onConfirm,
 }: {
   chainKey: ChainKey;
   walletClient: WalletClient;
   account: Address;
   pool: Address;
+  onConfirm?: (summary: string) => void;
 }): Promise<SyncDividendResult> {
   const client = getPublicClient(chainKey);
   const before = await (
@@ -510,7 +620,7 @@ export async function syncDividendPoolRewards({
     gas = SYNC_REWARDS_MIN_GAS;
   }
 
-  const hash = await walletClient.writeContract({
+  const hash = await guarded({ walletClient, account, onConfirm }, { kind: "sync-dividends" }).writeContract({
     account,
     chain: viemChainFor(chainKey),
     address: pool,

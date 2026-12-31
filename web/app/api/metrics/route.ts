@@ -3,6 +3,7 @@ import { getMetrics, METRICS_CACHE_CONTROL } from "@/lib/metrics/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
   const chain = request.nextUrl.searchParams.get("chain") || "mainnet";

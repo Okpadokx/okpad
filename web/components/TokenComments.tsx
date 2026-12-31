@@ -4,7 +4,7 @@ import { plainActionError } from "@/lib/formErrors";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { toHex, type Address } from "viem";
+import type { Address } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import {
   MAX_COMMENT_LENGTH,
@@ -12,6 +12,7 @@ import {
   type TokenComment,
 } from "@/lib/comments";
 import { shortAddr } from "@/lib/format";
+import { signOkpadMessage } from "@/lib/txGuard";
 
 function randomNonce(): string {
   const bytes = new Uint8Array(16);
@@ -31,6 +32,8 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
   const wallet = useWalletSession();
   const [comments, setComments] = useState<TokenComment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [permanent, setPermanent] = useState(true);
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -40,14 +43,13 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       const res = await fetch(`/api/comments?token=${encodeURIComponent(tokenAddress)}`, {
         cache: "no-store",
       });
-      if (!res.ok) {
-        setComments([]);
-        return;
-      }
-      const data = (await res.json()) as { comments?: TokenComment[] };
+      if (!res.ok) throw new Error("Comments unavailable");
+      const data = (await res.json()) as { comments?: TokenComment[]; permanent?: boolean };
       setComments(Array.isArray(data.comments) ? data.comments : []);
+      setPermanent(data.permanent !== false);
+      setFailed(false);
     } catch {
-      setComments([]);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -90,20 +92,8 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
         nonce,
       });
 
-      let signature: string;
-      if (wallet.walletClient) {
-        signature = await wallet.walletClient.signMessage({
-          account: wallet.account,
-          message,
-        });
-      } else if (wallet.provider) {
-        signature = (await wallet.provider.request({
-          method: "personal_sign",
-          params: [toHex(message), wallet.account],
-        })) as string;
-      } else {
-        throw new Error("No wallet signer available. Reconnect your wallet.");
-      }
+      if (!wallet.walletClient) throw new Error("No wallet signer available. Reconnect your wallet.");
+      const signature = await signOkpadMessage(wallet.walletClient, wallet.account, message);
 
       const res = await fetch("/api/comments", {
         method: "POST",
@@ -154,7 +144,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
               ? "Share a thesis or note (signed with your wallet, plain text only)..."
               : "Connect your wallet to sign and post a thesis..."
           }
-          className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-lime focus:outline-none"
+          className="w-full resize-none rounded-xl border border-line bg-raised px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="tabular text-xs text-mute">
@@ -172,19 +162,26 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
             <button
               type="button"
               onClick={wallet.openLogin}
-              className="rounded-lg border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink hover:border-lime"
+              className="rounded-lg border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink hover:border-chrome"
             >
               Connect wallet to post
             </button>
           )}
         </div>
-        {error ? <p className="text-xs text-sell">{error}</p> : null}
+        {permanent ? null : (
+          <p className="text-xs text-mute" data-testid="comments-not-permanent">
+            OKPad can&apos;t store comments for good yet, so a comment can disappear after a while.
+          </p>
+        )}
+        {error ? <p className="text-xs text-sell" role="alert">{error}</p> : null}
       </form>
 
       {loading ? (
         <p className="text-sm text-mute">Loading comments...</p>
+      ) : failed && comments.length === 0 ? (
+        <p className="text-sm text-mute">Comments couldn&apos;t be loaded right now. Reload the page to try again.</p>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-mute">No comments yet — connect your wallet to post the first thesis.</p>
+        <p className="text-sm text-mute">No comments yet. Connect your wallet to post the first one.</p>
       ) : (
         <div className="space-y-2.5">
           {comments.map((item) => (

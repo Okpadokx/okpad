@@ -1,0 +1,280 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useDividendTokens } from "@/components/home/hooks";
+import { marketCapText } from "@/components/home/TokenCard";
+import { PriceChange } from "@/components/PriceChange";
+import { TokenArtwork } from "@/components/TokenArtwork";
+import { useWalletSession } from "@/components/WalletSession";
+import { CHAINS } from "@/lib/chains";
+import { CREATOR_BPS, POOL_FEE, visibleExploreTokens } from "@/lib/config";
+import { formatUsdVolume, pillAddr, volumeText } from "@/lib/format";
+import { tradeCount } from "@/lib/homeFeed";
+import { busiestTokens, creatorEarned, rankCreators, rankTokens, rankTraders, type BoardSort, type BoardTrade, type TraderRow } from "@/lib/leaderboard";
+import { parseMetadata } from "@/lib/metadata";
+import { readLaunchpadState, type TokenRow } from "@/lib/rpc";
+import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { ALL_SUITES } from "@/lib/suites";
+import { TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE } from "@/lib/topTraders";
+
+const SORTS: { id: BoardSort; label: string }[] = [
+  { id: "volume", label: "Volume" },
+  { id: "mcap", label: "Market cap" },
+  { id: "change", label: "Price change" },
+  { id: "trades", label: "Trades" },
+];
+
+const PAGE = 25;
+const TRADER_TOKENS = 8;
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
+const quietButton = `h-10 rounded-lg border border-line px-4 text-sm font-semibold text-ink transition-colors hover:border-white/25 ${focus}`;
+const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee`;
+
+/** Contracts that show up as the buyer or seller of a trade but are not traders. */
+const NOT_PEOPLE = new Set(
+  [...TOP_TRADERS_EXCLUDED_WALLETS, CHAINS.mainnet.swapRouter02, CHAINS.mainnet.positionManager, ...ALL_SUITES.flatMap((s) => [s.factory, s.feeRouter, s.lpLocker, s.taxRouter])]
+    .filter((a): a is `0x${string}` => Boolean(a))
+    .map((a) => a.toLowerCase()),
+);
+
+export function LeaderboardView() {
+  const { chainKey } = useWalletSession();
+  const [tokens, setTokens] = useState<TokenRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [sort, setSort] = useState<BoardSort>("volume");
+  const [shown, setShown] = useState(PAGE);
+  /** Null while loading. */
+  const [traders, setTraders] = useState<TraderRow[] | null>(null);
+
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const state = await fetchLaunchSnapshot(chainKey).catch(() => readLaunchpadState(chainKey));
+      setTokens(visibleExploreTokens(state.tokens));
+    } catch {
+      setFailed(true);
+    }
+  }, [chainKey]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!tokens) return;
+    let cancelled = false;
+    void Promise.all(
+      busiestTokens(tokens, TRADER_TOKENS).map((token) =>
+        fetch(`/api/token/${token.address}/market?chain=${chainKey}`)
+          .then((res) => (res.ok ? (res.json() as Promise<{ trades?: BoardTrade[] }>) : null))
+          .then((data) => data?.trades ?? [])
+          .catch(() => []),
+      ),
+    ).then((lists) => {
+      if (!cancelled) setTraders(rankTraders(lists.flat().filter((trade) => trade.timestamp >= TOP_TRADERS_SINCE), NOT_PEOPLE, Math.floor(Date.now() / 1000)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tokens, chainKey]);
+
+  const ranked = useMemo(() => rankTokens(tokens ?? [], sort), [tokens, sort]);
+  const earning = useMemo(() => rankTokens((tokens ?? []).filter((t) => t.volume24hUsd > 0), "volume").slice(0, 30), [tokens]);
+  const paysHolders = useDividendTokens(chainKey, earning, earning.length > 0).tokens;
+  const creators = useMemo(() => rankCreators(tokens ?? [], paysHolders), [tokens, paysHolders]);
+
+  return (
+    <main className="mx-auto max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
+      <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Leaderboard</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mute">
+        The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.
+      </p>
+
+      {!tokens && failed ? (
+        <Notice title="The rankings didn't load">
+          <p role="alert">OKPad couldn&apos;t read the tokens from X Layer just now.</p>
+          <button type="button" onClick={() => void load()} className={quietButton + " mt-5"}>Try again</button>
+        </Notice>
+      ) : !tokens ? (
+        <div className="mt-8" aria-busy="true">
+          <p className="sr-only" role="status">Loading the rankings</p>
+          {[0, 1, 2, 3, 4].map((i) => <div key={i} aria-hidden="true" className="mb-2 h-14 animate-pulse rounded-xl bg-white/[0.04]" />)}
+        </div>
+      ) : tokens.length === 0 ? (
+        <Notice title="Nobody is on the board yet">
+          <p>
+            Tokens are ranked here from their first trade, next to the creators who earn the most and the wallets that buy the most. Launch the
+            first token and the top spot is yours until someone takes it.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}>
+              Launch a token
+            </Link>
+            <Link href="/docs#quick-start" className={quietButton + " inline-flex items-center"}>How launching works</Link>
+          </div>
+        </Notice>
+      ) : (
+        <>
+          <section className="mt-7" aria-labelledby="top-tokens">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-line">
+              <h2 id="top-tokens" className="pb-2 font-display text-lg font-semibold text-ink">Top tokens</h2>
+              <div className="flex flex-wrap gap-x-5" role="group" aria-label="Rank tokens by">
+                {SORTS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    aria-pressed={sort === s.id}
+                    onClick={() => setSort(s.id)}
+                    className={`-mb-px border-b-2 pb-2.5 pt-1.5 text-sm font-medium transition-colors ${focus} ${sort === s.id ? "border-emerald text-ink" : "border-transparent text-mute hover:text-ink"}`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <TokenBoard tokens={ranked.slice(0, shown)} sort={sort} paysHolders={paysHolders} />
+            {ranked.length > shown ? (
+              <button type="button" onClick={() => setShown((n) => n + PAGE)} className={quietButton + " mt-4"}>
+                Show {Math.min(PAGE, ranked.length - shown)} more
+              </button>
+            ) : null}
+            <p className="mt-3 text-xs leading-relaxed text-mute">Creator earned is an estimate: {share} on the last 24 hours of volume.</p>
+          </section>
+
+          <div className="mt-10 grid gap-x-10 gap-y-10 lg:grid-cols-2">
+            <PeopleBoard
+              id="top-creators"
+              title="Top creators"
+              note={`By ${share} on their tokens, estimated from volume.`}
+              empty="No creators yet."
+              rows={creators.map((c) => ({
+                address: c.address,
+                detail: c.tokens === 1 ? "1 token" : `${c.tokens} tokens`,
+                value: c.earnedUsd > 0 ? "~" + formatUsdVolume(c.earnedUsd) : formatUsdVolume(0),
+              }))}
+            />
+            <PeopleBoard
+              id="top-traders"
+              title="Top traders"
+              note={`By value bought, from the latest trades of the ${TRADER_TOKENS} busiest tokens.`}
+              empty="Nobody has bought anything in the last 24 hours."
+              rows={traders?.map((t) => ({ address: t.address, detail: t.buys === 1 ? "1 buy" : `${t.buys} buys`, value: formatUsdVolume(t.boughtUsd) })) ?? null}
+            />
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
+const cell = "px-3 py-3 text-right tabular";
+const head = "px-3 py-2 text-right font-normal";
+
+function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: BoardSort; paysHolders: ReadonlySet<string> }) {
+  const strong = (id: BoardSort) => (sort === id ? " font-semibold text-ink" : " text-ink/80");
+  return (
+    <div className="mt-4 overflow-hidden rounded-xl border border-line bg-card">
+      <table className="w-full table-fixed text-sm md:table-auto">
+        <thead className="border-b border-line text-xs text-mute">
+          <tr>
+            <th scope="col" className="w-11 py-2 pl-3 text-left font-normal sm:w-14">
+              <span aria-hidden="true">#</span>
+              <span className="sr-only">Rank</span>
+            </th>
+            <th scope="col" className="px-2 py-2 text-left font-normal">Token</th>
+            <th scope="col" className={head + " hidden md:table-cell"}>Market cap</th>
+            <th scope="col" className={head + " w-[34%] md:hidden"}>{SORTS.find((s) => s.id === sort)!.label}</th>
+            <th scope="col" className={head + " hidden md:table-cell"}>24h</th>
+            <th scope="col" className={head + " hidden md:table-cell"}>24h volume</th>
+            <th scope="col" className={head + " hidden lg:table-cell"}>24h trades</th>
+            <th scope="col" className={head + " hidden md:table-cell"}>Creator earned, 24h</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/[0.06]">
+          {tokens.map((token, i) => {
+            const earned = creatorEarned(token);
+            const toHolders = paysHolders.has(token.address.toLowerCase());
+            return (
+              <tr key={token.address} data-testid="board-token" className="relative hover:bg-white/[0.025]">
+                <td className={`py-3 pl-3 font-display ${i < 3 ? "text-xl font-semibold text-ink" : "text-sm text-mute"}`}>{i + 1}</td>
+                <td className="px-2 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <TokenArtwork address={token.address} image={parseMetadata(token.metadataURI).image} className={`shrink-0 rounded-lg ${i < 3 ? "w-12" : "w-10"}`} />
+                    <div className="min-w-0">
+                      {/* The link covers the row, so the whole line can be tapped. */}
+                      <Link href={`/token/${token.address}`} className={`block truncate rounded font-medium text-ink after:absolute after:inset-0 md:max-w-[240px] ${focus}`}>
+                        {token.name} <span className="font-normal text-mute">{token.symbol}</span>
+                      </Link>
+                      <div className="mt-0.5 truncate text-xs text-mute">by {pillAddr(token.creator)}</div>
+                    </div>
+                  </div>
+                </td>
+                <td className={cell + " hidden md:table-cell" + strong("mcap")}>{marketCapText(token)}</td>
+                <td className={cell + " font-semibold text-ink md:hidden"}>
+                  {sort === "mcap" ? marketCapText(token) : sort === "trades" ? tradeCount(token) : sort === "change" ? <Change value={token.priceChange24hPct} /> : volumeText(token.volume24hUsd, tradeCount(token))}
+                  <span className="mt-0.5 block truncate text-xs font-normal text-mute">
+                    {sort === "mcap" ? <Change value={token.priceChange24hPct} /> : <>{marketCapText(token)} cap</>}
+                  </span>
+                </td>
+                <td className={cell + " hidden md:table-cell"}><Change value={token.priceChange24hPct} /></td>
+                <td className={cell + " hidden md:table-cell" + strong("volume")}>{volumeText(token.volume24hUsd, tradeCount(token))}</td>
+                <td className={cell + " hidden lg:table-cell" + strong("trades")}>{tradeCount(token)}</td>
+                <td className={cell + " hidden text-ink/80 md:table-cell"}>
+                  {toHolders ? <span className="font-sans text-mute">Goes to holders</span> : earned > 0 ? "~" + formatUsdVolume(earned) : formatUsdVolume(0)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Change({ value }: { value: number | null }) {
+  return value === null || !Number.isFinite(value) ? <span className="font-sans font-normal text-mute">New</span> : <PriceChange value={value} />;
+}
+
+function PeopleBoard({ id, title, note, empty, rows }: {
+  id: string;
+  title: string;
+  note: string;
+  empty: string;
+  /** Null while loading. */
+  rows: { address: string; detail: string; value: string }[] | null;
+}) {
+  return (
+    <section aria-labelledby={id} className="min-w-0">
+      <h2 id={id} className="font-display text-lg font-semibold text-ink">{title}</h2>
+      <p className="mt-1 text-[13px] leading-relaxed text-mute">{note}</p>
+      {rows === null ? (
+        <p role="status" className="mt-4 text-sm text-mute">Loading trades.</p>
+      ) : rows.length === 0 ? (
+        <p className="mt-4 text-sm text-ink">{empty}</p>
+      ) : (
+        <ol className="mt-3 divide-y divide-white/[0.06] border-y border-white/[0.06]">
+          {rows.map((row, i) => (
+            <li key={row.address} className="flex items-center gap-3 py-2.5 text-sm">
+              <span className={`w-7 shrink-0 font-display ${i < 3 ? "text-base font-semibold text-ink" : "text-mute"}`}>{i + 1}</span>
+              <Link href={`/profile/${row.address}`} className={`tabular min-w-0 truncate rounded text-ink underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`}>
+                {pillAddr(row.address)}
+              </Link>
+              <span className="ml-auto shrink-0 text-mute">{row.detail}</span>
+              <span className="tabular min-w-[5.5rem] shrink-0 text-right font-semibold text-ink">{row.value}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function Notice({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-7 rounded-xl border border-line bg-card p-5 sm:p-7" data-testid="leaderboard-notice">
+      <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>
+      <div className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">{children}</div>
+    </section>
+  );
+}

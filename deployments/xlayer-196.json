@@ -17,6 +17,7 @@
     "HolderDividendFactory": "0x874383527c3d2a4284F0CeC661631B8ef2452661",
     "HolderDividendPool": "0xFA7d22B5df7Da9250552715D381dcBd3F4710a33"
   },
+  "launchpadTokenCreationCodeSha256": "b95dfe8dc5420f9aa6ffc9e96b64e908e888b78207fccbfea54f8d0372919ed2",
   "sourcify": {
     "chainId": 196,
     "status": "verified",

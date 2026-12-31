@@ -16,6 +16,7 @@ import {
   linksOfficialWebsite,
   linksOfficialXAccount,
   normalizeBrandText,
+  setOfficialToken,
 } from "../impersonation.ts";
 
 const OKP = "0xa8bF4f24A2462EEa648c24f2Dd6c371585Bb0000";
@@ -100,4 +101,18 @@ test("public snapshot keeps impersonation tokens so aggregates include them, and
   // Only an impersonation token launched: pending buyback is not zeroed as if nothing public existed.
   assert.equal(publicPendingBuybackOkb(7n, [okp]), 7n);
   assert.equal(publicPendingBuybackOkb(7n, [testToken]), 0n);
+});
+
+test("the official token is listed, and a fake with the same name still is not", () => {
+  const official = "0x1111111111111111111111111111111111111111";
+  setOfficialToken(official);
+  try {
+    assert.equal(isImpersonationToken({ address: official.toUpperCase().replace("0X", "0x"), name: "OKPad", symbol: "OKPAD" }), false);
+    assert.equal(isImpersonationToken({ address: "0x2222222222222222222222222222222222222222", name: "OKPad", symbol: "OKPAD" }), true);
+    assert.equal(isImpersonationToken({ address: "0xa8bf4f24a2462eea648c24f2dd6c371585bb0000" }), true);
+    setOfficialToken("0x0000000000000000000000000000000000000000");
+    assert.equal(isImpersonationToken({ address: official, name: "OKPad" }), true);
+  } finally {
+    setOfficialToken(null);
+  }
 });

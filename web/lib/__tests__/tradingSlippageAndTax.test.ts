@@ -86,10 +86,10 @@ test("Bug 2: zero or tiny quote never falls back to 1n and throws clear error", 
   assert.equal(tradeSrc.includes("opts.minOut > 0n ? opts.minOut : 1n"), false, "1n fallback must be removed from trade.ts");
   assert.equal(tradeSrc.includes("if (opts.minOut <= 0n)"), true, "executeTrade must reject minOut <= 0n");
 
-  for (const file of ["components/TokenView.tsx", "components/LaunchApp.tsx"]) {
+  for (const file of ["components/token/useTrade.ts"]) {
     const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     assert.equal(src.includes("}).catch(() => 0n);"), false, `${file} must not swallow liveQuote error to 0n`);
-    assert.equal(src.includes("computeMinAmountOut(liveQuote, slipBps)"), true, `${file} must use computeMinAmountOut`);
+    assert.equal(src.includes("computeMinAmountOut(liveQuote, slippageBps)"), true, `${file} must use computeMinAmountOut`);
   }
 });
 
@@ -104,7 +104,7 @@ test("Bug 3: taxed non-OKB pairs block OKB multi-hop route so TaxRouter cannot b
   assert.equal(tradeSrc.includes("if (taxed && !useHop)"), false, "old bypass branch must not exist");
   assert.equal(tradeSrc.includes("isTaxedHopBlocked("), true);
 
-  for (const file of ["components/TokenView.tsx", "components/LaunchApp.tsx"]) {
+  for (const file of ["components/token/TradePanel.tsx"]) {
     const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     assert.equal(src.includes("disabled={hopDisabledForTax}"), true, `${file} must disable Pay with OKB for taxed non-OKB`);
     assert.equal(src.includes("taxed-hop-note"), true, `${file} must show taxed hop explanation`);
@@ -176,7 +176,7 @@ test("Bug 4: custom slippage bounds and >5% price impact warning", () => {
     null,
   );
 
-  for (const file of ["components/TokenView.tsx", "components/LaunchApp.tsx"]) {
+  for (const file of ["components/token/TradePanel.tsx"]) {
     const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     assert.equal(src.includes("custom-slippage-input"), true, `${file} must render custom slippage input`);
     assert.equal(src.includes("price-impact-warning"), true, `${file} must render >5% price impact warning`);

@@ -67,6 +67,7 @@ class UpstashReferralCodeStore implements ReferralCodeStore {
       },
       body: JSON.stringify(args),
       cache: "no-store",
+      signal: AbortSignal.timeout(2_500),
     });
     if (!res.ok) throw new Error(`Referral code store request failed (${res.status})`);
     const payload = (await res.json()) as { result?: unknown; error?: string };
@@ -83,6 +84,7 @@ class UpstashReferralCodeStore implements ReferralCodeStore {
       },
       body: JSON.stringify(commands),
       cache: "no-store",
+      signal: AbortSignal.timeout(2_500),
     });
     if (!res.ok) throw new Error(`Referral code store request failed (${res.status})`);
     const payload = (await res.json()) as Array<{ result?: unknown; error?: string }>;

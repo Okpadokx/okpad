@@ -4,12 +4,13 @@ import {
   isAddress,
   type Address,
 } from "viem";
-import { erc20Abi, multicall3Abi } from "./abi";
+import { erc20Abi } from "./abi";
 import type { ChainKey } from "./chains";
-import { DEPLOY_BLOCK, LP_LOCKER_ADDRESS, MULTICALL3, ZERO_ADDRESS } from "./config";
+import { ZERO_ADDRESS } from "./config";
 import {
   DEFAULT_TIMEFRAME,
   computeTopHolders,
+  coversBlocks,
   DEAD_ADDRESS,
   mergeTrades,
   parseMultiPoolsResponse,
@@ -23,7 +24,10 @@ import {
   type Timeframe,
   type TokenHolder,
 } from "./marketDataParsers";
-import { getPublicClient, priceFromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
+import { getPublicClient, multicall, price18FromSwap, readSwapHistory, type TokenRow, type TradeTapeItem } from "./rpc";
+import { SlidingWindowIpRateLimiter } from "./rpcGuard";
+import { CURRENT_SUITE, findSuite, type ProtocolSuite } from "./suites";
+import { trimCache } from "./trimCache";
 
 export {
   candlesFromTrades,
@@ -60,6 +64,10 @@ export type TokenMarketPayload = {
   trades: MarketTrade[];
   holders: TokenHolder[];
   top10Pct: number;
+  /** Wallets with a balance, without the pool, the locker and burn addresses. */
+  holderCount: number;
+  /** False when only part of the transfer history was read, so there can be more holders than counted. */
+  holderCountComplete: boolean;
   updatedAt: number;
 };
 
@@ -70,7 +78,11 @@ const GT_HEADERS = {
 };
 const FETCH_TIMEOUT_MS = 3_000;
 const STATS_FRESH_MS = 30_000;
-const STATS_STALE_MS = 180_000;
+/** Figures for 24 hours stay useful for a while when GeckoTerminal is down or busy. */
+const STATS_KEEP_MS = 30 * 60_000;
+const POOLS_PER_CALL = 30;
+const MAX_POOL_CALLS = 3;
+const MAX_POOL_STATS = 20_000;
 const DETAIL_FRESH_MS = 20_000;
 const DETAIL_STALE_MS = 180_000;
 const HOLDERS_FRESH_MS = 30_000;
@@ -79,6 +91,7 @@ const PAYLOAD_FRESH_MS = 15_000;
 const PAYLOAD_STALE_MS = 120_000;
 const LOG_CHUNK_SIZE = 100n;
 const MAX_HOLDER_LOG_CHUNKS = 10;
+const MAX_HOLDER_READS = 1_500;
 
 type CacheEntry<T> = {
   value: T;
@@ -86,14 +99,16 @@ type CacheEntry<T> = {
   staleUntil: number;
 };
 
-const statsCache = new Map<string, CacheEntry<Record<string, PoolMarketStats>>>();
-const statsInflight = new Map<string, Promise<Record<string, PoolMarketStats>>>();
+/** Last answer for each pool. `stats` is null when GeckoTerminal does not list the pool. */
+const poolStats = new Map<string, { stats: PoolMarketStats | null; at: number }>();
+const poolStatsInflight = new Map<string, Promise<void>>();
 const ohlcvCache = new Map<string, CacheEntry<OhlcvCandle[]>>();
 const ohlcvInflight = new Map<string, Promise<OhlcvCandle[]>>();
 const tradesCache = new Map<string, CacheEntry<MarketTrade[]>>();
 const tradesInflight = new Map<string, Promise<MarketTrade[]>>();
-const holdersCache = new Map<string, CacheEntry<{ holders: TokenHolder[]; top10Pct: number }>>();
-const holdersInflight = new Map<string, Promise<{ holders: TokenHolder[]; top10Pct: number }>>();
+type HolderSummary = Pick<TokenMarketPayload, "holders" | "top10Pct" | "holderCount" | "holderCountComplete">;
+const holdersCache = new Map<string, CacheEntry<HolderSummary>>();
+const holdersInflight = new Map<string, Promise<HolderSummary>>();
 const payloadCache = new Map<string, CacheEntry<TokenMarketPayload>>();
 const payloadInflight = new Map<string, Promise<TokenMarketPayload>>();
 const launchBlockCache = new Map<string, bigint>();
@@ -106,7 +121,7 @@ export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): 
   const tokenAmount = Number(swap.tokens) / 10 ** tokenDecimals;
   const quoteUsd = token.quoteUsd > 0 ? token.quoteUsd : 0;
   const volumeUsd = quoteUsd > 0 && Number.isFinite(quoteAmount) ? quoteAmount * quoteUsd : 0;
-  const priceQuote = Number(priceFromSwap(token, swap)) / 10 ** quoteDecimals;
+  const priceQuote = Number(price18FromSwap(token, swap)) / 1e18;
   const priceUsd =
     quoteUsd > 0 && Number.isFinite(priceQuote) && priceQuote > 0
       ? priceQuote * quoteUsd
@@ -128,13 +143,25 @@ export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): 
   };
 }
 
+/** After "too many requests" GeckoTerminal is left alone for a while; asking again only extends the block. */
+const GT_COOLDOWN_MS = 20_000;
+let gtPausedUntil = 0;
+
+/**
+ * GeckoTerminal's free tier allows about 30 requests a minute for one address. All callers share this
+ * budget, so opening thousands of token pages cannot get the whole site blocked there.
+ */
+const gtBudget = new SlidingWindowIpRateLimiter(25, 60_000, 1);
+
 async function fetchJson(url: string): Promise<unknown | null> {
+  if (Date.now() < gtPausedUntil || !gtBudget.allow("all").allowed) return null;
   try {
     const res = await fetch(url, {
       headers: GT_HEADERS,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       cache: "no-store",
     });
+    if (res.status === 429) gtPausedUntil = Date.now() + GT_COOLDOWN_MS;
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -165,15 +192,15 @@ async function cachedFetch<T>(
     .then((result) => {
       if (result !== null) {
         const stamped = Date.now();
+        trimCache(cache, stamped);
         cache.set(key, { value: result, freshUntil: stamped + freshMs, staleUntil: stamped + staleMs });
         return result;
       }
-      if (cached && cached.staleUntil > Date.now()) return cached.value;
-      return fallback;
+      // Old data is better than an empty chart while the source is down or our budget is used up.
+      return cached ? cached.value : fallback;
     })
     .catch(() => {
-      if (cached && cached.staleUntil > Date.now()) return cached.value;
-      return fallback;
+      return cached ? cached.value : fallback;
     })
     .finally(() => {
       inflight.delete(key);
@@ -187,40 +214,56 @@ async function cachedFetch<T>(
   return task;
 }
 
+/**
+ * 24 hour figures by pool. Pools are asked for in the order given, a few calls at a time, so with thousands
+ * of tokens the later ones follow on the next refreshes. Pools without an answer yet are left out.
+ */
 export async function fetchPoolsMarketStats(
   chainKey: ChainKey,
-  pools: Address[],
+  pools: readonly Address[],
 ): Promise<Record<string, PoolMarketStats>> {
   if (chainKey !== "mainnet" || pools.length === 0) return {};
-  const normalized = [...new Set(pools.map((p) => p.toLowerCase()).filter((p) => isAddress(p)))].sort();
-  if (normalized.length === 0) return {};
-  const cacheKey = `${chainKey}:${normalized.join(",")}`;
-  return cachedFetch(
-    cacheKey,
-    statsCache,
-    statsInflight,
-    STATS_FRESH_MS,
-    STATS_STALE_MS,
-    async () => {
-      const batches: string[][] = [];
-      for (let i = 0; i < normalized.length; i += 30) {
-        batches.push(normalized.slice(i, i + 30));
-      }
-      const responses = await Promise.all(
-        batches.map((batch) => fetchJson(`${GT_BASE}/pools/multi/${batch.join(",")}`)),
-      );
-      const merged: Record<string, PoolMarketStats> = {};
-      let anyOk = false;
-      for (const json of responses) {
-        if (json) {
-          anyOk = true;
-          Object.assign(merged, parseMultiPoolsResponse(json));
-        }
-      }
-      return anyOk ? merged : null;
-    },
-    {},
-  );
+  const wanted = [...new Set(pools.map((p) => p.toLowerCase()).filter((p) => isAddress(p)))];
+  const now = Date.now();
+  const due = wanted.filter((pool) => (poolStats.get(pool)?.at ?? 0) + STATS_FRESH_MS <= now);
+  const waiting: Promise<void>[] = [];
+  const fresh = due.filter((pool) => {
+    const pending = poolStatsInflight.get(pool);
+    if (pending) waiting.push(pending);
+    return !pending;
+  });
+  for (let i = 0; i < fresh.length && i < POOLS_PER_CALL * MAX_POOL_CALLS; i += POOLS_PER_CALL) {
+    const batch = fresh.slice(i, i + POOLS_PER_CALL);
+    const task = readPoolStats(batch).finally(() => {
+      for (const pool of batch) poolStatsInflight.delete(pool);
+    });
+    for (const pool of batch) poolStatsInflight.set(pool, task);
+    waiting.push(task);
+  }
+  await Promise.all(waiting);
+  const out: Record<string, PoolMarketStats> = {};
+  for (const pool of wanted) {
+    const entry = poolStats.get(pool);
+    if (entry?.stats && entry.at + STATS_KEEP_MS > Date.now()) out[pool] = entry.stats;
+  }
+  return out;
+}
+
+/** When a pool was last asked for, so callers can put the ones that waited longest first. */
+export function poolStatsReadAt(pool: string): number {
+  return poolStats.get(pool.toLowerCase())?.at ?? 0;
+}
+
+async function readPoolStats(batch: string[]): Promise<void> {
+  const json = await fetchJson(`${GT_BASE}/pools/multi/${batch.join(",")}`);
+  if (!json) return;
+  const parsed = parseMultiPoolsResponse(json);
+  const at = Date.now();
+  for (const pool of batch) {
+    poolStats.delete(pool);
+    poolStats.set(pool, { stats: parsed[pool] ?? null, at });
+  }
+  while (poolStats.size > MAX_POOL_STATS) poolStats.delete(poolStats.keys().next().value!);
 }
 
 export async function fetchPoolOhlcv(
@@ -270,13 +313,18 @@ export async function fetchPoolTrades(
   );
 }
 
+function marketSuite(token: TokenRow): ProtocolSuite {
+  return findSuite(token.factory) ?? CURRENT_SUITE;
+}
+
 async function findLaunchBlock(
   chainKey: ChainKey,
+  deployBlock: bigint,
   createdAtSec: bigint,
   latestBlock: bigint,
 ): Promise<bigint> {
-  if (createdAtSec <= 0n) return DEPLOY_BLOCK;
-  const cacheKey = `${chainKey}:${createdAtSec.toString()}`;
+  if (createdAtSec <= 0n) return deployBlock;
+  const cacheKey = `${chainKey}:${deployBlock}:${createdAtSec.toString()}`;
   const cached = launchBlockCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
@@ -285,7 +333,7 @@ async function findLaunchBlock(
 
   const task = (async (): Promise<bigint> => {
     const client = getPublicClient(chainKey);
-    let low = DEPLOY_BLOCK > latestBlock ? 0n : DEPLOY_BLOCK;
+    let low = deployBlock > latestBlock ? 0n : deployBlock;
     let high = latestBlock;
     let best = low;
 
@@ -414,7 +462,7 @@ export async function readTokenHoldersFull(
   extraCandidates: Address[] = [],
   tradeBlocks: number[] = [],
   precomputed?: { latestBlock: bigint; launchBlock: bigint },
-): Promise<{ holders: TokenHolder[]; top10Pct: number }> {
+): Promise<HolderSummary> {
   const key = `${chainKey}:${token.address.toLowerCase()}`;
   return cachedFetch(
     key,
@@ -425,8 +473,9 @@ export async function readTokenHoldersFull(
     async () => {
       const client = getPublicClient(chainKey);
       const latest = precomputed?.latestBlock ?? (await client.getBlockNumber());
-      const launchBlock = precomputed?.launchBlock ?? (await findLaunchBlock(chainKey, token.createdAt, latest));
+      const launchBlock = precomputed?.launchBlock ?? (await findLaunchBlock(chainKey, marketSuite(token).deployBlock, token.createdAt, latest));
       const chunks = buildScanChunks(launchBlock, latest, tradeBlocks);
+      let complete = coversBlocks(chunks, launchBlock, latest);
       const transferEvent = erc20Abi.find((x) => x.type === "event" && x.name === "Transfer");
 
       const candidateMap = new Map<string, Address>();
@@ -440,7 +489,7 @@ export async function readTokenHoldersFull(
       addCandidate(token.pool);
       addCandidate(token.creator);
       addCandidate(token.feeRecipient);
-      addCandidate(LP_LOCKER_ADDRESS);
+      addCandidate(marketSuite(token).lpLocker);
       addCandidate(DEAD_ADDRESS);
       for (const extra of extraCandidates) addCandidate(extra);
 
@@ -454,7 +503,10 @@ export async function readTokenHoldersFull(
                 fromBlock: chunk.from,
                 toBlock: chunk.to,
               })
-              .catch(() => []),
+              .catch(() => {
+                complete = false;
+                return [];
+              }),
           ),
         );
         for (const logs of logBatches) {
@@ -465,23 +517,17 @@ export async function readTokenHoldersFull(
         }
       }
 
-      const addresses = [...candidateMap.values()];
-      if (addresses.length === 0) return { holders: [], top10Pct: 0 };
+      // A token spammed to thousands of wallets still costs a fixed number of reads.
+      if (candidateMap.size > MAX_HOLDER_READS) complete = false;
+      const addresses = [...candidateMap.values()].slice(0, MAX_HOLDER_READS);
+      if (addresses.length === 0) return { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false };
 
       const calls = addresses.map((address) => ({
         target: token.address,
-        allowFailure: true,
         callData: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [address] }),
       }));
 
-      const mcRows = (await client
-        .readContract({
-          address: MULTICALL3,
-          abi: multicall3Abi,
-          functionName: "aggregate3",
-          args: [calls],
-        })
-        .catch(() => [])) as Array<{ success: boolean; returnData: `0x${string}` }>;
+      const mcRows = await multicall(client, calls);
 
       const balances: Array<{ address: Address; balance: bigint }> = [];
       mcRows.forEach((row, idx) => {
@@ -498,16 +544,20 @@ export async function readTokenHoldersFull(
         }
       });
 
-      return computeTopHolders(balances, token.totalSupply, {
+      const summary = computeTopHolders(balances, token.totalSupply, {
         pool: token.pool,
         creator: token.creator,
         feeRecipient: token.feeRecipient,
-        lpLocker: LP_LOCKER_ADDRESS,
+        lpLocker: marketSuite(token).lpLocker,
       });
+      return { ...summary, holderCountComplete: complete && summary.holderCount > 0 };
     },
-    { holders: [], top10Pct: 0 },
+    { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false },
   );
 }
+
+/** New market reads one server instance starts per minute, for all visitors together. */
+const marketBudget = new SlidingWindowIpRateLimiter(90, 60_000, 1);
 
 async function buildTokenMarketData(
   chainKey: ChainKey,
@@ -520,7 +570,7 @@ async function buildTokenMarketData(
     .getBlockNumber()
     .then(async (latestBlock) => ({
       latestBlock,
-      launchBlock: await findLaunchBlock(chainKey, token.createdAt, latestBlock),
+      launchBlock: await findLaunchBlock(chainKey, marketSuite(token).deployBlock, token.createdAt, latestBlock),
     }))
     .catch(() => undefined);
 
@@ -538,7 +588,7 @@ async function buildTokenMarketData(
 
   const extraCandidates = trades.map((t) => t.trader).filter((a) => a.toLowerCase() !== ZERO_ADDRESS);
   const tradeBlocks = trades.map((t) => t.blockNumber).filter((b) => b > 0);
-  const { holders, top10Pct } = await readTokenHoldersFull(chainKey, token, extraCandidates, tradeBlocks, precomputed);
+  const holderSummary = await readTokenHoldersFull(chainKey, token, extraCandidates, tradeBlocks, precomputed);
 
   const poolKey = token.pool.toLowerCase();
   const stats: PoolMarketStats | null =
@@ -562,8 +612,7 @@ async function buildTokenMarketData(
     stats,
     ohlcv,
     trades: trades.slice(0, 50),
-    holders,
-    top10Pct,
+    ...holderSummary,
     updatedAt: Math.floor(Date.now() / 1000),
   };
 }
@@ -584,9 +633,16 @@ export async function getTokenMarketData(
     return pending;
   }
 
+  // A cold token page costs about 14 chain reads. Under a flood of different tokens, answer from what is known.
+  if (!marketBudget.allow("all").allowed) {
+    if (cached) return cached.value;
+    throw new Error("Market data is busy right now");
+  }
+
   const task = buildTokenMarketData(chainKey, token, timeframe)
     .then((value) => {
       const stamped = Date.now();
+      trimCache(payloadCache, stamped);
       payloadCache.set(key, {
         value,
         freshUntil: stamped + PAYLOAD_FRESH_MS,

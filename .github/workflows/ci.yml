@@ -18,15 +18,18 @@ jobs:
   contracts:
     name: Contracts (Foundry)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: contracts
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.1
       - run: forge build
       - name: Guard EVM hardfork & X Layer 196 opcode compatibility
         working-directory: .
@@ -41,7 +44,7 @@ jobs:
           {
             echo "## Foundry Test Results"
             echo ""
-            echo "Command: `forge test --no-match-path \"*Fork*\" -vv --summary` (live X Layer fork suites excluded; they need a live RPC)."
+            echo 'Command: `forge test --no-match-path "*Fork*" -vv --summary` (live X Layer fork suites excluded; they need a live RPC).'
             echo ""
             echo '```'
             if [ -f foundry-test.log ]; then
@@ -53,7 +56,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Foundry test log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: foundry-test-log
           path: contracts/foundry-test.log
@@ -62,52 +65,56 @@ jobs:
   sdk:
     name: SDK (@okpad/sdk)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: sdk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: sdk/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
       - name: Build and test Agent MCP server (@okpad/mcp)
         working-directory: mcp
-        run: npm ci && npm run typecheck && npm test
+        run: npm ci --ignore-scripts && npm run typecheck && npm test
       - name: Build and test Developer CLI (@okpad/cli)
         working-directory: cli
-        run: npm ci && npm run typecheck && npm test
+        run: npm ci --ignore-scripts && npm run typecheck && npm test
       - name: Build and test X Layer Event Indexer (@okpad/indexer)
         working-directory: indexer
-        run: npm ci && npm run typecheck && npm test
+        run: npm ci --ignore-scripts && npm run typecheck && npm test
 
   web:
     name: Web (Next.js)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.10.1
       - name: Build contracts for ABI check
         working-directory: contracts
         run: forge build
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Install web dependencies
         working-directory: web
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Run web security & market data unit tests
         working-directory: web
         run: node --test test/*.test.mjs lib/__tests__/*.test.ts
@@ -121,16 +128,31 @@ jobs:
   verify:
     name: Manifest & ABI Integrity
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: 22
+      - name: Check addresses against the signed-off record
+        run: node scripts/ci/address-guard.mjs --check
+      - name: Check dependencies, install scripts and lockfiles
+        run: node scripts/ci/check-dependencies.mjs
+      - name: Check workflow permissions, pinned actions and secrets
+        run: node scripts/ci/check-workflows.mjs
+      - name: Check for committed keys and tokens
+        run: node scripts/ci/check-secrets.mjs
+      - name: Test the CI guards
+        run: node --test scripts/ci/test/*.test.mjs
       - name: Verify manifest, SDK, and web address/quote parity
         run: node scripts/check-manifests.mjs
+      - name: Verify LaunchpadToken creation bytecode matches the deployed suite
+        run: node scripts/token-creation-code.mjs --check
+      - name: Test deploy and migration tooling
+        run: node --test scripts/test/*.test.mjs
       - name: Verify generated contract address tables match deployments/xlayer-196.json
         run: node scripts/sync-addresses.mjs --check
       - name: Verify documentation links and README constraints
@@ -143,20 +165,21 @@ jobs:
   keeper:
     name: Keeper (@okpad/keeper)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: keeper
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: keeper/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

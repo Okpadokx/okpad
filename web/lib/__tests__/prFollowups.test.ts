@@ -35,13 +35,13 @@ test("ProfileView uses batched readCreatorQuoteFees and reports the result befor
   const src = readWeb("components/ProfileView.tsx");
   assert.ok(src.includes("readCreatorQuoteFees"));
   assert.ok(!src.includes('functionName: "creatorFeesQuote"'));
-  const statusIdx = src.indexOf("note(\n        quoteReadFailed");
+  const statusIdx = src.indexOf("claimResultNote(outcome, readFailed)");
   const refreshIdx = src.indexOf("await refreshClaimableQuotes(lastClaimBlock);", statusIdx);
   assert.ok(statusIdx > 0 && refreshIdx > statusIdx, "the claim result must be reported before best-effort refreshClaimableQuotes");
 });
 
 test("Earn tab warns when quote reads fail and BurnView describes automatic buybacks without executor/poke controls", () => {
-  const src = readWeb("components/LaunchApp.tsx");
+  const src = readWeb("components/earn/EarnView.tsx") + readWeb("components/burn/BurnView.tsx") + readWeb("components/LaunchApp.tsx");
   assert.ok(src.includes("readCreatorQuoteFees"));
   assert.ok(src.includes("Some quote-token fee balances could not be read. Try claiming again in a moment."));
   assert.ok(!src.includes("buybackExecutor"));
@@ -56,16 +56,17 @@ test("multi-hop sell to OKB unwraps WOKB to native OKB via multicall + unwrapWET
   const sellHopIdx = tradeSrc.indexOf("if (useHop) {", hopIdx + 10);
   assert.ok(sellHopIdx > hopIdx, "expected separate buy and sell useHop branches");
   const sellHopBranch = tradeSrc.slice(sellHopIdx, sellHopIdx + 1200);
+  assert.match(sellHopBranch, /\[\[swap, unwrap\(\)\]\]/);
   assert.ok(sellHopBranch.includes('functionName: "exactInput"'));
   assert.ok(sellHopBranch.includes("recipient: ADDRESS_THIS"));
-  assert.ok(sellHopBranch.includes('functionName: "unwrapWETH9"'));
+  assert.match(tradeSrc, /const unwrap = .*functionName: "unwrapWETH9", args: \[minOut, account\]/);
   assert.ok(sellHopBranch.includes('functionName: "multicall"'));
 });
 
 test("ProfileView pins post-claim quote refresh to lastClaimBlock and labels quote-paired Creator Fees rows cleanly", () => {
   const profileSrc = readWeb("components/ProfileView.tsx");
   assert.ok(profileSrc.includes("await refreshClaimableQuotes(lastClaimBlock);"));
-  assert.ok(profileSrc.includes('quoteKind(token.quote) !== "okb"'));
+  assert.ok(readWeb("components/profile/FeeTokens.tsx").includes('quoteKind(token.quote) !== "okb"'));
   const rpcSrc = readWeb("lib/rpc.ts");
   assert.ok(rpcSrc.includes("blockNumber?: bigint"));
 });

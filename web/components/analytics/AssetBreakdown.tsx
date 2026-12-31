@@ -1,115 +1,41 @@
 "use client";
 
 import { useMemo } from "react";
-import { CHAINS } from "@/lib/chains";
 import type { AssetMetricRow } from "./types";
-import { formatTokenAmount, formatUsdMetric, shortenHash, sortAssetsByFees } from "./formatters";
+import { formatTokenAmount, formatUsdMetric, sortAssetsByFees } from "./formatters";
 
+const cell = "px-3 py-3 text-right";
+
+/** Fees by the coin they were paid in. Coins that never earned a fee are left out. */
 export function AssetBreakdown({ assets }: { assets: AssetMetricRow[] }) {
-  const sorted = useMemo(() => sortAssetsByFees(assets), [assets]);
-  const explorer = CHAINS.mainnet.explorer;
-
+  const rows = useMemo(() => sortAssetsByFees(assets).filter((a) => Number(a.fees) > 0), [assets]);
+  if (rows.length === 0) return null;
   return (
-    <section className="border-t border-line pt-7" aria-labelledby="asset-breakdown-heading">
-      <div>
-        <h2 id="asset-breakdown-heading" className="font-display text-lg font-semibold tracking-tight text-ink">
-          Breakdown by Asset
-        </h2>
-        <p className="mt-1 text-xs text-mute">
-          Cumulative fees, treasury share, and buyback reserve grouped by quote asset.
-        </p>
-      </div>
-
-      {sorted.length === 0 ? (
-        <div className="mt-4 border border-dashed border-white/[0.1] px-4 py-10 text-center">
-          <p className="text-sm font-medium text-ink">No asset fees recorded yet</p>
-          <p className="mt-1 text-xs text-mute">Fee balances per quote asset will appear once trading begins.</p>
-        </div>
-      ) : (
-        <>
-          <div className="mt-4 hidden overflow-x-auto md:block">
-            <table className="w-full text-left text-sm">
-              <thead className="border-y border-line text-[11px] uppercase tracking-[0.12em] text-mute">
-                <tr>
-                  <th className="py-2.5 pr-4 font-medium">Asset</th>
-                  <th className="py-2.5 pr-4 text-right font-medium">Total Fees</th>
-                  <th className="py-2.5 pr-4 text-right font-medium">Treasury</th>
-                  <th className="py-2.5 pr-4 text-right font-medium">Buyback Reserve</th>
-                  <th className="py-2.5 text-right font-medium">Fees (USD)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.06]">
-                {sorted.map((asset) => (
-                  <tr key={asset.symbol + "-" + asset.address} className="transition-colors hover:bg-white/[0.02]">
-                    <td className="py-3 pr-4">
-                      <div className="font-display text-sm font-semibold text-ink">{asset.symbol}</div>
-                      {asset.address ? (
-                        <a
-                          href={explorer + "/address/" + asset.address}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-mono text-[11px] text-mute transition-colors hover:text-[#00E38A]"
-                        >
-                          {shortenHash(asset.address)} ↗
-                        </a>
-                      ) : null}
-                    </td>
-                    <td className="tabular py-3 pr-4 text-right text-ink">
-                      {formatTokenAmount(asset.fees)} <span className="text-xs text-mute">{asset.symbol}</span>
-                    </td>
-                    <td className="tabular py-3 pr-4 text-right text-mute">
-                      {formatTokenAmount(asset.treasury)} <span className="text-xs">{asset.symbol}</span>
-                    </td>
-                    <td className="tabular py-3 pr-4 text-right text-mute">
-                      {formatTokenAmount(asset.buybackReserve)} <span className="text-xs">{asset.symbol}</span>
-                    </td>
-                    <td className="tabular py-3 text-right font-semibold text-ink">
-                      {formatUsdMetric(asset.feesUsd)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <ul className="mt-4 divide-y divide-white/[0.06] border-y border-line md:hidden">
-            {sorted.map((asset) => (
-              <li key={asset.symbol + "-" + asset.address} className="py-3.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-display text-sm font-semibold text-ink">{asset.symbol}</span>
-                    {asset.address ? (
-                      <a
-                        href={explorer + "/address/" + asset.address}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-mono text-[11px] text-mute hover:text-[#00E38A]"
-                      >
-                        {shortenHash(asset.address)} ↗
-                      </a>
-                    ) : null}
-                  </div>
-                  <span className="tabular text-sm font-semibold text-ink">{formatUsdMetric(asset.feesUsd)}</span>
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-mute">Fees</div>
-                    <div className="tabular mt-0.5 text-ink">{formatTokenAmount(asset.fees)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-mute">Treasury</div>
-                    <div className="tabular mt-0.5 text-mute">{formatTokenAmount(asset.treasury)}</div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wider text-mute">Reserve</div>
-                    <div className="tabular mt-0.5 text-mute">{formatTokenAmount(asset.buybackReserve)}</div>
-                  </div>
-                </div>
-              </li>
+    <section className="mt-10 border-t border-line pt-7" aria-labelledby="fees-by-pair">
+      <h2 id="fees-by-pair" className="font-display text-lg font-semibold tracking-tight text-ink">Fees by pair</h2>
+      <p className="mt-1.5 text-sm text-mute">Fees are paid in the coin a token is paired with.</p>
+      <div className="mt-4 overflow-hidden rounded-xl border border-line bg-card">
+        <table className="w-full text-sm">
+          <thead className="border-b border-line text-xs text-mute">
+            <tr>
+              <th scope="col" className="px-3 py-2 text-left font-normal">Paired with</th>
+              <th scope="col" className="px-3 py-2 text-right font-normal">Fees collected</th>
+              <th scope="col" className="hidden px-3 py-2 text-right font-normal sm:table-cell">Waiting for buybacks</th>
+              <th scope="col" className="px-3 py-2 text-right font-normal">In dollars</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/[0.06]">
+            {rows.map((asset) => (
+              <tr key={asset.symbol + asset.address}>
+                <th scope="row" className="px-3 py-3 text-left font-medium text-ink">{asset.symbol}</th>
+                <td className={cell + " tabular text-ink"}>{formatTokenAmount(asset.fees)}</td>
+                <td className={cell + " tabular hidden text-mute sm:table-cell"}>{formatTokenAmount(asset.buybackReserve)}</td>
+                <td className={cell + " tabular font-semibold text-ink"}>{asset.feesUsd === null ? "No price" : formatUsdMetric(asset.feesUsd)}</td>
+              </tr>
             ))}
-          </ul>
-        </>
-      )}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

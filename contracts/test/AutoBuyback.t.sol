@@ -97,8 +97,10 @@ contract AutoBuybackMockV3Pool is IUniswapV3Pool {
         tickCumulatives = new int56[](secondsAgos.length);
         secondsPerLiquidityCumulativeX128s = new uint160[](secondsAgos.length);
         for (uint256 i = 0; i < secondsAgos.length; i++) {
-            int24 t = (useCustomShortTwap && secondsAgos.length == 3 && i == 1) ? shortTwapTick : twapTick;
-            tickCumulatives[i] = -int56(t) * int56(uint56(secondsAgos[i]));
+            // The custom tick applies to the last 3 minutes, the regular one to everything before that.
+            int56 ago = int56(uint56(secondsAgos[i]));
+            int56 recent = !useCustomShortTwap ? int56(0) : ago < 180 ? ago : int56(180);
+            tickCumulatives[i] = -int56(shortTwapTick) * recent - int56(twapTick) * (ago - recent);
         }
     }
 

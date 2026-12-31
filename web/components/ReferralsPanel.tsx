@@ -36,17 +36,18 @@ import {
   type OnChainReferralState,
   type ReferralAssetBalance,
 } from "@/lib/referrals";
+import { guarded, signOkpadMessage } from "@/lib/txGuard";
 import { getPublicClient } from "@/lib/rpc";
 import { walletErrorMessage } from "@/lib/wallet";
 
 type Feedback = { kind: "ok" | "error"; text: string } | null;
 
 const CTA_BUTTON =
-  "shrink-0 rounded bg-cta px-4 py-2 text-xs font-semibold text-cta-ink hover:bg-cta-hover disabled:opacity-50";
+  "h-10 shrink-0 rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 const SECONDARY_BUTTON =
-  "shrink-0 rounded border border-line bg-raised px-3 py-2 text-xs font-medium text-ink hover:border-ink/40 disabled:opacity-50";
+  "h-10 shrink-0 rounded-lg border border-line px-3.5 text-sm font-medium text-ink transition-colors hover:border-white/25 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 const TEXT_INPUT =
-  "w-full rounded border border-line bg-paper px-3 py-2 font-mono text-xs text-ink placeholder:text-mute/60 focus:border-ink/40 focus:outline-none";
+  "h-10 w-full min-w-0 rounded-lg border border-line px-3 font-mono text-sm text-ink placeholder:font-sans placeholder:text-mute";
 
 function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -179,21 +180,16 @@ export function ReferralsPanel() {
     setCodeFeedback(null);
   }
 
+  /** Null when the code is saved. A code only this browser knows would make a link that works for nobody else. */
   async function syncCodeToDirectory(account: Address, code: string | null): Promise<Feedback> {
-    if (!wallet.walletClient) return null;
+    if (!wallet.walletClient) return { kind: "error", text: "Nothing was changed, because your wallet isn't connected. Reconnect it and try again." };
     try {
       const issuedAt = Date.now();
-      const signature = await wallet.walletClient.signMessage({
-        account,
-        message: buildReferralCodeSignMessage({ address: account, code, issuedAt }),
-      });
+      const signature = await signOkpadMessage(wallet.walletClient, account, buildReferralCodeSignMessage({ address: account, code, issuedAt }));
       const result = await registerReferralCode({ address: account, code, signature, issuedAt });
-      if (result.ok) return null;
-      if (result.status === 409) return { kind: "error", text: result.error };
-      return null;
+      return result.ok ? null : { kind: "error", text: result.error };
     } catch {
-      // Signature declined or unavailable: the code is still saved in this browser.
-      return null;
+      return { kind: "error", text: "Nothing was changed, because the message wasn't signed in your wallet." };
     }
   }
 
@@ -223,7 +219,7 @@ export function ReferralsPanel() {
 
     const syncProblem = await syncCodeToDirectory(account, checked.code);
     if (syncProblem) {
-      // Taken in the shared directory: go back to the previous code.
+      // Taken, or not saved: go back to the previous code.
       saveCustomReferralCode(account, previous);
       forgetLocalReferralCode(checked.code, account);
       setCustomCode(previous);
@@ -241,9 +237,14 @@ export function ReferralsPanel() {
     if (!wallet.account || !customCode) return;
     const account = wallet.account;
     setSavingCode(true);
+    const problem = await syncCodeToDirectory(account, null);
+    if (problem) {
+      setCodeFeedback(problem);
+      setSavingCode(false);
+      return;
+    }
     saveCustomReferralCode(account, null);
     setCustomCode(null);
-    await syncCodeToDirectory(account, null);
     setEditingCode(false);
     setCodeDraft("");
     setCodeFeedback({ kind: "ok", text: "Reset to your default referral code (your wallet address)." });
@@ -319,7 +320,7 @@ export function ReferralsPanel() {
   }
 
   async function handleBindReferrer() {
-    if (!REFERRAL_VAULT_ADDRESS || !wallet.account || !wallet.walletClient || !storedReferrer) return;
+    if (!REFERRAL_VAULT_ADDRESS || !wallet.account || !wallet.walletClient || !storedReferrer || busyAction) return;
     setBusyAction("bind");
     setError("");
     setTxStatus("Confirm in your wallet...");
@@ -332,7 +333,7 @@ export function ReferralsPanel() {
         functionName: "bindReferrer",
         args: [storedReferrer],
       });
-      const hash = await wallet.walletClient.writeContract({
+      const hash = await guarded({ walletClient: wallet.walletClient, account: wallet.account }, { kind: "bind-referrer", referrer: storedReferrer }).writeContract({
         address: REFERRAL_VAULT_ADDRESS,
         abi: referralVaultAbi,
         functionName: "bindReferrer",
@@ -355,7 +356,7 @@ export function ReferralsPanel() {
 
   async function handleClaim(asset: ReferralAssetBalance) {
     if (!REFERRAL_VAULT_ADDRESS || !wallet.account || !wallet.walletClient) return;
-    if (asset.claimable <= 0n) return;
+    if (asset.claimable <= 0n || busyAction) return;
     const actionKey = asset.isNative ? "claim-native" : `claim-${asset.token}`;
     setBusyAction(actionKey);
     setError("");
@@ -377,7 +378,7 @@ export function ReferralsPanel() {
             args: [asset.token],
           });
       const hash = asset.isNative
-        ? await wallet.walletClient.writeContract({
+        ? await guarded({ walletClient: wallet.walletClient, account: wallet.account }, { kind: "claim-referral", asset: null }).writeContract({
             address: REFERRAL_VAULT_ADDRESS,
             abi: referralVaultAbi,
             functionName: "claimNative",
@@ -385,7 +386,7 @@ export function ReferralsPanel() {
             chain: viemChainFor(wallet.chainKey),
             gas,
           })
-        : await wallet.walletClient.writeContract({
+        : await guarded({ walletClient: wallet.walletClient, account: wallet.account }, { kind: "claim-referral", asset: asset.token }).writeContract({
             address: REFERRAL_VAULT_ADDRESS,
             abi: referralVaultAbi,
             functionName: "claim",
@@ -416,21 +417,22 @@ export function ReferralsPanel() {
   const displayedCode = wallet.account ? customCode ?? wallet.account : "";
 
   return (
-    <div className="space-y-4">
-      <section className="rounded border border-line bg-card p-4 sm:p-5" data-testid="referral-link-card">
+    <div className="space-y-8">
+      <section className="border-t border-line pt-6" data-testid="referral-link-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-wider text-mute">Share</p>
-            <h2 className="mt-1 font-display text-base font-semibold text-ink">Your Referral Link</h2>
-            <p className="mt-1 text-xs text-mute">
-              Share this link. Anyone who joins through it, or enters your code, counts as invited by you.
+            <h2 className="font-display text-base font-semibold text-ink">Your code and link</h2>
+            <p className="mt-1 max-w-prose text-sm leading-relaxed text-mute">
+              {vaultReady
+                ? "Share this link. Anyone who joins through it, or enters your code, counts as invited by you."
+                : "Your link opens OKPad and remembers in that browser who sent it. It does nothing else until referrals start."}
             </p>
           </div>
           {!wallet.account ? (
             <button
               type="button"
               onClick={() => wallet.openLogin()}
-              className="rounded border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink hover:border-ink/40"
+              className={SECONDARY_BUTTON}
             >
               Connect wallet
             </button>
@@ -439,14 +441,14 @@ export function ReferralsPanel() {
 
         {wallet.account ? (
           <div className="mt-4 space-y-3">
-            <div className="rounded border border-line bg-paper px-3 py-2.5">
+            <div className="rounded-lg border border-line bg-paper px-3 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[11px] text-mute">Your referral code</p>
+                  <p className="text-xs text-mute">Your referral code</p>
                   <p className="mt-0.5 break-all font-mono text-sm font-semibold text-ink" data-testid="referral-code">
                     {displayedCode}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-mute">
+                  <p className="mt-0.5 text-xs text-mute">
                     {customCode ? "Custom code" : "Default code (your wallet address)"}
                   </p>
                 </div>
@@ -516,7 +518,7 @@ export function ReferralsPanel() {
                 </form>
               ) : null}
               {editingCode ? (
-                <p className="mt-2 text-[11px] text-mute">
+                <p className="mt-2 text-xs text-mute">
                   3-24 characters: letters, numbers, hyphens (-) and underscores (_). Saved in lowercase.
                 </p>
               ) : null}
@@ -538,7 +540,7 @@ export function ReferralsPanel() {
                 aria-label="Your referral link"
                 data-testid="referral-link"
                 value={referralLink}
-                className="w-full rounded border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:outline-none"
+                className="w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:outline-none"
               />
               <div className="flex gap-2">
                 <button
@@ -561,25 +563,24 @@ export function ReferralsPanel() {
             </div>
           </div>
         ) : (
-          <div className="mt-4 rounded border border-line bg-paper px-3 py-2.5 text-xs text-mute">
+          <div className="mt-4 text-sm text-mute">
             Connect your wallet to get your referral code and link. You can pick your own code once connected.
           </div>
         )}
       </section>
 
-      <section className="rounded border border-line bg-card p-4 sm:p-5" data-testid="invited-by-card">
-        <p className="font-mono text-[11px] uppercase tracking-wider text-mute">Invite</p>
-        <h2 className="mt-1 font-display text-base font-semibold text-ink">Invited by someone?</h2>
-        <p className="mt-1 text-xs text-mute">
+      <section className="border-t border-line pt-6" data-testid="invited-by-card">
+        <h2 className="font-display text-base font-semibold text-ink">Invited by someone?</h2>
+        <p className="mt-1 max-w-prose text-sm leading-relaxed text-mute">
           Enter the referral code of the person who invited you, or paste their invite link. If you opened their link,
           it&apos;s filled in for you.
         </p>
 
         <div className="mt-3 space-y-2 text-xs">
           {invitedBy && !changingReferrer ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-paper px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 py-2.5">
               <div className="min-w-0">
-                <p className="text-[11px] text-mute">You were invited by</p>
+                <p className="text-xs text-mute">You were invited by</p>
                 <p className="mt-0.5 break-all font-mono text-sm text-ink" data-testid="invited-by">
                   {storedReferrerLabel && !invitedLocked ? (
                     <>
@@ -591,7 +592,7 @@ export function ReferralsPanel() {
                   )}
                 </p>
                 {invitedLocked ? (
-                  <p className="mt-0.5 text-[11px] text-mute">Confirmed, so it can&apos;t be changed.</p>
+                  <p className="mt-0.5 text-xs text-mute">Confirmed, so it can&apos;t be changed.</p>
                 ) : null}
               </div>
               {!invitedLocked ? (
@@ -693,15 +694,15 @@ export function ReferralsPanel() {
         </div>
       </section>
 
-      <section className="rounded border border-line bg-card p-4 sm:p-5" data-testid="referral-rewards-card">
+      <section className="border-t border-line pt-6" data-testid="referral-rewards-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-base font-semibold text-ink">Referral Rewards</h2>
+          <h2 className="font-display text-base font-semibold text-ink">Rewards</h2>
           {vaultReady && wallet.account ? (
             <button
               type="button"
               onClick={() => void refreshOnChain()}
               disabled={loading}
-              className="rounded border border-line bg-raised px-3 py-1.5 font-mono text-xs text-ink hover:border-ink/40 disabled:opacity-50"
+              className="rounded-lg border border-line bg-raised px-3 py-1.5 font-mono text-xs text-ink hover:border-ink/40 disabled:opacity-50"
             >
               {loading ? "Refreshing..." : "Refresh"}
             </button>
@@ -710,39 +711,36 @@ export function ReferralsPanel() {
 
         {!vaultReady ? (
           <p className="mt-2 text-sm text-mute">
-            Your referral link tracks invites now. One-click reward claiming launches soon.
+            Referrals are coming soon and not active yet. Nothing is paid for invites right now.
           </p>
         ) : !wallet.account ? (
           <p className="mt-2 text-sm text-mute">Connect your wallet to see your rewards.</p>
         ) : (
           <div className="mt-4 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded border border-line bg-paper p-3">
-                <p className="font-mono text-[11px] uppercase text-mute">Your Share</p>
+              <div className="rounded-lg border border-line bg-paper p-3">
+                <p className="text-[13px] text-mute">Your share</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-ink">
                   {state ? `${(state.referralBps / 100).toFixed(2).replace(/\.00$/, "")}%` : "—"}
                 </p>
-                <p className="mt-0.5 text-[11px] text-mute">
-                  Up to {state ? `${(state.maxReferralBps / 100).toFixed(0)}%` : "25%"}
-                </p>
               </div>
-              <div className="rounded border border-line bg-paper p-3">
-                <p className="font-mono text-[11px] uppercase text-mute">People Invited</p>
+              <div className="rounded-lg border border-line bg-paper p-3">
+                <p className="text-[13px] text-mute">People invited</p>
                 <p className="mt-1 font-mono text-sm font-semibold text-ink">
                   {state ? state.referralCount.toString() : "—"}
                 </p>
-                <p className="mt-0.5 text-[11px] text-mute">Traders who joined with your code</p>
+                <p className="mt-0.5 text-xs text-mute">Traders who joined with your code</p>
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded border border-line bg-paper">
+            <div className="overflow-x-auto rounded-lg border border-line bg-paper">
               <table className="w-full text-left font-mono text-xs">
-                <thead className="border-b border-line text-[11px] uppercase text-mute">
+                <thead className="border-b border-line text-xs text-mute">
                   <tr>
                     <th className="px-3 py-2">Token</th>
-                    <th className="px-3 py-2 text-right">Ready to Claim</th>
-                    <th className="px-3 py-2 text-right">Total Earned</th>
-                    <th className="px-3 py-2 text-right">Total Claimed</th>
+                    <th className="px-3 py-2 text-right">Ready to claim</th>
+                    <th className="px-3 py-2 text-right">Total earned</th>
+                    <th className="px-3 py-2 text-right">Total claimed</th>
                     <th className="px-3 py-2 text-right">Action</th>
                   </tr>
                 </thead>
@@ -766,7 +764,7 @@ export function ReferralsPanel() {
                             type="button"
                             disabled={asset.claimable <= 0n || busyAction !== null || !wallet.walletClient}
                             onClick={() => void handleClaim(asset)}
-                            className="rounded border border-line bg-raised px-2.5 py-1 text-xs text-ink hover:border-ink/40 disabled:opacity-40"
+                            className="rounded-lg border border-line bg-raised px-2.5 py-1 text-xs text-ink hover:border-ink/40 disabled:opacity-40"
                           >
                             {busyAction === actionKey ? "Claiming..." : "Claim"}
                           </button>
@@ -784,11 +782,11 @@ export function ReferralsPanel() {
         {error ? <p className="mt-3 font-mono text-xs text-sell">{error}</p> : null}
       </section>
 
-      <section className="rounded border border-line bg-card p-4 sm:p-5" data-testid="how-it-works-card">
+      <section className="border-t border-line pt-6" data-testid="how-it-works-card">
         <h2 className="font-display text-base font-semibold text-ink">How it works</h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-mute">
           <li>Share your referral link or custom code.</li>
-          <li>When friends trade on OKPad, you earn a share of their fees (up to 25%).</li>
+          <li>Referrals are coming soon and not active yet, so invites do not earn anything right now.</li>
           <li>Self-referrals aren&apos;t allowed, and once someone joins through your link they stay linked to you.</li>
         </ul>
       </section>

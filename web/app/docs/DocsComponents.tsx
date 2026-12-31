@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 export type TocItem = {
   id: string;
   label: string;
-  group: "trader" | "protocol";
+  group: "guide" | "reference";
 };
 
 export type VerifiedContract = {
@@ -68,7 +68,7 @@ export function CopyButton({
       data-copy-btn="true"
       className={[
         "inline-flex shrink-0 items-center justify-center rounded-sm py-1 text-xs font-medium transition-colors",
-        "underline underline-offset-4 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink",
+        "underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta",
         compact ? "px-0.5" : "px-1",
         copied
           ? "text-ink decoration-white/60"
@@ -90,7 +90,7 @@ export function CodeBlock({
   code: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-md border border-white/[0.08] bg-[#0A0D12]">
+    <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-card">
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3.5 py-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span className="text-xs font-medium text-ink">{title}</span>
@@ -119,33 +119,32 @@ export function SectionCard({
   return (
     <section
       id={id}
-      className="scroll-mt-24 border-t border-white/[0.06] py-10 first:border-t-0 first:pt-0 last:pb-4 sm:py-12"
+      className="scroll-mt-24 border-t border-white/[0.06] py-9 first:border-t-0 first:pt-0 last:pb-4 sm:py-10 lg:scroll-mt-28"
     >
-      <div className="mb-6">
+      <div className="mb-5">
         <h2 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
           {title}
         </h2>
         {subtitle ? (
-          <p className="mt-2 text-sm leading-relaxed text-mute">{subtitle}</p>
+          <p className="mt-2 max-w-prose text-[15px] leading-relaxed text-mute">{subtitle}</p>
         ) : null}
       </div>
-      <div className="space-y-5 text-sm leading-6 text-ink/90">{children}</div>
+      <div className="space-y-5 text-[15px] leading-7 text-ink/90">{children}</div>
     </section>
   );
 }
 
-export function Callout({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
+/** Two-column list: a short term and what it means. */
+export function Facts({ rows }: { rows: { term: ReactNode; children: ReactNode }[] }) {
   return (
-    <div className="border-l border-white/20 py-0.5 pl-4 text-sm leading-6 text-ink/90">
-      <h3 className="mb-1 text-sm font-semibold text-ink">{title}</h3>
-      <div className="text-sm text-mute">{children}</div>
-    </div>
+    <dl className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
+      {rows.map((row, i) => (
+        <div key={i} className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
+          <dt className="font-medium text-ink">{row.term}</dt>
+          <dd className="text-mute">{row.children}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -162,8 +161,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
               <th className="w-[38%] py-3 pr-4 font-medium">Contract</th>
               <th className="py-3 pl-4 font-medium">
                 <div className="flex flex-wrap items-center gap-x-8 gap-y-1">
-                  <span>X Layer Mainnet 196 Address</span>
-                  <span>Actions &amp; Verification</span>
+                  <span>Address on X Layer</span>
                 </div>
               </th>
             </tr>
@@ -192,7 +190,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                       rel="noopener noreferrer"
                       className={explorerLink}
                     >
-                      OKLink Explorer &#8599;
+                      OKLink &#8599;
                     </a>
                     <a
                       href={"https://repo.sourcify.dev/196/" + c.address}
@@ -200,7 +198,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                       rel="noopener noreferrer"
                       className={explorerLink}
                     >
-                      Sourcify &#8599;
+                      Source code &#8599;
                     </a>
                   </div>
                 </td>
@@ -233,7 +231,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                 rel="noopener noreferrer"
                 className={explorerLink}
               >
-                OKLink Explorer &#8599;
+                OKLink &#8599;
               </a>
               <a
                 href={"https://repo.sourcify.dev/196/" + c.address}
@@ -241,7 +239,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                 rel="noopener noreferrer"
                 className={explorerLink}
               >
-                Sourcify Verified &#8599;
+                Source code &#8599;
               </a>
             </div>
           </div>
@@ -296,7 +294,7 @@ export function MobileToc({ items }: { items: TocItem[] }) {
       >
         <span className="flex items-center gap-2">
           <span className="text-sm font-medium text-ink">
-            Table of Contents
+            On this page
           </span>
           <span className="text-xs text-mute">({items.length} sections)</span>
         </span>
@@ -328,13 +326,11 @@ export function MobileToc({ items }: { items: TocItem[] }) {
 
 export function DesktopToc({
   items,
-  siteUrl,
   xUrl,
   xHandle,
   githubUrl,
 }: {
   items: TocItem[];
-  siteUrl: string;
   xUrl: string;
   xHandle: string;
   githubUrl: string;
@@ -365,11 +361,11 @@ export function DesktopToc({
     return () => observer.disconnect();
   }, [items]);
 
-  const traderItems = items.filter((item) => item.group === "trader");
-  const protocolItems = items.filter((item) => item.group === "protocol");
+  const traderItems = items.filter((item) => item.group === "guide");
+  const protocolItems = items.filter((item) => item.group === "reference");
 
   return (
-    <aside className="hidden min-w-0 lg:sticky lg:top-24 lg:block lg:self-start">
+    <aside className="hidden min-w-0 lg:sticky lg:top-28 lg:block lg:self-start">
       <div className="mb-4 text-sm font-semibold text-ink">
         On this page
       </div>
@@ -377,7 +373,7 @@ export function DesktopToc({
       <nav aria-label="Documentation table of contents" className="space-y-4">
         <div>
           <div className="mb-2 text-xs font-medium text-ink">
-            Trader &amp; Creator Guide
+            Guide
           </div>
           <ul className="space-y-0.5 border-l border-white/[0.08]">
             {traderItems.map((item) => {
@@ -404,7 +400,7 @@ export function DesktopToc({
 
         <div>
           <div className="mb-2 text-xs font-medium text-ink">
-            Protocol &amp; Developers
+            Reference
           </div>
           <ul className="space-y-0.5 border-l border-white/[0.08]">
             {protocolItems.map((item) => {
@@ -435,14 +431,6 @@ export function DesktopToc({
           Resources
         </div>
         <div className="flex flex-col gap-1.5 text-xs">
-          <a
-            href={siteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-mute transition-colors hover:text-ink"
-          >
-            okpad.family &#8599;
-          </a>
           <a
             href={xUrl}
             target="_blank"

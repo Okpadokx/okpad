@@ -17,6 +17,7 @@ import {
 import { directLaunchFactoryAbi, feeRouterAbi, lpLockerAbi, taxRouterAbi } from "./abis.js";
 import { encodeSyncDividendRewards } from "./dividends.js";
 import { LAUNCH_FEE_WEI, validateLaunchParams } from "./math.js";
+import { currentSuite, suiteForToken, type ProtocolSuite } from "./suites.js";
 
 export const xlayerMainnet = defineChain({
   id: XLAYER_MAINNET_CHAIN_ID,
@@ -107,9 +108,9 @@ export function encodeLaunchQuotedCall(args: LaunchQuotedCallArgs): CallPayload 
  * For dividend tokens, only the HolderDividendPool may collect LP fees — use
  * `encodeCollectTokenFeesCall(token, dividendPool)` or `pool.syncRewards()` instead.
  */
-export function encodeCollectFeesCall(token: Address): CallPayload {
+export function encodeCollectFeesCall(token: Address, suite: ProtocolSuite = currentSuite()): CallPayload {
   return {
-    to: XLAYER_MAINNET_ADDRESSES.LpLocker,
+    to: suite.lpLocker,
     data: encodeFunctionData({
       abi: lpLockerAbi,
       functionName: "collectFeesForToken",
@@ -125,7 +126,11 @@ export function encodeCollectFeesCall(token: Address): CallPayload {
  * because only the pool may collect LP fees on dividend tokens. Otherwise calls
  * `LpLocker.collectFeesForToken(token)`.
  */
-export function encodeCollectTokenFeesCall(token: Address, dividendPool?: Address | null): CallPayload {
+export function encodeCollectTokenFeesCall(
+  token: Address,
+  dividendPool?: Address | null,
+  suite: ProtocolSuite = currentSuite(),
+): CallPayload {
   if (dividendPool && dividendPool.toLowerCase() !== ZERO_ADDRESS.toLowerCase()) {
     return {
       to: dividendPool,
@@ -133,7 +138,7 @@ export function encodeCollectTokenFeesCall(token: Address, dividendPool?: Addres
       value: 0n,
     };
   }
-  return encodeCollectFeesCall(token);
+  return encodeCollectFeesCall(token, suite);
 }
 
 function requirePositive(value: bigint, label: string): void {
@@ -226,11 +231,16 @@ export function encodeConvertQuoteToBuybackCall(quote: Address): CallPayload {
  * token fees with an explicit nonzero minimum. Callable by the owner, the token's
  * fee recipient, or the token's creator.
  */
-export function encodeSwapPendingTokenFeesCall(token: Address, amountIn: bigint, minQuoteOut: bigint): CallPayload {
+export function encodeSwapPendingTokenFeesCall(
+  token: Address,
+  amountIn: bigint,
+  minQuoteOut: bigint,
+  suite: ProtocolSuite = currentSuite(),
+): CallPayload {
   requirePositive(amountIn, "amountIn");
   requirePositive(minQuoteOut, "minQuoteOut");
   return {
-    to: XLAYER_MAINNET_ADDRESSES.LpLocker,
+    to: suite.lpLocker,
     data: encodeFunctionData({
       abi: lpLockerAbi,
       functionName: "swapPendingTokenFees",
@@ -255,8 +265,9 @@ export async function getCreatorNonce(
 
 /** Reads DirectLaunchFactory.creatorOf(token). */
 export async function getTokenCreator(token: Address, client: PublicClient = createOkpadPublicClient()): Promise<Address> {
+  const suite = await suiteForToken(token, client);
   return client.readContract({
-    address: XLAYER_MAINNET_ADDRESSES.DirectLaunchFactory,
+    address: suite.factory,
     abi: directLaunchFactoryAbi,
     functionName: "creatorOf",
     args: [token],
@@ -287,9 +298,9 @@ export async function getDividendFactoryStatus(
   return { dividendFactory, locked };
 }
 
-export function encodeClaimCreatorFeesCall(): CallPayload {
+export function encodeClaimCreatorFeesCall(suite: ProtocolSuite = currentSuite()): CallPayload {
   return {
-    to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
+    to: suite.feeRouter,
     data: encodeFunctionData({
       abi: feeRouterAbi,
       functionName: "claimCreatorFees",
@@ -298,9 +309,9 @@ export function encodeClaimCreatorFeesCall(): CallPayload {
   };
 }
 
-export function encodeClaimCreatorQuoteFeesCall(quote: Address): CallPayload {
+export function encodeClaimCreatorQuoteFeesCall(quote: Address, suite: ProtocolSuite = currentSuite()): CallPayload {
   return {
-    to: XLAYER_MAINNET_ADDRESSES.FeeRouter,
+    to: suite.feeRouter,
     data: encodeFunctionData({
       abi: feeRouterAbi,
       functionName: "claimCreatorFeesQuote",
@@ -310,9 +321,14 @@ export function encodeClaimCreatorQuoteFeesCall(quote: Address): CallPayload {
   };
 }
 
-export function encodeBuyWithOkbCall(token: Address, okbInWei: bigint, minTokensOut: bigint = 0n): CallPayload {
+export function encodeBuyWithOkbCall(
+  token: Address,
+  okbInWei: bigint,
+  minTokensOut: bigint = 0n,
+  suite: ProtocolSuite = currentSuite(),
+): CallPayload {
   return {
-    to: XLAYER_MAINNET_ADDRESSES.TaxRouter,
+    to: suite.taxRouter,
     data: encodeFunctionData({
       abi: taxRouterAbi,
       functionName: "buyWithOkb",
@@ -322,9 +338,14 @@ export function encodeBuyWithOkbCall(token: Address, okbInWei: bigint, minTokens
   };
 }
 
-export function encodeSellForQuoteCall(token: Address, tokenInWei: bigint, minQuoteOut: bigint = 0n): CallPayload {
+export function encodeSellForQuoteCall(
+  token: Address,
+  tokenInWei: bigint,
+  minQuoteOut: bigint = 0n,
+  suite: ProtocolSuite = currentSuite(),
+): CallPayload {
   return {
-    to: XLAYER_MAINNET_ADDRESSES.TaxRouter,
+    to: suite.taxRouter,
     data: encodeFunctionData({
       abi: taxRouterAbi,
       functionName: "sellForQuote",

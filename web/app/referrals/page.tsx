@@ -4,14 +4,13 @@ import { ReferralsPanel } from "@/components/ReferralsPanel";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 
-
 export const metadata: Metadata = {
   title: `Referrals | ${APP_NAME}`,
-  description: "Share your referral link or custom code on OKPad. Earn a share of trading fees when friends trade on X Layer.",
+  description: "Referrals on OKPad are coming soon and not active yet.",
   alternates: { canonical: "/referrals" },
   openGraph: {
     title: `Referrals | ${APP_NAME}`,
-    description: "Share your referral link or custom code on OKPad. Earn a share of trading fees when friends trade on X Layer.",
+    description: "Referrals on OKPad are coming soon and not active yet.",
     url: "/referrals",
     siteName: APP_NAME,
     type: "website",
@@ -20,7 +19,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: `Referrals | ${APP_NAME}`,
-    description: "Share your referral link or custom code on OKPad. Earn a share of trading fees when friends trade on X Layer.",
+    description: "Referrals on OKPad are coming soon and not active yet.",
     images: ["/og.jpg?v=151"],
   },
 };
@@ -29,14 +28,12 @@ export default function ReferralsPage() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Referrals" />
-      <main className="mx-auto max-w-4xl px-3 py-6 sm:px-4 sm:py-8">
-        <div className="mb-6">
-          <p className="font-mono text-xs uppercase tracking-wider text-mute">Fee Sharing</p>
-          <h1 className="mt-1 font-display text-2xl font-semibold tracking-tight text-ink">Referrals</h1>
-          <p className="mt-1 text-sm text-mute">
-            Share your link or custom code. When friends trade, you earn a share of their fees.
-          </p>
-        </div>
+      <main className="mx-auto max-w-3xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
+        <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Referrals</h1>
+        <p className="mb-7 mt-2 max-w-prose text-sm leading-relaxed text-mute">
+          <strong className="font-semibold text-ink">Referrals are coming soon and not active yet.</strong> Nothing is paid for inviting people
+          right now. You can pick a code early if you like, but you don&apos;t need one to use OKPad.
+        </p>
         <ReferralsPanel />
       </main>
       <SiteFooter />

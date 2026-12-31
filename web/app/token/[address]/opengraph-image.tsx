@@ -1,140 +1,93 @@
 import { ImageResponse } from "next/og";
-import { APP_DOMAIN, APP_NAME, APP_X_HANDLE } from "@/lib/config";
-import { formatUsdCompact, pillAddr } from "@/lib/format";
+import sharp from "sharp";
+import { APP_DOMAIN, APP_NAME } from "@/lib/config";
+import { withDeadline } from "@/lib/deadline";
+import { formatQuote, formatUsdCompact, pillAddr } from "@/lib/format";
+import { identicon } from "@/lib/identicon";
+import { downloadPublicImage } from "@/lib/imageHash";
+import { parseMetadata } from "@/lib/metadata";
+import type { TokenRow } from "@/lib/rpc";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const alt = "OKPad token on X Layer Mainnet";
+export const alt = "Token name, ticker, artwork and market cap on OKPad";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const ADDR_RE = /^0x[a-fA-F0-9]{40}$/i;
-const OG_TIMEOUT_MS = 4_000;
+const ADDRESS = /^0x[a-fA-F0-9]{40}$/;
+// X, Telegram and Discord give up quickly. A card without artwork beats no card.
+const TOKEN_MS = 4_000;
+const ART_MS = 2_500;
+const ART = 406;
 
 const BG = "#06080B";
-const PANEL = "#0B0E13";
-const BORDER = "#1B212B";
-const TEXT = "#F4F6F8";
-const MUTED = "#8B95A5";
-const EMERALD = "#00E38A";
+const INK = "#F5F7FA";
+const MUTE = "#9AA2B4";
+const GREEN = "#00E38A";
 
-type PriceParts = { prefix: string; subZeros: string | null; rest: string };
+const artCache = new Map<string, string | null>();
 
-function trimZeros(value: string): string {
-  return value.replace(/(\.\d*?[1-9])0+$/u, "$1").replace(/\.0+$/u, "").replace(/\.$/u, "");
-}
-
-/** Split a USD price so tiny values render with a drawn subscript zero count (never scientific notation). */
-function splitUsdPrice(value: number | null | undefined): PriceParts {
-  if (value === undefined || value === null || !Number.isFinite(value) || value <= 0) {
-    return { prefix: "—", subZeros: null, rest: "" };
+/** Artwork as a small square PNG, because the card renderer can't read WebP or animated files. */
+async function artwork(url: string | undefined): Promise<string | null> {
+  if (!url) return null;
+  const known = artCache.get(url);
+  if (known !== undefined) return known;
+  let data: string | null = null;
+  try {
+    const bytes = await withDeadline(downloadPublicImage(url), ART_MS);
+    if (bytes) {
+      const png = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate().resize(ART, ART, { fit: "cover" }).png().toBuffer();
+      data = "data:image/png;base64," + png.toString("base64");
+    }
+  } catch {
+    return null; // Slow or broken right now. Not remembered, so the next share tries again.
   }
-  if (value >= 1) {
-    return {
-      prefix: `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: value >= 100 ? 2 : 4 })}`,
-      subZeros: null,
-      rest: "",
-    };
-  }
-  if (value >= 0.0001) {
-    return { prefix: `$${trimZeros(value.toFixed(value >= 0.01 ? 4 : 6))}`, subZeros: null, rest: "" };
-  }
-  const fraction = value.toFixed(18).split(".")[1] ?? "";
-  let zeros = 0;
-  while (zeros < fraction.length && fraction[zeros] === "0") zeros += 1;
-  const significant = fraction.slice(zeros, zeros + 4).replace(/0+$/u, "") || "0";
-  if (zeros >= 4) return { prefix: "$0.0", subZeros: String(zeros), rest: significant };
-  return { prefix: `$0.${"0".repeat(zeros)}${significant}`, subZeros: null, rest: "" };
+  if (artCache.size >= 40) artCache.delete(artCache.keys().next().value as string);
+  artCache.set(url, data);
+  return data;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ms);
-  });
-  return Promise.race([promise.catch(() => null), timeout]).finally(() => {
-    if (timer) clearTimeout(timer);
-  });
+function cut(text: string, max: number): string {
+  const chars = [...text.trim()];
+  return chars.length <= max ? chars.join("") : chars.slice(0, max - 1).join("") + "…";
 }
 
-function truncateText(text: string, max: number): string {
-  const trimmed = text.trim();
-  return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max - 1)}…`;
-}
-
-function BrandMark() {
+function Brand() {
   return (
-    <svg width="50" height="46" viewBox="96.04 99.53 208.16 193.45" fill="none">
-      <path d="M236.17 140.55 A80.81 80.81 0 1 0 235.9 252.71 L210.85 234.98 A50.7 50.7 0 1 1 211.37 158.46 Z" fill="#FFFFFF" />
-      <path d="M303.2 100.53 L255.82 187.48 L217.13 162.47 Z M205.72 162.92 L252.99 196.37 L205.54 231 L222.92 196.53 Z M255.62 205.63 L302.57 291.98 L217.21 231.09 Z" fill="#00E38A" />
-    </svg>
-  );
-}
-
-function PriceValue({ parts, fontSize }: { parts: PriceParts; fontSize: number }) {
-  return (
-    <div style={{ display: "flex", alignItems: "baseline", fontSize, fontWeight: 700, color: TEXT, letterSpacing: "-0.02em", lineHeight: 1.05 }}>
-      <span>{parts.prefix}</span>
-      {parts.subZeros ? (
-        <span
-          style={{
-            fontSize: Math.round(fontSize * 0.52),
-            fontWeight: 600,
-            color: MUTED,
-            marginTop: Math.round(fontSize * 0.34),
-            marginLeft: 2,
-            marginRight: 2,
-          }}
-        >
-          {parts.subZeros}
-        </span>
-      ) : null}
-      {parts.rest ? <span>{parts.rest}</span> : null}
+    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+      <svg width="48" height="44" viewBox="96.04 99.53 208.16 193.45" fill="none">
+        <path d="M236.17 140.55 A80.81 80.81 0 1 0 235.9 252.71 L210.85 234.98 A50.7 50.7 0 1 1 211.37 158.46 Z" fill="#FFFFFF" />
+        <path d="M303.2 100.53 L255.82 187.48 L217.13 162.47 Z M205.72 162.92 L252.99 196.37 L205.54 231 L222.92 196.53 Z M255.62 205.63 L302.57 291.98 L217.21 231.09 Z" fill={GREEN} />
+      </svg>
+      <span style={{ fontSize: 34, fontWeight: 700 }}>{APP_NAME}</span>
     </div>
   );
 }
 
-function StatPanel({ label, children }: { label: string; children: React.ReactNode }) {
+function Pattern({ address }: { address: string }) {
+  const { hue, cells } = identicon(address);
+  const cell = ART / 9;
   return (
-    <div
-      style={{
-        flex: 1,
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
-        gap: 18,
-        backgroundColor: PANEL,
-        border: `1px solid ${BORDER}`,
-        borderRadius: 18,
-        padding: "28px 34px",
-      }}
-    >
-      <span style={{ fontSize: 18, fontWeight: 600, color: MUTED, letterSpacing: "0.12em" }}>{label}</span>
-      {children}
+    <div style={{ display: "flex", position: "relative", width: ART, height: ART, borderRadius: 28, overflow: "hidden", backgroundColor: `hsl(${hue}, 24%, 13%)` }}>
+      {cells.map((c) => (
+        <div
+          key={c.x + "-" + c.y}
+          style={{ position: "absolute", left: (c.x + 2) * cell, top: (c.y + 2) * cell, width: cell + 0.5, height: cell + 0.5, backgroundColor: `hsl(${hue}, 42%, 46%)` }}
+        />
+      ))}
     </div>
   );
 }
 
-type CardData = {
-  name: string;
-  symbol: string;
-  address: string;
-  priceUsd: number | null;
-  marketCapUsd: number | null;
-};
-
-function renderCard(data: CardData | null, rawAddress: string) {
-  const symbol = data ? `$${data.symbol.replace(/^\$/u, "")}` : null;
-  const name = data ? truncateText(data.name || data.symbol, 28) : "Token on OKPad";
-  const price = splitUsdPrice(data?.priceUsd ?? null);
-  const mc =
-    data && data.marketCapUsd !== null && Number.isFinite(data.marketCapUsd) && data.marketCapUsd > 0
-      ? formatUsdCompact(data.marketCapUsd)
-      : "—";
-  const addr = data ? pillAddr(data.address) : ADDR_RE.test(rawAddress) ? pillAddr(rawAddress) : "";
-
+function Card({ token, art, address }: { token: TokenRow | null; art: string | null; address: string }) {
+  const name = token ? cut(token.name || token.symbol, 34) : "Token on OKPad";
+  const cap = !token
+    ? null
+    : token.marketCapUsd > 0
+      ? formatUsdCompact(token.marketCapUsd)
+      : `${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`;
   return (
     <div
       style={{
@@ -142,90 +95,52 @@ function renderCard(data: CardData | null, rawAddress: string) {
         height: size.height,
         display: "flex",
         flexDirection: "column",
+        justifyContent: "space-between",
         backgroundColor: BG,
-        color: TEXT,
+        color: INK,
+        padding: "56px 64px 48px",
         fontFamily: "sans-serif",
-        padding: "44px 56px 40px",
-        position: "relative",
       }}
     >
-      <div style={{ position: "absolute", top: 0, left: 0, width: size.width, height: 6, backgroundColor: EMERALD, display: "flex" }} />
-
-      {/* Brand header */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: 24, borderBottom: `1px solid ${BORDER}` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <BrandMark />
-          <span style={{ fontSize: 32, fontWeight: 700, color: "#FFFFFF", letterSpacing: "-0.02em" }}>{APP_NAME}</span>
-          <span style={{ fontSize: 20, color: "#3A4252" }}>/</span>
-          <span style={{ fontSize: 20, color: MUTED }}>{APP_DOMAIN}</span>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            border: `1px solid ${BORDER}`,
-            backgroundColor: PANEL,
-            color: "#D7DCE6",
-            borderRadius: 10,
-            padding: "10px 18px",
-            fontSize: 18,
-            fontWeight: 600,
-          }}
-        >
-          X Layer Mainnet
-        </div>
-      </div>
-
-      {/* Token identity */}
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 34 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <span style={{ fontSize: 60, fontWeight: 700, color: "#FFFFFF", letterSpacing: "-0.03em", lineHeight: 1.05 }}>{name}</span>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 16 }}>
-            {symbol ? <span style={{ fontSize: 32, fontWeight: 700, color: EMERALD }}>{truncateText(symbol, 16)}</span> : null}
-            {addr ? <span style={{ fontSize: 20, color: MUTED }}>{addr}</span> : null}
+      <div style={{ display: "flex", gap: 56, height: ART }}>
+        {art ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={art} alt="" width={ART} height={ART} style={{ borderRadius: 28 }} />
+        ) : (
+          <Pattern address={address || "0x0"} />
+        )}
+        <div style={{ display: "flex", flexDirection: "column", flex: 1, justifyContent: "space-between" }}>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <span style={{ fontSize: name.length > 22 ? 50 : name.length > 13 ? 62 : 76, fontWeight: 700, lineHeight: 1.08, letterSpacing: "-0.02em" }}>{name}</span>
+            {token ? <span style={{ fontSize: 38, color: MUTE, marginTop: 12 }}>{cut(token.symbol.replace(/^\$/, ""), 16)}</span> : null}
           </div>
+          {cap ? (
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <span style={{ fontSize: 28, color: MUTE }}>Market cap</span>
+              <span style={{ fontSize: cap.length > 9 ? 72 : 104, fontWeight: 700, lineHeight: 1.05, letterSpacing: "-0.03em" }}>{cap}</span>
+            </div>
+          ) : null}
         </div>
       </div>
-
-      {/* Stats */}
-      <div style={{ display: "flex", gap: 22, marginTop: 30 }}>
-        <StatPanel label="PRICE (USD)">
-          <PriceValue parts={price} fontSize={56} />
-        </StatPanel>
-        <StatPanel label="MARKET CAP (USD)">
-          <div style={{ display: "flex", fontSize: 56, fontWeight: 700, color: TEXT, letterSpacing: "-0.02em", lineHeight: 1.05 }}>{mc}</div>
-        </StatPanel>
-      </div>
-
-      {/* Footer */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto", paddingTop: 26 }}>
-        <span style={{ fontSize: 22, fontWeight: 600, color: EMERALD }}>X Layer Mainnet</span>
-        <span style={{ fontSize: 20, color: MUTED }}>{APP_X_HANDLE}</span>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <Brand />
+        <span style={{ fontSize: 26, color: MUTE }}>
+          {APP_DOMAIN}
+          {address ? `/token/${pillAddr(address)}` : ""}
+        </span>
       </div>
     </div>
   );
 }
 
 export default async function Image({ params }: { params: Promise<{ address: string }> }) {
-  const { address } = await params;
-  const raw = typeof address === "string" ? decodeURIComponent(address).trim() : "";
-
-  let data: CardData | null = null;
-  if (ADDR_RE.test(raw)) {
-    const snapshot = await withTimeout(getTokenSnapshot("mainnet", raw), OG_TIMEOUT_MS);
-    if (snapshot?.token) {
-      const token = tokenFromJson(snapshot.token);
-      data = {
-        name: token.name?.trim() || token.symbol,
-        symbol: token.symbol,
-        address: token.address,
-        priceUsd: Number(token.priceUsd),
-        marketCapUsd: Number(token.marketCapUsd),
-      };
-    }
-  }
-
-  return new ImageResponse(renderCard(data, raw), {
+  const raw = decodeURIComponent((await params).address).trim();
+  const address = ADDRESS.test(raw) ? raw : "";
+  const snapshot = address ? await withDeadline(getTokenSnapshot("mainnet", address), TOKEN_MS).catch(() => null) : null;
+  const token = snapshot?.token ? tokenFromJson(snapshot.token) : null;
+  const art = await artwork(token ? parseMetadata(token.metadataURI).image : undefined);
+  return new ImageResponse(<Card token={token} art={art} address={address} />, {
     ...size,
-    headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" },
+    headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" },
   });
 }
