@@ -7,6 +7,7 @@ import { APP_NAME, APP_X_HANDLE } from "@/lib/config";
 import { formatUsdCompact, formatUsdPrice, pillAddr } from "@/lib/format";
 import { findToken } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
+import { shareCardsEnabled, shareMetadata, tokenOgImageUrl, tokenShareCopy } from "@/lib/shareCard";
 import { addressFromPath } from "@/lib/tokenLookup";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,18 @@ type TokenMeta = {
   symbol: string;
   priceUsd: number;
   marketCapUsd: number;
+  price: bigint;
+  quoteDecimals: number;
+  quoteSymbol: string;
+  marketCap: bigint;
+  totalSupply: bigint;
+  tokenDecimals: number;
+  volumeOkb: bigint;
+  volume24hUsd: number;
+  txns24h: { buys: number; sells: number };
+  brandWarning?: { label: string } | null;
+  address?: string;
+  metadataURI?: string;
 };
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -43,6 +56,18 @@ async function loadTokenMeta(address: string): Promise<TokenMeta | null> {
     symbol: token.symbol.replace(/^\$/u, ""),
     priceUsd: Number(token.priceUsd),
     marketCapUsd: Number(token.marketCapUsd),
+    price: token.price,
+    quoteDecimals: token.quoteDecimals,
+    quoteSymbol: token.quoteSymbol,
+    marketCap: token.marketCap,
+    totalSupply: token.totalSupply,
+    tokenDecimals: token.tokenDecimals,
+    volumeOkb: token.volumeOkb,
+    volume24hUsd: Number(token.volume24hUsd),
+    txns24h: token.txns24h,
+    brandWarning: token.brandWarning,
+    address: token.address,
+    metadataURI: token.metadataURI,
   };
 }
 
@@ -62,7 +87,11 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
 
   let title: string;
   let description: string;
-  if (meta) {
+  if (shareCardsEnabled()) {
+    const copy = tokenShareCopy(meta, raw);
+    title = copy.title;
+    description = copy.description;
+  } else if (meta) {
     const symbol = `$${meta.symbol}`;
     title = `${meta.name} (${symbol}) · Trade on ${APP_NAME}`;
     const parts: string[] = [];
@@ -78,6 +107,16 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
     const label = pillAddr(raw);
     title = `${label} · Trade on ${APP_NAME}`;
     description = `Trade ${label} on ${APP_NAME}.`;
+  }
+
+  if (shareCardsEnabled()) {
+    return shareMetadata({
+      title,
+      description,
+      url,
+      image: tokenOgImageUrl(raw),
+      alt: `${title}`,
+    });
   }
 
   return {

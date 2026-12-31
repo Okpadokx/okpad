@@ -9,6 +9,8 @@ import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
+import { shareCardsEnabled } from "@/lib/shareCard";
+import { drawTokenShareCard } from "@/lib/shareCardDraw";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -138,6 +140,7 @@ export default async function Image({ params }: { params: Promise<{ address: str
   const address = ADDRESS.test(raw) ? raw : "";
   const snapshot = address ? await withDeadline(getTokenSnapshot("mainnet", address), TOKEN_MS).catch(() => null) : null;
   const token = snapshot?.token ? tokenFromJson(snapshot.token) : null;
+  if (shareCardsEnabled()) return drawTokenShareCard(token, address);
   const art = await artwork(token ? parseMetadata(token.metadataURI).image : undefined);
   return new ImageResponse(<Card token={token} art={art} address={address} />, {
     ...size,
