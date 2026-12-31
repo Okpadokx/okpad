@@ -371,7 +371,7 @@ export function PriceChart({
     `min-h-9 rounded-md px-3 sm:min-h-0 sm:px-2 sm:py-0.5 ${active_ ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`;
 
   return (
-    <div className="rounded-2xl border border-line bg-raised p-3">
+    <div className="rounded-2xl border border-line bg-raised p-3" data-testid="price-chart">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="font-display text-sm font-medium">Price chart</div>

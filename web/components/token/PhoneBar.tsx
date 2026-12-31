@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
 import { appTabHref } from "@/lib/appTab";
+import { chartCoveredByPhoneBar } from "@/lib/phoneBarChart";
 
 const TABS: { id: AppTab; label: string }[] = [
   { id: "explore", label: "Explore" },
@@ -13,10 +14,14 @@ const TABS: { id: AppTab; label: string }[] = [
 
 /**
  * Phone bar on the token page: Buy and Sell above the same navigation the home page has. The buttons
- * step aside while the trade panel itself is on screen.
+ * step aside while the trade panel itself is on screen. The whole bar steps aside while it would
+ * cover the price chart.
  */
 export function PhoneBar({ panelId, onTrade }: { panelId: string; onTrade: (side: "buy" | "sell") => void }) {
   const [panelVisible, setPanelVisible] = useState(false);
+  // Hide on the first phone paint so the chart is never covered before the measure runs.
+  const [chartCovered, setChartCovered] = useState(true);
+  const barRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const panel = document.getElementById(panelId);
     if (!panel || typeof IntersectionObserver === "undefined") return;
@@ -26,11 +31,37 @@ export function PhoneBar({ panelId, onTrade }: { panelId: string; onTrade: (side
     observer.observe(panel);
     return () => observer.disconnect();
   }, [panelId]);
+  useEffect(() => {
+    const update = () => {
+      if (window.innerWidth >= 768) {
+        setChartCovered(false);
+        return;
+      }
+      const chart = document.querySelector('[data-testid="price-chart"]');
+      const bar = barRef.current;
+      if (!chart || !bar) {
+        setChartCovered(false);
+        return;
+      }
+      const rect = chart.getBoundingClientRect();
+      setChartCovered(chartCoveredByPhoneBar(rect, window.innerHeight, bar.getBoundingClientRect().height));
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [panelVisible]);
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-40 glass-bar border-t md:hidden"
+      ref={barRef}
+      className={`fixed inset-x-0 bottom-0 z-40 glass-bar border-t md:hidden ${chartCovered ? "pointer-events-none translate-y-full" : ""}`}
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       data-testid="mobile-trade-bar"
+      data-chart-covered={chartCovered ? "true" : "false"}
+      aria-hidden={chartCovered}
     >
       {panelVisible ? null : (
         <div className="grid grid-cols-2 gap-2 px-3 pt-2" role="group" aria-label="Trade this token">
