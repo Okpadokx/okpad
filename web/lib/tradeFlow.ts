@@ -63,3 +63,11 @@ export function flowTradeFromSwap(
 export function creatorFeeOnVolume(volumeUsd: number, poolFee: number, creatorBps: number): number {
   return volumeUsd > 0 ? (volumeUsd * poolFee * creatorBps) / (1_000_000 * 10_000) : 0;
 }
+
+/** Explain a failed refresh without presenting cached trades as current. */
+export function tradeFlowUpdateMessage(failed: boolean, hasTrades: boolean): string | null {
+  if (!failed) return null;
+  return hasTrades
+    ? "Trade updates are unavailable. Showing the last available trades."
+    : "Trade updates are unavailable.";
+}

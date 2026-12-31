@@ -1,10 +1,26 @@
 import { formatDexNumber, formatRelativeTime, formatUsdVolume } from "@/lib/format";
-import { summarizeFlow, type FlowTrade } from "@/lib/tradeFlow";
+import { summarizeFlow, tradeFlowUpdateMessage, type FlowTrade } from "@/lib/tradeFlow";
 
 /** Bought against sold for the trades listed below it. Left out when there are none. */
-export function TradeFlowBar({ trades }: { trades: readonly FlowTrade[] }) {
+export function TradeFlowBar({
+  trades,
+  updateFailed = false,
+  onRetry,
+}: {
+  trades: readonly FlowTrade[];
+  updateFailed?: boolean;
+  onRetry?: () => void;
+}) {
   const flow = summarizeFlow(trades);
-  if (!flow) return null;
+  const message = tradeFlowUpdateMessage(updateFailed, trades.length > 0);
+  if (!flow && !message) return null;
+  const notice = message ? (
+    <div className="mt-2 flex flex-wrap items-baseline gap-x-3 text-xs text-mute">
+      <span role="status">{message}</span>
+      {onRetry ? <button type="button" className="underline hover:text-ink" onClick={onRetry}>Retry updates</button> : null}
+    </div>
+  ) : null;
+  if (!flow) return <section aria-label="Trade updates">{notice}</section>;
   const amount = (value: number) =>
     flow.unit === "usd" ? formatUsdVolume(value) : `${formatDexNumber(value, 4)} ${trades[0]!.quoteSymbol}`;
   const oldest = Math.min(...trades.map((t) => (t.timestamp > 0 ? t.timestamp : Infinity)));
@@ -17,6 +33,7 @@ export function TradeFlowBar({ trades }: { trades: readonly FlowTrade[] }) {
           {Number.isFinite(oldest) ? `, since ${formatRelativeTime(oldest)}` : ""}
         </span>
       </h2>
+      {notice}
       <div
         className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-sm"
         role="img"

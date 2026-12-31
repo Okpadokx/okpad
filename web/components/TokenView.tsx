@@ -382,7 +382,7 @@ export function TokenView({
                   paysHolders={holderDividends}
                   pool={poolReserves(token)}
                 />
-                <TradeFlowBar trades={recentTrades} />
+                <TradeFlowBar trades={recentTrades} updateFailed={marketFailed} onRetry={() => readMarket.current()} />
                 <TokenTrades trades={recentTrades} symbol={token.symbol} explorer={chain.explorer} loading={marketLoading} />
                 <TopHolders holders={displayHolders} top10Pct={top10Pct} loading={marketLoading} />
                 {meta?.description ? (
