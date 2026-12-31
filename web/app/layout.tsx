@@ -2,6 +2,7 @@ import { translateText } from "@/lib/i18n/messages";
 import { requestLocale } from "@/lib/i18n/server";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { CHINESE_SITE_ENABLED } from "@/lib/features";
 import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
 import { APP_NAME, APP_SITE_URL } from "@/lib/config";
@@ -92,7 +93,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           }}
         />
         <link rel="alternate" hrefLang="en" href={enUrl} />
-        <link rel="alternate" hrefLang="zh-CN" href={zhUrl} />
+        {CHINESE_SITE_ENABLED ? <link rel="alternate" hrefLang="zh-CN" href={zhUrl} /> : null}
         <link rel="alternate" hrefLang="x-default" href={enUrl} />
         <LocaleProvider initialLocale={locale}>
           <AppProviders>{children}</AppProviders>
