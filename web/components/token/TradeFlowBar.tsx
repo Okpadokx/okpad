@@ -15,7 +15,7 @@ export function TradeFlowBar({ trades, updateFailed = false, onChainFallback = f
 }) {
   const { tx } = useLocale();
   const flow = summarizeFlow(trades);
-  const message = onChainFallback && flow
+  const message = onChainFallback && trades.length > 0
     ? "Market service unavailable. Showing recent on-chain trades."
     : tradeFlowUpdateMessage(updateFailed, trades.length > 0);
   const notice = message ? (
