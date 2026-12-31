@@ -26,6 +26,9 @@ export function LaunchWizard({
   launching,
   pendingHash,
   customSalt,
+  userPickedSalt = false,
+  okAddressMining = false,
+  okAddressFallback = false,
   onCustomSalt,
   onSubmit,
 }: {
@@ -39,6 +42,9 @@ export function LaunchWizard({
   launching: boolean;
   pendingHash: string | null;
   customSalt: `0x${string}` | "";
+  userPickedSalt?: boolean;
+  okAddressMining?: boolean;
+  okAddressFallback?: boolean;
   onCustomSalt: (salt: `0x${string}` | "") => void;
   onSubmit: () => void;
 }) {
@@ -54,9 +60,9 @@ export function LaunchWizard({
     saltMadeFor.current = saltInputs;
     if (customSalt) {
       onCustomSalt("");
-      setCustomSaltCleared(true);
+      if (userPickedSalt) setCustomSaltCleared(true);
     }
-  }, [saltInputs, customSalt, onCustomSalt]);
+  }, [saltInputs, customSalt, onCustomSalt, userPickedSalt]);
 
   if (launch.launched) {
     return (
@@ -79,7 +85,7 @@ export function LaunchWizard({
         launch={launch}
         chainKey={chainKey}
         account={account}
-        customSalt={customSalt}
+        customSalt={userPickedSalt ? customSalt : ""}
         onCustomSalt={(salt) => {
           setCustomSaltCleared(false);
           onCustomSalt(salt);
@@ -87,7 +93,19 @@ export function LaunchWizard({
         customSaltCleared={customSaltCleared}
       />
     ),
-    review: <StepReview launch={launch} chainKey={chainKey} account={account} usdPrices={usdPrices} hasCustomAddress={customSalt !== ""} />,
+    review: (
+      <StepReview
+        launch={launch}
+        chainKey={chainKey}
+        account={account}
+        usdPrices={usdPrices}
+        hasCustomAddress={userPickedSalt}
+        customSalt={customSalt}
+        userPicked={userPickedSalt}
+        okAddressMining={okAddressMining}
+        okAddressFallback={okAddressFallback}
+      />
+    ),
   };
   const submitLabel = pendingHash ? "Check my earlier launch" : account ? "Launch token" : "Connect wallet to launch";
   const busyLabel = pendingHash ? "Waiting for X Layer…" : "Launching…";

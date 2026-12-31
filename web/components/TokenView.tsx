@@ -25,6 +25,7 @@ import { TokenCopycatWarning } from "@/components/CopycatWarning";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
+import { hasOkAddressEnding } from "@/lib/okAddress";
 import { poolReserves } from "@/lib/poolReserves";
 import type { SwapPoint, TokenRow, TradeTapeItem } from "@/lib/rpc";
 import { fetchTokenSnapshot } from "@/lib/snapshotClient";
@@ -443,6 +444,11 @@ export function TokenView({
                   {token.extraTaxBps > 0 ? (
                     <p className="mt-2 text-[13px] text-ink" data-testid="tax-scope-note">
                       Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+                    </p>
+                  ) : null}
+                  {hasOkAddressEnding(token.address) ? (
+                    <p className="mt-2 text-[13px] text-mute" data-testid="ok-address-sign">
+                      This address ends in 0C0C, a sign the token was launched on OKPad. The ending is not proof on its own.
                     </p>
                   ) : null}
                   <p className="mt-2 text-[13px] text-mute" data-testid="not-a-review-note">

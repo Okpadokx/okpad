@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 /** For everything that is not a page. Pages get their own policy, with a nonce, from middleware.ts. */
 const NOT_A_PAGE_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+/** Next.js workers load sibling chunks with importScripts, so static scripts may load from this origin. */
+const STATIC_SCRIPT_CSP = "default-src 'none'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 // Only names every current browser knows. An unknown one prints an error in the console of every page.
 const PERMISSIONS = [
@@ -30,10 +32,14 @@ const nextConfig: NextConfig = {
           { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
         ],
       },
-      ...["/api/:path*", "/_next/static/:path*", "/_next/image", "/site-version"].map((source) => ({
+      ...["/api/:path*", "/_next/image", "/site-version"].map((source) => ({
         source,
         headers: [{ key: "Content-Security-Policy", value: NOT_A_PAGE_CSP }],
       })),
+      {
+        source: "/_next/static/:path*",
+        headers: [{ key: "Content-Security-Policy", value: STATIC_SCRIPT_CSP }],
+      },
       // Uploaded pictures: opened on their own, they may not run or load anything.
       { source: "/i/:path*", headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; sandbox" }] },
       {
