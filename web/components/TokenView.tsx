@@ -4,21 +4,28 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
+import { copyText, useToast } from "@/components/ToastProvider";
+import { ShieldIcon } from "@/components/BrandMark";
 import { PriceChart } from "@/components/PriceChart";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { TokenAbout } from "@/components/token/TokenAbout";
 import { TokenComments } from "@/components/TokenComments";
 import { useWalletSession } from "@/components/WalletSession";
+import { APP_SITE_URL } from "@/lib/config";
 import { CURRENT_SUITE, findSuite } from "@/lib/suites";
+import { CreatorHoldings } from "@/components/CreatorHoldings";
 import { PairCoinNote } from "@/components/token/PairCoinNote";
 import { PhoneBar } from "@/components/token/PhoneBar";
+import { TokenFigures } from "@/components/token/TokenFigures";
 import { TokenHero } from "@/components/token/TokenHero";
 import { TokenTrades } from "@/components/token/TokenTrades";
 import { TopHolders } from "@/components/token/TopHolders";
+import { TradeFlowBar } from "@/components/token/TradeFlowBar";
 import { TokenCopycatWarning } from "@/components/CopycatWarning";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
+import { pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
+import { poolReserves } from "@/lib/poolReserves";
 import type { SwapPoint, TokenRow, TradeTapeItem } from "@/lib/rpc";
 import { fetchTokenSnapshot } from "@/lib/snapshotClient";
 import { tokenFromJson, type TokenSnapshot } from "@/lib/snapshotCodec";
@@ -64,6 +71,7 @@ export function TokenView({
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [side, setSide] = useState<TradeSide>("buy");
   const amountRef = useRef<HTMLInputElement | null>(null);
+  const { toast } = useToast();
   const [status, setStatus] = useState("");
   const [points, setPoints] = useState<SwapPoint[]>([]);
   const [timeframe, setTimeframe] = useState<Timeframe>("5m");
@@ -240,6 +248,25 @@ export function TokenView({
   const txns24h = partial24h ? { buys: seen.buys, sells: seen.sells } : reportedTxns;
   const volume24hUsd = partial24h ? Math.max(seen.usd ?? 0, reportedVolume) : reportedVolume;
   const meta = token ? parseMetadata(token.metadataURI) : null;
+  const shareUrl = token ? `${APP_SITE_URL}/token/${token.address}` : "";
+  const xShareUrl = token
+    ? `https://x.com/intent/tweet?text=${encodeURIComponent(`${token.name} (${token.symbol}) on OKPad · X Layer`)}&url=${encodeURIComponent(shareUrl)}`
+    : "";
+
+  async function shareToken() {
+    if (!token) return;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: token.name + " (" + token.symbol + ") on OKPad", url: shareUrl });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+    const ok = await copyText(shareUrl);
+    toast(ok ? "Link copied" : "Share failed. Copy the page URL from the address bar.");
+  }
+
   function focusSwap(next: TradeSide) {
     setSide(next);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -289,9 +316,12 @@ export function TokenView({
             <TokenHero
               token={token}
               meta={meta}
+              chainKey={chainKey}
               change24h={priceChange24hPct}
               watched={watched}
               onToggleWatch={() => setWatched(toggleWatchlist(token.address).includes(token.address.toLowerCase()))}
+              onShare={() => void shareToken()}
+              xShareUrl={xShareUrl}
               onTrade={focusSwap}
               warning={token.brandWarning?.detail ?? null}
             />
@@ -299,6 +329,14 @@ export function TokenView({
               <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />
             </div>
             <PairCoinNote token={token} />
+            {holderDividends ? (
+              <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
+                Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}
+                <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline">
+                  See payouts and claim
+                </a>
+              </p>
+            ) : null}
             <PriceChart
               candles={market?.ohlcv ?? []}
               points={points}
@@ -334,9 +372,80 @@ export function TokenView({
                 ) : null}
               </div>
               <div className="grid min-w-0 gap-7 lg:col-start-1 lg:row-start-1">
-                <TokenAbout token={token} meta={meta} volume24hUsd={volume24hUsd} paysHolders={holderDividends} />
+                <TokenFigures
+                  volume24hUsd={volume24hUsd}
+                  txns24h={txns24h}
+                  partial24h={partial24h}
+                  holderCount={market && (market.holderCount > 0 || market.holderCountComplete) ? market.holderCount : null}
+                  holderCountComplete={market?.holderCountComplete ?? false}
+                  top10Pct={top10Pct}
+                  paysHolders={holderDividends}
+                  pool={poolReserves(token)}
+                />
+                <TradeFlowBar trades={recentTrades} />
                 <TokenTrades trades={recentTrades} symbol={token.symbol} explorer={chain.explorer} loading={marketLoading} />
                 <TopHolders holders={displayHolders} top10Pct={top10Pct} loading={marketLoading} />
+                {meta?.description ? (
+                  <section aria-labelledby="about-heading">
+                    <h2 id="about-heading" className="font-display text-sm font-semibold text-ink">
+                      From the creator
+                    </h2>
+                    <p className="mt-2 max-w-prose text-sm leading-relaxed text-mute">{meta.description}</p>
+                  </section>
+                ) : null}
+                <CreatorHoldings
+                  tokenAddress={token.address}
+                  quoteSymbol={token.quoteSymbol}
+                  quoteDecimals={token.quoteDecimals}
+                  explorer={chain.explorer}
+                  chainKey={chainKey}
+                  symbol={token.symbol}
+                />
+                <section aria-labelledby="trust-heading">
+                  <h2 id="trust-heading" className="font-display text-sm font-semibold text-ink">
+                    Contract facts
+                  </h2>
+                  <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-mute">
+                    <li className="inline-flex items-center gap-1.5 text-ink">
+                      <ShieldIcon />
+                      {(token.lpNftTokenId ?? token.positionId) > 0n
+                        ? `LP Locked Forever, LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`
+                        : "LP Locked Forever"}
+                    </li>
+                    <li>No Mint</li>
+                    <li>No Pause</li>
+                    <li>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax on each buy and sell` : "No tax"}</li>
+                    <li>
+                      <a
+                        className="text-cobalt hover:underline"
+                        href={`https://repo.sourcify.dev/196/${suite.factory}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Launched on OKPad
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        className="text-cobalt hover:underline"
+                        href={explorerAddressUrl(chainKey, suite.lpLocker)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        See the lock contract
+                      </a>
+                    </li>
+                    <li className="inline-flex items-center gap-1.5">
+                      Pool <span className="tabular text-ink">{pillAddr(token.pool)}</span>
+                      <CopyAddressButton address={token.pool} prefix="Pool" label="Copy" />
+                    </li>
+                  </ul>
+                  {token.extraTaxBps > 0 ? (
+                    <p className="mt-2 text-[13px] text-ink" data-testid="tax-scope-note">
+                      Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+                    </p>
+                  ) : null}
+                </section>
                 <TokenComments tokenAddress={token.address} />
                 <Link href="/" className="text-sm text-cobalt hover:underline">
                   Back to Explore

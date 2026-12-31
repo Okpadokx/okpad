@@ -37,11 +37,11 @@ export const LAUNCH_FIELD_ORDER: readonly LaunchField[] = [
   "name",
   "symbol",
   "description",
+  "devBuy",
+  "feeRecipient",
   "twitter",
   "telegram",
   "website",
-  "devBuy",
-  "feeRecipient",
 ];
 
 export type LaunchFormInput = {

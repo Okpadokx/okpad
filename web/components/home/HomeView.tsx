@@ -84,7 +84,7 @@ export function HomeView({
       <HomeIntro onLaunch={showsSteps ? null : onLaunch} />
       {tokens.length > 0 ? (
         <>
-          <TrendingRow tokens={trending} />
+          <TrendingRow tokens={trending} sparks={sparks} />
           <section aria-label="Tokens" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
             <FeedToolbar
               tokens={tokens}
@@ -108,7 +108,10 @@ export function HomeView({
                   <TokenCard
                     key={token.address}
                     token={token}
+                    spark={sparks[token.address.toLowerCase()]}
+                    watched={watchlist.includes(token.address.toLowerCase())}
                     eager={i < EAGER_CARDS}
+                    onToggleWatch={() => toggle(token.address)}
                   />
                 ))}
               </ul>

@@ -10,7 +10,7 @@ const USER_PAGES = [
   "components/launch/StepToken.tsx",
   "components/launch/StepMarket.tsx",
   "components/launch/StepFees.tsx",
-  "components/token/TokenAbout.tsx",
+  "components/launch/StepReview.tsx",
   "components/launch/TokenPreview.tsx",
   "components/TokenView.tsx",
   "components/token/TokenFigures.tsx",
@@ -32,7 +32,6 @@ const SPLIT_COPY = [
   /Where (a|the) [^"<]*fee goes/i,
   /\b(70|20|10)% of (the |every )?(1% )?(pool |trading )?fee/i,
   /\{CREATOR_BPS \/ 100\}%<\/strong> of/,
-  /\{share\}/,
 ];
 
 test("launch, token and browsing pages do not show the fee split", () => {
@@ -45,45 +44,48 @@ test("launch, token and browsing pages do not show the fee split", () => {
   assert.equal(existsSync(new URL("../../components/analytics/FeeShares.tsx", import.meta.url)), false);
 });
 
-test("launch preview keeps the launch cost and the tax", () => {
-  const preview = read("components/launch/TokenPreview.tsx");
-  assert.match(preview, /\["Launch fee", LAUNCH_FEE_OKB \+ " OKB"\]/);
-  assert.match(preview, /\["Creator fee", form\.taxBps \/ 100 \+ "%"\]/);
-  const labels = [...preview.matchAll(/^\s+\["([^"]+)", /gm)].map((m) => m[1]);
-  assert.deepEqual(labels, ["Supply", "Launch fee", "Fee recipient", "Creator fee"]);
-});
-
-test("launch has two steps: token details, then trading", () => {
+test("launch keeps OKPad's four steps and its own preview rows", () => {
   const form = read("lib/launchForm.ts");
   const steps = form.slice(form.indexOf("export const LAUNCH_STEPS"), form.indexOf("] as const;"));
-  assert.equal((steps.match(/\{ id: /g) ?? []).length, 2);
-  assert.match(steps, /id: "token"/);
-  assert.match(steps, /id: "fees", label: "Trading"/);
-  const wizard = read("components/launch/LaunchWizard.tsx");
-  assert.doesNotMatch(wizard, /StepReview|Launch steps/);
+  assert.equal((steps.match(/\{ id: /g) ?? []).length, 4);
+  for (const step of ['id: "token"', 'id: "market"', 'id: "fees"', 'id: "review"']) {
+    assert.ok(steps.includes(step), step);
+  }
+  assert.doesNotMatch(steps, /Trading/);
+  const preview = read("components/launch/TokenPreview.tsx");
+  const labels = [...preview.matchAll(/^\s+\["([^"]+)", /gm)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Market cap", "Pair", "Tax", "Creator fees"]);
+  assert.doesNotMatch(preview, /Fee recipient/);
+  assert.equal(existsSync(new URL("../../components/token/TokenAbout.tsx", import.meta.url)), false);
 });
 
-test("token About panel shows at most five info rows and no contract facts", () => {
-  const about = read("components/token/TokenAbout.tsx");
-  const block = about.slice(about.indexOf("const rows:"), about.indexOf("return ("));
-  const rows = (block.match(/\["/g) ?? []).length;
-  assert.ok(rows <= 5, "About panel defines " + rows + " rows");
-  assert.ok(rows >= 4, "About panel defines " + rows + " rows");
+test("launch and token pages drop filler hints without dropping OKPad sections", () => {
+  const fees = read("components/launch/StepFees.tsx");
+  for (const gone of [
+    "You can't change who earns these fees after launch.",
+    "All optional, but they can't be added or changed later.",
+    "Fees build up for the wallet you launch with.",
+  ]) {
+    assert.ok(!fees.includes(gone), gone);
+  }
+  assert.match(fees, /Who earns the creator fees\?/);
+  const market = read("components/launch/StepMarket.tsx");
+  assert.ok(!market.includes("A higher start means each buyer gets fewer tokens."));
+  assert.match(market, /more OKB than this wallet holds/);
   const view = read("components/TokenView.tsx");
-  for (const gone of ["Contract facts", "TokenFigures", "TradeFlowBar", "CreatorHoldings", "Fees included"]) {
-    assert.ok(!view.includes(gone), gone + " is back on the token page");
+  assert.ok(!view.includes("Not a review of this token."));
+  for (const kept of ["Contract facts", "TokenFigures", "CreatorHoldings", "LP Locked Forever"]) {
+    assert.ok(view.includes(kept), kept + " missing from the token page");
   }
 });
 
-test("home and Explore cards show only image, name, ticker, market cap and age", () => {
-  for (const file of ["components/home/TokenCard.tsx", "components/home/TrendingRow.tsx"]) {
-    const card = read(file);
-    for (const gone of ["PriceChange", "Sparkline", "WatchButton", "% tax", "pair}", "pair "]) {
-      assert.ok(!card.includes(gone), file + " shows " + gone);
-    }
-    assert.match(card, /marketCapText\(token\)/);
-    assert.match(card, /<TokenAge/);
+test("home cards keep OKPad's design and drop the pair and tax line", () => {
+  const card = read("components/home/TokenCard.tsx");
+  for (const kept of ["PriceChange", "Sparkline", "WatchButton", "marketCapText(token)", "<TokenAge"]) {
+    assert.ok(card.includes(kept), kept);
   }
+  assert.ok(!card.includes("quoteSymbol} pair"));
+  assert.ok(!card.includes("% tax"));
 });
 
 test("docs still explain where fees go", () => {

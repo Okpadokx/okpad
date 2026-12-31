@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
-import { launchCost, quoteFor } from "@/lib/launchForm";
+import { firstBuyShare, formatShare, launchCost, quoteFor } from "@/lib/launchForm";
 import { pairCoinUnavailable } from "@/lib/pairCoinStatus";
 import { quoteAmountLabel, startingMcLabel } from "@/lib/prices";
 import { pairCoinWarning } from "@/lib/quotes";
@@ -33,6 +34,7 @@ export function StepMarket({
   const usd = usdPrices[quote.id] ?? 0;
   const cost = launchCost(form.devBuy, quote, LAUNCH_FEE_OKB);
   const preset = quote.presets.find((item) => item.id === form.preset) ?? quote.presets[0]!;
+  const share = cost ? firstBuyShare(cost.buyAmount, preset.amount) : 0;
   const short = account && cost && quote.kind === "okb" && cost.totalOkb > okbBalance;
 
   return (
@@ -53,7 +55,7 @@ export function StepMarket({
           ) : (
             <p className="mt-3 rounded-lg border border-white/[0.12] px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="pair-coin-warning">
               {pairCoinWarning(quote.symbol)}{" "}
-              <span className="text-mute"></span>
+              <span className="text-mute">Your creator fees are paid in {quote.symbol} too.</span>
             </p>
           )
         ) : null}
@@ -77,7 +79,7 @@ export function StepMarket({
 
       <Field
         id="launch-dev-buy"
-        label="Opening buy"
+        label="Your first buy"
         optional
         error={errors.devBuy}
         aside={account && quote.kind === "okb" ? "You have " + formatOkb(okbBalance) + " OKB" : null}

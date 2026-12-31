@@ -3,7 +3,6 @@
 import { LaunchCopycatWarning } from "@/components/CopycatWarning";
 import { ArtworkField } from "@/components/ArtworkField";
 import { Field, inputClass } from "./fields";
-import { LinkFields } from "./LinkFields";
 import type { LaunchFormState } from "./useLaunchForm";
 
 export function StepToken({ launch }: { launch: LaunchFormState }) {
@@ -35,7 +34,6 @@ export function StepToken({ launch }: { launch: LaunchFormState }) {
       <div className="empty:hidden">
         <LaunchCopycatWarning name={form.name} symbol={form.symbol} image={form.image} />
       </div>
-      <LinkFields values={form} errors={errors} onChange={update} onBlur={check} />
       <Field id="launch-description" label="Description" optional error={errors.description} aside={form.description ? <span className="tabular">{form.description.trim().length} / 500</span> : null}>
         {(props) => (
           <textarea
