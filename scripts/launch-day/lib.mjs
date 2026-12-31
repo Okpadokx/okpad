@@ -120,6 +120,7 @@ export async function rpc(url, method, params = []) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: rpcId++, method, params }),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`RPC HTTP ${res.status} for ${method}`);
   const body = await res.json();
@@ -150,6 +151,23 @@ export async function ethCallResult(url, to, data, from) {
 export function revertSelector(data) {
   if (!data || data === "0x") return "";
   return data.slice(0, 10).toLowerCase();
+}
+
+/** True when eth_call returned a 4-byte contract revert selector. Transport and empty errors are not reverts. */
+export function isContractRevert(call) {
+  if (!call || call.ok) return false;
+  return /^0x[0-9a-f]{8}$/.test(revertSelector(call.data));
+}
+
+/**
+ * After the main token is locked, pokeBuyback may succeed or revert for a later
+ * guard (cooldown, TWAP, threshold). It must not revert MainTokenNotLocked, and
+ * a failed RPC call with no revert data must fail the check.
+ */
+export function buybackPathReady(call, mainTokenNotLockedSelector) {
+  if (call?.ok) return true;
+  if (!isContractRevert(call)) return false;
+  return revertSelector(call.data) !== String(mainTokenNotLockedSelector || "").toLowerCase();
 }
 
 export async function readLaunchState(url) {
