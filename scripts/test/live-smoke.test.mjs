@@ -43,5 +43,6 @@ test("the smoke script decodes every reused call and does not strip quotes by ha
   assert.doesNotMatch(RUN, /FEE="\$\(cast call/);
   assert.match(RUN, /FEE="\$\(call "\$FACTORY" "launchFeeOKB\(\)\(uint256\)"\)"/);
   assert.match(RUN, /BEFORE_TOKENS="\$\(call "\$TOKEN" "balanceOf\(address\)\(uint256\)" "\$WALLET"\)"/);
-  assert.match(RUN, /ONCHAIN_META="\$\(call "\$TOKEN" "metadataURI\(\)\(string\)"\)"/);
+  assert.match(RUN, /node "\$HERE\/salt.mjs" calldata "\$TOKEN"/);
+  assert.doesNotMatch(RUN, /metadataURI\(\)/);
 });

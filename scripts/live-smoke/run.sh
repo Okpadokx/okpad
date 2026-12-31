@@ -19,9 +19,33 @@ if [[ -z "$RPC" || -z "$KEY" ]]; then
   echo "Set XLAYER_RPC_URL and LIVE_SMOKE_PRIVATE_KEY. The key is never printed." >&2
   exit 2
 fi
-if ! command -v cast >/dev/null || ! command -v python3 >/dev/null; then
-  echo "This script needs Foundry cast and python3." >&2
+if ! command -v cast >/dev/null || ! command -v python3 >/dev/null || ! command -v node >/dev/null; then
+  echo "This script needs Foundry cast, python3 and Node.js." >&2
   exit 2
+fi
+
+if [[ "${LIVE_SMOKE_OUTPUT_FILTERED:-}" != "1" ]]; then
+  exec python3 "$HERE/redact.py" bash "$HERE/run.sh" "$@"
+fi
+
+MINE_ONLY=0
+if [[ "$#" == 1 && "$1" == "--mine-only" ]]; then
+  MINE_ONLY=1
+elif [[ "$#" != 0 ]]; then
+  echo "Usage: bash scripts/live-smoke/run.sh [--mine-only]" >&2
+  exit 2
+fi
+
+SALT="${LIVE_SMOKE_SALT:-}"
+if [[ -n "$SALT" ]]; then
+  if [[ ! "$SALT" =~ ^0x[0-9a-fA-F]{64}$ ]]; then
+    echo "LIVE_SMOKE_SALT must be a 32-byte 0x-prefixed hex value." >&2
+    exit 2
+  fi
+  if [[ -z "${LIVE_SMOKE_NAME:-}" || -z "${LIVE_SMOKE_SYMBOL:-}" ]]; then
+    echo "Set LIVE_SMOKE_NAME and LIVE_SMOKE_SYMBOL to the values used to mine LIVE_SMOKE_SALT." >&2
+    exit 2
+  fi
 fi
 
 redact() {
@@ -54,26 +78,20 @@ if [[ "$CHAIN" != "196" ]]; then
 fi
 
 STAMP="$(date +%s | tail -c 6)"
-NAME="Smoke ${STAMP}"
-SYMBOL="S${STAMP}"
+NAME="${LIVE_SMOKE_NAME:-Smoke ${STAMP}}"
+SYMBOL="${LIVE_SMOKE_SYMBOL:-S${STAMP}}"
 META="$(python3 -c 'import json,sys; print(json.dumps({"description":"live smoke","image":sys.argv[1],"twitter":sys.argv[2],"telegram":sys.argv[3],"website":sys.argv[4]}, separators=(",",":")))' "$IMAGE" "$TWITTER" "$TELEGRAM" "$WEBSITE")"
 
 note "wallet $WALLET"
 note "factory $FACTORY"
 note "metadata $META"
 
-SALT=""
-PREDICTED=""
-for i in $(seq 0 250000); do
-  candidate="$(cast keccak "live-smoke-$STAMP-$i")"
-  predicted="$(call "$FACTORY" "predictToken(address,string,string,bytes32)(address)" "$WALLET" "$NAME" "$SYMBOL" "$candidate")"
-  if [[ "${predicted,,}" == *0c0c ]]; then
-    SALT="$candidate"
-    PREDICTED="$predicted"
-    break
-  fi
-done
-if [[ -z "$SALT" ]]; then
+NONCE="$(call "$FACTORY" "creatorNonce(address)(uint256)" "$WALLET")"
+TOKEN_DEPLOYER="$(call "$FACTORY" "tokenDeployer()(address)")"
+SALT_RESULT="$(node "$HERE/salt.mjs" salt "$FACTORY" "$WALLET" "$TOKEN_DEPLOYER" "$NONCE" "$NAME" "$SYMBOL")"
+SALT="$(printf '%s\n' "$SALT_RESULT" | sed -n '1p')"
+PREDICTED="$(printf '%s\n' "$SALT_RESULT" | sed -n '2p')"
+if [[ -z "$SALT" || -z "$PREDICTED" ]]; then
   echo "No 0C0C salt found" >&2
   exit 1
 fi
@@ -82,6 +100,22 @@ note "predicted $PREDICTED"
 if [[ "${PREDICTED,,}" != *0c0c ]]; then
   echo "predicted address does not end in 0C0C" >&2
   exit 1
+fi
+
+ONCHAIN_PREDICTED="$(call "$FACTORY" "predictToken(address,string,string,bytes32)(address)" "$WALLET" "$NAME" "$SYMBOL" "$SALT")"
+note "prediction expected $PREDICTED"
+note "prediction observed $ONCHAIN_PREDICTED"
+if [[ "${ONCHAIN_PREDICTED,,}" != "${PREDICTED,,}" ]]; then
+  echo "local prediction does not match the factory; no transaction sent" >&2
+  exit 1
+fi
+
+if [[ "$MINE_ONLY" == 1 ]]; then
+  printf 'export LIVE_SMOKE_NAME=%q\n' "$NAME"
+  printf 'export LIVE_SMOKE_SYMBOL=%q\n' "$SYMBOL"
+  printf 'export LIVE_SMOKE_SALT=%q\n' "$SALT"
+  note "mining only; no transaction sent"
+  exit 0
 fi
 
 FEE="$(call "$FACTORY" "launchFeeOKB()(uint256)")"
@@ -129,13 +163,10 @@ if [[ "${TOKEN,,}" != "${PREDICTED,,}" ]]; then
 fi
 note "token match expected $PREDICTED observed $TOKEN"
 
-ONCHAIN_META="$(call "$TOKEN" "metadataURI()(string)")"
-if [[ "$ONCHAIN_META" != "$META" ]]; then
-  note "expected metadata $META"
-  note "observed metadata $ONCHAIN_META"
-  exit 1
-fi
-note "metadata match"
+# Cast can decode JSON-looking strings into objects, so read and decode the raw ABI data.
+INFO_CALL="$(node "$HERE/salt.mjs" calldata "$TOKEN")"
+cast call "$FACTORY" --data "$INFO_CALL" --rpc-url "$RPC" |
+  LIVE_SMOKE_EXPECTED_METADATA="$META" python3 "$HERE/metadata.py" "$TOKEN"
 
 BEFORE_TOKENS="$(call "$TOKEN" "balanceOf(address)(uint256)" "$WALLET")"
 send "buy" "$SWAP" "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))" \
