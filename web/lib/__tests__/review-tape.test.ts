@@ -6,9 +6,7 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 
 // Item 9
 test("empty trade tapes say No recent trades", () => {
-  const app = read("components/token/TradeTab.tsx");
   const view = read("components/TokenView.tsx");
-  assert.doesNotMatch(app, /No trades yet/);
   assert.doesNotMatch(view, /No trades recorded yet/);
   assert.match(read("components/token/TokenTrades.tsx"), /No recent trades\./);
   assert.doesNotMatch(read("components/PriceChart.tsx"), /No trades yet/);

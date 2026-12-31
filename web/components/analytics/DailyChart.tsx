@@ -16,7 +16,6 @@ import {
 const METRICS: { id: ChartMetric; label: string; about: string }[] = [
   { id: "volume", label: "Volume", about: "Value of all trades that day" },
   { id: "fees", label: "Fees", about: "Pool fees and token taxes collected that day" },
-  { id: "revenue", label: "OKPad's share", about: "Buyback and treasury shares of the fees, plus launch fees" },
   { id: "launches", label: "Launches", about: "New tokens that day" },
 ];
 

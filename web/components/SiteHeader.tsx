@@ -14,7 +14,6 @@ import { SitePhoneNav } from "@/components/SitePhoneNav";
 const APP_NAV = [
   { href: "/?tab=explore", label: "Explore" },
   { href: "/?tab=launch", label: "Launch" },
-  { href: "/?tab=trade", label: "Trade" },
   { href: "/claim", label: "Claim" },
   { href: "/?tab=burn", label: "Burn" },
 ] as const;

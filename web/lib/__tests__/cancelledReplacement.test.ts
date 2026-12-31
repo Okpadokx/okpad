@@ -53,7 +53,7 @@ test("cancelled or replaced transactions get a plain not-completed message in ev
 });
 
 test("every wallet transaction flow waits through the replacement-aware receipt check", () => {
-  const files = ["lib/trade.ts", "lib/creatorClaims.ts", "lib/earningsReads.ts", "lib/dividends.ts", "components/LaunchApp.tsx", "components/ReferralsPanel.tsx"];
+  const files = ["lib/trade.ts", "lib/creatorClaims.ts", "lib/earningsReads.ts", "lib/dividends.ts", "components/LaunchApp.tsx"];
   for (const file of files) {
     const src = readFileSync(new URL("../../" + file, import.meta.url), "utf8");
     assert.doesNotMatch(src, /waitForTransactionReceipt\(/, file + " waits for a receipt without the replacement check");

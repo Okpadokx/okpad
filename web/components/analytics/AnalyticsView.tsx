@@ -1,9 +1,7 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { explorerAddressUrl } from "@/lib/chains";
-import { ALL_SUITES, V1_5_SUITE } from "@/lib/suites";
 import { AssetBreakdown } from "./AssetBreakdown";
 import { BuybackSection } from "./BuybackSection";
 import { DailyChart } from "./DailyChart";
@@ -15,11 +13,6 @@ const quietButton = `h-9 rounded-lg border border-line px-3 text-sm text-ink tra
 const textLink = `rounded underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`;
 
 /** The page names every set of contracts the numbers cover, oldest first. */
-const CONTRACTS = [...ALL_SUITES].reverse().map((suite) => ({
-  factory: suite.factory,
-  name: suite.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase() ? "V1.5" : "current",
-}));
-const FIRST_BLOCK = ALL_SUITES.reduce((first, suite) => (suite.deployBlock < first ? suite.deployBlock : first), ALL_SUITES[0].deployBlock);
 
 export function AnalyticsView() {
   const [data, setData] = useState<MetricsResponse | null>(null);
@@ -49,19 +42,6 @@ export function AnalyticsView() {
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-2xl">
           <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Analytics</h1>
-          <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope">
-            Everything launched and traded on OKPad&apos;s{" "}
-            {CONTRACTS.map(({ factory, name }, i) => (
-              <Fragment key={factory}>
-                {i > 0 ? " and " : null}
-                <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", factory)} target="_blank" rel="noopener noreferrer">
-                  {name}
-                </a>
-              </Fragment>
-            ))}{" "}
-            contracts since they went live at block {Number(FIRST_BLOCK).toLocaleString("en-US")}. Read from X Layer. OKPad&apos;s own test tokens
-            are left out.
-          </p>
         </div>
         <div className="flex items-center gap-3">
           {data?.updatedAt ? <span className="text-xs text-mute">Updated {formatTimestamp(data.updatedAt)}</span> : null}

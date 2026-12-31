@@ -14,7 +14,7 @@ const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 const MAX_SIDE = 512;
 const TARGET_BYTES = 400 * 1024;
 
-type Mode = "checking" | "picker" | "upload" | "link";
+type Mode = "checking" | "picker" | "upload" | "unavailable";
 
 /** Shrinks and compresses an image in the browser before upload. Animated GIFs are sent as they are. */
 async function compressImage(file: File): Promise<Blob> {
@@ -31,7 +31,7 @@ async function compressImage(file: File): Promise<Blob> {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Your browser couldn't prepare the image. Paste an image link instead.");
+  if (!ctx) throw new Error("Your browser couldn't prepare the image. Try another image.");
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   const encode = (type: string, quality: number) =>
@@ -43,7 +43,7 @@ async function compressImage(file: File): Promise<Blob> {
     best = blob;
     if (blob.size <= TARGET_BYTES) break;
   }
-  if (!best) throw new Error("Your browser couldn't prepare the image. Paste an image link instead.");
+  if (!best) throw new Error("Your browser couldn't prepare the image. Try another image.");
   return best;
 }
 
@@ -85,11 +85,11 @@ export function ArtworkField({
         return fetch("/api/artwork", { cache: "no-store" })
           .then((res) => (res.ok ? res.json() : { enabled: false }))
           .then((artwork: { enabled?: boolean }) => {
-            if (!cancelled) setMode(artwork?.enabled ? "upload" : "link");
+            if (!cancelled) setMode(artwork?.enabled ? "upload" : "unavailable");
           });
       })
       .catch(() => {
-        if (!cancelled) setMode("link");
+        if (!cancelled) setMode("unavailable");
       });
     return () => {
       cancelled = true;
@@ -165,8 +165,8 @@ export function ArtworkField({
       });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (res.status === 503) {
-        setMode("link");
-        throw new Error("Image uploads aren't available right now. Paste an image link instead.");
+        setMode("unavailable");
+        throw new Error("Image uploads aren't available right now.");
       }
       if (!res.ok || !data.url) throw new Error(data.error || "The image couldn't be uploaded. Try again.");
       setLocalPreview(blob);
@@ -222,7 +222,7 @@ export function ArtworkField({
                 className="text-sm text-mute underline decoration-white/25 underline-offset-4 transition-colors hover:text-ink"
                 disabled={busy}
               >
-                Replace
+                Change
               </button>
               <button type="button" onClick={remove} className="text-sm text-mute underline decoration-white/25 underline-offset-4 transition-colors hover:text-ink" disabled={busy}>
                 Remove
@@ -271,23 +271,16 @@ export function ArtworkField({
     );
   }
 
-  if (mode !== "upload") {
+  if (mode === "unavailable") {
     return (
-      <label className="text-sm text-mute">
-        Image link <span className="text-xs">(optional)</span>
-        <input
-          ref={(el) => inputRef?.(el)}
-          id="launch-image"
-          aria-invalid={shownError ? true : undefined}
-          aria-describedby={shownError ? errorId : undefined}
-          className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors placeholder:text-mute " + (shownError ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-chrome/60 focus:ring-1 focus:ring-chrome/25")}
-          placeholder="https://... or ipfs://... link to your token image"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          disabled={mode === "checking"}
-        />
-        {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{shownError}</span> : null}
-      </label>
+      <div className="text-sm">
+        <div className="mb-1.5 text-sm font-medium text-ink">
+          Token image <span className="font-normal text-mute"> (optional)</span>
+        </div>
+        <p role="alert" className="rounded-lg border border-sell/40 px-3 py-3 text-sm text-sell" data-testid="image-upload-unavailable">
+          Image uploads aren&apos;t available right now. You can launch without an image.
+        </p>
+      </div>
     );
   }
 
