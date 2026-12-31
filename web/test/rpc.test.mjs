@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const webRoot = path.resolve(import.meta.dirname, "..");
@@ -13,7 +14,7 @@ const transpiled = ts.transpileModule(src, {
 const tmpModPath = path.join(webRoot, "test/.rpc-guard-compiled.mjs");
 fs.writeFileSync(tmpModPath, transpiled);
 
-const rpcGuard = await import(`${tmpModPath}?t=${Date.now()}`);
+const rpcGuard = await import(`${pathToFileURL(tmpModPath).href}?t=${Date.now()}`);
 fs.unlinkSync(tmpModPath);
 
 const {
