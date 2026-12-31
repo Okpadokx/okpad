@@ -952,6 +952,7 @@ function LaunchView({
       customSalt={launchSalt}
       onCustomSalt={setLaunchSalt}
       onSubmit={() => void submit()}
+      onConnect={session.openLogin}
     />
   );
 }

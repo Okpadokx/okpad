@@ -28,6 +28,7 @@ export function LaunchWizard({
   customSalt,
   onCustomSalt,
   onSubmit,
+  onConnect,
 }: {
   launch: LaunchFormState;
   chainKey: ChainKey;
@@ -41,6 +42,7 @@ export function LaunchWizard({
   customSalt: `0x${string}` | "";
   onCustomSalt: (salt: `0x${string}` | "") => void;
   onSubmit: () => void;
+  onConnect: () => void;
 }) {
   const { form, step, note } = launch;
   const current = stepIndex(step);
@@ -68,6 +70,24 @@ export function LaunchWizard({
           launch.reset();
         }}
       />
+    );
+  }
+
+  // Ask for a wallet before the form. Filling it first only fails at the last step.
+  if (!account) {
+    return (
+      <section className="max-w-xl pb-8" data-testid="launch-connect">
+        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
+        <p className="mt-2 text-sm leading-relaxed text-mute">Connect a wallet to launch your token. Nothing is sent until you press Launch token.</p>
+        <button
+          type="button"
+          data-testid="launch-connect-button"
+          onClick={onConnect}
+          className="mt-5 rounded-lg bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink transition-colors hover:bg-cta-hover"
+        >
+          Connect wallet
+        </button>
+      </section>
     );
   }
 
