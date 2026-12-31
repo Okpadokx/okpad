@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buybackStage, creatorShareOf, dividendPoolFor, holdingsUsd, sumByAsset, totalUsd, usdOf } from "../earnings.ts";
+import { buybackStage, creatorShareOf, holdingsUsd, sumByAsset, totalUsd, usdOf } from "../earnings.ts";
 import { ZERO_ADDRESS } from "../config.ts";
 import { socialUrl } from "../metadata.ts";
 
@@ -28,14 +28,6 @@ test("amounts of one asset are added up and empty ones dropped", () => {
   const rows = [okb(1n), usdc(0n), okb(2n)];
   assert.deepEqual(sumByAsset(rows), [okb(3n)]);
   assert.equal(rows[0]!.amount, 1n, "input rows stay as they were");
-});
-
-test("a dividend pool must be the token's own fee recipient", () => {
-  const token = { address: TOKEN, feeRecipient: POOL } as const;
-  assert.equal(dividendPoolFor(token, POOL.toLowerCase()), POOL);
-  assert.equal(dividendPoolFor(token, null), null, "a fee recipient our factory did not make");
-  assert.equal(dividendPoolFor(token, TOKEN), null, "a pool the fees do not go to");
-  assert.equal(dividendPoolFor({ address: TOKEN, feeRecipient: ZERO_ADDRESS }, ZERO_ADDRESS), null);
 });
 
 test("the burn page knows whether an official token exists", () => {

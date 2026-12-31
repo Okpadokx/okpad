@@ -7,6 +7,7 @@ import { Sparkline } from "@/components/home/Sparkline";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { aboutUsd, formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
+import { paysHolders } from "@/lib/holderPools";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
@@ -60,7 +61,7 @@ export function TokenTable({
                         {token.name} <span className="font-normal text-mute">{token.symbol}</span>
                       </Link>
                       <div className="mt-0.5 truncate text-xs text-mute">
-                        {token.quoteSymbol} pair{token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : ""}, <TokenAge createdAt={token.createdAt} />
+                        {token.quoteSymbol} pair{token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : ""}{paysHolders(token) ? ", pays holders" : ""}, <TokenAge createdAt={token.createdAt} />
                       </div>
                     </div>
                   </div>

@@ -47,18 +47,6 @@ export function sumByAsset(rows: readonly AssetAmount[]): AssetAmount[] {
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 
-/**
- * Dividend pool of a token, or null when its fees do not go to holders. The pool must be the token's
- * fee recipient and the one our dividend factory made for it. A creator can point the fees at any
- * contract, so a contract that only says it belongs to this token is not enough.
- */
-export function dividendPoolFor(
-  token: { address: string; feeRecipient: `0x${string}` },
-  factoryPool: string | null,
-): `0x${string}` | null {
-  return !same(factoryPool, ZERO_ADDRESS) && same(factoryPool, token.feeRecipient) ? token.feeRecipient : null;
-}
-
 export type BuybackStage = "unknown" | "waiting" | "chosen" | "running";
 
 /** waiting: no official token yet. chosen: set but not locked. running: locked, so buybacks are automatic. */

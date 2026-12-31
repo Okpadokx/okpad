@@ -77,6 +77,8 @@ export interface MetricsResponse {
   updatedAt: string;
   totals: MetricsTotals;
   last24h: MetricsTotals;
+  /** Sent to holders so far. Null when the answer does not say. */
+  paidToHolders: { usd: number; complete: boolean } | null;
   daily: DailyMetricPoint[];
   byAsset: AssetMetricRow[];
   buyback: BuybackMetrics;
@@ -181,6 +183,7 @@ export function parseMetricsResponse(raw: unknown): MetricsResponse {
     updatedAt: asString(obj.updatedAt),
     totals: parseTotals(obj.totals),
     last24h: parseTotals(obj.last24h),
+    paidToHolders: parsePaid(obj.paidToHolders),
     daily,
     byAsset,
     buyback: {
@@ -208,6 +211,12 @@ export function parseMetricsResponse(raw: unknown): MetricsResponse {
     },
     coverage: parseCoverage(obj.coverage),
   };
+}
+
+function parsePaid(raw: unknown): MetricsResponse["paidToHolders"] {
+  if (!raw || typeof raw !== "object") return null;
+  const usd = asNullableNumber((raw as Record<string, unknown>).usd);
+  return usd === null ? null : { usd, complete: (raw as Record<string, unknown>).complete === true };
 }
 
 function parseCoverage(raw: unknown): MetricsCoverage | undefined {

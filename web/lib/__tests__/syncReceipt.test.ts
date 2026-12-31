@@ -66,7 +66,7 @@ test("syncRewards round close is detected from receipt events even when currentR
     nowSec: 1_767_000_350n,
   });
   assert.equal(resStale.roundClosed, true);
-  assert.equal(resStale.message, "Fees collected and dividend round closed.");
+  assert.equal(resStale.message, "The waiting fees were shared out. Holders can claim them now.");
 
   // Even when currentRoundInfo completely fails (null)
   const resNull = classifySyncResult({
@@ -78,7 +78,7 @@ test("syncRewards round close is detected from receipt events even when currentR
     nowSec: 1_767_000_350n,
   });
   assert.equal(resNull.roundClosed, true);
-  assert.equal(resNull.message, "Fees collected and dividend round closed.");
+  assert.equal(resNull.message, "The waiting fees were shared out. Holders can claim them now.");
 });
 
 test("syncRewards reports below-minimum threshold when RewardsSynced streamedNow is 0 and undistributed < minRoundReward", () => {
@@ -98,5 +98,5 @@ test("syncRewards reports below-minimum threshold when RewardsSynced streamedNow
     nowSec: 1_767_000_400n,
   });
   assert.equal(res.roundClosed, false);
-  assert.match(res.message, /minimum round payout threshold/);
+  assert.match(res.message, /not enough for a payout yet/);
 });

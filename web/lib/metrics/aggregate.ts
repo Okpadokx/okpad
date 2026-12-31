@@ -10,6 +10,7 @@ import type {
   MetricsComputeInput,
   MetricsCoverage,
   MetricsPart,
+  PaidToHolders,
   MetricsResponse,
   MetricsSummary,
   QuoteMeta,
@@ -555,6 +556,22 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     }
   }
 
+  // Money that left the payout pools for a holder's wallet. holderUsd above also counts what still waits in them.
+  const paidToHolders: PaidToHolders = {
+    usd: 0,
+    complete: (input.missingContracts ?? []).length === 0 && states.every((s) => !s.unreadTokens),
+  };
+  for (const dp of dividendPools) {
+    if (isExcludedToken(dp.launchToken)) continue;
+    const assetAddr = dp.rewardAsset.toLowerCase() === ZERO_ADDRESS ? state.wokb : dp.rewardAsset;
+    const meta = metaFor(assetAddr, tokenMetaByAddr.get(dp.launchToken.toLowerCase()));
+    const paid = new UsdAccumulator();
+    if (meta) paid.add(dp.totalClaimed, meta.decimals, priceFor(meta.address));
+    const usd = meta ? paid.value() : null;
+    if (dp.unread || usd === null) paidToHolders.complete = false;
+    paidToHolders.usd = roundUsd(paidToHolders.usd + (usd ?? 0));
+  }
+
   // 3. Uniswap V3 Swap events on visible token pools (volume & trade count)
   for (const rollup of parts.flatMap((part) => part.events.swapRollups ?? [])) {
     if (isExcludedToken(rollup.token)) continue;
@@ -704,6 +721,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
     updatedAt: new Date(nowMs).toISOString(),
     totals: finalizeSummary(totals),
     last24h: finalizeSummary(last24h),
+    paidToHolders,
     daily,
     byAsset,
     buyback,

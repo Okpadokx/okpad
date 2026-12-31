@@ -64,6 +64,13 @@ export type MetricsSplit = {
   buybackBps: number;
 };
 
+/** What payout pools have really sent to holders since the start, at today's prices. */
+export type PaidToHolders = {
+  usd: number;
+  /** False when a pool, a price or a whole set of contracts is missing from the sum, so the real total is higher. */
+  complete: boolean;
+};
+
 export type MetricsStorageKind = "kv" | "file" | "memory" | "snapshot";
 
 export type MetricsCoverage = {
@@ -88,6 +95,7 @@ export type MetricsResponse = {
   updatedAt: string;
   totals: MetricsSummary;
   last24h: MetricsSummary;
+  paidToHolders: PaidToHolders;
   daily: DailyMetricsRow[];
   byAsset: AssetMetricsRow[];
   buyback: BuybackMetrics;
@@ -122,6 +130,8 @@ export type DividendPoolSnapshot = {
   totalReceived: bigint;
   totalClaimed: bigint;
   roundCount: bigint;
+  /** The totals could not be read, so they are not zero but unknown. */
+  unread?: boolean;
 };
 
 export type OnChainProtocolState = {
@@ -198,6 +208,8 @@ export type DecodedDividendEvent = {
   launchToken: Address;
   rewardAsset: Address;
   kind: "synced" | "claimed";
+  /** Who was paid. Missing on payouts stored before this was kept. */
+  user?: Address;
   amount: bigint;
   blockNumber: bigint;
   timestamp: number;

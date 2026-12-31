@@ -1,10 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FeedView } from "@/components/home/FeedToolbar";
 import type { ChainKey } from "@/lib/chains";
-import { readPayingTokens } from "@/lib/earningsReads";
-import type { TokenRow } from "@/lib/rpc";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 
 const SPARK_REFRESH_MS = 5 * 60_000;
@@ -31,31 +29,6 @@ export function useSparklines(chainKey: ChainKey, enabled: boolean): Record<stri
     };
   }, [chainKey, enabled]);
   return series;
-}
-
-/** Which tokens send their creator fees to holders. Read from chain only while that filter is on. */
-export function useDividendTokens(chainKey: ChainKey, tokens: TokenRow[], enabled: boolean) {
-  const cache = useRef(new Map<string, boolean>());
-  const [state, setState] = useState<{ tokens: Set<string>; checked: boolean }>({ tokens: new Set(), checked: false });
-  useEffect(() => {
-    if (!enabled || tokens.length === 0) return;
-    let cancelled = false;
-    const keyOf = (token: TokenRow) => chainKey + ":" + token.address.toLowerCase();
-    const unknown = tokens.filter((token) => !cache.current.has(keyOf(token)));
-    void (unknown.length > 0 ? readPayingTokens(chainKey, unknown) : Promise.resolve(new Map<string, boolean>()))
-      .catch(() => new Map<string, boolean>())
-      .then((read) => {
-        for (const [address, pays] of read) cache.current.set(chainKey + ":" + address, pays);
-        if (cancelled) return;
-        const paying = tokens.filter((token) => cache.current.get(keyOf(token))).map((token) => token.address.toLowerCase());
-        // With nothing read at all the answer is still open, and the next refresh of the list asks again.
-        setState({ tokens: new Set(paying), checked: tokens.some((token) => cache.current.has(keyOf(token))) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [chainKey, tokens, enabled]);
-  return state;
 }
 
 export function useWatchlist() {

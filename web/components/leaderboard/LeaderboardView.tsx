@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useDividendTokens } from "@/components/home/hooks";
 import { marketCapText } from "@/components/home/TokenCard";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
@@ -10,6 +9,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { CHAINS } from "@/lib/chains";
 import { CREATOR_BPS, POOL_FEE, visibleExploreTokens } from "@/lib/config";
 import { formatUsdVolume, pillAddr, volumeText } from "@/lib/format";
+import { payingAddresses } from "@/lib/holderPools";
 import { tradeCount } from "@/lib/homeFeed";
 import { busiestTokens, creatorEarned, rankCreators, rankTokens, readTraderBoard, type BoardSort, type BoardTrade, type TraderBoard } from "@/lib/leaderboard";
 import { parseMetadata } from "@/lib/metadata";
@@ -85,8 +85,7 @@ export function LeaderboardView() {
   }, [tokens, chainKey, traderReads]);
 
   const ranked = useMemo(() => rankTokens(tokens ?? [], sort), [tokens, sort]);
-  const earning = useMemo(() => rankTokens((tokens ?? []).filter((t) => t.volume24hUsd > 0), "volume").slice(0, 30), [tokens]);
-  const paysHolders = useDividendTokens(chainKey, earning, earning.length > 0).tokens;
+  const paysHolders = useMemo(() => payingAddresses(tokens ?? []), [tokens]);
   const creators = useMemo(() => rankCreators(tokens ?? [], paysHolders), [tokens, paysHolders]);
 
   return (

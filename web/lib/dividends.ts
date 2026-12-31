@@ -17,6 +17,7 @@ import {
   holderDividendFactoryReady,
 } from "./config";
 import { viemChainFor, type ChainKey } from "./chains";
+import { creatorShareOf } from "./earnings";
 import { withGasBuffer } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { waitForSuccessfulReceipt } from "./receipts";
@@ -51,8 +52,10 @@ export type DividendRoundState = {
   uncollectedFeeRouter: bigint;
   /** Estimated 70% quote-side LP fees still uncollected in Uniswap V3 (best-effort). */
   uncollectedLpShare: bigint;
-  /** Total waiting for the next round (undistributed + uncollectedFeeRouter + uncollectedLpShare). */
+  /** Total waiting for the next payout. */
   waitingRewards: bigint;
+  /** Some fees could not be read, so waitingRewards is a lower limit. */
+  waitingIncomplete: boolean;
   /** Minimum undistributed reward required to close a round (minRoundReward()). */
   minRoundReward: bigint;
   totalReceived: bigint;
@@ -292,15 +295,15 @@ export async function resolveDividendPool(
 
 /**
  * Best-effort estimate of the 70% holder share of uncollected quote-side Uniswap V3 LP fees.
- * Uses a read-only collect simulation as LpLocker so live accrued fees are included.
+ * Uses a read-only collect simulation as LpLocker so live accrued fees are included. Null when it could not be read.
  */
 async function readUncollectedLpQuoteShare(
   client: PublicClient,
   lpLocker: Address | undefined,
   tokenAddress: Address,
   quoteAddress: Address,
-): Promise<bigint> {
-  if (!lpLocker || !NONFUNGIBLE_POSITION_MANAGER_ADDRESS) return 0n;
+): Promise<bigint | null> {
+  if (!lpLocker || !NONFUNGIBLE_POSITION_MANAGER_ADDRESS) return null;
   try {
     const positionId = (await client.readContract({
       address: lpLocker,
@@ -342,9 +345,9 @@ async function readUncollectedLpQuoteShare(
     } else if (sameAddress(token1, quoteAddress)) {
       quoteFees = amount1;
     }
-    return (quoteFees * 7000n) / 10_000n;
+    return creatorShareOf(quoteFees);
   } catch {
-    return 0n;
+    return null;
   }
 }
 
@@ -478,8 +481,8 @@ export async function readDividendState(
               functionName: "creatorFeesQuote",
               args: [pool, rewardAsset],
             }) as Promise<bigint>)
-        ).catch(() => 0n)
-      : Promise.resolve(0n),
+        ).catch(() => null)
+      : Promise.resolve(null),
     roundsPaid && roundsPaid > 0n
       ? (
           client.readContract({
@@ -530,11 +533,12 @@ export async function readDividendState(
       roundStart,
       earliestClose,
       undistributed,
-      uncollectedFeeRouter,
-      uncollectedLpShare,
+      uncollectedFeeRouter: uncollectedFeeRouter ?? 0n,
+      uncollectedLpShare: uncollectedLpShare ?? 0n,
+      waitingIncomplete: uncollectedFeeRouter === null || uncollectedLpShare === null,
       // V1.6: include the part of the parked-release stream that has vested since the last syncRewards().
       waitingRewards:
-        undistributed + uncollectedFeeRouter + uncollectedLpShare + (parkedStream?.vestedNotSynced ?? 0n),
+        undistributed + (uncollectedFeeRouter ?? 0n) + (uncollectedLpShare ?? 0n) + (parkedStream?.vestedNotSynced ?? 0n),
       minRoundReward,
       totalReceived,
       totalClaimed,

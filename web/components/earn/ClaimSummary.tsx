@@ -1,4 +1,3 @@
-import { pageTitle } from "@/components/earn/styles";
 import { totalUsd, usdOf, type AssetAmount } from "@/lib/earnings";
 import { formatQuote, formatUsdVolume } from "@/lib/format";
 
@@ -16,7 +15,7 @@ export function ClaimSummary({
   loading: boolean;
   failed: boolean;
   note: string | null;
-  /** Without the page title, inside another page. */
+  /** Smaller, inside another page. */
   compact?: boolean;
 }) {
   const total = totalUsd(rows, usdPrices);
@@ -25,7 +24,6 @@ export function ClaimSummary({
   const headline = single ? amount(single) : total !== null ? formatUsdVolume(total) : null;
   return (
     <div className="min-w-0" data-testid="earn-summary">
-      {compact ? null : <h1 id="earn-heading" className={pageTitle + " mb-4"}>Your earnings</h1>}
       <p className="text-[13px] text-mute">Creator fees ready to claim</p>
       {rows.length === 0 ? (
         <p className="mt-1 text-xl font-semibold text-ink">{loading ? "Checking…" : failed ? "Could not be read" : "Nothing to claim yet"}</p>

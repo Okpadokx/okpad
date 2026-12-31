@@ -6,11 +6,10 @@ import { elements, render, text } from "./helpers/reactStub.ts";
 
 register("../../scripts/react-test-loader.mjs", {
   parentURL: import.meta.url,
-  data: { mocks: { "@/components/WalletSession": ["useWalletSession"], "@/components/home/hooks": ["useDividendTokens"], "@/lib/rpc": ["readLaunchpadState"], "@/lib/snapshotClient": ["fetchLaunchSnapshot"] } },
+  data: { mocks: { "@/components/WalletSession": ["useWalletSession"], "@/lib/rpc": ["readLaunchpadState"], "@/lib/snapshotClient": ["fetchLaunchSnapshot"] } },
 });
 const mocks = ((globalThis as Record<string, unknown>).__mocks = {} as Record<string, Record<string, (...args: never[]) => unknown>>);
 mocks["@/components/WalletSession"] = { useWalletSession: () => ({ chainKey: "mainnet" }) };
-mocks["@/components/home/hooks"] = { useDividendTokens: () => ({ tokens: new Set(), checked: true }) };
 const { LeaderboardView } = (await import("../../components/leaderboard/LeaderboardView.tsx" as string)) as { LeaderboardView: (props: object) => unknown };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 

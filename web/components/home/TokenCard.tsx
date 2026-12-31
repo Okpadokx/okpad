@@ -4,6 +4,7 @@ import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
 import { aboutUsd, formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
+import { paysHolders } from "@/lib/holderPools";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
@@ -62,6 +63,7 @@ export function TokenCard({
           <span className="mt-auto flex flex-wrap justify-between gap-x-2 border-t border-white/[0.06] pt-2 text-[11px] text-mute">
             <span>
               {token.quoteSymbol} pair{token.extraTaxBps > 0 ? ` · ${token.extraTaxBps / 100}% tax` : ""}
+              {paysHolders(token) ? " · Pays holders" : ""}
             </span>
             <TokenAge createdAt={token.createdAt} />
           </span>

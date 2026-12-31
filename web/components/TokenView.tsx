@@ -24,6 +24,7 @@ import { TradeFlowBar } from "@/components/token/TradeFlowBar";
 import { TokenCopycatWarning } from "@/components/CopycatWarning";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { pillAddr } from "@/lib/format";
+import { paysHolders } from "@/lib/holderPools";
 import { parseMetadata } from "@/lib/metadata";
 import { poolReserves } from "@/lib/poolReserves";
 import type { SwapPoint, TokenRow, TradeTapeItem } from "@/lib/rpc";
@@ -72,19 +73,20 @@ export function TokenView({
   const [side, setSide] = useState<TradeSide>("buy");
   const amountRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
-  const [status, setStatus] = useState("");
   const [points, setPoints] = useState<SwapPoint[]>([]);
   const [timeframe, setTimeframe] = useState<Timeframe>("5m");
   const [market, setMarket] = useState<TokenMarketPayload | null>(null);
   const [marketLoading, setMarketLoading] = useState(true);
   const [watched, setWatched] = useState(false);
-  const [holderDividends, setHolderDividends] = useState(false);
   const [lookupFailed, setLookupFailed] = useState(false);
   const [marketFailed, setMarketFailed] = useState(false);
   const { chainKey } = wallet;
   const chain = CHAINS[chainKey];
   const suite = findSuite(token?.factory) ?? CURRENT_SUITE;
   const address = token?.address;
+  const holderCoin = token ? paysHolders(token) : false;
+  const latestToken = useRef(token);
+  latestToken.current = token;
 
   const readToken = useCallback(async () => {
     try {
@@ -126,30 +128,6 @@ export function TokenView({
       clearInterval(timer);
     };
   }, [initialSnapshot, readToken, valid]);
-
-  // Whether this token pays its holders never changes, so it is read once.
-  const latestToken = useRef(token);
-  latestToken.current = token;
-  useEffect(() => {
-    if (!address || !latestToken.current) return;
-    let cancelled = false;
-    const row = latestToken.current;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const read = () =>
-      void import("@/lib/dividends")
-        .then(({ resolveDividendPool }) => resolveDividendPool(chainKey, row))
-        .then((resolved) => {
-          if (!cancelled) setHolderDividends(resolved.enabled);
-        })
-        .catch(() => {
-          if (!cancelled) retry = setTimeout(read, REFRESH_MS);
-        });
-    read();
-    return () => {
-      cancelled = true;
-      clearTimeout(retry);
-    };
-  }, [address, chainKey]);
 
   useEffect(() => {
     if (!valid) return;
@@ -329,11 +307,11 @@ export function TokenView({
               <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />
             </div>
             <PairCoinNote token={token} />
-            {holderDividends ? (
+            {holderCoin ? (
               <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
-                Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}
+                Holding {token.symbol} pays you in {token.quoteSymbol}. Everyone who holds it gets a share of its trading fees.{" "}
                 <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline">
-                  See payouts and claim
+                  See rewards
                 </a>
               </p>
             ) : null}
@@ -360,14 +338,9 @@ export function TokenView({
                     }}
                   />
                 </section>
-                {holderDividends ? (
+                {holderCoin ? (
                   <div id="holder-dividends" className="scroll-mt-28">
-                    <HolderDividendsPanel token={token} onStatus={setStatus} />
-                    {status ? (
-                      <p className="mt-2 text-sm text-mute" role="status">
-                        {status}
-                      </p>
-                    ) : null}
+                    <HolderDividendsPanel token={token} />
                   </div>
                 ) : null}
               </div>
@@ -379,7 +352,7 @@ export function TokenView({
                   holderCount={market && (market.holderCount > 0 || market.holderCountComplete) ? market.holderCount : null}
                   holderCountComplete={market?.holderCountComplete ?? false}
                   top10Pct={top10Pct}
-                  paysHolders={holderDividends}
+                  paysHolders={holderCoin}
                   pool={poolReserves(token)}
                 />
                 <TradeFlowBar trades={recentTrades} />

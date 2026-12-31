@@ -8,7 +8,7 @@ import { ClaimSummary } from "@/components/earn/ClaimSummary";
 import { DividendList } from "@/components/earn/DividendList";
 import { EarnIntro } from "@/components/earn/EarnIntro";
 import { FeeTokenList } from "@/components/earn/FeeTokenList";
-import { ghostButton, primaryButton } from "@/components/earn/styles";
+import { ghostButton, pageTitle, primaryButton } from "@/components/earn/styles";
 import { useUncollectedFees, useWalletDividends } from "@/components/earn/hooks";
 import { lpLockerAbi } from "@/lib/abi";
 import type { ChainKey } from "@/lib/chains";
@@ -219,14 +219,19 @@ export function EarnView({
 
   // Nothing to claim and no token to earn from: launching one is the next step.
   const newcomer = nothing && ready && mine.length === 0;
+  // Money for holders comes first when it is the only money there is, so "Nothing to claim yet" does not hide it.
+  const holderFirst = newcomer && Boolean(dividends?.rows.length);
+  const rewards = <DividendList chainKey={chainKey} data={dividends ?? (ready && listed.length === 0 ? NO_DIVIDENDS : null)} usdPrices={usdPrices} onClaimed={finished} />;
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-9 pb-8 pt-2 sm:pt-4">
-      <section aria-labelledby="earn-heading" className="grid gap-x-10 gap-y-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+      <h1 className={pageTitle + " -mb-5"}>Your earnings</h1>
+      {holderFirst ? rewards : null}
+      <section aria-label="Creator fees" className="grid gap-x-10 gap-y-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <ClaimSummary rows={claimable} usdPrices={usdPrices} loading={quoteFees === null} failed={readFailed} note={claimableNote({ ...creatorClaim, failed: false })} />
         <div className="flex flex-wrap gap-2">
           {newcomer ? (
-            <button type="button" onClick={onLaunch} className={primaryButton + " flex-1 sm:flex-none"}>
+            <button type="button" onClick={onLaunch} className={(holderFirst ? ghostButton : primaryButton) + " flex-1 sm:flex-none"}>
               Launch a token
             </button>
           ) : (
@@ -261,7 +266,7 @@ export function EarnView({
       </section>
 
       <FeeTokenList tokens={mine} account={account} fees={uncollected} paying={dividends?.paying ?? null} ready={ready} />
-      <DividendList chainKey={chainKey} data={dividends ?? (ready && listed.length === 0 ? NO_DIVIDENDS : null)} usdPrices={usdPrices} onClaimed={finished} />
+      {holderFirst ? null : rewards}
     </div>
   );
 }

@@ -118,11 +118,11 @@ export function classifySyncResult(params: {
     tooEarly,
     earliestClose: nextEarliest,
     message: roundClosed
-      ? "Fees collected and dividend round closed."
+      ? "The waiting fees were shared out. Holders can claim them now."
       : tooEarly && nextEarliest
-        ? `Fees synced into the dividend pool. The current round can close ${formatWaitRemaining(nextEarliest, nowSec)}.`
+        ? `The fees were collected. They can be shared out ${formatWaitRemaining(nextEarliest, nowSec)}.`
         : belowMinReward
-          ? "Fees synced into the dividend pool. Waiting rewards have not reached the minimum round payout threshold yet."
-          : "Fees synced into the dividend pool.",
+          ? "The fees were collected, but there is not enough for a payout yet. They stay in the pool and add up."
+          : "The fees were collected.",
   };
 }

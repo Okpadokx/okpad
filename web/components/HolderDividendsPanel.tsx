@@ -4,32 +4,32 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatUnits, type Address, type WalletClient } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
+import { ghostButton, primaryButton } from "@/components/earn/styles";
 import { plainActionError } from "@/lib/formErrors";
 import { ZERO_ADDRESS } from "@/lib/config";
-import { formatTokens } from "@/lib/format";
+import { aboutUsd, formatRelativeTime, formatTokens, formatUsdVolume } from "@/lib/format";
 import { quoteByAddress } from "@/lib/quotes";
 import type { TokenRow } from "@/lib/rpc";
 import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
 import { claimWalletDividends } from "@/lib/earningsReads";
-import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
+import { assertSelectedChain } from "@/lib/wallet";
 
-/** Plain text label (no badge or dot styling). */
-export function HolderDividendsBadge() {
-  return <span className="text-[11px] font-medium text-chrome">Holder fee sharing on</span>;
-}
+const REFRESH_MS = 20_000;
+/** The server reads new payouts from X Layer about this often. */
+const RECEIVED_REFRESH_MS = 60_000;
 
-function rewardMeta(state: DividendPoolState, token: TokenRow): { symbol: string; decimals: number } {
-  const asset = state.rewardAsset;
+function rewardMeta(state: DividendPoolState | null, token: TokenRow): { symbol: string; decimals: number } {
+  const asset = state?.rewardAsset ?? token.quote;
   if (!asset || asset.toLowerCase() === ZERO_ADDRESS.toLowerCase()) return { symbol: "OKB", decimals: 18 };
   const quote = quoteByAddress(asset) ?? quoteByAddress(token.quote);
-  return { symbol: quote?.symbol ?? token.quoteSymbol ?? "quote", decimals: quote?.decimals ?? 18 };
+  return { symbol: quote?.symbol ?? token.quoteSymbol ?? "quote", decimals: quote?.decimals ?? token.quoteDecimals ?? 18 };
 }
 
 function formatReward(value: bigint, decimals: number): string {
   const n = Number(formatUnits(value, decimals));
   if (!Number.isFinite(n)) return formatUnits(value, decimals);
   if (n === 0) return "0";
-  if (n < 0.0001) return "<0.0001";
+  if (n < 0.000001) return "<0.000001";
   return n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 6 : 4 });
 }
 
@@ -45,12 +45,12 @@ function formatFailedPayoutExpiry(failedAt: bigint): { expired: boolean; text: s
   });
   const remainingSec = expiresAtSec - nowSec;
   if (remainingSec <= 0) {
-    return { expired: true, text: `Expired on ${dateStr}. Claim now, before it goes back to the pool.` };
+    return { expired: true, text: `Expired on ${dateStr}. Claim now, before it goes back to the other holders.` };
   }
   const days = Math.ceil(remainingSec / 86_400);
   return {
     expired: false,
-    text: `Claimable until ${dateStr} (${days} day${days === 1 ? "" : "s"} left) before it returns to the pool.`,
+    text: `Claimable until ${dateStr} (${days} day${days === 1 ? "" : "s"} left) before it goes back to the other holders.`,
   };
 }
 
@@ -62,274 +62,238 @@ function formatRoundShare(userWeight: bigint, totalWeight: bigint): string {
   return pct.toFixed(pct >= 10 ? 1 : 2) + "%";
 }
 
-export function HolderDividendsPanel({
-  token,
-  compact = false,
-  onStatus,
-  mockState,
-  mockAccount,
-}: {
-  token: TokenRow;
-  compact?: boolean;
-  onStatus?: (value: string) => void;
-  /** Optional pre-populated state for local preview and layout verification. */
-  mockState?: DividendPoolState;
-  mockAccount?: Address | null;
-}) {
+/** What one wallet has already been sent, from the payout history on OKPad's server. Null when it is not known. */
+function useReceived(chainKey: string, token: string, account: string | null, version: number): bigint | null | undefined {
+  const [data, setData] = useState<{ account: string; paid: bigint | null } | null>(null);
+  useEffect(() => {
+    if (!account) return;
+    let cancelled = false;
+    const load = () => fetch(`/api/token/${token}/rewards?chain=${chainKey}&wallet=${account}`, { signal: AbortSignal.timeout(60_000) })
+      .then((res) => (res.ok ? (res.json() as Promise<{ paid?: string | null }>) : { paid: null }))
+      .then((body) => (typeof body.paid === "string" ? BigInt(body.paid) : null))
+      .catch(() => null)
+      .then((paid) => {
+        if (!cancelled) setData({ account, paid });
+      });
+    void load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, RECEIVED_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [chainKey, token, account, version]);
+  return data && data.account === account ? data.paid : undefined;
+}
+
+/** What this coin has paid its holders, what is next, and the connected wallet's part of it. */
+export function HolderDividendsPanel({ token }: { token: TokenRow }) {
   const wallet = useWalletSession();
-  const [liveState, setLiveState] = useState<DividendPoolState | null>(mockState ?? null);
-  const [busy, setBusy] = useState(false);
+  const { account, chainKey } = wallet;
+  const [read, setRead] = useState<{ account: string | null; state: DividendPoolState } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState<"" | "claim" | "share">("");
+  const [done, setDone] = useState(0);
   /** State updates land after a second click can, so the lock is a ref. */
   const lock = useRef(false);
   const [note, setNote] = useState<ActionNote>(null);
+  const received = useReceived(chainKey, token.address, account, done);
+  const latestToken = useRef(token);
+  latestToken.current = token;
 
-  const account = mockAccount !== undefined ? mockAccount : wallet.account;
-  const state = mockState ?? liveState;
-
-  const refresh = useCallback(async () => {
-    if (mockState) return mockState;
-    return readDividendState(wallet.chainKey, token, wallet.account);
-  }, [mockState, token, wallet.account, wallet.chainKey]);
-  /** The read for the wallet and token on screen now, for use after a transaction that took a while. */
+  const refresh = useCallback(async () => ({ account, state: await readDividendState(chainKey, latestToken.current, account) }), [account, chainKey]);
+  /** The read for the wallet on screen now, for use after a transaction that took a while. */
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
 
   useEffect(() => {
-    if (mockState) return;
     let cancelled = false;
-    refresh()
-      .then((next) => {
-        if (!cancelled) setLiveState(next);
-      })
-      .catch(() => {
-        if (!cancelled) setLiveState(null);
-      });
+    const load = () =>
+      refresh()
+        .then((next) => {
+          if (cancelled) return;
+          setRead(next);
+          setFailed(false);
+        })
+        .catch(() => {
+          if (!cancelled) setFailed(true);
+        });
+    void load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, REFRESH_MS);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [mockState, refresh]);
+  }, [refresh, token.address]);
 
-  if (!state?.enabled) return null;
-
-  async function run(label: string, action: (walletClient: WalletClient, activeAccount: Address) => Promise<string | void>) {
+  async function run(kind: "claim" | "share", ask: string, action: (walletClient: WalletClient, activeAccount: Address) => Promise<string>) {
     if (!wallet.walletClient || !wallet.account || !wallet.provider) {
       wallet.openLogin();
-      setNote({ tone: "error", message: "Connect a wallet to claim or sync holder dividends." });
       return;
     }
     if (lock.current) return;
     lock.current = true;
-    setBusy(true);
-    setNote({ tone: "info", message: label });
+    setBusy(kind);
+    setNote({ tone: "info", message: ask });
     try {
       await assertSelectedChain(wallet.provider, wallet.chainKey);
-      const customMessage = await action(wallet.walletClient, wallet.account);
+      const message = await action(wallet.walletClient, wallet.account);
       // The transaction is done. Figures that can't be read again right now don't change that.
-      await latestRefresh.current().then(setLiveState, () => undefined);
-      setNote({ tone: "success", message: customMessage || "Holder dividends updated." });
+      await latestRefresh.current().then(setRead, () => undefined);
+      setDone((n) => n + 1);
+      setNote({ tone: "success", message });
     } catch (err) {
-      setNote({ tone: "error", message: plainActionError(err, "The holder dividends transaction failed. Try again.") });
+      setNote({ tone: "error", message: plainActionError(err, "The transaction failed. Try again.") });
     } finally {
       lock.current = false;
-      setBusy(false);
+      setBusy("");
     }
   }
 
+  const state = read?.state ?? null;
+  const pool = state?.pool ?? null;
   const showSummary = (message: string) => (detail: string) => setNote({ tone: "info", message, detail });
 
   async function claimNow() {
-    if (!state?.pool) return;
-    const pool = state.pool;
-    await run("Confirm Claim now in your wallet.", async (walletClient, activeAccount) => {
-      await claimWalletDividends({ chainKey: wallet.chainKey, walletClient, account: activeAccount, pool, onConfirm: showSummary("Confirm Claim now in your wallet.") });
+    if (!pool) return;
+    const ask = "Confirm the claim in your wallet.";
+    await run("claim", ask, async (walletClient, activeAccount) => {
+      await claimWalletDividends({ chainKey, walletClient, account: activeAccount, pool, onConfirm: showSummary(ask) });
+      return "Your rewards were sent to your wallet.";
     });
   }
 
-  async function syncFees() {
-    if (!state?.pool) return;
-    const pool = state.pool;
-    await run("Confirm Sync fees in your wallet.", async (walletClient, activeAccount) => {
-      const res = await syncDividendPoolRewards({
-        chainKey: wallet.chainKey,
-        walletClient,
-        account: activeAccount,
-        pool,
-        onConfirm: showSummary("Confirm Sync fees in your wallet."),
-      });
-      return res.message;
+  async function shareOut() {
+    if (!pool) return;
+    const ask = "Confirm the payout in your wallet.";
+    await run("share", ask, async (walletClient, activeAccount) => {
+      return (await syncDividendPoolRewards({ chainKey, walletClient, account: activeAccount, pool, onConfirm: showSummary(ask) })).message;
     });
   }
 
   const reward = rewardMeta(state, token);
-  const round = state.round;
-  const failedAmount = state.failedPayout?.amount ?? 0n;
-  const hasFailedPayout = Boolean(account && failedAmount > 0n && state.failedPayout && state.failedPayout.failedAt > 0n);
-  const failedExpiry = hasFailedPayout && state.failedPayout ? formatFailedPayoutExpiry(state.failedPayout.failedAt) : null;
-  const hasPending = state.pending > 0n || failedAmount > 0n;
-  const uncollectedTotal = round ? round.uncollectedFeeRouter + round.uncollectedLpShare : 0n;
-  const hasRoundShare = Boolean(account && state.roundWeight && state.roundWeight.totalWeight > 0n);
+  const amount = (value: bigint) => formatReward(value, reward.decimals) + " " + reward.symbol;
+  const usd = (value: bigint): string | undefined =>
+    token.quoteUsd > 0 && value > 0n ? aboutUsd(token) + formatUsdVolume(Number(formatUnits(value, reward.decimals)) * token.quoteUsd) : undefined;
+  const round = state?.round ?? null;
+  // Figures of the wallet that was connected before are never shown as this wallet's.
+  const mine = state && account && read?.account === account ? state : null;
+  const failedAmount = mine?.failedPayout?.amount ?? 0n;
+  const failedAt = mine?.failedPayout?.failedAt ?? 0n;
+  const canClaim = Boolean(mine && mine.pending > 0n);
 
   return (
-    <section className={"border-t border-white/[0.08] " + (compact ? "pt-3" : "pt-4")}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-display text-sm font-semibold text-white">Holder Dividends</h3>
-        <HolderDividendsBadge />
-      </div>
-      <p className="mt-1 text-xs leading-relaxed text-mute">
-        Fee sharing is on for {token.symbol}. Holders earn automatically just by holding, with no staking.
-        Rewards are paid in rounds based on how much and how long you hold. The keeper pays dividends
-        automatically every 15 minutes, or you can use Claim now to claim manually instead of waiting. Selling
-        everything before a round closes forfeits that round.
+    <section aria-labelledby="holder-rewards-heading" className="border-t border-white/[0.08] pt-4" data-testid="holder-rewards">
+      <h2 id="holder-rewards-heading" className="font-display text-sm font-semibold text-ink">Holder rewards</h2>
+      <p className="mt-1 text-[13px] leading-relaxed text-mute">
+        Hold {token.symbol} and you earn a share of its trading fees, paid in {reward.symbol}. You don&apos;t need to stake.
       </p>
-      {!state.deployed ? (
-        <p className="mt-3 text-xs text-mute">The dividend pool for this token is not deployed yet.</p>
+      {failed ? (
+        <p className="mt-2 text-[13px] text-sell" role="status">
+          {state ? "The newest numbers could not be loaded. These are from a moment ago." : "The reward numbers could not be loaded. This page tries again by itself."}
+        </p>
+      ) : null}
+      {!state ? (
+        failed ? null : <p className="mt-3 text-[13px] text-mute" role="status">Loading the numbers…</p>
+      ) : !state.enabled || !state.deployed || !round ? (
+        <p className="mt-3 text-[13px] text-mute">The payout contract of this coin was not found.</p>
       ) : (
         <>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-            <Stat label="Fee sharing" value="On" accent />
-            <Stat label="Rounds paid" value={state.roundsPaid !== null ? state.roundsPaid.toString() : "Unavailable"} />
+            <Stat label="Paid to holders so far" value={amount(round.totalClaimed)} note={usd(round.totalClaimed)} large />
             <Stat
-              label="Your balance"
-              value={account ? formatTokens(state.yourBalance) + " " + token.symbol : "Connect wallet"}
+              label="Last payout"
+              value={state.roundsPaid === null ? "Could not be loaded" : state.roundsPaid === 0n ? "None yet" : amount(round.lastRoundAmount)}
+              note={state.roundsPaid && round.lastRoundClosedAt ? formatRelativeTime(Number(round.lastRoundClosedAt)) : undefined}
             />
             <Stat
-              label="Pending dividends"
-              value={account ? formatReward(state.pending, reward.decimals) + " " + reward.symbol : "Connect wallet"}
-              accent={hasPending}
-            />
-            <Stat
-              label="Last round paid"
-              value={round ? formatReward(round.lastRoundAmount, reward.decimals) + " " + reward.symbol : "0 " + reward.symbol}
-            />
-            <Stat
-              label="Paid to holders so far"
-              value={round ? formatReward(round.totalClaimed, reward.decimals) + " " + reward.symbol : "0 " + reward.symbol}
+              label="Waiting for the next payout"
+              value={(round.waitingIncomplete ? "At least " : "") + amount(round.waitingRewards)}
+              note={round.waitingIncomplete ? "Part of it could not be loaded" : usd(round.waitingRewards)}
             />
           </dl>
 
-          {round ? (
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.06] pt-3">
-              <Stat
-                label="Waiting for the next round"
-                value={formatReward(round.waitingRewards, reward.decimals) + " " + reward.symbol}
-                note={
-                  [
-                    uncollectedTotal > 0n
-                      ? "Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected"
-                      : null,
-                    round.minRoundReward > 0n
-                      ? "Min round payout " + formatReward(round.minRoundReward, reward.decimals) + " " + reward.symbol
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || undefined
-                }
-              />
-              <Stat
-                label="Received by the pool"
-                value={formatReward(round.totalReceived, reward.decimals) + " " + reward.symbol}
-              />
-              {state.parkedStream && state.parkedStream.active ? (
-                <Stat
-                  label="Streaming to holders over 24h"
-                  value={
-                    formatReward(
-                      state.parkedStream.remaining + state.parkedStream.pendingNotification,
-                      reward.decimals,
-                    ) +
-                    " " +
-                    reward.symbol
-                  }
-                  note={
-                    [
-                      state.parkedStream.remaining > 0n
-                        ? formatStreamRemaining(state.parkedStream.secondsRemaining) + " left in the current stream"
-                        : null,
-                      state.parkedStream.pendingNotification > 0n
-                        ? formatReward(state.parkedStream.pendingNotification, reward.decimals) +
-                          " " +
-                          reward.symbol +
-                          " starts streaming at the next fee sync"
-                        : null,
-                      "Released parked fees are paid out gradually instead of all at once",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || undefined
-                  }
-                />
-              ) : null}
-              {hasRoundShare && state.roundWeight ? (
-                <Stat
-                  label="Your current round share"
-                  value={formatRoundShare(state.roundWeight.userWeight, state.roundWeight.totalWeight)}
-                />
-              ) : null}
-            </dl>
-          ) : null}
-
-          {hasFailedPayout && failedExpiry ? (
-            <div className="mt-3 border-t border-white/[0.06] pt-3 text-xs">
-              <div className="font-medium text-ink">
-                Undelivered payout: {formatReward(failedAmount, reward.decimals)} {reward.symbol}
-              </div>
-              <p className="mt-0.5 text-mute">
-                An automatic wallet push could not be delivered. {failedExpiry.text} Use Claim now below to pull it directly.
-              </p>
-            </div>
-          ) : null}
-
-          {account && state.excluded ? (
-            <p className="mt-3 text-xs text-mute">
-              This wallet is excluded from dividends (the token pool, protocol contracts and burn addresses do not earn).
+          <div className="mt-4 border-t border-white/[0.06] pt-3">
+            {!account ? (
+              <>
+                <p className="text-[13px] text-mute">Connect your wallet to see what you have earned.</p>
+                <button type="button" className={ghostButton + " mt-3 w-full"} onClick={() => wallet.openLogin()}>
+                  Connect wallet
+                </button>
+              </>
+            ) : (
+              <>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                  <Stat label="You can claim" value={mine ? amount(mine.pending) : "Loading…"} note={mine ? usd(mine.pending) : undefined} large />
+                  <Stat label="Already sent to you" value={received === undefined ? "Loading…" : received === null ? "Could not be loaded" : amount(received)} note={received ? usd(received) : undefined} />
+                </dl>
+                {failedAmount > 0n && failedAt > 0n ? (
+                  <p className="mt-3 text-[13px] leading-relaxed text-ink">
+                    {amount(failedAmount)} could not be sent to your wallet. {formatFailedPayoutExpiry(failedAt).text}
+                  </p>
+                ) : null}
+                {mine?.excluded ? <p className="mt-3 text-[13px] text-mute">This address does not earn. Pools, OKPad contracts and burn addresses are left out.</p> : null}
+                <button
+                  type="button"
+                  data-testid="rewards-claim"
+                  className={(canClaim ? primaryButton : ghostButton) + " mt-3 w-full"}
+                  disabled={busy !== "" || !canClaim}
+                  aria-busy={busy === "claim"}
+                  onClick={() => void claimNow()}
+                >
+                  {busy === "claim" ? "Claiming…" : canClaim ? "Claim" : "Nothing to claim yet"}
+                </button>
+              </>
+            )}
+            <ActionFeedback note={note} testId="dividends-feedback" />
+            <p className="mt-2 text-xs leading-relaxed text-mute">
+              Payouts also reach your wallet automatically, usually within about an hour once enough fees are waiting. Very small amounts wait and add up.
             </p>
-          ) : null}
+          </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
-              disabled={busy || (Boolean(account) && !hasPending)}
-              onClick={claimNow}
-            >
-              Claim now
-            </button>
-            <button
-              type="button"
-              className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
-              disabled={busy}
-              onClick={syncFees}
-            >
-              Sync fees
-            </button>
-          </div>
-          <ActionFeedback note={note} testId="dividends-feedback" />
-          <div className="mt-2">
-            <span className="text-[11px] leading-relaxed text-mute">
-              The keeper pays dividends automatically every 15 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool.
-            </span>
-          </div>
+          <details className="mt-3 text-[13px] leading-relaxed text-mute">
+            <summary className="cursor-pointer text-ink">How payouts work</summary>
+            <ul className="mt-2 grid gap-1.5">
+              <li>Your part depends on how many tokens you hold and for how long.</li>
+              <li>If you sell all your tokens before a payout, you lose your part of that payout.</li>
+              {round.minRoundReward > 0n ? <li>A payout needs at least {amount(round.minRoundReward)}, and there are at least 5 minutes between payouts.</li> : null}
+              {state.parkedStream?.active ? (
+                <li>
+                  {amount(state.parkedStream.remaining + state.parkedStream.pendingNotification)} from older fees is added little by little
+                  {state.parkedStream.secondsRemaining > 0n ? ` over the next ${formatStreamRemaining(state.parkedStream.secondsRemaining)}` : " over 24 hours"}.
+                </li>
+              ) : null}
+              {mine && mine.eligibleBalance > 0n ? (
+                <li>
+                  You hold {formatTokens(mine.eligibleBalance)} {token.symbol}
+                  {mine.roundWeight && mine.roundWeight.totalWeight > 0n ? `. Your part of the next payout is ${formatRoundShare(mine.roundWeight.userWeight, mine.roundWeight.totalWeight)} right now.` : "."}
+                </li>
+              ) : null}
+            </ul>
+            {account && round.waitingRewards > 0n ? (
+              <>
+                <p className="mt-2">Anyone can start the next payout without waiting for OKPad. You pay the network gas.</p>
+                <button type="button" className={ghostButton + " mt-2"} disabled={busy !== ""} aria-busy={busy === "share"} onClick={() => void shareOut()}>
+                  {busy === "share" ? "Working…" : "Start the payout"}
+                </button>
+              </>
+            ) : null}
+          </details>
         </>
       )}
     </section>
   );
 }
 
-function Stat({
-  label,
-  value,
-  note,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  note?: string;
-  accent?: boolean;
-}) {
+function Stat({ label, value, note, large = false }: { label: string; value: string; note?: string; large?: boolean }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-[11px] text-mute">{label}</dt>
-      <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-chrome" : "text-ink")}>{value}</dd>
-      {note ? <p className="mt-0.5 text-[11px] text-mute">{note}</p> : null}
+    <div className={"min-w-0" + (large ? " col-span-2" : "")}>
+      <dt className="text-[13px] text-mute">{label}</dt>
+      <dd className={"tabular mt-0.5 break-words font-semibold text-ink " + (large ? "text-xl" : "text-sm")}>{value}</dd>
+      {note ? <dd className="tabular mt-0.5 text-xs text-mute">{note}</dd> : null}
     </div>
   );
 }

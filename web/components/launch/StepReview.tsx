@@ -138,7 +138,7 @@ export function StepReview({
         <dl className="mt-1">
           <Row label="Creator fees">
             {form.feeTarget === "holders" ? (
-              "Token holders"
+              "Shared with everyone who holds the coin"
             ) : form.feeTarget === "other" ? (
               <span className="font-mono text-[13px]">{form.feeRecipient}</span>
             ) : account ? (

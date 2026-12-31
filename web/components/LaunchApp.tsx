@@ -756,7 +756,7 @@ function LaunchView({
       let recipient = feeRecipient.trim() ? assertAddress(feeRecipient.trim(), "Fee recipient") : "0x0000000000000000000000000000000000000000";
       if (holderDividends) {
         if (!holderDividendFactoryReady()) {
-          throw new Error("Holder dividends are not available on this network yet. Turn off holder dividends to launch.");
+          throw new Error("Paying holders is not available on this network yet. Choose another wallet for the creator fees to launch.");
         }
         recipient = HOLDER_DIVIDEND_FACTORY_ADDRESS as `0x${string}`;
       }

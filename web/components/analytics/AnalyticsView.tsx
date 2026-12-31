@@ -122,6 +122,12 @@ function Filled({ data }: { data: MetricsResponse }) {
           note={day(sumUsd(last24h.creatorUsd, last24h.holderUsd))}
         />
       </dl>
+      {data.paidToHolders && data.paidToHolders.usd > 0 ? (
+        <p className="mt-6 text-sm text-ink" data-testid="paid-to-holders">
+          Paid to holders: <span className="tabular font-semibold">{formatUsdMetric(data.paidToHolders.usd, true)}</span>
+          {data.paidToHolders.complete ? null : <span className="text-mute"> or more. Part of it could not be loaded.</span>}
+        </p>
+      ) : null}
       <DailyChart daily={data.daily} updatedAt={data.updatedAt} />
       <FeeShares totals={totals} split={data.split} />
       <AssetBreakdown assets={data.byAsset} />

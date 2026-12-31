@@ -17,6 +17,7 @@ import {
   contractsReady,
   isHiddenExploreToken,
 } from "../config.ts";
+import { payoutPoolOf } from "../holderPools.ts";
 import { readQuoteUsdPrices } from "../prices.ts";
 import { QUOTE_ASSETS, quoteByAddress } from "../quotes.ts";
 import { ALL_SUITES, CURRENT_SUITE, suiteContractsLabel, type ProtocolSuite } from "../suites.ts";
@@ -357,7 +358,7 @@ export async function readOnChainProtocolState(
 
   const tokens: TokenMetricsInfo[] = rawInfos.map(({ address, info }) => {
     const quote = (info.quote && info.quote.toLowerCase() !== ZERO_ADDRESS ? info.quote : wokb) as Address;
-    const divPool = poolByToken.get(address.toLowerCase()) ?? null;
+    const divPool = poolByToken.get(address.toLowerCase()) ?? payoutPoolOf({ address, feeRecipient: info.feeRecipient, factory: suite.factory });
     return {
       address,
       creator: info.creator,
@@ -448,6 +449,7 @@ export async function readOnChainProtocolState(
       totalReceived: totalReceived ?? 0n,
       totalClaimed: totalClaimed ?? 0n,
       roundCount,
+      ...(totalReceived === null || totalClaimed === null ? { unread: true } : {}),
     });
   }
 
@@ -650,6 +652,7 @@ function ingestRawLogs(
             launchToken: divToken.address,
             rewardAsset: decoded.args.rewardAsset,
             kind: "claimed",
+            user: decoded.args.user,
             amount: decoded.args.amount,
             blockNumber,
             timestamp,
@@ -909,6 +912,7 @@ export async function buildLiveMetrics(
         launches: 0,
         trades: 0,
       },
+      paidToHolders: { usd: 0, complete: true },
       daily: [],
       byAsset: [],
       buyback: {
@@ -1029,4 +1033,23 @@ export async function getMetrics(chainKey: ChainKey = "mainnet"): Promise<Metric
 
   // Old figures are better than an error page while the chain cannot be read.
   return cached ? pending.catch(() => cached.value) : pending;
+}
+
+/**
+ * What one coin has sent to one wallet since launch, added up from the payout events, or null when that can't be known:
+ * the scan is not finished, or a stored payout doesn't name its receiver.
+ */
+export async function readPaidToWallet(chainKey: ChainKey, token: Address, wallet: Address): Promise<bigint | null> {
+  await getMetrics(chainKey);
+  let paid = 0n;
+  for (const suite of ALL_SUITES) {
+    const cache = eventCacheByScope.get(metricsScopeKey(chainKey, suite));
+    if (!cache?.completeHistory) return null;
+    for (const event of cache.dividendEvents.values()) {
+      if (event.kind !== "claimed" || event.launchToken.toLowerCase() !== token.toLowerCase()) continue;
+      if (!event.user) return null;
+      if (event.user.toLowerCase() === wallet.toLowerCase()) paid += event.amount;
+    }
+  }
+  return paid;
 }

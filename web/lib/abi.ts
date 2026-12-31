@@ -388,6 +388,8 @@ export const swapRouterAbi = [
 ] as const;
 
 export const holderDividendFactoryAbi = [
+  { type: "function", name: "poolCount", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "poolAt", stateMutability: "view", inputs: [{ name: "index", type: "uint256" }], outputs: [{ type: "address" }] },
   {
     type: "function",
     name: "poolOf",

@@ -12,7 +12,7 @@ import type { LaunchFormState } from "./useLaunchForm";
 const TARGETS: { id: FeeTarget; title: string; text: string }[] = [
   { id: "self", title: "My wallet", text: "Fees build up for the wallet you launch with. Claim them on the Earn tab." },
   { id: "other", title: "Another wallet", text: "A team, treasury or friend earns and claims them instead." },
-  { id: "holders", title: "Token holders", text: "Everyone holding the token gets paid automatically, in rounds. No staking." },
+  { id: "holders", title: "Token holders", text: "The fees go to everyone who holds the coin instead of to you. Each holder is paid automatically." },
 ];
 
 export function StepFees({
@@ -35,7 +35,7 @@ export function StepFees({
 
   return (
     <div className="grid gap-7">
-      <ChoiceGroup legend="Who earns the creator fees?" hint="Every trade pays a 1% pool fee, and the creator side gets 70% of it. You can't change who earns it after launch.">
+      <ChoiceGroup legend="Who earns the creator fees?" hint="Every trade pays a fee, and part of it is for the creator. Choose who gets that part. You can't change it after launch.">
         <div className="grid gap-2">
           {targets.map((item) => (
             <label key={item.id} className={tileClass(form.feeTarget === item.id) + " px-3.5 py-3"}>

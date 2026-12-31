@@ -3,13 +3,14 @@ import { decodeFunctionResult, encodeFunctionData, type Abi, type Address, type 
 import { erc20Abi, holderDividendFactoryAbi, holderDividendPoolAbi, lpLockerAbi, nonfungiblePositionManagerAbi } from "./abi";
 import { viemChainFor, type ChainKey } from "./chains";
 import { NONFUNGIBLE_POSITION_MANAGER_ADDRESS, ZERO_ADDRESS } from "./config";
-import { creatorShareOf, dividendPoolFor } from "./earnings";
+import { creatorShareOf } from "./earnings";
 import { bufferedContractGas } from "./gasBuffer";
+import { payoutPoolOf } from "./holderPools";
 import { preflightContract } from "./preflight";
 import { quoteByAddress } from "./quotes";
 import { waitForSuccessfulReceipt } from "./receipts";
-import { getPublicClient, mapWithConcurrency, multicall, type TokenRow } from "./rpc";
-import { findSuite } from "./suites";
+import { getPublicClient, mapWithConcurrency, multicall, readLaunchedToken, type TokenRow } from "./rpc";
+import { ALL_SUITES, findSuite } from "./suites";
 import { guarded } from "./txGuard";
 
 const MAX_UINT128 = (1n << 128n) - 1n;
@@ -87,24 +88,52 @@ export type DividendRead = {
   failed: boolean;
 };
 
-/** Whether each token's fees go to its holders, by lower-case address. Tokens that could not be read are left out. */
-export async function readPayingTokens(chainKey: ChainKey, tokens: readonly TokenRow[]): Promise<Map<string, boolean>> {
-  const found = await readAll(
-    chainKey,
-    tokens.map((t) => ({ target: findSuite(t.factory)?.dividendFactory || ZERO_ADDRESS, abi: holderDividendFactoryAbi as Abi, functionName: "poolOf", args: [t.address] })),
-  );
-  return new Map(tokens.flatMap((t, i) => (typeof found[i] === "string" ? [[t.address.toLowerCase(), dividendPoolFor(t, found[i] as string) !== null] as const] : [])));
+type Payer = { token: TokenRow; pool: Address };
+
+/** Most payout pools read past the ones in the token list. More than this and the answer says it is incomplete. */
+const MAX_EXTRA_POOLS = 5_000;
+
+/**
+ * Coins that pay holders but are not in the token list, which can be shortened or leave coins out. Each factory counts
+ * its own payout pools, so this costs one read per set of contracts while nothing is missing. Only coins that owe this
+ * wallet something are returned.
+ */
+async function readUnlistedPayers(chainKey: ChainKey, listed: readonly Payer[], account: Address): Promise<{ payers: Payer[]; failed: boolean }> {
+  const factories = ALL_SUITES.map((suite) => suite.dividendFactory);
+  const counts = await readAll(chainKey, factories.map((target) => ({ target, abi: holderDividendFactoryAbi as Abi, functionName: "poolCount" })));
+  const have = new Set(listed.map((row) => row.pool.toLowerCase()));
+  let failed = false;
+  const at: Call[] = [];
+  factories.forEach((target, i) => {
+    const count = counts[i];
+    if (typeof count !== "bigint") {
+      failed = true;
+      return;
+    }
+    const here = listed.filter((row) => findSuite(row.token.factory)?.dividendFactory.toLowerCase() === target.toLowerCase()).length;
+    if (count <= BigInt(here)) return;
+    if (count > BigInt(MAX_EXTRA_POOLS)) failed = true;
+    for (let n = count - 1n; n >= 0n && count - n <= BigInt(MAX_EXTRA_POOLS); n -= 1n) at.push({ target, abi: holderDividendFactoryAbi as Abi, functionName: "poolAt", args: [n] });
+  });
+  const found = await readAll(chainKey, at);
+  if (found.some((pool) => typeof pool !== "string")) failed = true;
+  const pools = (found.filter((pool) => typeof pool === "string") as Address[]).filter((pool) => !have.has(pool.toLowerCase()));
+  const owed = await readAll(chainKey, pools.map((target) => ({ target, abi: holderDividendPoolAbi as Abi, functionName: "pendingRewards", args: [account] })));
+  if (owed.some((amount) => typeof amount !== "bigint")) failed = true;
+  const owing = pools.filter((_, i) => typeof owed[i] === "bigint" && (owed[i] as bigint) > 0n);
+  const coins = await readAll(chainKey, owing.map((target) => ({ target, abi: holderDividendPoolAbi as Abi, functionName: "launchToken" })));
+  const rows = await mapWithConcurrency(coins, 4, async (coin) => (typeof coin === "string" ? readLaunchedToken(chainKey, coin as Address).catch(() => null) : null));
+  const payers = rows.flatMap((token, i) => (token ? [{ token, pool: owing[i]! }] : []));
+  return { payers, failed: failed || payers.length < owing.length };
 }
 
 export async function readWalletDividends(chainKey: ChainKey, tokens: readonly TokenRow[], account: Address): Promise<DividendRead> {
-  const factories = tokens.map((t) => findSuite(t.factory)?.dividendFactory || ZERO_ADDRESS);
-  const found = await readAll(chainKey, [
-    ...tokens.map((t, i) => ({ target: factories[i], abi: holderDividendFactoryAbi as Abi, functionName: "poolOf", args: [t.address] })),
-  ]);
-  const pools = tokens.flatMap((token, i) => {
-    const pool = dividendPoolFor(token, found[i] as string | null);
+  const listed = tokens.flatMap((token): Payer[] => {
+    const pool = payoutPoolOf(token);
     return pool ? [{ token, pool }] : [];
   });
+  const extra = await readUnlistedPayers(chainKey, listed, account).catch(() => ({ payers: [] as Payer[], failed: true }));
+  const pools = [...listed, ...extra.payers];
   const FIELDS = 3;
   const values = await readAll(
     chainKey,
@@ -114,7 +143,7 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
       { target: token.address, abi: erc20Abi as Abi, functionName: "balanceOf", args: [account] },
     ]),
   );
-  let failed = false;
+  let failed = extra.failed;
   const rows: DividendRow[] = [];
   pools.forEach(({ token, pool }, i) => {
     const [amount, asset, balance] = values.slice(i * FIELDS, i * FIELDS + FIELDS);
@@ -138,7 +167,7 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
   return { rows, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
 }
 
-/** Sends a holder's own dividends to their wallet. Same checks as Claim now on the token page. */
+/** Sends a holder's own dividends to their wallet. Used by the Earn page, the profile and the token page. */
 export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClient: WalletClient; account: Address; pool: Address; onConfirm?: (summary: string) => void }): Promise<void> {
   const client = getPublicClient(ctx.chainKey);
   const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
