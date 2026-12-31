@@ -1,0 +1,1 @@
+Task: fix scripts/live-smoke so it reads token metadata through the factory and accepts a pre-mined salt. Remove this file when done.
