@@ -5,6 +5,10 @@
 
 export const TOKEN_IMAGE_PREFIX = "token-images/";
 export const TOKEN_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+/** Short burst only. Shared across server instances when KV is connected. */
+export const TOKEN_IMAGE_BURST_NAME = "token-image-uploads";
+export const TOKEN_IMAGE_BURST_LIMIT = 20;
+export const TOKEN_IMAGE_BURST_WINDOW_MS = 60_000;
 export const TOKEN_IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
 export const TOKEN_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 export const TOKEN_IMAGE_PATH = /^token-images\/[a-f0-9]{64}\.(png|jpg|webp|gif)$/;
