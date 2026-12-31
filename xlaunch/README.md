@@ -16,7 +16,7 @@ V1.6 sets `feeRecipient` at launch and cannot change it later. `FeeRouter.claimC
 4. The claim API saves that link. It reports success only after the save. If storage is missing, it returns an error and no wallet is linked.
 5. After the link is saved, the launcher wallet claims the fees and sends them to the linked wallet.
 
-Before enabling launches, implement durable claim storage, define the payout destination and reconciliation flow, and test that a successful link is persisted and can be recovered after restart. The source post and payout destination are separate fields.
+Paid launches stay off while `CLAIM_STORAGE_READY` is false. Before enabling launches, keep durable claim storage connected, define the payout destination and reconciliation flow, and test that a successful link is persisted and can be recovered after restart. The source post and payout destination are separate fields.
 
 ## Abuse cases and defenses
 
