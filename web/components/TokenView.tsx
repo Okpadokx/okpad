@@ -22,6 +22,7 @@ import { TokenTrades } from "@/components/token/TokenTrades";
 import { TopHolders } from "@/components/token/TopHolders";
 import { TradeFlowBar } from "@/components/token/TradeFlowBar";
 import { TokenCopycatWarning } from "@/components/CopycatWarning";
+import { COIN_BURNER_ENABLED } from "@/lib/coinBurner";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
@@ -37,6 +38,7 @@ import { flowTradeFromSwap, seenIn24h, type FlowTrade } from "@/lib/tradeFlow";
 // These carry the code that talks to wallets and contracts, so they load beside the page, not before it.
 const TradePanel = dynamic(() => import("@/components/token/TradePanel").then((m) => m.TradePanel), { loading: () => <TradePanelSpace /> });
 const HolderDividendsPanel = dynamic(() => import("@/components/HolderDividendsPanel").then((m) => m.HolderDividendsPanel));
+const CoinBurnerPanel = dynamic(() => import("@/components/CoinBurnerPanel").then((m) => m.CoinBurnerPanel));
 
 /** Holds the panel's place, so nothing below it moves when it arrives. */
 function TradePanelSpace() {
@@ -370,6 +372,7 @@ export function TokenView({
                     ) : null}
                   </div>
                 ) : null}
+                {COIN_BURNER_ENABLED ? <CoinBurnerPanel token={token} /> : null}
               </div>
               <div className="grid min-w-0 gap-7 lg:col-start-1 lg:row-start-1">
                 <TokenFigures

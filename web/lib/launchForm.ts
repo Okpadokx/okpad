@@ -1,9 +1,10 @@
+import { COIN_BURNER_ENABLED } from "./coinBurner.ts";
 import { parseOkb, parseQuoteUnits } from "./format.ts";
 import { LAUNCH_FIELD_ORDER, type LaunchField, type LaunchFieldErrors, type LaunchFormInput } from "./formErrors.ts";
 import { QUOTE_ASSETS, type QuoteAsset } from "./quotes.ts";
 
 /** Everything the launch form collects, as typed. Kept in one object so steps and the saved draft share it. */
-export type FeeTarget = "self" | "other" | "holders";
+export type FeeTarget = "self" | "other" | "holders" | "burn";
 
 export type LaunchForm = {
   name: string;
@@ -160,6 +161,7 @@ function text(value: unknown, max: number): string {
 export function reviveLaunchForm(raw: unknown): LaunchForm {
   const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const quote = QUOTE_ASSETS.find((item) => item.id === row.quoteId) ?? QUOTE_ASSETS[0]!;
+  const target = row.feeTarget;
   return {
     name: text(row.name, 64),
     symbol: text(row.symbol, 32),
@@ -168,7 +170,7 @@ export function reviveLaunchForm(raw: unknown): LaunchForm {
     quoteId: quote.id,
     preset: quote.presets.some((item) => item.id === row.preset) ? (row.preset as number) : 0,
     devBuy: text(row.devBuy, 40),
-    feeTarget: row.feeTarget === "other" || row.feeTarget === "holders" ? row.feeTarget : "self",
+    feeTarget: target === "other" || target === "holders" || (target === "burn" && COIN_BURNER_ENABLED) ? target : "self",
     feeRecipient: text(row.feeRecipient, 64),
     taxBps: [0, 100, 200, 300, 400, 500].includes(row.taxBps as number) ? (row.taxBps as number) : 0,
     twitter: text(row.twitter, 300),

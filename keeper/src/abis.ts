@@ -62,6 +62,18 @@ export const feeRouterAbi = parseAbi([
   "error NoRoute()",
 ]);
 
+export const coinBurnerFactoryAbi = parseAbi([
+  "function burnerFor(address coin) view returns (address)",
+  "function usesBurner(address coin) view returns (bool)",
+  "function burn(address coin) returns (uint256 spent, uint256 burned)",
+  "error NotABurnerCoin()",
+  "error TooSoon()",
+  "error NothingToBurn()",
+  "error NoPriceHistory()",
+  "error PriceTooHigh()",
+  "error NothingBought()",
+]);
+
 export const v3PoolOracleAbi = parseAbi([
   "function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint8 feeProtocol, bool unlocked)",
 ]);

@@ -10,6 +10,7 @@
  *  5. error-isolated standard-token LP fee collection when worthwhile
  *  6. error-isolated permissionless treasury fee sweep (native OKB + all allowed quotes)
  *  7. error-isolated auto-buyback phase (convertQuoteToBuyback + pokeBuyback; no-op until mainToken locked)
+ *  8. error-isolated buy back and burn of coins with their own creator fees (only with a CoinBurnerFactory)
  *
  * Pending transactions halt further sends for the rest of the run (no nonce collision) and are NOT failures.
  */
@@ -17,6 +18,7 @@ import { formatEther, getAddress, type Address } from "viem";
 import { factoryAbi, feeRouterAbi, lpLockerAbi, TRANSFER_TOPIC, v3PoolOracleAbi } from "./abis.js";
 import type { DividendAdapter, PlannedCall, RewardAsset } from "./adapters.js";
 import { encodeCall, readContract } from "./chain.js";
+import { burnCoinFees } from "./coinBurner.js";
 import { collectCall } from "./collect.js";
 import { WOKB, type KeeperConfig } from "./config.js";
 import { enumerateDividendTokens, listLaunchTokens, mapLimit, type DividendToken } from "./enumerate.js";
@@ -105,6 +107,8 @@ export interface RunReport {
   standardCollectionOutcomes: TxOutcome[];
   treasuryOutcomes: TxOutcome[];
   buybackOutcomes: TxOutcome[];
+  /** Coins bought back and burned with their own creator fees. */
+  coinBurnOutcomes: TxOutcome[];
   /** Pool observation-cardinality growth transactions (review item 3). */
   oracleOutcomes: TxOutcome[];
   /** Parked pendingTokenFees clearing transactions (review item 3). */
@@ -171,6 +175,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   const deferred: RunReport["deferred"] = [];
   const standardCollectionOutcomes: TxOutcome[] = [];
   const treasuryOutcomes: TxOutcome[] = [];
+  const coinBurnOutcomes: TxOutcome[] = [];
   const buybackOutcomes: TxOutcome[] = [];
   const oracleOutcomes: TxOutcome[] = [];
   const parkedFeeOutcomes: TxOutcome[] = [];
@@ -198,6 +203,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     tokens: [],
     standardCollectionOutcomes,
     treasuryOutcomes,
+    coinBurnOutcomes,
     buybackOutcomes,
     oracleOutcomes,
     parkedFeeOutcomes,
@@ -654,6 +660,25 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         });
       } catch (error) {
         const msg = `buyback phase failed: ${errMsg(error)}`;
+        warnings.push(msg);
+        log(msg);
+      }
+    }
+
+    // Phase G: Buy back and burn coins with their own creator fees (isolated)
+    if (config.coinBurnerFactory) {
+      try {
+        await burnCoinFees({
+          rpc,
+          config,
+          burners: config.coinBurnerFactory,
+          block: postCollectBlock,
+          worthwhile: (quote) => resolveThresholdFor(rpc, postCollectBlock, thresholds, livePriceCache, quote, "holderPayout", config),
+          runCall: (call) => runCall(call, coinBurnOutcomes),
+          log,
+        });
+      } catch (error) {
+        const msg = `coin burn phase failed: ${errMsg(error)}`;
         warnings.push(msg);
         log(msg);
       }
