@@ -24,6 +24,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          git config user.name 'CI verification'
+          git config user.email 'ci@example.invalid'
           failed=0
           for sha in 331cffbbc44cad47da966b606fc51c1fe6ae5885 371543a9c3b7d92c96cce87c83fa5f19beec9f46 c77ed2638bd77360c15dd11e15aacf139dd9641c 9d7254eca5bc1d3e0374dcf4eaa2b9054fd05280; do
             git cat-file -e "$sha^{commit}"
@@ -34,7 +36,7 @@ jobs:
             else
               echo "Conflicts while combining $sha"
               git diff --name-only --diff-filter=U
-              git merge --abort
+              if git rev-parse -q --verify MERGE_HEAD >/dev/null; then git merge --abort; fi
               failed=1
             fi
           done
