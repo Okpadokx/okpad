@@ -33,6 +33,8 @@ type TokenMeta = {
   volume24hUsd: number;
   txns24h: { buys: number; sells: number };
   brandWarning?: { label: string } | null;
+  address?: string;
+  metadataURI?: string;
 };
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -64,6 +66,8 @@ async function loadTokenMeta(address: string): Promise<TokenMeta | null> {
     volume24hUsd: Number(token.volume24hUsd),
     txns24h: token.txns24h,
     brandWarning: token.brandWarning,
+    address: token.address,
+    metadataURI: token.metadataURI,
   };
 }
 

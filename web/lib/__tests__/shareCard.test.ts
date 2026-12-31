@@ -31,6 +31,8 @@ const token = (over: Partial<TokenShareSource> = {}): TokenShareSource => ({
   volumeOkb: 10n ** 18n,
   volume24hUsd: 120,
   txns24h: { buys: 4, sells: 2 },
+  address: "0x1111111111111111111111111111111111111111",
+  metadataURI: "{}",
   ...over,
 });
 
@@ -80,6 +82,24 @@ test("a generated token card keeps the unofficial-token brand warning", () => {
   const route = read("app/api/og/token/[address]/route.tsx");
   assert.match(route, /warning\.label/);
   assert.match(route, /drawTokenShareCard/);
+});
+
+test("a token that should warn cannot get a share card without the warning", () => {
+  const flagged = token({
+    name: "Moon Cat",
+    symbol: "MCAT",
+    metadataURI: JSON.stringify({ telegram: "https://t.me/okpadfamily" }),
+  });
+  assert.equal(tokenShareCopy(flagged).warning, "Not an official OKPad token");
+  assert.equal(tokenShareCopy({ ...flagged, brandWarning: { label: "" } }).warning, "Not an official OKPad token");
+  assert.equal(tokenShareCopy({ ...flagged, brandWarning: { label: "   " } }).warning, "Not an official OKPad token");
+  assert.equal(tokenShareCopy({ ...flagged, brandWarning: null }).warning, "Not an official OKPad token");
+  assert.match(tokenShareCopy(flagged).description, /Not an official OKPad token/);
+  assert.equal(tokenShareCopy(token()).warning, "");
+  assert.throws(() => tokenShareCopy(token({ name: "Moon Cat", symbol: "MCAT", metadataURI: undefined })));
+  const draw = read("lib/shareCardDraw.tsx");
+  assert.match(draw, /tokenShareCopy/);
+  assert.match(read("lib/shareCard.ts"), /okpadBrandWarning/);
 });
 
 test("a missing token or missing price falls back without inventing a market", () => {

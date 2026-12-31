@@ -1,5 +1,7 @@
+import { okpadBrandWarning } from "./brandWarning.ts";
 import { APP_DOMAIN, APP_NAME, APP_SITE_URL, APP_X_HANDLE } from "./config.ts";
 import { formatQuote, formatUsdCompact, tokenPriceText } from "./format.ts";
+import { isOfficialToken } from "./impersonation.ts";
 import { cleanDisplayText } from "./tokenText.ts";
 
 export const OG_WIDTH = 1200;
@@ -28,6 +30,8 @@ export type TokenShareSource = {
   txns24h: { buys: number; sells: number };
   /** Set when the token uses the OKPad name or links but is not the official token. */
   brandWarning?: { label: string } | null;
+  address?: string;
+  metadataURI?: string;
 };
 
 export type TokenShareCopy = {
@@ -82,6 +86,23 @@ function priceText(token: TokenShareSource): string {
   return /e[+-]?\d/iu.test(text) ? "No price yet" : text;
 }
 
+/** Use the snapshot label when it is present. Otherwise recompute it, or refuse the card. */
+export function tokenShareWarning(token: TokenShareSource, address = ""): string {
+  const supplied = token.brandWarning?.label?.trim() || "";
+  if (supplied) return supplied;
+  if (typeof token.metadataURI !== "string") {
+    throw new Error("Share card brand warning could not be checked");
+  }
+  const own = token.address || address;
+  if (isOfficialToken(own)) return "";
+  return okpadBrandWarning({
+    address: own,
+    name: token.name,
+    symbol: token.symbol,
+    metadataURI: token.metadataURI,
+  })?.label ?? "";
+}
+
 export function tokenShareCopy(token: TokenShareSource | null, address = ""): TokenShareCopy {
   if (!token) {
     const label = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : "Token";
@@ -102,7 +123,7 @@ export function tokenShareCopy(token: TokenShareSource | null, address = ""): To
   const marketCap = marketCapText(token);
   const traded = tokenHasTrades(token);
   const note = traded ? "" : "No trades yet";
-  const warning = token.brandWarning?.label?.trim() || "";
+  const warning = tokenShareWarning(token, address);
   const symbol = `$${ticker}`;
   const title = `${name} (${symbol}) · Trade on ${APP_NAME}`;
   const parts: string[] = [];
