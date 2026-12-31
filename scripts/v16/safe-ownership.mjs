@@ -135,12 +135,17 @@ function padAddr(addr) {
 }
 
 function decodeAddress(data) {
-  if (!data || data === "0x") throw new Error("empty eth_call result");
+  // ABI-encoded addresses occupy one 32-byte word, with zero high bytes.
+  if (typeof data !== "string" || !/^0x0{24}[0-9a-fA-F]{40}$/.test(data)) {
+    throw new Error("invalid address eth_call result");
+  }
   return checksum("0x" + data.slice(-40));
 }
 
 function decodeUint(data) {
-  if (!data || data === "0x") throw new Error("empty eth_call result");
+  if (typeof data !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(data)) {
+    throw new Error("invalid uint eth_call result");
+  }
   return BigInt(data);
 }
 
@@ -153,11 +158,8 @@ export async function readOwner(rpc, address) {
 }
 
 export async function readPendingOwner(rpc, address) {
-  try {
-    return decodeAddress(await ethCall(rpc, address, SELECTOR.pendingOwner));
-  } catch {
-    return null;
-  }
+  // A failed read on a known two-step contract must stop the rehearsal.
+  return decodeAddress(await ethCall(rpc, address, SELECTOR.pendingOwner));
 }
 
 export async function readThreshold(rpc, safe) {
@@ -206,12 +208,21 @@ export function acceptData() {
   return SELECTOR.acceptOwnership;
 }
 
+/** V1.5 uses one-step ownership except for HolderDividendFactory. V1.6 uses two steps. */
+export function isTwoStepTarget(target) {
+  if (!OWNABLE.includes(target.name) || !["1.5", "1.6"].includes(target.version)) {
+    throw new Error("unknown ownership target");
+  }
+  return target.version === "1.6" || target.name === "HolderDividendFactory";
+}
+
 export async function inspectAll(rpc, targets) {
   const rows = [];
   for (const t of targets) {
+    const twoStep = isTwoStepTarget(t);
     const owner = await readOwner(rpc, t.address);
-    const pending = await readPendingOwner(rpc, t.address);
-    rows.push({ ...t, owner, pending, twoStep: pending !== null });
+    const pending = twoStep ? await readPendingOwner(rpc, t.address) : null;
+    rows.push({ ...t, owner, pending, twoStep });
   }
   return rows;
 }
