@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseMetricsResponse } from "../../components/analytics/types.ts";
 import {
   computeDailyRevenue,
@@ -149,6 +150,14 @@ test("formatters render USD, token amounts, bps, dates, timestamps, and hashes c
   assert.equal(shortenHash("0x1234567890abcdef1234567890abcdef12345678"), "0x1234…5678");
   assert.notEqual(formatTimestamp("2026-12-29T18:00:00.000Z"), "—");
   assert.notEqual(formatTimestamp(1767031200), "—");
+});
+
+test("the daily analytics table does not force a 420px minimum width", () => {
+  const src = readFileSync(new URL("../../components/analytics/DailyChart.tsx", import.meta.url), "utf8");
+  const table = src.slice(src.indexOf("Show as a table"));
+  assert.match(table, /<table className="w-full[^"]*"/);
+  assert.equal(table.includes("min-w-[420px]"), false);
+  assert.equal(/min-w-\[\d+px\]/.test(table), false);
 });
 
 test("sortAssetsByFees orders by USD fees descending with null USD last", () => {
