@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAddress, isAddress, type Address } from "viem";
 import { readCoinFacts } from "@/lib/coinWarningReads";
 import { buildCoinWarnings, okpadLaunchNote } from "@/lib/coinWarnings";
+import { coinWarningsEnabled } from "@/lib/coinWarningsFlag";
 import { CHAINS } from "@/lib/chains";
 import { getPublicClient } from "@/lib/rpc";
 
@@ -10,6 +11,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 export async function GET(request: NextRequest, context: { params: Promise<{ address: string }> }) {
+  if (!coinWarningsEnabled()) {
+    return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
   const { address } = await context.params;
   if (!isAddress(address)) {
     return NextResponse.json({ error: "Token not found" }, { status: 404 });
