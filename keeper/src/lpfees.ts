@@ -9,7 +9,7 @@
  * (an estimate; the locker swaps them under its TWAP floor). Parked token-side
  * fees (pendingTokenFees) are included.
  */
-import { parseAbi, type Address } from "viem";
+import { parseAbi, type Address, type ContractFunctionReturnType } from "viem";
 import { readContract } from "./chain.js";
 import { lpLockerAbi } from "./abis.js";
 import type { RpcClient } from "./rpc.js";
@@ -29,6 +29,10 @@ export const v3PoolAbi = parseAbi([
 const Q128 = 1n << 128n;
 const U256 = 1n << 256n;
 const sub = (a: bigint, b: bigint) => (a - b + U256) % U256;
+
+type Position = ContractFunctionReturnType<typeof positionManagerAbi, "view", "positions">;
+type Slot0 = ContractFunctionReturnType<typeof v3PoolAbi, "view", "slot0">;
+type Tick = ContractFunctionReturnType<typeof v3PoolAbi, "view", "ticks">;
 
 export interface LpFeeEstimate {
   /** Fees denominated in the quote asset (quote-side fees + token-side fees converted at spot). */
@@ -53,8 +57,8 @@ export function feeGrowthInside(
 
 /** Convert a token amount to quote at sqrtPriceX96. */
 export function tokenToQuote(amount: bigint, sqrtPriceX96: bigint, tokenIsToken0: boolean): bigint {
+  if (amount <= 0n || sqrtPriceX96 <= 0n) return 0n;
   const p = sqrtPriceX96 * sqrtPriceX96; // price of token0 in token1, Q192
-  if (amount === 0n) return 0n;
   return tokenIsToken0 ? (amount * p) >> 192n : (amount << 192n) / p;
 }
 
@@ -66,7 +70,7 @@ export async function estimateUncollectedLpFees(
   try {
     const positionId = await readContract<bigint>(rpc, opts.lpLocker, lpLockerAbi, "positionOf", [opts.token], block);
     if (positionId === 0n) return null;
-    const pos = await readContract<readonly [bigint, Address, Address, Address, number, number, number, bigint, bigint, bigint, bigint, bigint]>(
+    const pos = await readContract<Position>(
       rpc,
       opts.positionManager,
       positionManagerAbi,
@@ -79,11 +83,11 @@ export async function estimateUncollectedLpFees(
     const tickUpper = Number(pos[6]);
     const liquidity = BigInt(pos[7]);
     const [slot0, g0, g1, lower, upper, parked] = await Promise.all([
-      readContract<readonly [bigint, number, number, number, number, number, boolean]>(rpc, opts.pool, v3PoolAbi, "slot0", [], block),
+      readContract<Slot0>(rpc, opts.pool, v3PoolAbi, "slot0", [], block),
       readContract<bigint>(rpc, opts.pool, v3PoolAbi, "feeGrowthGlobal0X128", [], block),
       readContract<bigint>(rpc, opts.pool, v3PoolAbi, "feeGrowthGlobal1X128", [], block),
-      readContract<readonly [bigint, bigint, bigint, bigint, bigint, bigint, number, boolean]>(rpc, opts.pool, v3PoolAbi, "ticks", [tickLower], block),
-      readContract<readonly [bigint, bigint, bigint, bigint, bigint, bigint, number, boolean]>(rpc, opts.pool, v3PoolAbi, "ticks", [tickUpper], block),
+      readContract<Tick>(rpc, opts.pool, v3PoolAbi, "ticks", [tickLower], block),
+      readContract<Tick>(rpc, opts.pool, v3PoolAbi, "ticks", [tickUpper], block),
       readContract<bigint>(rpc, opts.lpLocker, lpLockerAbi, "pendingTokenFees", [opts.token], block).catch(() => 0n),
     ]);
     const tick = Number(slot0[1]);
