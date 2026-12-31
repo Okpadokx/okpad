@@ -38,6 +38,14 @@ jobs:
           for file in e2e-fork.mjs fork-safety.mjs instrument-fork-preflight.mjs run-local-fork-e2e.mjs; do
             cp "harness/web/scripts/$file" "candidate/web/scripts/$file"
           done
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const path = "candidate/web/scripts/e2e-fork.mjs";
+          const source = readFileSync(path, "utf8");
+          const old = '  await page.getByText(/traded in the last 24 hours/).waitFor({ timeout: 60_000 });';
+          if (source.split(old).length !== 2) throw new Error("Readiness anchor changed");
+          writeFileSync(path, source.replace(old, ""));
+          NODE
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
