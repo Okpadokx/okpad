@@ -6,7 +6,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { TokenLabel } from "@/components/earn/TokenLabel";
 import { ghostButton, sectionTitle } from "@/components/earn/styles";
 import type { ChainKey } from "@/lib/chains";
-import { planDividendClaims } from "@/lib/dividendClaims";
+import { matchesDividendScope, planDividendClaims } from "@/lib/dividendClaims";
 import { sumByAsset, totalUsd } from "@/lib/earnings";
 import { claimWalletDividends, type DividendRead } from "@/lib/earningsReads";
 import { plainActionError } from "@/lib/formErrors";
@@ -39,7 +39,8 @@ export function DividendList({
     setNote(null);
     return () => { mounted.current = false; runId.current++; };
   }, [wallet.account, chainKey]);
-  const rows = data?.rows ?? [];
+  const currentData = data && matchesDividendScope(data, wallet.account, chainKey) ? data : null;
+  const rows = currentData?.rows ?? [];
   const claims = planDividendClaims(rows);
   const byPool = new Map(rows.map((row) => [row.pool.toLowerCase(), row]));
   const waiting = sumByAsset(rows);
@@ -100,10 +101,10 @@ export function DividendList({
         <T k="earn_DividendList.overview" />
         {usd !== null && usd > 0 ? ` ${t("earn_DividendList.availableToClaim", { v0: formatUsdVolume(usd) })}` : ""}
       </p>
-      {!data ? <p className="mt-3 text-sm text-ink">{t("earn_DividendList.checkingTheTokensYouHold")}</p> :
-        !data.pools?.length ? <p className="mt-3 text-sm text-ink">{data.failed ? t("earn_DividendList.rewardsUnavailable") : t("earn_DividendList.noHolderRewards")}</p> : (
+      {!currentData ? <p className="mt-3 text-sm text-ink">{t("earn_DividendList.checkingTheTokensYouHold")}</p> :
+        !currentData.pools?.length ? <p className="mt-3 text-sm text-ink">{currentData.failed ? t("earn_DividendList.rewardsUnavailable") : t("earn_DividendList.noHolderRewards")}</p> : (
           <ul className="mt-3 divide-y divide-white/[0.06] border-t border-line">
-            {data.pools.map((pool) => {
+            {currentData.pools.map((pool) => {
               const walletRow = byPool.get(pool.pool.toLowerCase());
               return (
                 <li key={pool.pool} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
@@ -123,7 +124,7 @@ export function DividendList({
             })}
           </ul>
         )}
-      {data?.failed && data.pools?.length ? <p className="mt-2 text-[13px] text-sell">{t("earn_DividendList.incompleteRewards")}</p> : null}
+      {currentData?.failed && currentData.pools?.length ? <p className="mt-2 text-[13px] text-sell">{t("earn_DividendList.incompleteRewards")}</p> : null}
       <ActionFeedback note={note} testId="dividends-feedback" />
     </section>
   );
