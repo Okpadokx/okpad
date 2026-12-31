@@ -3,8 +3,15 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Address, Hex } from "viem";
 
-/** Off unless the environment sets XLAUNCH_ENABLED=on. */
-export const XLAUNCH_ENABLED = process.env.XLAUNCH_ENABLED === "on";
+/**
+ * Launches must not incur costs or custody fees before claims can be stored and paid.
+ * Set this only after the durable claim and payout integration is implemented.
+ */
+export const CLAIM_STORAGE_READY = false;
+export function canEnableXLaunch(requested: boolean): boolean {
+  return requested && CLAIM_STORAGE_READY;
+}
+export const XLAUNCH_ENABLED = canEnableXLaunch(process.env.XLAUNCH_ENABLED === "on");
 
 export const X_HANDLE = "okpadfamily";
 export const SITE_URL = "https://okpad.family";
