@@ -10,12 +10,12 @@ import {
   quoteAssetTargets,
   withinOneEdit,
 } from "../copycat.ts";
-import { QUOTE_ASSETS } from "../quotes.ts";
+import { FIXED_QUOTE_ASSETS } from "../quotes.ts";
 
 const targets = [
   { kind: "okpad-token" as const, name: "Moon Cat", symbol: "MCAT", image: "ipfs://bafyMoonCat", address: "0x00000000000000000000000000000000000000a1" },
   ...HIDDEN_TEST_TOKEN_LABELS,
-  ...quoteAssetTargets(QUOTE_ASSETS),
+  ...quoteAssetTargets(FIXED_QUOTE_ASSETS),
   ...WELL_KNOWN_COINS,
   ...OKPAD_BRAND,
 ];

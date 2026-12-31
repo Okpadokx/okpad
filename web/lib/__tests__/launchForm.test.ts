@@ -25,7 +25,7 @@ import {
 } from "../launchForm.ts";
 import { readLaunchedToken } from "../launchReceipt.ts";
 import { pairGroups } from "../pairs.ts";
-import { QUOTE_ASSETS } from "../quotes.ts";
+import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS } from "../quotes.ts";
 
 const OKB = QUOTE_ASSETS.find((item) => item.id === "OKB")!;
 const USDC = QUOTE_ASSETS.find((item) => item.id === "USDC")!;
@@ -123,7 +123,7 @@ test("an unconfirmed launch is remembered for the wallet that sent it", () => {
 });
 
 test("pair groups cover every pair once and search finds company names", () => {
-  assert.equal(pairGroups().flatMap((group) => group.items).length, QUOTE_ASSETS.length);
+  assert.equal(pairGroups().flatMap((group) => group.items).length, FIXED_QUOTE_ASSETS.length);
   assert.deepEqual(pairGroups("nvidia").flatMap((group) => group.items.map((item) => item.id)), ["wNVDAx"]);
   assert.deepEqual(pairGroups("usdc").flatMap((group) => group.items.map((item) => item.id)), ["USDC"]);
   assert.deepEqual(pairGroups("zzz"), []);

@@ -24,16 +24,17 @@ import {
   type PublicClient,
   type WalletClient,
 } from "viem";
-import { erc20Abi, feeRouterAbi, holderDividendFactoryAbi, holderDividendPoolAbi, launchpadAbi, lpLockerAbi, swapRouterAbi, taxRouterAbi } from "./abi.ts";
+import { erc20Abi, feeRouterAbi, holderDividendFactoryAbi, holderDividendPoolAbi, launchpadAbi, lpLockerAbi, quoteConfigAbi, swapRouterAbi, taxRouterAbi } from "./abi.ts";
 import { CHAINS, rpcUrlsFor } from "./chains.ts";
 import { PINNED_CODE_HASHES } from "./codeHashes.ts";
 import { APP_DOMAIN, LAUNCH_FEE_OKB, POOL_FEE, ZERO_ADDRESS } from "./config.ts";
 import { formatQuote, formatTokens, parseOkb, pillAddr } from "./format.ts";
 import { guardSession } from "./guardSession.ts";
 import { hopPath } from "./hopPath.ts";
-import { quoteByAddress } from "./quotes.ts";
+import { launchMinTokens } from "./launchMath.ts";
+import { quoteByAddress, type QuoteAsset } from "./quotes.ts";
 import { siteVersionState } from "./siteVersion.ts";
-import { ALL_SUITES, CURRENT_SUITE, type ProtocolSuite } from "./suites.ts";
+import { ALL_SUITES, CURRENT_SUITE, takesPairCoins, type ProtocolSuite } from "./suites.ts";
 import { cleanDisplayText } from "./tokenText.ts";
 
 export const GUARD_CHAIN_ID = 196;
@@ -93,6 +94,8 @@ export type LaunchIntent = {
   /** Who earns the creator fees: the zero address means the launching wallet. */
   feeRecipient: Address;
   extraTaxBps: number;
+  /** Which starting market cap was picked. Required for a pair with another OKPad coin. */
+  preset?: number;
 };
 export type GuardIntent =
   | TradeIntent
@@ -124,6 +127,8 @@ export type ChainFacts = {
   launched?: { suite: ProtocolSuite; info: LaunchInfo };
   /** The contracts whose dividend factory made this pool. */
   poolSuite?: ProtocolSuite;
+  /** For a launch priced in another OKPad coin: what the launch contract takes, and what that coin is. */
+  pairCoin?: { config: readonly [boolean, number, bigint, bigint, bigint]; launched: { suite: ProtocolSuite; info: LaunchInfo } };
 };
 
 const same = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
@@ -187,6 +192,7 @@ function tradeRules(intent: TradeIntent, facts: ChainFacts) {
   want(same(info.token, intent.token), "token");
   want(same(info.quote, intent.quote), "pair coin");
   want(Number(info.extraTaxBps) === intent.extraTaxBps, "token tax");
+  if (asset.kind === "coin" && !takesPairCoins(suite)) refuse("mismatch", NO_PAIR_COIN);
   want(intent.quoteDecimals === undefined || intent.quoteDecimals === asset.decimals, "amount");
   want(intent.symbol === undefined || shownSymbol(intent.symbol) === shownSymbol(info.symbol), "token name");
   if (intent.amountIn <= 0n) refuse("value", "Stopped: there is no amount to trade. Nothing was sent.");
@@ -252,8 +258,20 @@ function checkTrade(to: Address, call: { functionName: string; args: readonly un
   want(Number(p.fee) === POOL_FEE && p.sqrtPriceLimitX96 === 0n, "route");
 }
 
-function launchRules(intent: LaunchIntent) {
+/** Another OKPad coin as the pair: X Layer must agree with the row in this build on every point that sets the price. */
+function pairCoinRules(asset: QuoteAsset, facts: ChainFacts) {
+  if (!takesPairCoins(CURRENT_SUITE)) refuse("mismatch", NO_PAIR_COIN);
+  const { config, launched } = facts.pairCoin ?? refuse("provenance", NO_PAIR_COIN);
+  const [allowed, decimals, ...sizes] = config;
+  if (!allowed) refuse("mismatch", `Stopped: ${asset.symbol} can't be used as a pair right now. Nothing was sent. Choose another pair.`);
+  want(Number(decimals) === asset.decimals && sizes.every((size, i) => size === asset.presets[i]?.amount), "starting market cap");
+  if (!takesPairCoins(launched.suite) || !same(launched.info.token, asset.address)) refuse("provenance", NO_PAIR_COIN);
+  if (!same(launched.info.quote, asset.base?.address) || Number(launched.info.extraTaxBps) !== 0) refuse("mismatch", NO_PAIR_COIN);
+}
+
+function launchRules(intent: LaunchIntent, facts: ChainFacts) {
   const asset = quoteByAddress(intent.quote) ?? refuse("mismatch", "Stopped: that pair coin isn't one OKPad supports. Nothing was sent.");
+  if (asset.kind === "coin") pairCoinRules(asset, facts);
   if (intent.extraTaxBps < 0 || intent.extraTaxBps > MAX_EXTRA_TAX_BPS) refuse("mismatch", "Stopped: that token tax is above OKPad's 5% limit. Nothing was sent.");
   return { asset, native: asset.kind === "okb", fee: parseOkb(LAUNCH_FEE_OKB) };
 }
@@ -277,7 +295,7 @@ export function checkCall(request: TxRequest, intent: GuardIntent, facts: ChainF
         const rules = tradeRules(intent.for, facts);
         [token, spender, needed] = [rules.spends, rules.spender, intent.for.amountIn];
       } else {
-        const rules = launchRules(intent.for);
+        const rules = launchRules(intent.for, facts);
         [token, spender, needed] = [rules.native ? null : intent.for.quote, CURRENT_SUITE.factory, intent.for.buyAmount];
       }
       if (!token) refuse("approval", "Stopped: paying with OKB never needs an approval. Nothing was sent.");
@@ -290,18 +308,22 @@ export function checkCall(request: TxRequest, intent: GuardIntent, facts: ChainF
       return;
     }
     case "launch": {
-      const { native, fee } = launchRules(intent);
+      const { native, fee, asset } = launchRules(intent, facts);
       const call = readCall(launchpadAbi, data);
       wantTarget(to, CURRENT_SUITE.factory);
       wantFunction(call.functionName, "launchQuoted");
       wantValue(value, fee + (native ? intent.buyAmount : 0n));
-      const [name, symbol, , recipient, , , minTokens, quote, taxBps, quoteBuy] = call.args;
+      const [name, symbol, , recipient, preset, , minTokens, quote, taxBps, quoteBuy] = call.args;
       want(name === intent.name && symbol === intent.symbol, "token name");
       if (!same(recipient, intent.feeRecipient)) refuse("recipient", "Stopped: the creator fees would go to a wallet you didn't choose. Nothing was sent.");
       want(same(quote, intent.quote), "pair coin");
       want(Number(taxBps) === intent.extraTaxBps, "token tax");
       want(quoteBuy === (native ? 0n : intent.buyAmount), "first buy");
       if (intent.buyAmount > 0n && (minTokens as bigint) <= 0n) refuse("min-out", "Stopped: the first buy has no lowest amount set. Nothing was sent.");
+      if (intent.preset !== undefined || asset.kind === "coin") want(Number(preset) === intent.preset, "starting market cap");
+      if (asset.kind === "coin" && (minTokens as bigint) < launchMinTokens(intent.buyAmount, asset.presets[Number(preset)]?.amount ?? 0n)) {
+        refuse("min-out", "Stopped: the first buy could get you fewer tokens than the page shows. Nothing was sent.");
+      }
       return;
     }
     case "collect-fees": {
@@ -313,7 +335,9 @@ export function checkCall(request: TxRequest, intent: GuardIntent, facts: ChainF
       return wantValue(value, 0n);
     }
     case "claim-fees": {
-      if (!ALL_SUITES.some((suite) => same(suite.feeRouter, to))) wantTarget(to, "");
+      const suite = ALL_SUITES.find((row) => same(row.feeRouter, to));
+      if (!suite) return wantTarget(to, "");
+      if (intent.quote && quoteByAddress(intent.quote)?.kind === "coin" && !takesPairCoins(suite)) refuse("mismatch", NO_PAIR_COIN);
       const call = readCall(feeRouterAbi, data);
       wantFunction(call.functionName, intent.quote ? "claimCreatorFeesQuote" : "claimCreatorFees");
       if (intent.quote) want(same(call.args[0], intent.quote) && Boolean(quoteByAddress(intent.quote)), "coin");
@@ -366,7 +390,7 @@ export function describeCall(request: TxRequest, intent: GuardIntent, facts: Cha
     return `This lets one contract take ${formatUnits(intent.amount, selling ? 18 : asset.decimals)} ${symbol} and no more.` + contract(name, spender);
   }
   if (intent.kind === "launch") {
-    const { asset, native, fee } = launchRules(intent);
+    const { asset, native, fee } = launchRules(intent, facts);
     const okb = fee + (native ? intent.buyAmount : 0n);
     const extra = !native && intent.buyAmount > 0n ? ` and ${formatUnits(intent.buyAmount, asset.decimals)} ${asset.symbol}` : "";
     return `You send ${formatUnits(okb, 18)} OKB${extra}, and ${intent.symbol} is created.` + contract("OKPad factory");
@@ -377,6 +401,7 @@ export function describeCall(request: TxRequest, intent: GuardIntent, facts: Cha
   return "Only the network fee leaves your wallet." + contract(names[intent.kind] ?? "OKPad ReferralVault");
 }
 
+const NO_PAIR_COIN = "Stopped: that OKPad coin can't be used as a pair here. Nothing was sent.";
 const NOT_OURS = "Stopped: OKPad's contracts did not launch this token. Nothing was sent.";
 const WRONG_CHAIN = "Switch your wallet to X Layer (chain 196) and try again. Nothing was sent.";
 const UNREAD = "Couldn't check this with X Layer, so nothing was sent. Try again in a moment.";
@@ -474,6 +499,15 @@ async function readLaunch(client: Reader, token: Address, cache = launchedCache)
     return found;
   }
   return unread ? refuse("unread", UNREAD) : refuse("provenance", NOT_OURS);
+}
+
+/** What the launch contract new launches use says about a pair coin, and which contracts launched that coin. */
+async function readPairCoin(client: Reader, coin: Address): Promise<NonNullable<ChainFacts["pairCoin"]>> {
+  const [config, launched] = await Promise.all([
+    client.readContract({ address: CURRENT_SUITE.factory, abi: quoteConfigAbi, functionName: "quoteConfig", args: [coin] }).catch((error: unknown) => refuse(isRevert(error) ? "provenance" : "unread", isRevert(error) ? NO_PAIR_COIN : UNREAD)),
+    readLaunch(client, coin),
+  ]);
+  return { config, launched };
 }
 
 /** The pool names its token, and one of our dividend factories must name this pool back. */
@@ -637,6 +671,8 @@ export function guarded(options: GuardOptions, intent: GuardIntent) {
       const token = intent.kind === "trade" || intent.kind === "collect-fees" ? intent.token : intent.kind === "approve" && intent.for.kind === "trade" ? intent.for.token : null;
       // What our server says is never remembered, so the next attempt asks X Layer again.
       if (token) facts.launched = await read((from, own) => readLaunch(from, token, own ? launchedCache : new Map()));
+      const launch = intent.kind === "launch" ? intent : intent.kind === "approve" && intent.for.kind === "launch" ? intent.for : null;
+      if (launch && quoteByAddress(launch.quote)?.kind === "coin") facts.pairCoin = await read((from) => readPairCoin(from, launch.quote));
       if (intent.kind === "claim-dividends" || intent.kind === "sync-dividends") facts.poolSuite = await read((from) => readPoolSuite(from, request.address));
       checkCall(request, intent, facts);
 

@@ -1,4 +1,4 @@
-import { formatPoolQuoteLiquidity, formatUsdVolume } from "./format.ts";
+import { aboutUsd, formatPoolQuoteLiquidity, formatUsdVolume } from "./format.ts";
 import type { TokenRow } from "./rpc.ts";
 
 export type PoolReserves = {
@@ -26,7 +26,7 @@ function trim(value: number): string {
  * is never shown without the pair asset next to it. Null when either balance was not read.
  */
 export function poolReserves(
-  token: Pick<TokenRow, "poolQuoteBalance" | "poolTokenBalance" | "quoteDecimals" | "quoteSymbol" | "quoteUsd" | "tokenDecimals" | "totalSupply" | "priceUsd" | "symbol">,
+  token: Pick<TokenRow, "poolQuoteBalance" | "poolTokenBalance" | "quoteDecimals" | "quoteSymbol" | "quoteUsd" | "tokenDecimals" | "totalSupply" | "priceUsd" | "symbol"> & { quote?: string },
 ): PoolReserves | null {
   if (token.poolQuoteBalance === undefined || token.poolTokenBalance === undefined) return null;
   const quote = formatPoolQuoteLiquidity(token.poolQuoteBalance, token.quoteDecimals, token.quoteSymbol, token.quoteUsd);
@@ -35,8 +35,8 @@ export function poolReserves(
   const usd = token.quoteUsd > 0 && token.priceUsd > 0 ? quoteUnits * token.quoteUsd + tokenUnits * token.priceUsd : 0;
   const share = token.totalSupply > 0n ? Number((token.poolTokenBalance * 1000n) / token.totalSupply) / 10 : 0;
   return {
-    total: usd > 0 ? formatUsdVolume(usd) : "",
-    quote: quote.usd ? `${quote.value} (${quote.usd})` : quote.value,
+    total: usd > 0 ? aboutUsd(token) + formatUsdVolume(usd) : "",
+    quote: quote.usd ? `${quote.value} (${aboutUsd(token)}${quote.usd})` : quote.value,
     tokens: `${compactCount(tokenUnits)} ${token.symbol} (${share}% of supply)`,
   };
 }

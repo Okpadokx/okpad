@@ -4,6 +4,7 @@ import type { RefObject } from "react";
 import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
 import { useTrade } from "@/components/token/useTrade";
 import { CHAINS, type ChainKey } from "@/lib/chains";
+import { pairCoinOf } from "@/lib/quotes";
 import type { TokenRow } from "@/lib/rpc";
 import { HIGH_PRICE_IMPACT_BPS, MAX_SLIPPAGE_PCT, MIN_SLIPPAGE_PCT, taxedHopBlockedMessage } from "@/lib/trade";
 import { floorUnits, type TradeSide, type TradeStage } from "@/lib/tradeChecks";
@@ -188,7 +189,7 @@ export function TradePanel({
         <div className="flex items-baseline justify-between gap-3">
           <dt className="text-mute">Fees included</dt>
           <dd className="tabular text-ink">
-            1% pool fee{token.extraTaxBps > 0 ? ` and ${token.extraTaxBps / 100}% token tax` : ""}
+            {payWithOkb && pairCoinOf(token) ? "1% in each of 2 pools" : "1% pool fee"}{token.extraTaxBps > 0 ? ` and ${token.extraTaxBps / 100}% token tax` : ""}
           </dd>
         </div>
       </dl>
@@ -199,7 +200,7 @@ export function TradePanel({
       ) : null}
       {impact !== null && impact > HIGH_PRICE_IMPACT_BPS ? (
         <p className="mt-2 text-[13px] leading-relaxed text-sell" role="alert" data-testid="price-impact-warning">
-          This trade is large for the pool. You lose about {(impact / 100).toFixed(1)}% against the current price. A smaller amount costs less.
+          This trade is large for the {payWithOkb && pairCoinOf(token) ? "two pools it goes through" : "pool"}. You lose about {(impact / 100).toFixed(1)}% against the current price. A smaller amount costs less.
         </p>
       ) : null}
 

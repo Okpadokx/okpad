@@ -5,7 +5,7 @@ import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
-import { formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "@/lib/format";
+import { aboutUsd, formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
@@ -79,7 +79,7 @@ export function TokenTable({
                 <td className={cell + " hidden lg:table-cell"}>{tradeCount(token)}</td>
                 <td className={cell + " hidden lg:table-cell"} data-testid="token-liquidity">
                   {liquidity.value}
-                  {liquidity.usd ? <span className="block text-xs text-mute">{liquidity.usd}</span> : null}
+                  {liquidity.usd ? <span className="block text-xs text-mute">{aboutUsd(token) + liquidity.usd}</span> : null}
                 </td>
                 {anySpark ? (
                   <td className="hidden px-3 py-2.5 lg:table-cell">

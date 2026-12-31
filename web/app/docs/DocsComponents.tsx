@@ -98,7 +98,8 @@ export function CodeBlock({
         </div>
         <CopyButton value={code} label="Copy" ariaLabel={"Copy " + title} compact />
       </div>
-      <pre className="max-w-full overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-ink/95">
+      {/* Focusable, so long lines can be scrolled with the keyboard. */}
+      <pre tabIndex={0} role="region" aria-label={title} className="max-w-full overflow-x-auto p-3.5 text-xs [&_code]:[font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace] leading-relaxed text-ink/95">
         <code>{code}</code>
       </pre>
     </div>

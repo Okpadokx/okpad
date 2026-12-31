@@ -20,6 +20,7 @@ import {
   previewPartnerFeeSplit,
   quoteByAddress,
   quoteBySymbol,
+  pairCoinNote,
   quoteCategory,
   validateV2LaunchConfig,
   findTokenSuite,
@@ -879,6 +880,8 @@ export async function cmdLaunch(flags: Flags, opts: GlobalOptions): Promise<Comm
   }
 
   const notes: string[] = [];
+  const pair = quoteByAddress(quote.address);
+  if (pair?.kind === "coin") notes.push(pairCoinNote(pair.symbol));
   let predicted: { creator: Address; token: Address; dividendPool: Address } | null = null;
   let liveQuoteAllowed: boolean | null = null;
   let launchFeeWei = LAUNCH_FEE_WEI;

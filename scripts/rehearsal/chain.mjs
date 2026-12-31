@@ -175,5 +175,5 @@ export async function buildWorld({ viem, rpc, url, account, artifact, helper, qu
     await send(pool, poolAbi, "increaseObservationCardinalityNext", [50]);
     pools.push(pool);
   }
-  return { pub, wallet, send, units, pools, tokenAbi: token.abi, routerAbi: router.abi, poolAbi };
+  return { pub, wallet, send, placeAt, units, pools, tokenAbi: token.abi, routerAbi: router.abi, poolAbi };
 }

@@ -14,6 +14,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { APP_SITE_URL } from "@/lib/config";
 import { CURRENT_SUITE, findSuite } from "@/lib/suites";
 import { CreatorHoldings } from "@/components/CreatorHoldings";
+import { PairCoinNote } from "@/components/token/PairCoinNote";
 import { PhoneBar } from "@/components/token/PhoneBar";
 import { TokenFigures } from "@/components/token/TokenFigures";
 import { TokenHero } from "@/components/token/TokenHero";
@@ -330,6 +331,7 @@ export function TokenView({
             <div className="empty:hidden">
               <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />
             </div>
+            <PairCoinNote token={token} />
             {holderDividends ? (
               <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
                 Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}

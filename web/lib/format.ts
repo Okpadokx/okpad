@@ -1,4 +1,5 @@
 import { formatEther, formatGwei } from "viem";
+import { pairCoinOf } from "./quotes.ts";
 
 const SUBSCRIPTS = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"] as const;
 
@@ -46,7 +47,12 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
-type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string; marketCap?: bigint; totalSupply?: bigint; tokenDecimals?: number };
+type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string; quote?: string; marketCap?: bigint; totalSupply?: bigint; tokenDecimals?: number };
+
+/** "~" in front of dollar amounts that go through another OKPad coin's own pool, which can be small and move fast. */
+export function aboutUsd(token: { quote?: string | null }): "~" | "" {
+  return pairCoinOf(token) ? "~" : "";
+}
 
 /** One token in the pair's coin. `price` alone is a whole number of raw units, which is too coarse for USDC or BTC pairs. */
 export function quotePerToken(token: Pick<Priced, "price" | "quoteDecimals" | "marketCap" | "totalSupply" | "tokenDecimals">): number {
@@ -56,7 +62,7 @@ export function quotePerToken(token: Pick<Priced, "price" | "quoteDecimals" | "m
 
 /** Price of one token in dollars, or in the pair's own asset when no dollar price is known. A live token never costs $0. */
 export function tokenPriceText(token: Priced): string {
-  if (token.priceUsd > 0) return formatUsdPrice(token.priceUsd);
+  if (token.priceUsd > 0) return aboutUsd(token) + formatUsdPrice(token.priceUsd);
   const price = quotePerToken(token);
   if (!(price > 0)) return "No price yet";
   return `${formatDexNumber(price, 4)} ${token.quoteSymbol}`;
@@ -205,10 +211,11 @@ export function parseQuoteUnits(input: string, decimals: number): bigint {
  *
  * Buys spend OKB (or an ERC-20 quote with its own decimals). Sells spend launch tokens,
  * which always have 18 decimals and a 1B supply, so the 1,000,000 OKB ceiling in parseOkb
- * must not apply to them: selling more than 1,000,000 tokens is normal.
+ * must not apply to them: selling more than 1,000,000 tokens is normal. The same goes for buying with another
+ * OKPad coin (`payingWithCoin`).
  */
-export function parseTradeAmount(input: string, side: "buy" | "sell", inputDecimals: number): bigint {
-  if (side === "sell") return parseQuoteUnits(input, 18);
+export function parseTradeAmount(input: string, side: "buy" | "sell", inputDecimals: number, payingWithCoin = false): bigint {
+  if (side === "sell" || payingWithCoin) return parseQuoteUnits(input, side === "sell" ? 18 : inputDecimals);
   if (inputDecimals === 18) return parseOkb(input);
   return parseQuoteUnits(input, inputDecimals);
 }

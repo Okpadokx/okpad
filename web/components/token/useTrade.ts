@@ -87,7 +87,7 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
   const inputDecimals = side === "buy" ? moneyDecimals : 18;
   const amount = amounts[side];
   const unit = side === "buy" ? moneySymbol : token.symbol;
-  const parsed = readAmount(amount, side, inputDecimals, unit);
+  const parsed = readAmount(amount, side, inputDecimals, unit, !native && quoteKind(token.quote) === "coin");
   const amountIn = parsed.ok ? parsed.value : 0n;
   const quoteKey = [token.address, side, native, amountIn].join(":");
   const account = session.account;

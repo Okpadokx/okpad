@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { APP_DOMAIN, APP_NAME } from "@/lib/config";
 import type { BrandWarning } from "@/lib/brandWarning";
 import { withDeadline } from "@/lib/deadline";
-import { formatUsdCompact, pillAddr, quotePerToken } from "@/lib/format";
+import { aboutUsd, formatUsdCompact, pillAddr, quotePerToken } from "@/lib/format";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
 import { addressFromPath } from "@/lib/tokenLookup";
 import { cleanDisplayText } from "@/lib/tokenText";
@@ -179,10 +179,14 @@ function DexValue({
 
 function renderTokenCard(token: TokenRow, warning: BrandWarning | undefined, plain = false) {
   const symbolText = token.symbol.startsWith("$") ? token.symbol : `$${token.symbol}`;
-  const priceParts = splitUsdPrice(token.priceUsd);
+  const usdParts = splitUsdPrice(token.priceUsd);
+  const priceParts = { ...usdParts, prefix: aboutUsd(token) + usdParts.prefix };
   const quotePriceParts = splitDexNumber(quotePerToken(token), 6);
   const quoteMcParts = splitQuoteAmount(token.marketCap, token.quoteDecimals, 2);
-  const usdMc = formatUsdCompact(token.marketCapUsd);
+  // Without a dollar price the amounts in the paired coin take the big places, never "$0".
+  const priced = token.priceUsd > 0 && token.marketCapUsd > 0;
+  const about = aboutUsd(token);
+  const usdMc = about + formatUsdCompact(token.marketCapUsd);
   const lpNftId = token.lpNftTokenId > 0n ? token.lpNftTokenId : token.positionId;
   const lpLabel = lpNftId > 0n ? `LP Locked · NFT #${lpNftId.toString()}` : "LP Locked";
   const addrShort = pillAddr(token.address);
@@ -336,14 +340,14 @@ function renderTokenCard(token: TokenRow, warning: BrandWarning | undefined, pla
           }}
         >
           <span style={{ fontSize: 14, fontWeight: 600, color: "#8B909A", letterSpacing: "0.08em" }}>
-            PRICE (USD)
+            {priced ? "PRICE (USD)" : "PRICE"}
           </span>
-          <DexValue parts={priceParts} fontSize={48} color="#FFFFFF" />
+          {priced ? <DexValue parts={priceParts} fontSize={48} color="#FFFFFF" /> : null}
           <DexValue
             parts={quotePriceParts}
-            fontSize={18}
-            color="#8B909A"
-            fontWeight={500}
+            fontSize={priced ? 18 : 40}
+            color={priced ? "#8B909A" : "#FFFFFF"}
+            fontWeight={priced ? 500 : 700}
             suffix={token.quoteSymbol}
           />
         </div>
@@ -362,11 +366,11 @@ function renderTokenCard(token: TokenRow, warning: BrandWarning | undefined, pla
           }}
         >
           <span style={{ fontSize: 14, fontWeight: 600, color: "#8B909A", letterSpacing: "0.08em" }}>
-            MARKET CAP (USD)
+            {priced ? "MARKET CAP (USD)" : "MARKET CAP"}
           </span>
           <div
             style={{
-              display: "flex",
+              display: priced ? "flex" : "none",
               fontSize: 48,
               fontWeight: 700,
               color: "#FFFFFF",
@@ -378,9 +382,9 @@ function renderTokenCard(token: TokenRow, warning: BrandWarning | undefined, pla
           </div>
           <DexValue
             parts={quoteMcParts}
-            fontSize={18}
-            color="#8B909A"
-            fontWeight={500}
+            fontSize={priced ? 18 : 40}
+            color={priced ? "#8B909A" : "#FFFFFF"}
+            fontWeight={priced ? 500 : 700}
             suffix={token.quoteSymbol}
           />
         </div>
