@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dividendWalletAmounts, planDividendClaims, singleDividendClaim } from "../dividendClaims.ts";
+import { dividendWalletAmounts, matchesDividendScope, planDividendClaims, singleDividendClaim } from "../dividendClaims.ts";
 
 test("claim plan excludes empty balances and deduplicates pools case-insensitively", () => {
   const rows = [
@@ -38,4 +38,13 @@ test("concurrent claims for the same pool share one submission and release on fa
   await assert.rejects(first, /Rejected/);
   await singleDividendClaim("196:wallet:0xab", async () => { calls++; });
   assert.equal(calls, 2);
+});
+
+test("stale wallet and chain results cannot be claimed", () => {
+  const result = { account: "0xAb", chainKey: "mainnet", rows: [{}] };
+  assert.equal(matchesDividendScope(result, "0xab", "mainnet"), true);
+  assert.equal(matchesDividendScope(result, "0xcd", "mainnet"), false);
+  assert.equal(matchesDividendScope(result, "0xab", "testnet"), false);
+  assert.equal(matchesDividendScope(result, null, "mainnet"), false);
+  assert.equal(matchesDividendScope({ rows: [] }, null, "mainnet"), true);
 });
