@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
+import { LocaleProvider } from "@/components/LocaleProvider";
+import { requestLocale } from "@/lib/i18n/server";
 import { APP_NAME, APP_SITE_URL } from "@/lib/config";
 import "./globals.css";
 
@@ -62,18 +64,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Reading the nonce also makes every page render per request. A page built ahead of time could not
   // carry one, and its scripts would be blocked.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const locale = await requestLocale();
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable}`}>
+    <html lang={locale} className={`${sans.variable} ${serif.variable}`}>
       <body className="bg-paper font-sans text-ink antialiased">
         <script
           nonce={nonce}
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
-              '(function(){try{var p=location.pathname;var m=p.match(/^\\/token\\/(0x[a-fA-F0-9]{40})$/);if(m){window.__okpadTokenSnapshot=fetch("/api/token/"+m[1]+"?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("token");return r.json();});window.__okpadTokenSnapshot.catch(function(){});}else{window.__okpadLaunchSnapshot=fetch("/api/snapshot?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("snapshot");return r.json();});window.__okpadLaunchSnapshot.catch(function(){});}}catch(e){}})();',
+              '(function(){try{var p=location.pathname;var m=p.match(/^(?:\\/zh)?\\/token\\/(0x[a-fA-F0-9]{40})$/);if(m){window.__okpadTokenSnapshot=fetch("/api/token/"+m[1]+"?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("token");return r.json();});window.__okpadTokenSnapshot.catch(function(){});}else{window.__okpadLaunchSnapshot=fetch("/api/snapshot?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("snapshot");return r.json();});window.__okpadLaunchSnapshot.catch(function(){});}}catch(e){}})();',
           }}
         />
-        <AppProviders>{children}</AppProviders>
+        <LocaleProvider locale={locale}>
+          <AppProviders>{children}</AppProviders>
+        </LocaleProvider>
       </body>
     </html>
   );

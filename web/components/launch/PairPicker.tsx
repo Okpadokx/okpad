@@ -5,6 +5,9 @@ import { formatUsdPrice } from "@/lib/format";
 import { pairCode, pairGroups, pairName } from "@/lib/pairs";
 import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { lit } from "@/lib/i18n/text";
 
 const COMMON = ["OKB", "USDT0", "xBTC", "xETH"];
 
@@ -34,6 +37,7 @@ export function PairPicker({
   pairCoins: ReadonlySet<string>;
   onChange: (id: string) => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const groups = pairGroups(query, pairCoins);
@@ -45,14 +49,14 @@ export function PairPicker({
   );
 
   return (
-    <ChoiceGroup legend="Pair" hint="What people pay with to buy your token, and what your fees are paid in.">
+    <ChoiceGroup legend={t("Pair")} hint={t("What people pay with to buy your token, and what your fees are paid in.")}>
       {open ? (
         <div className="rounded-lg border border-white/[0.12]">
           <div className="border-b border-white/[0.08] p-2">
             <input
               type="search"
-              aria-label="Search pairs"
-              placeholder="Search, for example Nvidia or USDC"
+              aria-label={t("Search pairs")}
+              placeholder={t("Search, for example Nvidia or USDC")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -71,7 +75,7 @@ export function PairPicker({
                 <div className="grid gap-1.5 sm:grid-cols-2">{group.items.map(option)}</div>
               </div>
             ))}
-            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute">No pair matches that. Try a ticker like NVDA.</p> : null}
+            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute"><T>No pair matches that. Try a ticker like NVDA.</T></p> : null}
           </div>
         </div>
       ) : (
@@ -86,7 +90,7 @@ export function PairPicker({
           setQuery("");
         }}
       >
-        {open ? "Show fewer pairs" : "Search all " + (FIXED_QUOTE_ASSETS.length + pairCoins.size) + (pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks")}
+        {open ? t("Show fewer pairs") : t`Search all ${FIXED_QUOTE_ASSETS.length + pairCoins.size}${lit(pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks")}`}
       </button>
     </ChoiceGroup>
   );

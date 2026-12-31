@@ -13,6 +13,9 @@ import {
   mineVanitySalt,
   normalizeVanityHex,
 } from "@/lib/vanity";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const TOKEN_DEPLOYER_ABI = [
   {
@@ -53,6 +56,7 @@ export function VanitySaltMiner({
   currentSalt: Hex | "";
   onSaltMined: (salt: Hex | "") => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [suffix, setSuffix] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -204,8 +208,8 @@ export function VanitySaltMiner({
         onClick={() => setOpen((prev) => !prev)}
         className="flex w-full items-center justify-between text-left text-xs font-medium text-ink"
       >
-        <span>Custom token address (optional)</span>
-        <span className="tabular text-mute">{open ? "Hide" : currentSalt ? "Custom ending set" : "Configure"}</span>
+        <span><T>Custom token address (optional)</T></span>
+        <span className="tabular text-mute">{open ? t("Hide") : currentSalt ? t("Custom ending set") : t("Configure")}</span>
       </button>
 
       {open ? (
@@ -216,8 +220,8 @@ export function VanitySaltMiner({
               value={suffix}
               onChange={(e) => setSuffix(e.target.value.replace(/^0x/i, "").slice(0, MAX_VANITY_HEX_LENGTH))}
               disabled={mining}
-              placeholder="Address ending (e.g. 0cad, beef)"
-              aria-label="Custom address ending"
+              placeholder={t("Address ending (e.g. 0cad, beef)")}
+              aria-label={t("Custom address ending")}
               className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-mute focus:border-chrome focus:outline-none"
             />
             {mining ? (
@@ -226,7 +230,7 @@ export function VanitySaltMiner({
                 onClick={stopMining}
                 className="rounded-lg border border-sell px-3 py-1.5 text-xs font-medium text-sell"
               >
-                Stop
+                <T>Stop</T>
               </button>
             ) : (
               <button
@@ -234,7 +238,7 @@ export function VanitySaltMiner({
                 onClick={startMining}
                 className="rounded-lg bg-cta hover:bg-cta-hover px-3 py-1.5 text-xs font-semibold text-cta-ink"
               >
-                Find address
+                <T>Find address</T>
               </button>
             )}
           </div>
@@ -263,15 +267,15 @@ export function VanitySaltMiner({
                 onChange={(e) => setCaseSensitive(e.target.checked)}
                 className="accent-chrome"
               />
-              Case-sensitive
+              <T>Case-sensitive</T>
             </label>
           </div>
 
           {mining || attempts > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute tabular">
-              <span>{mining ? "Searching locally in your browser…" : "Search complete"}</span>
+              <span>{mining ? t("Searching locally in your browser…") : t("Search complete")}</span>
               <span>
-                {attempts.toLocaleString()} tries · {ratePerSec.toLocaleString()}/sec
+                <T>{v(attempts.toLocaleString())} tries · {v(ratePerSec.toLocaleString())}/sec</T>
               </span>
             </div>
           ) : null}
@@ -279,7 +283,7 @@ export function VanitySaltMiner({
           {predictedAddress && currentSalt ? (
             <div className="space-y-1 rounded-lg border border-line bg-card px-2.5 py-2 font-mono text-[11px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-sans text-mute">Your custom token address</span>
+                <span className="font-sans text-mute"><T>Your custom token address</T></span>
                 <button
                   type="button"
                   onClick={() => {
@@ -288,7 +292,7 @@ export function VanitySaltMiner({
                   }}
                   className="font-sans text-[11px] text-cobalt hover:underline"
                 >
-                  Clear
+                  <T>Clear</T>
                 </button>
               </div>
               <div className="break-all text-emerald">{predictedAddress}</div>
@@ -299,7 +303,7 @@ export function VanitySaltMiner({
           {error ? <p className="text-xs text-sell">{error}</p> : null}
 
           <p className="text-[11px] text-mute">
-            Up to {MAX_VANITY_HEX_LENGTH} hex characters (0–9, a–f). Runs locally in your browser.
+            <T>Up to {v(MAX_VANITY_HEX_LENGTH)} hex characters (0–9, a–f). Runs locally in your browser.</T>
           </p>
         </div>
       ) : null}

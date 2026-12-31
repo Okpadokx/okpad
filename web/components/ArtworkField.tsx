@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
@@ -53,6 +55,7 @@ export function ArtworkField({
   inputRef?: (el: HTMLElement | null) => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
+  const { t } = useLocale();
   const [mode, setMode] = useState<Mode>("checking");
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,7 +140,7 @@ export function ArtworkField({
   if (mode !== "upload") {
     return (
       <label className="text-sm text-mute">
-        Image link <span className="text-xs">(optional)</span>
+        <T>Image link <span className="text-xs">(optional)</span></T>
         <input
           ref={(el) => inputRef?.(el)}
           id="launch-image"
@@ -159,7 +162,7 @@ export function ArtworkField({
   return (
     <div className="text-sm text-mute">
       <span id="launch-image-label">
-        Token image <span className="text-xs">(optional)</span>
+        <T>Token image <span className="text-xs">(optional)</span></T>
       </span>
       <input
         ref={fileInput}
@@ -173,8 +176,8 @@ export function ArtworkField({
       {value ? (
         <div className={"mt-1 flex items-center gap-3 rounded-xl border px-3 py-2 " + border}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shownPreview} alt="Token image preview" className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover" />
-          <div className="min-w-0 flex-1 text-sm text-ink">Image added</div>
+          <img src={shownPreview} alt={t("Token image preview")} className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover" />
+          <div className="min-w-0 flex-1 text-sm text-ink"><T>Image added</T></div>
           <button
             ref={(el) => inputRef?.(el)}
             id="launch-image"
@@ -183,10 +186,10 @@ export function ArtworkField({
             className="rounded-lg px-2 py-1 text-sm text-mute transition-colors hover:text-ink"
             disabled={busy}
           >
-            Change
+            <T>Change</T>
           </button>
           <button type="button" onClick={remove} className="rounded-lg px-2 py-1 text-sm text-mute transition-colors hover:text-ink" disabled={busy}>
-            Remove
+            <T>Remove</T>
           </button>
         </div>
       ) : (
@@ -222,8 +225,8 @@ export function ArtworkField({
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="block text-sm text-ink">{busy ? "Uploading image…" : "Choose an image, or drag one here"}</span>
-            <span id="launch-image-help" className="mt-0.5 block text-xs text-mute">PNG, JPG, WebP or GIF. It's resized for you.</span>
+            <span className="block text-sm text-ink">{busy ? t("Uploading image…") : t("Choose an image, or drag one here")}</span>
+            <span id="launch-image-help" className="mt-0.5 block text-xs text-mute"><T>PNG, JPG, WebP or GIF. It's resized for you.</T></span>
           </span>
         </button>
       )}

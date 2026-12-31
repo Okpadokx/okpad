@@ -1,10 +1,13 @@
 import { sparkPath } from "@/lib/sparkline";
+import { useLocale } from "@/components/LocaleProvider";
+import { lit } from "@/lib/i18n/text";
 
 const W = 120;
 const H = 28;
 
 /** Real 24 hour price line. Callers leave it out when there is no history. */
 export function Sparkline({ values, className = "" }: { values: readonly number[]; className?: string }) {
+  const { t } = useLocale();
   const up = values[values.length - 1]! >= values[0]!;
   return (
     <svg
@@ -12,7 +15,7 @@ export function Sparkline({ values, className = "" }: { values: readonly number[
       preserveAspectRatio="none"
       className={`block ${up ? "text-emerald" : "text-sell"} ${className}`}
       role="img"
-      aria-label={"Price over the last 24 hours, " + (up ? "up" : "down")}
+      aria-label={t`Price over the last 24 hours, ${lit(up ? "up" : "down")}`}
       data-testid="sparkline"
     >
       <path

@@ -1,12 +1,16 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useEffect, useState } from "react";
 import { pairCoinOf, pairCoinWarning } from "@/lib/quotes";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 /** Shown on the page of a coin that is priced in another OKPad coin. Renders nothing for every other pair. */
 export function PairCoinNote({ token }: { token: Pick<TokenRow, "quote" | "quoteUsd"> }) {
+  const { t } = useLocale();
   const coin = pairCoinOf(token);
   const address = coin?.address.toLowerCase();
   const [hidden, setHidden] = useState(false);
@@ -31,15 +35,15 @@ export function PairCoinNote({ token }: { token: Pick<TokenRow, "quote" | "quote
       <p>{pairCoinWarning(coin.symbol)}</p>
       <p className="mt-0.5 text-mute">
         {token.quoteUsd > 0
-          ? `Dollar amounts here are estimates, worked out from ${coin.symbol}'s own pool.`
-          : `There is no reliable dollar price for ${coin.symbol} right now, so amounts are shown in ${coin.symbol}.`}{" "}
+          ? t`Dollar amounts here are estimates, worked out from ${coin.symbol}'s own pool.`
+          : t`There is no reliable dollar price for ${coin.symbol} right now, so amounts are shown in ${coin.symbol}.`}{" "}
         <Link className="whitespace-nowrap text-cobalt hover:underline" href={`/token/${coin.address}`}>
-          See {coin.symbol}
+          <T>See {v(coin.symbol)}</T>
         </Link>
       </p>
       {hidden ? (
         <p className="mt-0.5 text-mute" data-testid="pair-coin-hidden">
-          OKPad took {coin.symbol} off its lists. You can still trade here, but check {coin.symbol} before you buy.
+          <T>OKPad took {v(coin.symbol)} off its lists. You can still trade here, but check {v(coin.symbol)} before you buy.</T>
         </p>
       ) : null}
     </div>

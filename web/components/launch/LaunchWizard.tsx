@@ -14,6 +14,9 @@ import { StepReview } from "./StepReview";
 import { StepToken } from "./StepToken";
 import { TokenPreview } from "./TokenPreview";
 import { LAUNCH_HEADING_ID, type LaunchFormState } from "./useLaunchForm";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 export function LaunchWizard({
   launch,
@@ -42,6 +45,7 @@ export function LaunchWizard({
   onCustomSalt: (salt: `0x${string}` | "") => void;
   onSubmit: () => void;
 }) {
+  const { t } = useLocale();
   const { form, step, note } = launch;
   const current = stepIndex(step);
   const [customSaltCleared, setCustomSaltCleared] = useState(false);
@@ -95,10 +99,10 @@ export function LaunchWizard({
   return (
     <div className="grid gap-6 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
       <section className="min-w-0 rounded-2xl border border-line bg-card p-4 sm:p-6">
-        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
-        <p className="mt-1 text-sm text-mute">1 billion supply, liquidity locked for good, {LAUNCH_FEE_OKB} OKB to launch.</p>
+        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl"><T>Launch a token</T></h1>
+        <p className="mt-1 text-sm text-mute"><T>1 billion supply, liquidity locked for good, {v(LAUNCH_FEE_OKB)} OKB to launch.</T></p>
 
-        <nav aria-label="Launch steps" className="mt-5">
+        <nav aria-label={t("Launch steps")} className="mt-5">
           <ol className="grid grid-cols-4 gap-1.5 sm:gap-2">
             {LAUNCH_STEPS.map((item, index) => (
               <li key={item.id}>
@@ -122,9 +126,9 @@ export function LaunchWizard({
         {launch.setup ? <SetupNotice id={launch.setup} onClear={launch.reset} /> : null}
         {launch.restored ? (
           <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-mute">
-            We kept your draft from last time.
+            <T>We kept your draft from last time.</T>
             <button type="button" className={linkButton} onClick={launch.reset}>
-              Start over
+              <T>Start over</T>
             </button>
           </p>
         ) : null}
@@ -140,7 +144,7 @@ export function LaunchWizard({
           <h3 id={LAUNCH_HEADING_ID} tabIndex={-1} className="mb-5 mt-6 font-display text-lg font-semibold text-white outline-none">
             {LAUNCH_STEPS[current]!.title}
             <span className="sr-only">
-              , step {current + 1} of {LAUNCH_STEPS.length}
+              <T>, step {v(current + 1)} of {v(LAUNCH_STEPS.length)}</T>
             </span>
           </h3>
           {/* Every step stays mounted, so moving back and forth never loses what was typed. */}
@@ -153,7 +157,7 @@ export function LaunchWizard({
           <div className="mt-7 flex items-center gap-2 border-t border-white/[0.08] pt-4">
             {current > 0 ? (
               <button type="button" className={quietButton + " px-5 py-2.5"} disabled={launching} onClick={launch.back}>
-                Back
+                <T>Back</T>
               </button>
             ) : null}
             {step === "review" ? (
@@ -169,25 +173,25 @@ export function LaunchWizard({
               </button>
             ) : (
               <button type="submit" data-testid="launch-next" className="min-w-0 flex-1 rounded-lg bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink transition-colors hover:bg-cta-hover sm:ml-auto sm:max-w-48">
-                Continue
+                <T>Continue</T>
               </button>
             )}
           </div>
           <ActionFeedback note={note} testId="launch-feedback" />
           {pendingHash && !launching ? (
             <p className="mt-2 text-sm text-mute">
-              A launch you sent earlier hasn&apos;t been confirmed yet.{" "}
+              <T>A launch you sent earlier hasn&apos;t been confirmed yet.{" "}
               <a className={linkButton} href={CHAINS[chainKey].explorer + "/tx/" + pendingHash} target="_blank" rel="noopener noreferrer">
                 View transaction
               </a>
-              {step === "review" ? null : (
+              {v(step === "review" ? null : (
                 <button type="button" className={linkButton + " ml-3"} onClick={onSubmit}>
-                  Check again
+                  <T>Check again</T>
                 </button>
-              )}
+              ))}</T>
             </p>
           ) : null}
-          {!deployed ? <p className="mt-2 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
+          {!deployed ? <p className="mt-2 text-sm text-mute"><T>Launching is paused until the network is ready.</T></p> : null}
         </form>
       </section>
       <TokenPreview form={form} account={account} usdPrices={usdPrices} />

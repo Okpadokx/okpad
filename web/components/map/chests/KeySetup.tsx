@@ -5,6 +5,9 @@ import type { Hex } from "viem";
 import { CopyButton, LongField, saveFile, textLink, Tick } from "@/components/map/chests/parts";
 import type { CommanderKey } from "@/lib/commanderKey";
 import { keyName, readPublicKey } from "@/lib/chestOrder";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 /** The key code runs only here and in the order form, so it loads when somebody asks for a key. */
 const keyCode = () => import("@/lib/commanderKey");
@@ -13,6 +16,7 @@ export type ChosenKey = { publicKey: Hex; keyHash: Hex; /** False until a new ke
 
 /** Choosing the commander: make a key in this browser, or paste one. Only the public half leaves this component. */
 export function KeySetup({ about, onChange }: { about: string; onChange: (key: ChosenKey | null) => void }) {
+  const { t } = useLocale();
   const [way, setWay] = useState<"" | "new" | "paste">("");
   const [made, setMade] = useState<CommanderKey | null>(null);
   const [saved, setSaved] = useState(false);
@@ -64,41 +68,41 @@ export function KeySetup({ about, onChange }: { about: string; onChange: (key: C
 
   return (
     <div className="mt-4">
-      <p className="text-[13px] text-mute">Commander key</p>
-      <p className="mt-1 text-[13px] leading-relaxed text-mute">Whoever holds this key gives the orders. It is a secret code, not a wallet, and it holds no OKB.</p>
+      <p className="text-[13px] text-mute"><T>Commander key</T></p>
+      <p className="mt-1 text-[13px] leading-relaxed text-mute"><T>Whoever holds this key gives the orders. It is a secret code, not a wallet, and it holds no OKB.</T></p>
       <div className="mt-1 flex flex-wrap gap-x-5">
         <button type="button" className={`${textLink} ${way === "new" ? "text-ink" : ""}`} disabled={loading} onClick={() => void create()}>
-          {loading ? "Making a key…" : made && way === "new" ? "Make another key" : "Create a new key"}
+          {loading ? t("Making a key…") : made && way === "new" ? t("Make another key") : t("Create a new key")}
         </button>
         <button type="button" className={`${textLink} ${way === "paste" ? "text-ink" : ""}`} onClick={() => { setWay("paste"); setMade(null); void paste(pasted); }}>
-          Use a key I have
+          <T>Use a key I have</T>
         </button>
       </div>
 
       {way === "new" && made ? (
         <>
-          <LongField id="new-key" label={`Your new key, ${keyName(made.keyHash)}`} value={made.code} readOnly />
+          <LongField id="new-key" label={t`Your new key, ${keyName(made.keyHash)}`} value={made.code} readOnly />
           <p className="mt-2 text-[13px] leading-relaxed text-amber-300">
-            Save it now. It was made in this browser and OKPad has no copy. Anyone who gets it can spend this war chest on tiles, up to the limit per order, and can profit from that if they hold the coin.
+            <T>Save it now. It was made in this browser and OKPad has no copy. Anyone who gets it can spend this war chest on tiles, up to the limit per order, and can profit from that if they hold the coin.</T>
           </p>
           <div className="mt-1 flex flex-wrap gap-x-5">
             <button type="button" className={textLink} onClick={() => void keyCode().then(({ keyFile }) => saveFile(`okpad-commander-${keyName(made.keyHash).replace(" ", "-").toLowerCase()}.txt`, keyFile(made, about)))}>
-              Save as a file
+              <T>Save as a file</T>
             </button>
-            <CopyButton text={() => made.code}>Copy the key</CopyButton>
+            <CopyButton text={() => made.code}><T>Copy the key</T></CopyButton>
           </div>
           <Tick checked={saved} onChange={(on) => { setSaved(on); tell(made, on, remember); }}>
-            I saved this key somewhere safe.
+            <T>I saved this key somewhere safe.</T>
           </Tick>
           <Tick checked={remember} onChange={(on) => { setRemember(on); tell(made, saved, on); }}>
-            Also keep it in this browser. Anyone who uses this browser can then give orders.
+            <T>Also keep it in this browser. Anyone who uses this browser can then give orders.</T>
           </Tick>
         </>
       ) : null}
       {way === "paste" ? (
         <>
-          <LongField id="have-key" label="Commander key, or only its public key" value={pasted} onChange={(text) => void paste(text)} problem={problem || null} />
-          {name ? <p className="mt-1.5 text-[13px] text-mute">Key {name}</p> : <p className="mt-1.5 text-[13px] leading-relaxed text-mute">Someone else giving the orders? Ask them for the public key. They keep the secret one.</p>}
+          <LongField id="have-key" label={t("Commander key, or only its public key")} value={pasted} onChange={(text) => void paste(text)} problem={problem || null} />
+          {name ? <p className="mt-1.5 text-[13px] text-mute"><T>Key {v(name)}</T></p> : <p className="mt-1.5 text-[13px] leading-relaxed text-mute"><T>Someone else giving the orders? Ask them for the public key. They keep the secret one.</T></p>}
         </>
       ) : problem ? (
         <p className="mt-2 text-[13px] text-sell" role="alert">

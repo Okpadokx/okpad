@@ -2,15 +2,18 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { formatOkb, pillAddr } from "@/lib/format";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { useWalletSession } from "@/components/WalletSession";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Only used without Privy, which brings its own window. */
 const ConnectModal = dynamic(() => import("@/components/ConnectModal"), { ssr: false });
 
 export function WalletControls() {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const [popover, setPopover] = useState(false);
   const { setConnectModalOpen } = wallet;
@@ -59,13 +62,13 @@ export function WalletControls() {
           onFocus={wallet.warmUp}
           disabled={wallet.loginPending}
         >
-          {wallet.loginPending ? "Opening…" : "Connect"}
+          {wallet.loginPending ? t("Opening…") : t("Connect")}
         </button>
         {wallet.connectError && !wallet.connectModalOpen ? (
           <span role="alert" className="absolute right-0 top-full z-40 mt-2 block w-64 rounded-lg border border-line bg-card p-3 text-left text-[13px] leading-relaxed text-ink shadow-lg">
             {wallet.connectError}
             <button type="button" className="mt-1 block text-cobalt underline underline-offset-4" onClick={wallet.clearConnectError}>
-              Close
+              <T>Close</T>
             </button>
           </span>
         ) : null}
@@ -76,6 +79,7 @@ export function WalletControls() {
 }
 
 function AccountPopover({ onClose }: { onClose: () => void }) {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const [copied, setCopied] = useState(false);
   const address = wallet.account;
@@ -105,17 +109,17 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
       tabIndex={-1}
       className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-line bg-card p-3 shadow-lg outline-none"
       role="dialog"
-      aria-label="Account"
+      aria-label={t("Account")}
     >
-      <div className="text-xs text-mute">Connected account</div>
+      <div className="text-xs text-mute"><T>Connected account</T></div>
       <div className="mt-1 tabular text-sm">{pillAddr(address)}</div>
       <div className="mt-1 text-xs tabular text-mute">{formatOkb(wallet.balance)} OKB</div>
       {wallet.walletKind ? (
-        <div className="mt-1 text-xs text-mute">{wallet.walletKind === "embedded" ? "Wallet made by OKPad sign-in" : "Your own wallet"}</div>
+        <div className="mt-1 text-xs text-mute">{wallet.walletKind === "embedded" ? t("Wallet made by OKPad sign-in") : t("Your own wallet")}</div>
       ) : null}
       <div className="mt-3 grid gap-1.5">
         <Link href="/profile" className="tap flex items-center rounded-lg border border-line px-2.5 text-sm hover:border-white/25" onClick={onClose}>
-          Profile
+          <T>Profile</T>
         </Link>
         <button
           className="tap rounded-lg border border-line px-2.5 text-left text-sm hover:border-white/25"
@@ -128,7 +132,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
             }
           }}
         >
-          {copied ? "Copied" : "Copy address"}
+          {copied ? t("Copied") : t("Copy address")}
         </button>
         <a
           className="tap flex items-center rounded-lg border border-line px-2.5 text-sm hover:border-white/25"
@@ -136,7 +140,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          OKX Explorer
+          <T>OKX Explorer</T>
         </a>
         {wallet.exportEmbeddedWallet ? (
           <button
@@ -146,7 +150,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
               onClose();
             }}
           >
-            Export wallet
+            <T>Export wallet</T>
           </button>
         ) : null}
         {wallet.walletChainId !== CHAINS.mainnet.id ? (
@@ -157,7 +161,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
               onClose();
             }}
           >
-            Switch to X Layer
+            <T>Switch to X Layer</T>
           </button>
         ) : null}
         {wallet.authMode === "privy" ? (
@@ -168,7 +172,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
               onClose();
             }}
           >
-            Use another wallet
+            <T>Use another wallet</T>
           </button>
         ) : null}
         <button
@@ -178,7 +182,7 @@ function AccountPopover({ onClose }: { onClose: () => void }) {
             onClose();
           }}
         >
-          Disconnect
+          <T>Disconnect</T>
         </button>
       </div>
     </div>

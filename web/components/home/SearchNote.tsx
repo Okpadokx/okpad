@@ -1,6 +1,7 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { isAddress } from "viem";
 import type { TokenSearch } from "@/components/home/useTokenSearch";
+import { T } from "@/components/T";
 
 /** One quiet line under a search box: still searching, failed, or too many matches. */
 export function SearchNote({ search, className = "" }: { search: TokenSearch; className?: string }) {
@@ -10,7 +11,7 @@ export function SearchNote({ search, className = "" }: { search: TokenSearch; cl
       {search.note}
       {search.failed ? (
         <button type="button" className="ml-2 text-ink underline decoration-white/20 underline-offset-4 hover:decoration-white/60" onClick={search.retry}>
-          Search again
+          <T>Search again</T>
         </button>
       ) : null}
     </p>
@@ -23,7 +24,7 @@ export function OpenAddress({ query }: { query: string }) {
   if (!isAddress(address, { strict: false })) return null;
   return (
     <Link href={"/token/" + address} className="text-ink underline decoration-white/20 underline-offset-4 hover:decoration-white/60">
-      Open this address
+      <T>Open this address</T>
     </Link>
   );
 }

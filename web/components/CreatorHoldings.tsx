@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 type Holdings = {
   boughtAtLaunch: boolean | null;
@@ -60,6 +63,7 @@ export function CreatorHoldings({
   chainKey?: string;
   symbol?: string;
 }) {
+  const { t } = useLocale();
   const [data, setData] = useState<Holdings | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -88,64 +92,64 @@ export function CreatorHoldings({
   return (
     <section aria-labelledby="creator-heading" data-testid="creator-holdings">
       <h2 id="creator-heading" className="font-display text-sm font-semibold text-ink">
-        Creator and first buyers
+        <T>Creator and first buyers</T>
       </h2>
       {failed ? (
-        <p className="mt-2 text-sm text-mute">Couldn&apos;t read this from X Layer right now. Reload the page to try again.</p>
+        <p className="mt-2 text-sm text-mute"><T>Couldn&apos;t read this from X Layer right now. Reload the page to try again.</T></p>
       ) : (
         <dl className="mt-1.5 divide-y divide-white/[0.06] text-[13px]" aria-busy={!data}>
-          <Row term="Creator holds now">
+          <Row term={t("Creator holds now")}>
             {data ? (
               <span data-testid="creator-holds-now">
-                <span className="tabular text-ink">
-                  {fmtTokens(data.currentBalance)} {symbol}
+                <T><span className="tabular text-ink">
+                  {v(fmtTokens(data.currentBalance))} {v(symbol)}
                 </span>{" "}
-                ({fmtShare(data.currentShareBps)} of supply)
+                ({v(fmtShare(data.currentShareBps))} of supply)</T>
               </span>
             ) : (
-              "Loading…"
+              t("Loading…")
             )}
             {change ? <span className="mt-0.5 block text-mute">{change}</span> : null}
           </Row>
-          <Row term="Creator bought at launch">
+          <Row term={t("Creator bought at launch")}>
             {data ? (
               <span data-testid="creator-launch-buy">
                 {data.boughtAtLaunch ? (
                   <>
-                    <span className="tabular text-ink">
-                      {fmtTokens(data.launchBuyTokens)} {symbol}
+                    <T><span className="tabular text-ink">
+                      {v(fmtTokens(data.launchBuyTokens))} {v(symbol)}
                     </span>{" "}
-                    ({fmtShare(data.launchBuyShareBps)}) for {fmtPaid(data.launchBuyPaid, quoteDecimals)} {quoteSymbol}
-                    {explorer && data.launchTxHash ? (
+                    ({v(fmtShare(data.launchBuyShareBps))}) for {v(fmtPaid(data.launchBuyPaid, quoteDecimals))} {v(quoteSymbol)}
+                    {v(explorer && data.launchTxHash ? (
                       <>
                         {", "}
                         <a className="text-cobalt hover:underline" href={explorer + "/tx/" + data.launchTxHash} target="_blank" rel="noopener noreferrer">
-                          launch transaction
+                          <T>launch transaction</T>
                         </a>
                       </>
-                    ) : null}
+                    ) : null)}</T>
                   </>
                 ) : data.boughtAtLaunch === null ? (
-                  "Unknown. The launch transaction could not be read."
+                  t("Unknown. The launch transaction could not be read.")
                 ) : (
-                  <span className="text-ink">Nothing</span>
+                  <span className="text-ink"><T>Nothing</T></span>
                 )}
               </span>
             ) : (
-              "Loading…"
+              t("Loading…")
             )}
           </Row>
           {early ? (
-            <Row term={`Others who bought in the first ${early.blocks} blocks`}>
+            <Row term={t`Others who bought in the first ${early.blocks} blocks`}>
               <span data-testid="early-buyers">
                 {early.wallets === 0 ? (
-                  <span className="text-ink">Nobody</span>
+                  <span className="text-ink"><T>Nobody</T></span>
                 ) : (
                   <>
-                    <span className="tabular text-ink">
-                      {early.wallets} {early.wallets === 1 ? "wallet" : "wallets"}
+                    <T><span className="tabular text-ink">
+                      {v(early.wallets)} {early.wallets === 1 ? "wallet" : "wallets"}
                     </span>
-                    , {fmtShare(early.shareBps)} of supply. Buying this fast is often done by bots.
+                    , {v(fmtShare(early.shareBps))} of supply. Buying this fast is often done by bots.</T>
                   </>
                 )}
               </span>

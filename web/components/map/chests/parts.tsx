@@ -5,19 +5,22 @@ import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
 import type { useChestAction } from "@/components/map/chests/useChestAction";
 import { CHAINS } from "@/lib/chains";
 import { floorUnits } from "@/lib/tradeChecks";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 export const textLink = "tap inline-flex items-center text-[13px] text-mute underline underline-offset-4 hover:text-ink disabled:opacity-60 sm:min-h-8";
 export const mainButton = "mt-4 min-h-12 w-full rounded-lg bg-cta px-3 py-2 text-[15px] font-semibold text-cta-ink transition-colors hover:bg-cta-hover disabled:cursor-default disabled:opacity-70";
 const box = "rounded-lg border bg-card focus-within:border-white/50 ";
 
 export function PanelHead({ title, children, onClose }: { title: string; children?: React.ReactNode; onClose: () => void }) {
+  const { t } = useLocale();
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
         <h2 className="text-[15px] font-semibold leading-tight">{title}</h2>
         {children ? <div className="mt-0.5 text-[13px] leading-snug text-mute">{children}</div> : null}
       </div>
-      <button type="button" onClick={onClose} aria-label="Close" className="-mr-1.5 -mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded text-xl text-mute hover:text-ink">
+      <button type="button" onClick={onClose} aria-label={t("Close")} className="-mr-1.5 -mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded text-xl text-mute hover:text-ink">
         ×
       </button>
     </div>
@@ -145,6 +148,7 @@ export const youHave = (okb: bigint | null) => (okb === null ? null : `You have 
 
 /** The button, what happened, and the way out when a wallet does not answer. */
 export function Send({ action, idle, testId }: { action: ReturnType<typeof useChestAction>; idle: string; testId: string }) {
+  const { t } = useLocale();
   return (
     <>
       <button type="submit" data-testid={testId} disabled={action.disabled} onPointerEnter={action.connected ? undefined : action.session.warmUp} onFocus={action.connected ? undefined : action.session.warmUp} className={mainButton}>
@@ -158,9 +162,9 @@ export function Send({ action, idle, testId }: { action: ReturnType<typeof useCh
       ) : null}
       {action.stage && action.slow ? (
         <p className="mt-2 text-[13px] leading-relaxed text-mute">
-          {action.stage === "sent" ? "This is taking longer than usual." : "Nothing happens until you answer in your wallet. Can't see the request? Open the wallet app or extension."}{" "}
+          {action.stage === "sent" ? t("This is taking longer than usual.") : t("Nothing happens until you answer in your wallet. Can't see the request? Open the wallet app or extension.")}{" "}
           <button type="button" className="text-ink underline underline-offset-4" onClick={action.stopWaiting}>
-            Stop waiting
+            <T>Stop waiting</T>
           </button>
         </p>
       ) : null}

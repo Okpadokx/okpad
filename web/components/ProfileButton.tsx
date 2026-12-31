@@ -1,15 +1,17 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useWalletSession } from "@/components/WalletSession";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function ProfileButton() {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const mark = wallet.account ? wallet.account.slice(2, 4).toUpperCase() : null;
   return (
     <Link
       href="/profile"
-      aria-label="Profile"
+      aria-label={t("Profile")}
       className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink bg-raised text-[10px] font-semibold tabular text-ink"
     >
       {mark ? (

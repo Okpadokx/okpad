@@ -13,6 +13,9 @@ import { pairCoinWarning } from "@/lib/quotes";
 import { readTelemetry } from "@/lib/rpc";
 import { linkButton } from "./fields";
 import type { LaunchFormState } from "./useLaunchForm";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -30,7 +33,7 @@ function Section({ title, onEdit, children }: { title: string; onEdit?: () => vo
         <h4 className="text-sm font-medium text-ink">{title}</h4>
         {onEdit ? (
           <button type="button" className={linkButton} onClick={onEdit}>
-            Edit<span className="sr-only"> {title.toLowerCase()}</span>
+            <T>Edit<span className="sr-only"> {v(title.toLowerCase())}</span></T>
           </button>
         ) : null}
       </div>
@@ -54,6 +57,7 @@ export function StepReview({
   usdPrices: Record<string, number>;
   hasCustomAddress: boolean;
 }) {
+  const { t } = useLocale();
   const { form, goTo } = launch;
   const active = launch.step === "review";
   const quote = quoteFor(form);
@@ -84,27 +88,27 @@ export function StepReview({
 
   return (
     <div className="grid gap-7">
-      <Section title="What you pay">
+      <Section title={t("What you pay")}>
         <dl className="mt-2 rounded-lg border border-white/[0.12] px-3.5" data-testid="launch-cost">
-          <Row label="Launch fee">
+          <Row label={t("Launch fee")}>
             <span className="tabular">{formatEther(cost.feeOkb)} OKB</span>
           </Row>
           {cost.buyAmount > 0n ? (
-            <Row label="Your first buy">
+            <Row label={t("Your first buy")}>
               <span className="tabular">
                 {formatUnits(cost.buyAmount, quote.kind === "okb" ? 18 : quote.decimals)} {quote.symbol}
               </span>
-              <span className="block text-mute">{formatShare(firstBuyShare(cost.buyAmount, preset.amount))} of the supply</span>
+              <span className="block text-mute"><T>{v(formatShare(firstBuyShare(cost.buyAmount, preset.amount)))} of the supply</T></span>
             </Row>
           ) : null}
-          <Row label="Network gas">
+          <Row label={t("Network gas")}>
             {gasPrice !== null ? (
-              <span className="tabular">up to {formatDexNumber(Number(formatEther(gasPrice * LAUNCH_GAS_CAP)), 6)} OKB</span>
+              <span className="tabular"><T>up to {v(formatDexNumber(Number(formatEther(gasPrice * LAUNCH_GAS_CAP)), 6))} OKB</T></span>
             ) : (
-              "Shown in your wallet"
+              t("Shown in your wallet")
             )}
           </Row>
-          <Row label="Total before gas">
+          <Row label={t("Total before gas")}>
             <span className="tabular font-semibold" data-testid="launch-total">
               {formatEther(cost.totalOkb)} OKB
               {buysWithOther ? " + " + formatUnits(cost.buyAmount, quote.decimals) + " " + quote.symbol : ""}
@@ -112,53 +116,53 @@ export function StepReview({
             {buysWithOther ? null : usd(cost.totalOkb, "OKB")}
           </Row>
         </dl>
-        {buysWithOther ? <p className="mt-2 text-sm text-mute">Your wallet will ask you to approve {quote.symbol} first, then to confirm the launch.</p> : null}
+        {buysWithOther ? <p className="mt-2 text-sm text-mute"><T>Your wallet will ask you to approve {v(quote.symbol)} first, then to confirm the launch.</T></p> : null}
       </Section>
 
-      <Section title="Token" onEdit={edit("token")}>
+      <Section title={t("Token")} onEdit={edit("token")}>
         <dl className="mt-1">
-          <Row label="Name">{form.name}</Row>
-          <Row label="Ticker">{form.symbol}</Row>
-          <Row label="Artwork">{form.image ? "Added" : "None. A badge with your ticker is shown."}</Row>
-          <Row label="Description">{form.description.trim() || "None"}</Row>
+          <Row label={t("Name")}>{form.name}</Row>
+          <Row label={t("Ticker")}>{form.symbol}</Row>
+          <Row label={t("Artwork")}>{form.image ? t("Added") : t("None. A badge with your ticker is shown.")}</Row>
+          <Row label={t("Description")}>{form.description.trim() || t("None")}</Row>
         </dl>
       </Section>
 
-      <Section title="Market" onEdit={edit("market")}>
+      <Section title={t("Market")} onEdit={edit("market")}>
         <dl className="mt-1">
-          <Row label="Pair">{pairCode(quote) === quote.symbol ? quote.symbol : pairCode(quote) + " (" + quote.symbol + ")"}</Row>
-          <Row label="Starting market cap">
+          <Row label={t("Pair")}>{pairCode(quote) === quote.symbol ? quote.symbol : pairCode(quote) + " (" + quote.symbol + ")"}</Row>
+          <Row label={t("Starting market cap")}>
             <span className="tabular">{startingMcLabel(quote, preset.amount, usdPrices[quote.id] ?? 0)}</span>
           </Row>
         </dl>
         {quote.kind === "coin" ? <p className="mt-2 text-sm text-ink">{pairCoinWarning(quote.symbol)}</p> : null}
       </Section>
 
-      <Section title="Fees and links" onEdit={edit("fees")}>
+      <Section title={t("Fees and links")} onEdit={edit("fees")}>
         <dl className="mt-1">
-          <Row label="Creator fees">
+          <Row label={t("Creator fees")}>
             {form.feeTarget === "holders" ? (
-              "Token holders"
+              t("Token holders")
             ) : form.feeTarget === "other" ? (
               <span className="font-mono text-[13px]">{form.feeRecipient}</span>
             ) : account ? (
-              "Your wallet, " + pillAddr(account)
+              t`Your wallet, ${pillAddr(account)}`
             ) : (
-              "The wallet you connect"
+              t("The wallet you connect")
             )}
           </Row>
-          <Row label="Extra tax">{form.taxBps / 100}%</Row>
-          <Row label="X">{withoutScheme(form.twitter.trim()) || "None"}</Row>
-          <Row label="Telegram">{withoutScheme(form.telegram.trim()) || "None"}</Row>
-          <Row label="Website">{withoutScheme(form.website.trim()) || "None"}</Row>
-          {hasCustomAddress ? <Row label="Token address">Custom ending</Row> : null}
+          <Row label={t("Extra tax")}>{form.taxBps / 100}%</Row>
+          <Row label="X">{withoutScheme(form.twitter.trim()) || t("None")}</Row>
+          <Row label="Telegram">{withoutScheme(form.telegram.trim()) || t("None")}</Row>
+          <Row label={t("Website")}>{withoutScheme(form.website.trim()) || t("None")}</Row>
+          {hasCustomAddress ? <Row label={t("Token address")}><T>Custom ending</T></Row> : null}
         </dl>
       </Section>
 
       <section className="rounded-lg border border-white/[0.12] p-3.5">
-        <h4 className="text-sm font-medium text-ink">This is permanent</h4>
+        <h4 className="text-sm font-medium text-ink"><T>This is permanent</T></h4>
         <p className="mt-1.5 text-sm leading-relaxed text-mute">
-          Nobody, including OKPad, can edit anything above once the token is live. The supply stays at 1 billion, the liquidity can never be withdrawn, and the launch fee isn&apos;t refunded.
+          <T>Nobody, including OKPad, can edit anything above once the token is live. The supply stays at 1 billion, the liquidity can never be withdrawn, and the launch fee isn&apos;t refunded.</T>
         </p>
       </section>
     </div>

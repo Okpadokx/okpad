@@ -13,6 +13,9 @@ import { fetchTokenSnapshot } from "@/lib/snapshotClient";
 import { computeMinAmountOut } from "@/lib/trade";
 import { floorUnits, readAmount } from "@/lib/tradeChecks";
 import { keyName, orderProblem, orderToText, type ChestInfo, type SignedOrder } from "@/lib/chestOrder";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const keyCode = () => import("@/lib/commanderKey");
 const MINUTES = [10, 30, 120] as const;
@@ -28,6 +31,7 @@ type Quote = { key: string; out: bigint; error: string | null };
 
 /** For the commander: fill in an order and sign it here. No wallet, and nothing is sent anywhere. */
 export function SignOrder({ chest, onSubmitNow }: { chest: ChestInfo; onSubmitNow: (order: SignedOrder) => void }) {
+  const { t } = useLocale();
   const [key, setKey] = useState<CommanderKey | null>(null);
   const [kept, setKept] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -178,26 +182,26 @@ export function SignOrder({ chest, onSubmitNow }: { chest: ChestInfo; onSubmitNo
     return (
       <div className="mt-4" data-testid="signed-order">
         <h3 ref={result} tabIndex={-1} className="text-[15px] font-semibold outline-none">
-          Your order is ready
+          <T>Your order is ready</T>
         </h3>
         <p className="mt-1 text-[13px] leading-relaxed text-mute">
-          It takes {tileName(order.tile)} for {coin.symbol} with {floorUnits(order.spend, 18)} OKB from the war chest, until {untilText(order.deadline)}. It has not been sent. Anyone you give it to can submit it, and they pay the network fee.
+          <T>It takes {v(tileName(order.tile))} for {v(coin.symbol)} with {v(floorUnits(order.spend, 18))} OKB from the war chest, until {v(untilText(order.deadline))}. It has not been sent. Anyone you give it to can submit it, and they pay the network fee.</T>
         </p>
         <div className="mt-2 flex flex-wrap gap-x-5">
-          <CopyButton text={() => orderLink(order)}>Copy link</CopyButton>
-          <CopyButton text={() => orderToText(order)}>Copy order</CopyButton>
+          <CopyButton text={() => orderLink(order)}><T>Copy link</T></CopyButton>
+          <CopyButton text={() => orderToText(order)}><T>Copy order</T></CopyButton>
           <button type="button" className={textLink} onClick={() => saveFile(`okpad-order-chest-${chest.id}-${tileName(order.tile)}.txt`, orderToText(order))}>
-            Save as a file
+            <T>Save as a file</T>
           </button>
         </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-mute">The link is long. If a chat app cuts it off, send the file. It does not contain your key.</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-mute"><T>The link is long. If a chat app cuts it off, send the file. It does not contain your key.</T></p>
         <button type="button" className={mainButton} onClick={() => onSubmitNow(order)}>
-          Submit it myself
+          <T>Submit it myself</T>
         </button>
         <button type="button" className={`mt-1 ${textLink}`} onClick={() => setOrder(null)}>
-          Sign another order
+          <T>Sign another order</T>
         </button>
-        <p className="mt-1 text-[13px] leading-relaxed text-mute">Orders run one after another. If you sign two now, only the one submitted first can run.</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-mute"><T>Orders run one after another. If you sign two now, only the one submitted first can run.</T></p>
       </div>
     );
   }
@@ -213,32 +217,32 @@ export function SignOrder({ chest, onSubmitNow }: { chest: ChestInfo; onSubmitNo
     >
       {kept && key ? (
         <p className="mt-4 text-[13px] leading-relaxed text-mute">
-          Using key {keyName(key.keyHash)}, kept in this browser.{" "}
+          <T>Using key {v(keyName(key.keyHash))}, kept in this browser.</T>{" "}
           <button type="button" className="text-ink underline underline-offset-4" onClick={() => void keyCode().then(({ forgetKey }) => { forgetKey(key.keyHash); setKept(false); setKey(null); })}>
-            Remove it from this browser
+            <T>Remove it from this browser</T>
           </button>
         </p>
       ) : (
-        <LongField id="sign-key" label="Commander key" rows={3} value={pasted} onChange={(text) => void paste(text)} problem={keyProblem} placeholder="okpad-commander-…" />
+        <LongField id="sign-key" label={t("Commander key")} rows={3} value={pasted} onChange={(text) => void paste(text)} problem={keyProblem} placeholder="okpad-commander-…" />
       )}
-      {kept ? null : <p className="mt-1.5 text-[13px] leading-relaxed text-mute">The key stays in this browser. You need no wallet and no OKB to sign.</p>}
+      {kept ? null : <p className="mt-1.5 text-[13px] leading-relaxed text-mute"><T>The key stays in this browser. You need no wallet and no OKB to sign.</T></p>}
 
-      <Field id="sign-tile" label="Tile" placeholder="E5" value={tileText} onChange={(value) => { setTileText(value); setProblem(null); }} problem={tileText.trim() && tile === null ? "Tiles go from A1 to J10." : null} aside={tile === null ? null : price !== null ? `Costs ${floorUnits(priceToPay(price), 18)} OKB` : priceFailed ? "Price can't be read" : "Checking…"} />
-      <Field id="sign-spend" label="OKB to spend" unit="OKB" value={typed ?? (spend > 0n ? floorUnits(spend, 18) : "")} onChange={(value) => { setTyped(value === "" ? null : value); setProblem(null); }} problem={amountProblem} aside={`Up to ${floorUnits(limit < balance ? limit : balance, 18)} OKB`} />
+      <Field id="sign-tile" label={t("Tile")} placeholder="E5" value={tileText} onChange={(value) => { setTileText(value); setProblem(null); }} problem={tileText.trim() && tile === null ? t("Tiles go from A1 to J10.") : null} aside={tile === null ? null : price !== null ? t`Costs ${floorUnits(priceToPay(price), 18)} OKB` : priceFailed ? t("Price can't be read") : t("Checking…")} />
+      <Field id="sign-spend" label={t("OKB to spend")} unit="OKB" value={typed ?? (spend > 0n ? floorUnits(spend, 18) : "")} onChange={(value) => { setTyped(value === "" ? null : value); setProblem(null); }} problem={amountProblem} aside={t`Up to ${floorUnits(limit < balance ? limit : balance, 18)} OKB`} />
       {mustAgree && price !== null ? (
         <Tick checked={agreed === agreeKey} onChange={(on) => setAgreed(on ? agreeKey : "")}>
-          Yes, spend {floorUnits(spend, 18)} OKB on a tile that costs {floorUnits(priceToPay(price), 18)}. All of it is spent.
+          <T>Yes, spend {v(floorUnits(spend, 18))} OKB on a tile that costs {v(floorUnits(priceToPay(price), 18))}. All of it is spent.</T>
         </Tick>
       ) : null}
       <dl className="mt-3 grid gap-1.5 text-[13px]">
-        <Row term={`${coin.symbol} burned, about`} strong>{out > 0n ? formatTokens(out) : spend > 0n && !quote?.error && !tokenFailed ? "Checking…" : "-"}</Row>
-        <Row term="At least">{out > 0n ? formatTokens(computeMinAmountOut(out, slippageBps)) : "-"}</Row>
-        <Choice term="Stop if it burns less by" label="Allowed price move" options={SLIPPAGE_CHOICES} value={slippageBps} text={(bps) => `${bps / 100}%`} onChange={setSlippageBps} />
-        <Choice term="Valid for" label="Time limit" options={MINUTES} value={minutes} text={minutesText} onChange={setMinutes} />
+        <Row term={t`${coin.symbol} burned, about`} strong>{out > 0n ? formatTokens(out) : spend > 0n && !quote?.error && !tokenFailed ? t("Checking…") : "-"}</Row>
+        <Row term={t("At least")}>{out > 0n ? formatTokens(computeMinAmountOut(out, slippageBps)) : "-"}</Row>
+        <Choice term={t("Stop if it burns less by")} label={t("Allowed price move")} options={SLIPPAGE_CHOICES} value={slippageBps} text={(bps) => `${bps / 100}%`} onChange={setSlippageBps} />
+        <Choice term={t("Valid for")} label={t("Time limit")} options={MINUTES} value={minutes} text={minutesText} onChange={setMinutes} />
       </dl>
-      {tokenFailed || (quote?.key === quoteKey && quote.error) ? <p className="mt-2 text-[13px] text-sell">{quote?.error ?? "This coin can't be read right now. Trying again."}</p> : null}
+      {tokenFailed || (quote?.key === quoteKey && quote.error) ? <p className="mt-2 text-[13px] text-sell">{quote?.error ?? t("This coin can't be read right now. Trying again.")}</p> : null}
       <button type="submit" disabled={signing} className={mainButton} data-testid="sign-submit">
-        {signing ? "Signing…" : "Sign order"}
+        {signing ? t("Signing…") : t("Sign order")}
       </button>
       {problem ? (
         <p className="mt-3 text-sm leading-relaxed text-sell" role="alert">

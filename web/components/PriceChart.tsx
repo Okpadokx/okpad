@@ -14,6 +14,9 @@ import type {
 import { formatDexNumber, formatUsdPrice, formatUsdVolume } from "@/lib/format";
 import type { OhlcvCandle, Timeframe } from "@/lib/marketData";
 import type { SwapPoint } from "@/lib/rpc";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const TIMEFRAMES: { id: Timeframe; label: string }[] = [
   { id: "1m", label: "1m" },
@@ -110,6 +113,7 @@ export function PriceChart({
   /** Coin the points are priced in when there are no dollar candles. */
   quoteSymbol?: string;
 }) {
+  const { t } = useLocale();
   const [mode, setMode] = useState<"candles" | "line">("candles");
   const [hover, setHover] = useState<Readout | null>(null);
   const [chartReady, setChartReady] = useState(false);
@@ -374,8 +378,8 @@ export function PriceChart({
     <div className="rounded-2xl border border-line bg-raised p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="font-display text-sm font-medium">Price chart</div>
-          <div className="flex rounded-lg border border-line p-0.5 text-[11px]" role="group" aria-label="Chart mode">
+          <div className="font-display text-sm font-medium"><T>Price chart</T></div>
+          <div className="flex rounded-lg border border-line p-0.5 text-[11px]" role="group" aria-label={t("Chart mode")}>
             <button
               type="button"
               className={modeButton(effectiveMode === "candles")}
@@ -383,7 +387,7 @@ export function PriceChart({
               disabled={!hasCandles}
               aria-pressed={effectiveMode === "candles"}
             >
-              Candles
+              <T>Candles</T>
             </button>
             <button
               type="button"
@@ -391,11 +395,11 @@ export function PriceChart({
               onClick={() => setMode("line")}
               aria-pressed={effectiveMode === "line"}
             >
-              Line
+              <T>Line</T>
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chart timeframe">
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("Chart timeframe")}>
           {TIMEFRAMES.map((item) => (
             <button
               key={item.id}
@@ -414,9 +418,9 @@ export function PriceChart({
             className="min-h-10 rounded-lg border border-line px-2.5 text-[11px] text-mute hover:text-ink disabled:opacity-45 sm:min-h-0 sm:px-2 sm:py-0.5"
             onClick={resetView}
             disabled={!hasData}
-            title="Reset chart view"
+            title={t("Reset chart view")}
           >
-            Reset
+            <T>Reset</T>
           </button>
         </div>
       </div>
@@ -430,10 +434,10 @@ export function PriceChart({
               <span>H <span className="text-ink">{formatUsdPrice(active.high)}</span></span>
               <span>L <span className="text-ink">{formatUsdPrice(active.low)}</span></span>
               <span>C <span className={active.up ? "text-cta" : "text-sell"}>{formatUsdPrice(active.close)}</span></span>
-              <span>Vol <span className="text-ink">{formatUsdVolume(active.volumeUsd)}</span></span>
+              <span><T>Vol <span className="text-ink">{v(formatUsdVolume(active.volumeUsd))}</span></T></span>
             </>
           ) : (
-            <span>Price <span className="text-ink">{formatChartPrice(active.close, false)} {quoteSymbol}</span></span>
+            <span><T>Price <span className="text-ink">{v(formatChartPrice(active.close, false))} {v(quoteSymbol)}</span></T></span>
           )}
           {active.timestamp > 0 ? <span>{formatTooltipTime(active.timestamp)}</span> : null}
         </>
@@ -442,19 +446,19 @@ export function PriceChart({
 
       {loading && !hasData ? (
         <div className={PLOT + " flex items-center justify-center text-center text-sm text-mute"} role="status">
-          Loading the chart…
+          <T>Loading the chart…</T>
         </div>
       ) : !hasData ? (
         <div className={PLOT + " flex flex-col items-center justify-center px-3 text-center"}>
-          <div className="text-sm font-medium">No recent trades</div>
-          <p className="mt-1 text-sm text-mute">The chart fills in when someone trades this token.</p>
+          <div className="text-sm font-medium"><T>No recent trades</T></div>
+          <p className="mt-1 text-sm text-mute"><T>The chart fills in when someone trades this token.</T></p>
         </div>
       ) : (
         <div
           ref={containerRef}
           className={PLOT + " relative overflow-hidden rounded-lg"}
           role="img"
-          aria-label="Interactive token price chart. Drag to pan, scroll or pinch to zoom."
+          aria-label={t("Interactive token price chart. Drag to pan, scroll or pinch to zoom.")}
           data-testid="price-chart-canvas"
         />
       )}

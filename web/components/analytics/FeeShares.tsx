@@ -1,10 +1,14 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { BPS_DENOMINATOR } from "@/lib/config";
 import type { FeeSplitConfig, MetricsTotals } from "./types";
 import { formatBpsPercent, formatUsdMetric } from "./formatters";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 /** Who gets the pool fee. With totals it shows the amounts, without them only the shares. */
 export function FeeShares({ totals, split }: { totals: MetricsTotals | null; split: FeeSplitConfig }) {
+  const { t } = useLocale();
   const rows = [
     { name: "Creators, or holders if the creator chose that", bps: split.creatorBps, amounts: totals ? [["to creators", totals.creatorUsd], ["to holders", totals.holderUsd]] as const : [] },
     { name: "Buying back and burning OKPad's own token", bps: split.buybackBps, amounts: totals ? [["set aside", totals.buybackUsd]] as const : [] },
@@ -13,12 +17,12 @@ export function FeeShares({ totals, split }: { totals: MetricsTotals | null; spl
   return (
     <section className="mt-10 border-t border-line pt-7" aria-labelledby="fee-shares">
       <h2 id="fee-shares" className="font-display text-lg font-semibold tracking-tight text-ink">
-        Where the {formatBpsPercent(split.feeBps)} pool fee goes
+        <T>Where the {v(formatBpsPercent(split.feeBps))} pool fee goes</T>
       </h2>
       <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">
         {totals
-          ? `${formatUsdMetric(totals.feesUsd)} collected from the pools so far, including any token tax. Fees count here once they are collected, so they can be behind the trading volume.`
-          : "Every trade pays it, and the contract splits it the same way each time."}
+          ? t`${formatUsdMetric(totals.feesUsd)} collected from the pools so far, including any token tax. Fees count here once they are collected, so they can be behind the trading volume.`
+          : t("Every trade pays it, and the contract splits it the same way each time.")}
       </p>
       <dl className="mt-4 max-w-3xl divide-y divide-white/[0.06] border-y border-white/[0.06]">
         {rows.map((row) => (
@@ -42,7 +46,7 @@ export function FeeShares({ totals, split }: { totals: MetricsTotals | null; spl
       <p className="mt-3 text-sm text-mute">
         {totals ? `OKPad also received ${formatUsdMetric(totals.launchFeesUsd)} in launch fees. ` : null}
         <Link href="/docs#fee-structure" className="rounded underline decoration-white/20 underline-offset-4 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-cta">
-          Read how fees work
+          <T>Read how fees work</T>
         </Link>
       </p>
     </section>

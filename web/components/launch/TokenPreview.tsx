@@ -4,6 +4,8 @@ import { pillAddr } from "@/lib/format";
 import { quoteFor, type LaunchForm } from "@/lib/launchForm";
 import { pairCode } from "@/lib/pairs";
 import { startingMcLabel } from "@/lib/prices";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function feeTargetLabel(form: LaunchForm, account: string | null): string {
   if (form.feeTarget === "holders") return "Token holders";
@@ -13,6 +15,7 @@ export function feeTargetLabel(form: LaunchForm, account: string | null): string
 
 /** The token as buyers will see it, updated as the form is filled in. */
 export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; account: string | null; usdPrices: Record<string, number> }) {
+  const { t } = useLocale();
   const quote = quoteFor(form);
   const preset = quote.presets.find((item) => item.id === form.preset) ?? quote.presets[0]!;
   const shownLinks = [form.twitter.trim() && "X", form.telegram.trim() && "Telegram", form.website.trim() && "Website"].filter(Boolean);
@@ -23,13 +26,13 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
     ["Creator fees", feeTargetLabel(form, account)],
   ];
   return (
-    <aside aria-label="Preview of your token" className="min-w-0 md:sticky md:top-20 md:self-start">
-      <h3 className="mb-2.5 text-sm text-mute">Preview</h3>
+    <aside aria-label={t("Preview of your token")} className="min-w-0 md:sticky md:top-20 md:self-start">
+      <h3 className="mb-2.5 text-sm text-mute"><T>Preview</T></h3>
       <div className="rounded-2xl border border-line bg-card p-4">
         <div className="flex items-center gap-3">
           <TokenAvatar key={form.image} symbol={form.symbol || "TKN"} image={form.image} size={56} />
           <div className="min-w-0">
-            <div className={"font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere] " + (form.name ? "text-ink" : "text-mute")}>{form.name || "Token name"}</div>
+            <div className={"font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere] " + (form.name ? "text-ink" : "text-mute")}>{form.name || t("Token name")}</div>
             <div className="mt-0.5 text-sm text-mute [overflow-wrap:anywhere]">{form.symbol || "TICKER"}</div>
           </div>
         </div>
@@ -45,7 +48,7 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
         </dl>
         <p className="mt-3 flex items-center gap-1.5 text-xs text-mute">
           <ShieldIcon />
-          Liquidity locked from the first block
+          <T>Liquidity locked from the first block</T>
         </p>
       </div>
     </aside>

@@ -1,9 +1,12 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { BUILD_PAGE_ENABLED } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Clear three-step launch guide, always kept visible on the homepage. */
 export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; launchFee: bigint | null; onLaunch: () => void }) {
+  const { t } = useLocale();
   const steps = [
     { title: "Connect a wallet", body: "OKX Wallet, MetaMask, or any EVM wallet with OKB on X Layer." },
     { title: "Pick artwork and pair", body: "Pair with OKB, a stablecoin, or a wrapped stock. Turn on holder rewards if you want." },
@@ -20,14 +23,14 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line pb-4">
         <h2 id="launch-steps" className="font-display text-base font-bold tracking-tight text-ink sm:text-lg">
-          {empty ? "No tokens yet. Launch the first one in three steps." : "Launch your own in three steps"}
+          {empty ? t("No tokens yet. Launch the first one in three steps.") : t("Launch your own in three steps")}
         </h2>
         <button
           type="button"
           onClick={onLaunch}
           className="btn-chrome h-9 shrink-0 rounded-md px-4 font-display text-xs font-bold sm:h-10 sm:text-sm"
         >
-          Launch a token →
+          <T>Launch a token →</T>
         </button>
       </div>
       <ol className="mt-4 grid gap-4 md:grid-cols-3 md:gap-6">
@@ -45,10 +48,10 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
       </ol>
       {BUILD_PAGE_ENABLED ? (
         <p className="mt-5 border-t border-hairline pt-3.5 text-[13px] text-mute">
-          Not sure which settings to pick?{" "}
+          <T>Not sure which settings to pick?{" "}
           <Link href="/build" className="font-semibold text-ink underline decoration-white/25 underline-offset-4 hover:decoration-white/70">
             See example setups
-          </Link>
+          </Link></T>
         </p>
       ) : null}
     </section>

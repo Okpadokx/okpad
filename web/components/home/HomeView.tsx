@@ -16,6 +16,9 @@ import type { ChainKey } from "@/lib/chains";
 import { DEFAULT_FEED, feedTotalText, selectFeed, trendingTokens, withFound, type FeedOptions } from "@/lib/homeFeed";
 import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const EAGER_CARDS = 5;
 
@@ -58,6 +61,7 @@ export function HomeView({
   onTrade: (address: Address, row?: TokenRow) => void;
   onRetry: () => void;
 }) {
+  const { t } = useLocale();
   // An empty answer while X Layer cannot be reached is a failed read, so keep showing the last list.
   const lastTokens = useRef<TokenRow[]>(liveTokens);
   if (liveTokens.length > 0 || online) lastTokens.current = liveTokens;
@@ -85,7 +89,7 @@ export function HomeView({
       {tokens.length > 0 ? (
         <>
           <TrendingRow tokens={trending} sparks={sparks} />
-          <section aria-label="Tokens" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+          <section aria-label={t("Tokens")} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
             <FeedToolbar
               tokens={tokens}
               options={options}
@@ -97,7 +101,7 @@ export function HomeView({
             />
             <SearchNote search={search} />
             {options.show === "dividends" && !dividends.checked ? (
-              <p className="py-10 text-center text-sm text-mute" role="status">Checking which tokens pay holders…</p>
+              <p className="py-10 text-center text-sm text-mute" role="status"><T>Checking which tokens pay holders…</T></p>
             ) : feed.length === 0 && search.loading ? null : feed.length === 0 ? (
               <NoMatch options={options} query={query} onReset={() => { setQuery(""); setOptions({ ...DEFAULT_FEED, sort: options.sort }); }} />
             ) : view === "list" ? (
@@ -117,8 +121,8 @@ export function HomeView({
               </ul>
             )}
             <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
-              {feedTotalText(tokens.length, tokenCount, volume)} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
-              Anyone can launch a token here. OKPad does not review them.
+              <T>{v(feedTotalText(tokens.length, tokenCount, volume))} {v(incomplete ? INCOMPLETE_LIST_TEXT + " " : null)}
+              Anyone can launch a token here. OKPad does not review them.</T>
             </p>
           </section>
           <div className="grid min-w-0 gap-6 pt-2">
@@ -130,12 +134,12 @@ export function HomeView({
         <CardSkeletons />
       ) : !online ? (
         <div className="rounded-xl border border-line bg-card px-5 py-10 text-center" role="status">
-          <h2 className="font-display text-lg font-semibold text-ink">Can&apos;t reach X Layer right now</h2>
+          <h2 className="font-display text-lg font-semibold text-ink"><T>Can&apos;t reach X Layer right now</T></h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-mute">
-            The token list could not be loaded. Tokens and balances are not affected. This page tries again every few seconds.
+            <T>The token list could not be loaded. Tokens and balances are not affected. This page tries again every few seconds.</T>
           </p>
           <button type="button" onClick={onRetry} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-            Try again now
+            <T>Try again now</T>
           </button>
         </div>
       ) : (
@@ -146,23 +150,25 @@ export function HomeView({
 }
 
 function NoMatch({ options, query, onReset }: { options: FeedOptions; query: string; onReset: () => void }) {
+  const { t } = useLocale();
   const plainWatchlist = options.show === "watch" && !query && options.pair === "all";
   return (
     <div className="rounded-xl border border-line px-5 py-10 text-center">
-      <p className="text-sm font-medium text-ink">{plainWatchlist ? "Your watchlist is empty" : "No tokens match"}</p>
+      <p className="text-sm font-medium text-ink">{plainWatchlist ? t("Your watchlist is empty") : t("No tokens match")}</p>
       <p className="mt-1 text-sm text-mute">
-        {plainWatchlist ? "Use the star on a token to keep it here." : "Try another name, ticker or address, or clear the filters."} <OpenAddress query={query} />
+        {plainWatchlist ? t("Use the star on a token to keep it here.") : t("Try another name, ticker or address, or clear the filters.")} <OpenAddress query={query} />
       </p>
       <button type="button" onClick={onReset} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-        Show all tokens
+        <T>Show all tokens</T>
       </button>
     </div>
   );
 }
 
 function CardSkeletons() {
+  const { t } = useLocale();
   return (
-    <div role="status" aria-label="Loading tokens from X Layer" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
+    <div role="status" aria-label={t("Loading tokens from X Layer")} className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} className={`overflow-hidden rounded-xl border border-line bg-card motion-safe:animate-pulse ${i === 4 ? "hidden xl:block" : ""}`}>
           <div className="aspect-square bg-raised" />

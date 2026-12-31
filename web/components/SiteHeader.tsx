@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { usePathname } from "next/navigation";
 import { APP_NAME } from "@/lib/config";
 import { useWalletSession } from "@/components/WalletSession";
@@ -9,6 +9,9 @@ import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
 import { SitePhoneNav } from "@/components/SitePhoneNav";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const APP_NAV = [
   { href: "/?tab=explore", label: "Explore" },
@@ -37,6 +40,7 @@ export function SiteHeader({
   /** The page brings its own bar at the bottom on phones, as the token page does. */
   phoneBar?: boolean;
 }) {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const pathname = usePathname();
   const wrongNetwork = Boolean(wallet.account && wallet.walletChainId !== null && wallet.walletChainId !== 196);
@@ -48,7 +52,7 @@ export function SiteHeader({
   return (
     <>
       <a href="#main" className="skip-link">
-        Skip to the page
+        <T>Skip to the page</T>
       </a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
@@ -58,7 +62,7 @@ export function SiteHeader({
           </Link>
           <nav
             className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto"
-            aria-label="App sections"
+            aria-label={t("App sections")}
             data-testid="site-nav"
           >
             {APP_NAV.map((item) => (
@@ -86,10 +90,10 @@ export function SiteHeader({
               href="/docs"
               {...docsTab}
               aria-current={current("/docs")}
-              aria-label={onDocs ? undefined : "Docs (opens in a new tab)"}
+              aria-label={onDocs ? undefined : t("Docs (opens in a new tab)")}
               className={`hidden rounded-lg px-2 py-1.5 text-sm transition-colors lg:inline-flex ${tone("/docs")} ${focus}`}
             >
-              {onDocs ? "Docs" : "Docs ↗"}
+              {onDocs ? t("Docs") : t("Docs ↗")}
             </Link>
             <ProfileButton />
             <WalletControls />
@@ -98,15 +102,15 @@ export function SiteHeader({
         <CommandJump trigger={false} />
         {wrongNetwork ? (
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-sell sm:px-4" role="status">
-            Switch back to X Layer 196.
+            <T>Switch back to X Layer 196.</T>
             <button className={`rounded border border-line px-2 py-0.5 text-xs text-ink ${focus}`} onClick={() => wallet.switchMainnet()}>
-              Switch to 196
+              <T>Switch to 196</T>
             </button>
           </div>
         ) : null}
-        <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs sm:px-3 lg:hidden" aria-label="Quick links">
+        <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs sm:px-3 lg:hidden" aria-label={t("Quick links")}>
           <Link href="/?tab=burn" className={`rounded px-2 py-1.5 font-semibold text-[#C9CED6] hover:text-ink md:hidden ${focus}`}>
-            Burn
+            <T>Burn</T>
           </Link>
           {MORE_NAV.map((item) => (
             <Link key={item.href} href={item.href} aria-current={current(item.href)} className={`rounded px-2 py-1.5 ${tone(item.href)} ${focus}`}>
@@ -114,7 +118,7 @@ export function SiteHeader({
             </Link>
           ))}
           <Link href="/docs" {...docsTab} aria-current={current("/docs")} className={`rounded px-2 py-1.5 ${tone("/docs")} ${focus}`}>
-            Docs {onDocs ? null : <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>}
+            <T>Docs {v(onDocs ? null : <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>)}</T>
           </Link>
         </nav>
       </header>

@@ -39,6 +39,8 @@ import {
 import { guarded, signOkpadMessage } from "@/lib/txGuard";
 import { getPublicClient } from "@/lib/rpc";
 import { walletErrorMessage } from "@/lib/wallet";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 type Feedback = { kind: "ok" | "error"; text: string } | null;
 
@@ -54,6 +56,7 @@ function shortAddress(address: string): string {
 }
 
 export function ReferralsPanel() {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const vaultReady = referralVaultReady();
 
@@ -421,11 +424,11 @@ export function ReferralsPanel() {
       <section className="border-t border-line pt-6" data-testid="referral-link-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-semibold text-ink">Your code and link</h2>
+            <h2 className="font-display text-base font-semibold text-ink"><T>Your code and link</T></h2>
             <p className="mt-1 max-w-prose text-sm leading-relaxed text-mute">
               {vaultReady
-                ? "Share this link. Anyone who joins through it, or enters your code, counts as invited by you."
-                : "Your link opens OKPad and remembers in that browser who sent it. It does nothing else until referrals start."}
+                ? t("Share this link. Anyone who joins through it, or enters your code, counts as invited by you.")
+                : t("Your link opens OKPad and remembers in that browser who sent it. It does nothing else until referrals start.")}
             </p>
           </div>
           {!wallet.account ? (
@@ -434,7 +437,7 @@ export function ReferralsPanel() {
               onClick={() => wallet.openLogin()}
               className={SECONDARY_BUTTON}
             >
-              Connect wallet
+              <T>Connect wallet</T>
             </button>
           ) : null}
         </div>
@@ -444,12 +447,12 @@ export function ReferralsPanel() {
             <div className="rounded-lg border border-line bg-paper px-3 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-mute">Your referral code</p>
+                  <p className="text-xs text-mute"><T>Your referral code</T></p>
                   <p className="mt-0.5 break-all font-mono text-sm font-semibold text-ink" data-testid="referral-code">
                     {displayedCode}
                   </p>
                   <p className="mt-0.5 text-xs text-mute">
-                    {customCode ? "Custom code" : "Default code (your wallet address)"}
+                    {customCode ? t("Custom code") : t("Default code (your wallet address)")}
                   </p>
                 </div>
                 {!editingCode ? (
@@ -460,7 +463,7 @@ export function ReferralsPanel() {
                       data-testid="change-code"
                       className={SECONDARY_BUTTON}
                     >
-                      {customCode ? "Change code" : "Customize"}
+                      {customCode ? t("Change code") : t("Customize")}
                     </button>
                     {customCode ? (
                       <button
@@ -470,7 +473,7 @@ export function ReferralsPanel() {
                         data-testid="reset-code"
                         className={SECONDARY_BUTTON}
                       >
-                        Reset to default
+                        <T>Reset to default</T>
                       </button>
                     ) : null}
                   </div>
@@ -493,7 +496,7 @@ export function ReferralsPanel() {
                       setCodeFeedback(null);
                     }}
                     placeholder="e.g. dev-okpad"
-                    aria-label="New referral code"
+                    aria-label={t("New referral code")}
                     maxLength={40}
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -503,7 +506,7 @@ export function ReferralsPanel() {
                   />
                   <div className="flex gap-2">
                     <button type="submit" disabled={savingCode} data-testid="save-code" className={CTA_BUTTON}>
-                      {savingCode ? "Saving..." : "Save"}
+                      {savingCode ? t("Saving...") : t("Save")}
                     </button>
                     <button
                       type="button"
@@ -512,14 +515,14 @@ export function ReferralsPanel() {
                       data-testid="cancel-code"
                       className={SECONDARY_BUTTON}
                     >
-                      Cancel
+                      <T>Cancel</T>
                     </button>
                   </div>
                 </form>
               ) : null}
               {editingCode ? (
                 <p className="mt-2 text-xs text-mute">
-                  3-24 characters: letters, numbers, hyphens (-) and underscores (_). Saved in lowercase.
+                  <T>3-24 characters: letters, numbers, hyphens (-) and underscores (_). Saved in lowercase.</T>
                 </p>
               ) : null}
               {codeFeedback ? (
@@ -537,7 +540,7 @@ export function ReferralsPanel() {
               <input
                 type="text"
                 readOnly
-                aria-label="Your referral link"
+                aria-label={t("Your referral link")}
                 data-testid="referral-link"
                 value={referralLink}
                 className="w-full rounded-lg border border-line bg-paper px-3 py-2 font-mono text-xs text-ink focus:outline-none"
@@ -549,7 +552,7 @@ export function ReferralsPanel() {
                   data-testid="copy-link"
                   className={SECONDARY_BUTTON}
                 >
-                  {copied ? "Copied" : "Copy link"}
+                  {copied ? t("Copied") : t("Copy link")}
                 </button>
                 <button
                   type="button"
@@ -557,30 +560,30 @@ export function ReferralsPanel() {
                   data-testid="share-link"
                   className={SECONDARY_BUTTON}
                 >
-                  Share
+                  <T>Share</T>
                 </button>
               </div>
             </div>
           </div>
         ) : (
           <div className="mt-4 text-sm text-mute">
-            Connect your wallet to get your referral code and link. You can pick your own code once connected.
+            <T>Connect your wallet to get your referral code and link. You can pick your own code once connected.</T>
           </div>
         )}
       </section>
 
       <section className="border-t border-line pt-6" data-testid="invited-by-card">
-        <h2 className="font-display text-base font-semibold text-ink">Invited by someone?</h2>
+        <h2 className="font-display text-base font-semibold text-ink"><T>Invited by someone?</T></h2>
         <p className="mt-1 max-w-prose text-sm leading-relaxed text-mute">
-          Enter the referral code of the person who invited you, or paste their invite link. If you opened their link,
-          it&apos;s filled in for you.
+          <T>Enter the referral code of the person who invited you, or paste their invite link. If you opened their link,
+          it&apos;s filled in for you.</T>
         </p>
 
         <div className="mt-3 space-y-2 text-xs">
           {invitedBy && !changingReferrer ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 py-2.5">
               <div className="min-w-0">
-                <p className="text-xs text-mute">You were invited by</p>
+                <p className="text-xs text-mute"><T>You were invited by</T></p>
                 <p className="mt-0.5 break-all font-mono text-sm text-ink" data-testid="invited-by">
                   {storedReferrerLabel && !invitedLocked ? (
                     <>
@@ -592,7 +595,7 @@ export function ReferralsPanel() {
                   )}
                 </p>
                 {invitedLocked ? (
-                  <p className="mt-0.5 text-xs text-mute">Confirmed, so it can&apos;t be changed.</p>
+                  <p className="mt-0.5 text-xs text-mute"><T>Confirmed, so it can&apos;t be changed.</T></p>
                 ) : null}
               </div>
               {!invitedLocked ? (
@@ -607,7 +610,7 @@ export function ReferralsPanel() {
                     data-testid="change-referrer"
                     className={SECONDARY_BUTTON}
                   >
-                    Change
+                    <T>Change</T>
                   </button>
                   <button
                     type="button"
@@ -615,7 +618,7 @@ export function ReferralsPanel() {
                     data-testid="clear-referrer"
                     className={SECONDARY_BUTTON}
                   >
-                    Clear
+                    <T>Clear</T>
                   </button>
                 </div>
               ) : null}
@@ -638,7 +641,7 @@ export function ReferralsPanel() {
                   setReferrerFeedback(null);
                 }}
                 placeholder="Enter referral code or ?ref= link"
-                aria-label="Enter referral code"
+                aria-label={t("Enter referral code")}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -652,7 +655,7 @@ export function ReferralsPanel() {
                   data-testid="apply-referrer"
                   className={CTA_BUTTON}
                 >
-                  {applyingReferrer ? "Applying..." : "Apply"}
+                  {applyingReferrer ? t("Applying...") : t("Apply")}
                 </button>
                 {changingReferrer ? (
                   <button
@@ -664,7 +667,7 @@ export function ReferralsPanel() {
                     }}
                     className={SECONDARY_BUTTON}
                   >
-                    Cancel
+                    <T>Cancel</T>
                   </button>
                 ) : null}
               </div>
@@ -688,7 +691,7 @@ export function ReferralsPanel() {
               onClick={() => void handleBindReferrer()}
               className={SECONDARY_BUTTON}
             >
-              {busyAction === "bind" ? "Saving..." : "Confirm invite"}
+              {busyAction === "bind" ? t("Saving...") : t("Confirm invite")}
             </button>
           ) : null}
         </div>
@@ -696,7 +699,7 @@ export function ReferralsPanel() {
 
       <section className="border-t border-line pt-6" data-testid="referral-rewards-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-base font-semibold text-ink">Rewards</h2>
+          <h2 className="font-display text-base font-semibold text-ink"><T>Rewards</T></h2>
           {vaultReady && wallet.account ? (
             <button
               type="button"
@@ -704,32 +707,32 @@ export function ReferralsPanel() {
               disabled={loading}
               className="rounded-lg border border-line bg-raised px-3 py-1.5 font-mono text-xs text-ink hover:border-ink/40 disabled:opacity-50"
             >
-              {loading ? "Refreshing..." : "Refresh"}
+              {loading ? t("Refreshing...") : t("Refresh")}
             </button>
           ) : null}
         </div>
 
         {!vaultReady ? (
           <p className="mt-2 text-sm text-mute">
-            Referrals are coming soon and not active yet. Nothing is paid for invites right now.
+            <T>Referrals are coming soon and not active yet. Nothing is paid for invites right now.</T>
           </p>
         ) : !wallet.account ? (
-          <p className="mt-2 text-sm text-mute">Connect your wallet to see your rewards.</p>
+          <p className="mt-2 text-sm text-mute"><T>Connect your wallet to see your rewards.</T></p>
         ) : (
           <div className="mt-4 space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-line bg-paper p-3">
-                <p className="text-[13px] text-mute">Your share</p>
+                <p className="text-[13px] text-mute"><T>Your share</T></p>
                 <p className="mt-1 font-mono text-sm font-semibold text-ink">
                   {state ? `${(state.referralBps / 100).toFixed(2).replace(/\.00$/, "")}%` : "—"}
                 </p>
               </div>
               <div className="rounded-lg border border-line bg-paper p-3">
-                <p className="text-[13px] text-mute">People invited</p>
+                <p className="text-[13px] text-mute"><T>People invited</T></p>
                 <p className="mt-1 font-mono text-sm font-semibold text-ink">
                   {state ? state.referralCount.toString() : "—"}
                 </p>
-                <p className="mt-0.5 text-xs text-mute">Traders who joined with your code</p>
+                <p className="mt-0.5 text-xs text-mute"><T>Traders who joined with your code</T></p>
               </div>
             </div>
 
@@ -737,11 +740,11 @@ export function ReferralsPanel() {
               <table className="w-full text-left font-mono text-xs">
                 <thead className="border-b border-line text-xs text-mute">
                   <tr>
-                    <th className="px-3 py-2">Token</th>
-                    <th className="px-3 py-2 text-right">Ready to claim</th>
-                    <th className="px-3 py-2 text-right">Total earned</th>
-                    <th className="px-3 py-2 text-right">Total claimed</th>
-                    <th className="px-3 py-2 text-right">Action</th>
+                    <th className="px-3 py-2"><T>Token</T></th>
+                    <th className="px-3 py-2 text-right"><T>Ready to claim</T></th>
+                    <th className="px-3 py-2 text-right"><T>Total earned</T></th>
+                    <th className="px-3 py-2 text-right"><T>Total claimed</T></th>
+                    <th className="px-3 py-2 text-right"><T>Action</T></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -766,7 +769,7 @@ export function ReferralsPanel() {
                             onClick={() => void handleClaim(asset)}
                             className="rounded-lg border border-line bg-raised px-2.5 py-1 text-xs text-ink hover:border-ink/40 disabled:opacity-40"
                           >
-                            {busyAction === actionKey ? "Claiming..." : "Claim"}
+                            {busyAction === actionKey ? t("Claiming...") : t("Claim")}
                           </button>
                         </td>
                       </tr>
@@ -783,11 +786,11 @@ export function ReferralsPanel() {
       </section>
 
       <section className="border-t border-line pt-6" data-testid="how-it-works-card">
-        <h2 className="font-display text-base font-semibold text-ink">How it works</h2>
+        <h2 className="font-display text-base font-semibold text-ink"><T>How it works</T></h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-mute">
-          <li>Share your referral link or custom code.</li>
-          <li>Referrals are coming soon and not active yet, so invites do not earn anything right now.</li>
-          <li>Self-referrals aren&apos;t allowed, and once someone joins through your link they stay linked to you.</li>
+          <li><T>Share your referral link or custom code.</T></li>
+          <li><T>Referrals are coming soon and not active yet, so invites do not earn anything right now.</T></li>
+          <li><T>Self-referrals aren&apos;t allowed, and once someone joins through your link they stay linked to you.</T></li>
         </ul>
       </section>
     </div>

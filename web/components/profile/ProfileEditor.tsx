@@ -1,5 +1,6 @@
 import { ghostButton, primaryButton } from "@/components/earn/styles";
 import type { LocalProfile } from "@/lib/profile";
+import { T } from "@/components/T";
 
 const field = "mt-1.5 min-h-11 w-full rounded-lg border border-line px-3 py-2 text-base text-ink sm:min-h-10 sm:text-sm";
 
@@ -23,7 +24,7 @@ export function ProfileEditor({
       }}
     >
       <label>
-        Name
+        <T>Name</T>
         <input className={field} value={profile.displayName} maxLength={32} onChange={(e) => onChange({ ...profile, displayName: e.target.value })} />
       </label>
       <label>
@@ -31,7 +32,7 @@ export function ProfileEditor({
         <input className={field} value={profile.xHandle} placeholder="@handle" onChange={(e) => onChange({ ...profile, xHandle: e.target.value })} />
       </label>
       <label>
-        About you
+        <T>About you</T>
         <input className={field} value={profile.bio} maxLength={160} onChange={(e) => onChange({ ...profile, bio: e.target.value })} />
       </label>
       <label>
@@ -39,9 +40,9 @@ export function ProfileEditor({
         <input className={field} value={profile.telegram} placeholder="@username" onChange={(e) => onChange({ ...profile, telegram: e.target.value })} />
       </label>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <button type="submit" className={primaryButton}>Save profile</button>
-        <button type="button" className={ghostButton} onClick={onCancel}>Cancel</button>
-        <span className="basis-full sm:basis-auto sm:pl-2">Saved in this browser only. Other people do not see it yet.</span>
+        <button type="submit" className={primaryButton}><T>Save profile</T></button>
+        <button type="button" className={ghostButton} onClick={onCancel}><T>Cancel</T></button>
+        <span className="basis-full sm:basis-auto sm:pl-2"><T>Saved in this browser only. Other people do not see it yet.</T></span>
       </div>
     </form>
   );

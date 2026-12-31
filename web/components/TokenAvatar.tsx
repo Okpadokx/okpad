@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { resolveImageUrl } from "@/lib/metadata";
+import { useLocale } from "@/components/LocaleProvider";
 
 function hashSeed(seed: string): number {
   let hash = 2166136261;
@@ -28,6 +29,7 @@ export function TokenAvatar({
   image?: string | null;
   size?: number;
 }) {
+  const { t } = useLocale();
   const [failed, setFailed] = useState(false);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const resolved = !failed ? resolveImageUrl(image) : "";
@@ -57,7 +59,7 @@ export function TokenAvatar({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={resolved}
-            alt={symbol || "Token"}
+            alt={symbol || t("Token")}
             className="h-full w-full object-cover"
             loading="lazy"
             referrerPolicy="no-referrer"

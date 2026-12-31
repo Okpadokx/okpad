@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { firstBuyShare, formatShare, launchCost, quoteFor } from "@/lib/launchForm";
@@ -11,6 +11,9 @@ import { pointForComma } from "@/lib/tradeChecks";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { PairPicker } from "./PairPicker";
 import type { LaunchFormState } from "./useLaunchForm";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const QUICK_OKB = ["0.1", "0.5", "1"];
 const NO_COINS: ReadonlySet<string> = new Set();
@@ -29,6 +32,7 @@ export function StepMarket({
   account: string | null;
   okbBalance: bigint;
 }) {
+  const { t } = useLocale();
   const { form, errors, update, check } = launch;
   const quote = quoteFor(form);
   const usd = usdPrices[quote.id] ?? 0;
@@ -55,13 +59,13 @@ export function StepMarket({
           ) : (
             <p className="mt-3 rounded-lg border border-white/[0.12] px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="pair-coin-warning">
               {pairCoinWarning(quote.symbol)}{" "}
-              <span className="text-mute">Your creator fees are paid in {quote.symbol} too.</span>
+              <span className="text-mute"><T>Your creator fees are paid in {v(quote.symbol)} too.</T></span>
             </p>
           )
         ) : null}
       </div>
 
-      <ChoiceGroup legend="Starting market cap" hint="The value of all 1 billion tokens at the opening price. A higher start means each buyer gets fewer tokens.">
+      <ChoiceGroup legend={t("Starting market cap")} hint={t("The value of all 1 billion tokens at the opening price. A higher start means each buyer gets fewer tokens.")}>
         <div className="grid grid-cols-3 gap-2">
           {quote.presets.map((item) => {
             const label = startingMcLabel(quote, item.amount, usd);
@@ -79,27 +83,27 @@ export function StepMarket({
 
       <Field
         id="launch-dev-buy"
-        label="Your first buy"
+        label={t("Your first buy")}
         optional
         error={errors.devBuy}
-        aside={account && quote.kind === "okb" ? "You have " + formatOkb(okbBalance) + " OKB" : null}
+        aside={account && quote.kind === "okb" ? t`You have ${formatOkb(okbBalance)} OKB` : null}
         hint={
           short ? (
-            "That plus the launch fee is more OKB than this wallet holds."
+            t("That plus the launch fee is more OKB than this wallet holds.")
           ) : share > 0 ? (
             <>
-              Gets you {formatShare(share)} of the supply. It happens inside the launch, before anyone else can buy.
+              <T>Gets you {v(formatShare(share))} of the supply. It happens inside the launch, before anyone else can buy.</T>
             </>
           ) : quote.kind === "coin" ? (
             <>
-              Paid in {quote.symbol} from your wallet. Don&apos;t have any?{" "}
+              <T>Paid in {v(quote.symbol)} from your wallet. Don&apos;t have any?{" "}
               <Link className="text-cobalt hover:underline" href={`/token/${quote.address}`} target="_blank">
-                Get {quote.symbol} first
+                Get {v(quote.symbol)} first
               </Link>
-              . Leave it blank to skip.
+              . Leave it blank to skip.</T>
             </>
           ) : (
-            "Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip."
+            t("Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip.")
           )
         }
       >

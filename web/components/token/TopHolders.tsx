@@ -1,17 +1,21 @@
 import { AddressLink } from "@/components/AddressLink";
 import { formatTokens } from "@/lib/format";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 export type HolderRow = { address: string; balance: string; pct: number; label: string | null };
 
 export function TopHolders({ holders, top10Pct, loading }: { holders: readonly HolderRow[]; top10Pct: string; loading: boolean }) {
+  const { t } = useLocale();
   return (
     <section aria-labelledby="holders-heading">
       <h2 id="holders-heading" className="flex items-baseline justify-between gap-3 font-display text-sm font-semibold text-ink">
-        Top holders
-        <span className="font-sans text-xs font-normal text-mute">Top 10 hold {top10Pct}%, without the pool</span>
+        <T>Top holders
+        <span className="font-sans text-xs font-normal text-mute">Top 10 hold {v(top10Pct)}%, without the pool</span></T>
       </h2>
       {holders.length === 0 ? (
-        <p className="mt-2 text-sm text-mute">{loading ? "Loading holders…" : "No holder balances found."}</p>
+        <p className="mt-2 text-sm text-mute">{loading ? t("Loading holders…") : t("No holder balances found.")}</p>
       ) : (
         <ul className="mt-1.5 divide-y divide-white/[0.06] text-[13px]">
           {holders.slice(0, 15).map((holder) => (

@@ -7,6 +7,7 @@ import { WAR_CHESTS_ENABLED } from "@/lib/burnMapConfig";
 import { APP_NAME } from "@/lib/config";
 import { withDeadline } from "@/lib/deadline";
 import { getChests } from "@/lib/warChestServer";
+import { serverText } from "@/lib/i18n/server";
 
 type Query = Promise<Record<string, string | string[] | undefined>>;
 
@@ -26,12 +27,13 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function WarChestsPage({ searchParams }: { searchParams: Query }) {
+  const { t } = await serverText();
   if (!WAR_CHESTS_ENABLED) notFound();
   const { chest } = await searchParams;
   const start = typeof chest === "string" && /^[1-9]\d{0,8}$/.test(chest) ? Number(chest) : null;
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
-      <SiteHeader title="War chests" />
+      <SiteHeader title={t("War chests")} />
       <ChestsView initial={await withDeadline(getChests({}), LIST_MS).catch(() => null)} startChest={start} />
       <SiteFooter />
     </div>

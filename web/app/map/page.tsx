@@ -7,6 +7,7 @@ import { BURN_MAP_ENABLED } from "@/lib/burnMapConfig";
 import { getBurnMap } from "@/lib/burnMapServer";
 import { APP_NAME } from "@/lib/config";
 import { withDeadline } from "@/lib/deadline";
+import { serverText } from "@/lib/i18n/server";
 
 type Query = Promise<Record<string, string | string[] | undefined>>;
 
@@ -30,11 +31,12 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function MapPage({ searchParams }: { searchParams: Query }) {
+  const { t } = await serverText();
   if (!BURN_MAP_ENABLED) notFound();
   const query = await searchParams;
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
-      <SiteHeader title="Burn Map" />
+      <SiteHeader title={t("Burn Map")} />
       <BurnMapView initial={await readMap()} startTile={one(query.tile) || null} />
       <SiteFooter />
     </div>

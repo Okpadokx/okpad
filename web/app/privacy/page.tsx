@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPage, type LegalSection } from "@/components/LegalPage";
+import { serverText } from "@/lib/i18n/server";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
@@ -90,13 +91,14 @@ const sections: LegalSection[] = [
 ];
 
 export default function PrivacyPage() {
+  const { t } = await serverText();
   return (
     <LegalPage
-      title="Privacy Policy"
+      title={t("Privacy Policy")}
       updated="December 29, 2026"
-      intro="This policy explains what information OKPad handles when you use okpad.family, and what stays on your device."
+      intro={t("This policy explains what information OKPad handles when you use okpad.family, and what stays on your device.")}
       sections={sections}
-      other={{ label: "Terms of Use", href: "/terms" }}
+      other={{ label: t("Terms of Use"), href: "/terms" }}
     />
   );
 }

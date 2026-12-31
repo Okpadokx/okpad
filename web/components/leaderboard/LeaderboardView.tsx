@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { useDividendTokens } from "@/components/home/hooks";
 import { marketCapText } from "@/components/home/TokenCard";
 import { PriceChange } from "@/components/PriceChange";
@@ -18,6 +18,9 @@ import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
 import { ALL_SUITES } from "@/lib/suites";
 import { TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE } from "@/lib/topTraders";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const SORTS: { id: BoardSort; label: string }[] = [
   { id: "volume", label: "Volume" },
@@ -40,6 +43,7 @@ const NOT_PEOPLE = new Set(
 );
 
 export function LeaderboardView() {
+  const { t } = useLocale();
   const { chainKey } = useWalletSession();
   const [tokens, setTokens] = useState<TokenRow[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -91,43 +95,43 @@ export function LeaderboardView() {
 
   return (
     <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
-      <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Leaderboard</h1>
+      <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]"><T>Leaderboard</T></h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mute">
-        The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.
+        <T>The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.</T>
       </p>
       {tokens && incomplete ? (
         <p role="status" className="mt-3 max-w-2xl text-sm text-ink" data-testid="board-incomplete">{INCOMPLETE_LIST_TEXT}</p>
       ) : null}
 
       {!tokens && failed ? (
-        <Notice title="The rankings didn't load">
-          <p role="alert">OKPad couldn&apos;t read the tokens from X Layer just now.</p>
-          <button type="button" onClick={() => void load()} className={quietButton + " mt-5"}>Try again</button>
+        <Notice title={t("The rankings didn't load")}>
+          <p role="alert"><T>OKPad couldn&apos;t read the tokens from X Layer just now.</T></p>
+          <button type="button" onClick={() => void load()} className={quietButton + " mt-5"}><T>Try again</T></button>
         </Notice>
       ) : !tokens ? (
         <div className="mt-8" aria-busy="true">
-          <p className="sr-only" role="status">Loading the rankings</p>
+          <p className="sr-only" role="status"><T>Loading the rankings</T></p>
           {[0, 1, 2, 3, 4].map((i) => <div key={i} aria-hidden="true" className="mb-2 h-14 animate-pulse rounded-xl bg-white/[0.04]" />)}
         </div>
       ) : tokens.length === 0 ? (
-        <Notice title="Nobody is on the board yet">
+        <Notice title={t("Nobody is on the board yet")}>
           <p>
-            Tokens are ranked here from their first trade, next to the creators who earn the most and the wallets that buy the most. Launch the
-            first token and the top spot is yours until someone takes it.
+            <T>Tokens are ranked here from their first trade, next to the creators who earn the most and the wallets that buy the most. Launch the
+            first token and the top spot is yours until someone takes it.</T>
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link href="/?tab=launch" className={`inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover ${focus}`}>
-              Launch a token
+              <T>Launch a token</T>
             </Link>
-            <Link href="/docs#quick-start" className={quietButton + " inline-flex items-center"}>How launching works</Link>
+            <Link href="/docs#quick-start" className={quietButton + " inline-flex items-center"}><T>How launching works</T></Link>
           </div>
         </Notice>
       ) : (
         <>
           <section className="mt-7" aria-labelledby="top-tokens">
             <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-line">
-              <h2 id="top-tokens" className="pb-2 font-display text-lg font-semibold text-ink">Top tokens</h2>
-              <div className="flex flex-wrap gap-x-5" role="group" aria-label="Rank tokens by">
+              <h2 id="top-tokens" className="pb-2 font-display text-lg font-semibold text-ink"><T>Top tokens</T></h2>
+              <div className="flex flex-wrap gap-x-5" role="group" aria-label={t("Rank tokens by")}>
                 {SORTS.map((s) => (
                   <button
                     key={s.id}
@@ -144,18 +148,18 @@ export function LeaderboardView() {
             <TokenBoard tokens={ranked.slice(0, shown)} sort={sort} paysHolders={paysHolders} />
             {ranked.length > shown ? (
               <button type="button" onClick={() => setShown((n) => n + PAGE)} className={quietButton + " mt-4"}>
-                Show {Math.min(PAGE, ranked.length - shown)} more
+                <T>Show {v(Math.min(PAGE, ranked.length - shown))} more</T>
               </button>
             ) : null}
-            <p className="mt-3 text-xs leading-relaxed text-mute">Creator earned is an estimate: {share} on the last 24 hours of volume.</p>
+            <p className="mt-3 text-xs leading-relaxed text-mute"><T>Creator earned is an estimate: {v(share)} on the last 24 hours of volume.</T></p>
           </section>
 
           <div className="mt-10 grid gap-x-10 gap-y-10 lg:grid-cols-2">
             <PeopleBoard
               id="top-creators"
-              title="Top creators"
-              note={`By ${share} on their tokens, estimated from volume.`}
-              empty="No creators yet."
+              title={t("Top creators")}
+              note={t`By ${share} on their tokens, estimated from volume.`}
+              empty={t("No creators yet.")}
               rows={creators.map((c) => ({
                 address: c.address,
                 detail: c.tokens === 1 ? "1 token" : `${c.tokens} tokens`,
@@ -164,10 +168,10 @@ export function LeaderboardView() {
             />
             <PeopleBoard
               id="top-traders"
-              title="Top traders"
-              note={`By value bought, from the latest trades of the ${TRADER_TOKENS} busiest tokens.`}
-              empty={traders?.asked ? "No buys to rank in the latest trades." : "Nobody has bought anything in the last 24 hours."}
-              problem={traders?.failed ? (traders.rows.length > 0 ? "Some trades didn't load, so wallets can be missing." : "The latest trades didn't load.") : null}
+              title={t("Top traders")}
+              note={t`By value bought, from the latest trades of the ${TRADER_TOKENS} busiest tokens.`}
+              empty={traders?.asked ? t("No buys to rank in the latest trades.") : t("Nobody has bought anything in the last 24 hours.")}
+              problem={traders?.failed ? (traders.rows.length > 0 ? t("Some trades didn't load, so wallets can be missing.") : t("The latest trades didn't load.")) : null}
               onRetry={() => setTraderReads((n) => n + 1)}
               rows={traders?.rows.map((t) => ({ address: t.address, detail: t.buys === 1 ? "1 buy" : `${t.buys} buys`, value: formatUsdVolume(t.boughtUsd) })) ?? null}
             />
@@ -190,15 +194,15 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
           <tr>
             <th scope="col" className="w-11 py-2 pl-3 text-left font-normal sm:w-14">
               <span aria-hidden="true">#</span>
-              <span className="sr-only">Rank</span>
+              <span className="sr-only"><T>Rank</T></span>
             </th>
-            <th scope="col" className="px-2 py-2 text-left font-normal">Token</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>Market cap</th>
+            <th scope="col" className="px-2 py-2 text-left font-normal"><T>Token</T></th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T>Market cap</T></th>
             <th scope="col" className={head + " w-[34%] md:hidden"}>{SORTS.find((s) => s.id === sort)!.label}</th>
             <th scope="col" className={head + " hidden md:table-cell"}>24h</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>24h volume</th>
-            <th scope="col" className={head + " hidden lg:table-cell"}>24h trades</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>Creator earned, 24h</th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T>24h volume</T></th>
+            <th scope="col" className={head + " hidden lg:table-cell"}><T>24h trades</T></th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T>Creator earned, 24h</T></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-white/[0.06]">
@@ -224,14 +228,14 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
                 <td className={cell + " font-semibold text-ink md:hidden"}>
                   {sort === "mcap" ? marketCapText(token) : sort === "trades" ? tradeCount(token) : sort === "change" ? <Change value={token.priceChange24hPct} /> : volumeText(token.volume24hUsd, tradeCount(token))}
                   <span className="mt-0.5 block truncate text-xs font-normal text-mute">
-                    {sort === "mcap" ? <Change value={token.priceChange24hPct} /> : <>{marketCapText(token)} cap</>}
+                    {sort === "mcap" ? <Change value={token.priceChange24hPct} /> : <><T>{v(marketCapText(token))} cap</T></>}
                   </span>
                 </td>
                 <td className={cell + " hidden md:table-cell"}><Change value={token.priceChange24hPct} /></td>
                 <td className={cell + " hidden md:table-cell" + strong("volume")}>{volumeText(token.volume24hUsd, tradeCount(token))}</td>
                 <td className={cell + " hidden lg:table-cell" + strong("trades")}>{tradeCount(token)}</td>
                 <td className={cell + " hidden text-ink/80 md:table-cell"}>
-                  {toHolders ? <span className="font-sans text-mute">Goes to holders</span> : earned > 0 ? "~" + formatUsdVolume(earned) : formatUsdVolume(0)}
+                  {toHolders ? <span className="font-sans text-mute"><T>Goes to holders</T></span> : earned > 0 ? "~" + formatUsdVolume(earned) : formatUsdVolume(0)}
                 </td>
               </tr>
             );
@@ -243,7 +247,7 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
 }
 
 function Change({ value }: { value: number | null }) {
-  return value === null || !Number.isFinite(value) ? <span className="font-sans font-normal text-mute">New</span> : <PriceChange value={value} />;
+  return value === null || !Number.isFinite(value) ? <span className="font-sans font-normal text-mute"><T>New</T></span> : <PriceChange value={value} />;
 }
 
 function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: {
@@ -262,7 +266,7 @@ function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: 
       <h2 id={id} className="font-display text-lg font-semibold text-ink">{title}</h2>
       <p className="mt-1 text-[13px] leading-relaxed text-mute">{note}</p>
       {rows === null ? (
-        <p role="status" className="mt-4 text-sm text-mute">Loading trades.</p>
+        <p role="status" className="mt-4 text-sm text-mute"><T>Loading trades.</T></p>
       ) : rows.length === 0 ? (
         problem ? null : <p className="mt-4 text-sm text-ink">{empty}</p>
       ) : (
@@ -283,7 +287,7 @@ function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: 
         <p role="status" className="mt-4 text-sm text-ink">
           {problem}{" "}
           <button type="button" onClick={onRetry} className={`rounded underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`}>
-            Try again
+            <T>Try again</T>
           </button>
         </p>
       ) : null}

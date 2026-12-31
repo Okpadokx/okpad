@@ -10,7 +10,7 @@ import { guarded, type LaunchIntent } from "@/lib/txGuard";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
@@ -91,12 +91,14 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Each tab brings its own code, so opening Explore does not download the trade panel. */
 const TradeTab = dynamic(() => import("@/components/token/TradeTab").then((m) => m.TradeTab), {
   loading: () => (
     <p className="min-h-[430px] pt-6 text-sm text-mute" role="status">
-      Loading…
+      <T>Loading…</T>
     </p>
   ),
 });
@@ -161,6 +163,7 @@ export default function LaunchApp({
   initialSnapshot?: LaunchSnapshot | null;
   initialTab?: Tab;
 }) {
+  const { t } = useLocale();
   const session = useWalletSession();
   const chainKey = session.chainKey;
   const account = session.account;
@@ -371,7 +374,7 @@ export default function LaunchApp({
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
       <a href="#main" className="skip-link">
-        Skip to the page
+        <T>Skip to the page</T>
       </a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
@@ -389,7 +392,7 @@ export default function LaunchApp({
             <BrandMark size={28} />
             {APP_NAME}
           </a>
-          <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label="App sections">
+          <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label={t("App sections")}>
             {TABS.map((item) => (
               <button
                 key={item.id}
@@ -403,57 +406,57 @@ export default function LaunchApp({
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Analytics
+              <T>Analytics</T>
             </Link>
             <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Leaderboard
+              <T>Leaderboard</T>
             </Link>
             <Link
               href="/docs"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Docs (opens in a new tab)"
+              aria-label={t("Docs (opens in a new tab)")}
               className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"
             >
-              Docs ↗
+              <T>Docs ↗</T>
             </Link>
             <ProfileButton />
             <WalletControls />
           </div>
         </div>
         <CommandJump trigger={false} />
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label={t("Quick links")}>
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
             onClick={() => openTab("burn")}
             aria-current={tab === "burn" ? "page" : undefined}
           >
-            Burn
+            <T>Burn</T>
           </button>
           <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink">
-            Analytics
+            <T>Analytics</T>
           </Link>
           <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink">
-            Leaderboard
+            <T>Leaderboard</T>
           </Link>
           <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink">
-            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
+            <T>Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span></T>
           </Link>
         </div>
       </header>
 
       <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-4 md:pb-6">
         {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
-          <p className="mb-2 text-xs text-mute">Reading live markets.</p>
+          <p className="mb-2 text-xs text-mute"><T>Reading live markets.</T></p>
         ) : !deployed ? (
-          <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
+          <p className="mb-2 text-xs text-mute"><T>Awaiting deployment. Counters stay at 0.</T></p>
         ) : null}
         {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
           <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
-            Switch back to X Layer 196.
+            <T>Switch back to X Layer 196.</T>
             <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>
-              Switch to 196
+              <T>Switch to 196</T>
             </button>
           </p>
         ) : null}
@@ -544,7 +547,7 @@ export default function LaunchApp({
       </main>
       <SiteFooter padded />
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
+      <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label={t("App sections")}>
         <div className="grid grid-cols-5">
           {MOBILE_TABS.map((item) => (
             <button
@@ -565,7 +568,7 @@ export default function LaunchApp({
               <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
               <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
             </svg>
-            Profile
+            <T>Profile</T>
           </Link>
         </div>
       </nav>

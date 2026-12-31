@@ -12,6 +12,9 @@ import {
   formatUsdMetric,
   getDailyMetricValue,
 } from "./formatters";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const METRICS: { id: ChartMetric; label: string; about: string }[] = [
   { id: "volume", label: "Volume", about: "Value of all trades that day" },
@@ -43,6 +46,7 @@ function barPath(x: number, y: number, w: number, h: number): string {
 }
 
 export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; updatedAt: string }) {
+  const { t } = useLocale();
   const [metric, setMetric] = useState<ChartMetric>("volume");
   const [range, setRange] = useState<ChartRange>("30d");
   const [active, setActive] = useState<number | null>(null);
@@ -92,9 +96,9 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
 
   return (
     <section className="mt-10" aria-labelledby="daily-heading" data-testid="analytics-chart">
-      <h2 id="daily-heading" className="sr-only">Day by day</h2>
+      <h2 id="daily-heading" className="sr-only"><T>Day by day</T></h2>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 border-b border-line">
-        <div className="flex max-w-full flex-wrap gap-x-5" role="group" aria-label="What to show">
+        <div className="flex max-w-full flex-wrap gap-x-5" role="group" aria-label={t("What to show")}>
           {METRICS.map((m) => (
             <button
               key={m.id}
@@ -107,7 +111,7 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
             </button>
           ))}
         </div>
-        <div className="flex gap-1 pb-1.5" role="group" aria-label="Days to show">
+        <div className="flex gap-1 pb-1.5" role="group" aria-label={t("Days to show")}>
           {RANGES.map((r) => (
             <button
               key={r.id}
@@ -124,13 +128,13 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
           ))}
         </div>
       </div>
-      <p className="mt-3 text-[13px] text-mute">{about.about}. Days are in UTC.</p>
+      <p className="mt-3 text-[13px] text-mute"><T>{v(about.about)}. Days are in UTC.</T></p>
 
       <div ref={frame} className="relative mt-3">
         {known.length === 0 ? (
-          <p className="py-16 text-sm text-mute">There is no dollar price for these days, so there is nothing to draw. Launches still works.</p>
+          <p className="py-16 text-sm text-mute"><T>There is no dollar price for these days, so there is nothing to draw. Launches still works.</T></p>
         ) : max === 0 ? (
-          <p className="py-16 text-sm text-mute">Nothing in this period.</p>
+          <p className="py-16 text-sm text-mute"><T>Nothing in this period.</T></p>
         ) : width > 0 ? (
           <>
             <svg
@@ -138,7 +142,7 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
               height={HEIGHT}
               tabIndex={0}
               role="img"
-              aria-label={`${about.label} per day. Use the left and right arrow keys to read each day.`}
+              aria-label={t`${about.label} per day. Use the left and right arrow keys to read each day.`}
               className={`block select-none rounded ${focus}`}
               onKeyDown={onKey}
               onBlur={() => setActive(null)}
@@ -186,12 +190,12 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
       </div>
 
       <details className="mt-2 text-sm">
-        <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}>Show as a table</summary>
+        <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}><T>Show as a table</T></summary>
         <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-line">
           <table className="w-full min-w-[420px] text-sm">
             <thead className="sticky top-0 bg-raised text-xs text-mute">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-normal">Day</th>
+                <th scope="col" className="px-3 py-2 text-left font-normal"><T>Day</T></th>
                 {METRICS.map((m) => (
                   <th key={m.id} scope="col" className="px-3 py-2 text-right font-normal">{m.label}</th>
                 ))}

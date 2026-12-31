@@ -10,8 +10,11 @@ import { fetchLaunchSnapshot, searchAllTokens, type SearchHit } from "@/lib/snap
 import { matchesSearch } from "@/lib/homeFeed";
 import { isHiddenFromPublicLists } from "@/lib/config";
 import { OPEN_JUMP_SEARCH_EVENT } from "@/components/SearchShortcut";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
+  const { t } = useLocale();
   const router = useRouter();
   const wallet = useWalletSession();
   const [open, setOpen] = useState(false);
@@ -113,7 +116,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
       {trigger ? (
       <button
         type="button"
-        aria-label="Search"
+        aria-label={t("Search")}
         className="rounded border border-line px-2 py-1.5 text-xs text-mute sm:text-sm"
         onClick={() => setOpen(true)}
       >
@@ -132,12 +135,12 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
       </button>
       ) : null}
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-16" role="dialog" aria-label="Jump search">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-16" role="dialog" aria-label={t("Jump search")}>
           <div className="w-full max-w-lg rounded border border-line bg-card p-3">
             <input
               autoFocus
               className="w-full rounded border border-line px-3 py-2 text-sm"
-              placeholder="Search token, ticker, or 0x address"
+              placeholder={t("Search token, ticker, or 0x address")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -146,7 +149,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
             />
             <ul className="mt-2 grid gap-1">
               {results.length === 0 ? (
-                <li className="px-2 py-3 text-sm text-mute">No matching token or address.</li>
+                <li className="px-2 py-3 text-sm text-mute"><T>No matching token or address.</T></li>
               ) : (
                 results.map((row) => (
                   <li key={`${row.href}-${row.label}`}>
@@ -159,7 +162,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
               )}
             </ul>
             <button className="mt-2 text-xs text-mute" onClick={() => setOpen(false)}>
-              Close
+              <T>Close</T>
             </button>
           </div>
         </div>

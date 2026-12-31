@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import type { Address } from "viem";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
@@ -9,6 +9,9 @@ import { aboutUsd, formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "
 import { tradeCount } from "@/lib/homeFeed";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const head = "px-3 py-2 text-right font-normal";
 const cell = "px-3 py-2.5 text-right tabular";
@@ -27,22 +30,23 @@ export function TokenTable({
   onToggleWatch: (address: string) => void;
   onTrade: (address: Address) => void;
 }) {
+  const { t } = useLocale();
   const anySpark = tokens.some((t) => sparks[t.address.toLowerCase()]);
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-card">
       <table className="w-full table-fixed text-sm md:table-auto">
         <thead className="border-b border-line text-xs text-mute">
           <tr>
-            <th scope="col" className="px-3 py-2 text-left font-normal">Token</th>
-            <th scope="col" className={head + " w-[34%] md:w-auto"}>Market cap</th>
-            <th scope="col" className={head + " hidden md:table-cell"}>Price</th>
+            <th scope="col" className="px-3 py-2 text-left font-normal"><T>Token</T></th>
+            <th scope="col" className={head + " w-[34%] md:w-auto"}><T>Market cap</T></th>
+            <th scope="col" className={head + " hidden md:table-cell"}><T>Price</T></th>
             <th scope="col" className={head + " hidden sm:table-cell"}>24h</th>
-            <th scope="col" className={head + " hidden sm:table-cell"}>24h volume</th>
-            <th scope="col" className={head + " hidden lg:table-cell"}>24h trades</th>
-            <th scope="col" className={head + " hidden lg:table-cell"}>Liquidity in pool</th>
-            {anySpark ? <th scope="col" className={head + " hidden lg:table-cell"}>Last 24h</th> : null}
+            <th scope="col" className={head + " hidden sm:table-cell"}><T>24h volume</T></th>
+            <th scope="col" className={head + " hidden lg:table-cell"}><T>24h trades</T></th>
+            <th scope="col" className={head + " hidden lg:table-cell"}><T>Liquidity in pool</T></th>
+            {anySpark ? <th scope="col" className={head + " hidden lg:table-cell"}><T>Last 24h</T></th> : null}
             <th scope="col" className="hidden w-[116px] md:table-cell">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only"><T>Actions</T></span>
             </th>
           </tr>
         </thead>
@@ -60,7 +64,7 @@ export function TokenTable({
                         {token.name} <span className="font-normal text-mute">{token.symbol}</span>
                       </Link>
                       <div className="mt-0.5 truncate text-xs text-mute">
-                        {token.quoteSymbol} pair{token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : ""}, <TokenAge createdAt={token.createdAt} />
+                        <T>{v(token.quoteSymbol)} pair{v(token.extraTaxBps > 0 ? t`, ${token.extraTaxBps / 100}% tax` : "")}, </T><TokenAge createdAt={token.createdAt} />
                       </div>
                     </div>
                   </div>
@@ -92,11 +96,11 @@ export function TokenTable({
                     <button
                       type="button"
                       data-testid="token-trade"
-                      aria-label={"Trade " + token.name}
+                      aria-label={t`Trade ${token.name}`}
                       className="h-8 rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:border-chrome hover:text-chrome"
                       onClick={() => onTrade(token.address)}
                     >
-                      Trade
+                      <T>Trade</T>
                     </button>
                   </div>
                 </td>

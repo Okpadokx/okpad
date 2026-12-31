@@ -3,46 +3,50 @@
 import { CHAINS } from "@/lib/chains";
 import type { BuybackMetrics } from "./types";
 import { formatPercent, formatTimestamp, formatTokenAmount, formatUsdMetric, shortenHash } from "./formatters";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 const link = "tabular rounded text-ink underline decoration-white/20 underline-offset-4 hover:decoration-white/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cta";
 
 /** One plain sentence until OKPad has a token to buy back, figures and transactions after that. */
 export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
+  const { t } = useLocale();
   const explorer = CHAINS.mainnet.explorer;
   const waiting = (buyback.reserveUsd ?? 0) > 0 ? formatUsdMetric(buyback.reserveUsd) : null;
   return (
     <section className="mt-10 border-t border-line pt-7" aria-labelledby="buybacks">
-      <h2 id="buybacks" className="font-display text-lg font-semibold tracking-tight text-ink">Buybacks</h2>
+      <h2 id="buybacks" className="font-display text-lg font-semibold tracking-tight text-ink"><T>Buybacks</T></h2>
       {!buyback.active ? (
         <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute" data-testid="buyback-waiting">
-          Not running yet. OKPad has no official token, so there is nothing to buy back.{" "}
-          {waiting ? `${waiting} is waiting in the fee contract.` : "The buyback share of future fees waits in the fee contract until there is one."}
+          <T>Not running yet. OKPad has no official token, so there is nothing to buy back.{" "}
+          {v(waiting ? t`${waiting} is waiting in the fee contract.` : t("The buyback share of future fees waits in the fee contract until there is one."))}</T>
         </p>
       ) : (
         <>
           <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-mute">
-            The buyback share of the fees buys OKPad&apos;s token
-            {buyback.mainToken ? (
+            <T>The buyback share of the fees buys OKPad&apos;s token
+            {v(buyback.mainToken ? (
               <>
                 {" "}(<a className={link} href={`${explorer}/address/${buyback.mainToken}`} target="_blank" rel="noopener noreferrer">{shortenHash(buyback.mainToken)}</a>)
               </>
-            ) : null}{" "}
-            and sends it to an address nobody controls.
+            ) : null)}{" "}
+            and sends it to an address nobody controls.</T>
           </p>
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-            <Figure term="Spent so far" value={formatUsdMetric(buyback.spentUsd)} />
-            <Figure term="Waiting to be spent" value={formatUsdMetric(buyback.reserveUsd)} />
-            <Figure term="Tokens burned" value={formatTokenAmount(buyback.tokensBurned)} />
-            <Figure term="Share of supply burned" value={formatPercent(buyback.percentSupplyBurned, 2)} />
+            <Figure term={t("Spent so far")} value={formatUsdMetric(buyback.spentUsd)} />
+            <Figure term={t("Waiting to be spent")} value={formatUsdMetric(buyback.reserveUsd)} />
+            <Figure term={t("Tokens burned")} value={formatTokenAmount(buyback.tokensBurned)} />
+            <Figure term={t("Share of supply burned")} value={formatPercent(buyback.percentSupplyBurned, 2)} />
           </dl>
           {buyback.recent.length > 0 ? (
             <table className="mt-5 w-full text-sm">
               <thead className="border-b border-line text-xs text-mute">
                 <tr>
-                  <th scope="col" className="py-2 pr-3 text-left font-normal">When</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-normal">Spent</th>
-                  <th scope="col" className="py-2 pr-3 text-right font-normal">Burned</th>
-                  <th scope="col" className="hidden py-2 text-right font-normal sm:table-cell">Transaction</th>
+                  <th scope="col" className="py-2 pr-3 text-left font-normal"><T>When</T></th>
+                  <th scope="col" className="py-2 pr-3 text-right font-normal"><T>Spent</T></th>
+                  <th scope="col" className="py-2 pr-3 text-right font-normal"><T>Burned</T></th>
+                  <th scope="col" className="hidden py-2 text-right font-normal sm:table-cell"><T>Transaction</T></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
@@ -61,7 +65,7 @@ export function BuybackSection({ buyback }: { buyback: BuybackMetrics }) {
               </tbody>
             </table>
           ) : (
-            <p className="mt-4 text-sm text-mute">No buyback has run yet.</p>
+            <p className="mt-4 text-sm text-mute"><T>No buyback has run yet.</T></p>
           )}
         </>
       )}

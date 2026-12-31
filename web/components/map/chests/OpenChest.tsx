@@ -13,6 +13,9 @@ import { MIN_PRICE } from "@/lib/burnMap";
 import { CHAINS } from "@/lib/chains";
 import { useWalletSession } from "@/components/WalletSession";
 import { readAmount } from "@/lib/tradeChecks";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 export const LIMIT_HINT = "The most a stolen key could spend at once. A free tile costs 0.005 OKB.";
 
@@ -24,6 +27,7 @@ export function readLimit(raw: string): { value: bigint } | { message: string } 
 }
 
 export function OpenChest({ coins, startCoin, onClose, onOpened, onShow }: { coins: Parameters<typeof usePicks>[2]; startCoin: string | null; onClose: () => void; onOpened: () => void; onShow: (id: number) => void }) {
+  const { t } = useLocale();
   const { account } = useWalletSession();
   const picks = usePicks(true, account, coins);
   const [picked, setPicked] = useState(startCoin);
@@ -42,14 +46,14 @@ export function OpenChest({ coins, startCoin, onClose, onOpened, onShow }: { coi
   });
   if (done) {
     return (
-      <section aria-label="War chest opened" data-testid="chest-opened">
-        <PanelHead title={done.id === null ? "Your war chest is open" : `War chest ${done.id} is open`} onClose={onClose}>
-          It is listed under &quot;Opened by you&quot; when your wallet is connected.{done.id === null ? "" : " Note its number."}
+      <section aria-label={t("War chest opened")} data-testid="chest-opened">
+        <PanelHead title={done.id === null ? t("Your war chest is open") : t`War chest ${done.id} is open`} onClose={onClose}>
+          <T>It is listed under &quot;Opened by you&quot; when your wallet is connected.{done.id === null ? "" : " Note its number."}</T>
         </PanelHead>
         <TradeFeedbackBanner feedback={action.feedback} explorer={CHAINS.mainnet.explorer} />
         {done.id === null ? null : (
           <button type="button" className={mainButton} onClick={() => onShow(done.id!)}>
-            Show war chest {done.id}
+            <T>Show war chest {v(done.id)}</T>
           </button>
         )}
       </section>
@@ -63,9 +67,9 @@ export function OpenChest({ coins, startCoin, onClose, onOpened, onShow }: { coi
   };
 
   return (
-    <section aria-label="Open a war chest" data-testid="open-chest">
-      <PanelHead title="Open a war chest" onClose={onClose}>
-        Your wallet is the only one that can withdraw from it.
+    <section aria-label={t("Open a war chest")} data-testid="open-chest">
+      <PanelHead title={t("Open a war chest")} onClose={onClose}>
+        <T>Your wallet is the only one that can withdraw from it.</T>
       </PanelHead>
       <form
         noValidate
@@ -84,7 +88,7 @@ export function OpenChest({ coins, startCoin, onClose, onOpened, onShow }: { coi
           );
         }}
       >
-        <p className="text-[13px] text-mute">Coin</p>
+        <p className="text-[13px] text-mute"><T>Coin</T></p>
         {coin ? (
           <div className="mt-1 flex items-center gap-3">
             <MapPicture coin={coin} className="w-7 shrink-0" />
@@ -92,16 +96,16 @@ export function OpenChest({ coins, startCoin, onClose, onOpened, onShow }: { coi
               {coin.name} <span className="text-mute">{coin.symbol}</span>
             </p>
             <button type="button" className={textLink} onClick={() => setPicked(null)}>
-              Change
+              <T>Change</T>
             </button>
           </div>
         ) : (
           <CoinPicker list={picks} account={account} onPick={setPicked} />
         )}
-        <KeySetup about={`War chest for ${coin?.symbol ?? "a coin"}, made ${new Date().toISOString().slice(0, 10)}`} onChange={(next) => { setKey(next); action.clear(); }} />
-        <Field id="open-limit" label="Most one order can spend" unit="OKB" value={limit} onChange={change(setLimit)} problem={limit.trim() && "message" in limitRead ? limitRead.message : null} note={LIMIT_HINT} />
-        <Field id="open-amount" label="OKB to put in" unit="OKB" placeholder="0" aside={youHave(action.okb)} value={amount} onChange={change(setAmount)} note="Optional. You can add OKB later. Keep it small." />
-        <Send action={action} idle={amountRead?.ok ? `Open with ${amountRead.text} OKB` : "Open war chest"} testId="open-submit" />
+        <KeySetup about={t`War chest for ${coin?.symbol ?? "a coin"}, made ${new Date().toISOString().slice(0, 10)}`} onChange={(next) => { setKey(next); action.clear(); }} />
+        <Field id="open-limit" label={t("Most one order can spend")} unit="OKB" value={limit} onChange={change(setLimit)} problem={limit.trim() && "message" in limitRead ? limitRead.message : null} note={LIMIT_HINT} />
+        <Field id="open-amount" label={t("OKB to put in")} unit="OKB" placeholder="0" aside={youHave(action.okb)} value={amount} onChange={change(setAmount)} note={t("Optional. You can add OKB later. Keep it small.")} />
+        <Send action={action} idle={amountRead?.ok ? t`Open with ${amountRead.text} OKB` : t("Open war chest")} testId="open-submit" />
       </form>
     </section>
   );

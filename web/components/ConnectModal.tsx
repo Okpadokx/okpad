@@ -4,9 +4,13 @@ import { useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useWalletSession } from "@/components/WalletSession";
 import { WALLET_OPTIONS, matchWalletId, type DetectedProvider, type WalletId } from "@/lib/wallet";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 /** Wallet picker for sites that run without Privy. */
 export default function ConnectModal({ onClose }: { onClose: () => void }) {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const pageUrl = typeof window === "undefined" ? "https://okpad.family" : window.location.origin + window.location.pathname;
   const detectedById = useMemo(() => {
@@ -68,7 +72,7 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
       role="dialog"
       aria-modal="true"
-      aria-label="Connect Wallet"
+      aria-label={t("Connect Wallet")}
       onClick={onClose}
     >
       <div
@@ -79,11 +83,11 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
       >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold">Connect Wallet</h2>
-            <p className="mt-1 text-sm text-mute">Pick the wallet you want to use on X Layer.</p>
+            <h2 className="text-base font-semibold"><T>Connect Wallet</T></h2>
+            <p className="mt-1 text-sm text-mute"><T>Pick the wallet you want to use on X Layer.</T></p>
           </div>
           <button className="min-h-10 rounded-lg border border-line px-3 text-xs text-mute hover:text-ink" onClick={onClose}>
-            Close
+            <T>Close</T>
           </button>
         </div>
         {wallet.connectError ? (
@@ -104,25 +108,25 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
                       
                     </div>
                   </div>
-                  {detected ? <span className="text-xs text-mute">Installed</span> : null}
+                  {detected ? <span className="text-xs text-mute"><T>Installed</T></span> : null}
                 </div>
                 {detected ? (
                   <button className="mt-2 min-h-10 w-full rounded-lg bg-ink px-3 text-sm font-medium text-paper" onClick={() => connectDetected(detected.provider)}>
-                    Connect {option.name}
+                    <T>Connect {v(option.name)}</T>
                   </button>
                 ) : option.id === "rabby" ? (
                   <div className="mt-2 flex flex-wrap gap-2">
                     <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.installUrl} target="_blank" rel="noopener noreferrer">
-                      Install Rabby
+                      <T>Install Rabby</T>
                     </a>
                   </div>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-2">
                     <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.deepLink(pageUrl)}>
-                      Open {option.name}
+                      <T>Open {v(option.name)}</T>
                     </a>
                     <a className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs hover:border-white/25" href={option.installUrl} target="_blank" rel="noopener noreferrer">
-                      Install {option.name}
+                      <T>Install {v(option.name)}</T>
                     </a>
                   </div>
                 )}
@@ -136,10 +140,10 @@ export default function ConnectModal({ onClose }: { onClose: () => void }) {
                   {row.name}
                   {row.rdns ? <span className="block text-xs font-normal text-mute">{row.rdns}</span> : null}
                 </div>
-                <span className="text-xs text-mute">Installed</span>
+                <span className="text-xs text-mute"><T>Installed</T></span>
               </div>
               <button className="mt-2 min-h-10 w-full rounded-lg bg-ink px-3 text-sm font-medium text-paper" onClick={() => connectDetected(row.provider)}>
-                Connect {row.name}
+                <T>Connect {v(row.name)}</T>
               </button>
             </div>
           ))}

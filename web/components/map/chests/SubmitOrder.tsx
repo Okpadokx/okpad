@@ -11,6 +11,8 @@ import { readForOrder } from "@/lib/chestActions";
 import { formatTokens } from "@/lib/format";
 import { floorUnits } from "@/lib/tradeChecks";
 import { orderFromText, orderProblem, type ChestInfo } from "@/lib/chestOrder";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 const REFRESH_MS = 10_000;
 const NOT_SIGNED = "This order was changed or damaged, so its signature doesn't fit. Ask for it again.";
@@ -18,6 +20,7 @@ type Check = { text: string; chest: ChestInfo | null; problem: string | null; un
 
 /** Anyone can submit an order they were given. Everything is checked here before a wallet opens. */
 export function SubmitOrder({ start, onClose, onDone }: { start: string; onClose: () => void; onDone: (chest: number) => void }) {
+  const { t } = useLocale();
   const [text, setText] = useState(start);
   const order = useMemo(() => orderFromText(text), [text]);
   const [check, setCheck] = useState<Check | null>(null);
@@ -60,9 +63,9 @@ export function SubmitOrder({ start, onClose, onDone }: { start: string; onClose
   const unreadable = text.trim() !== "" && !order ? "This is not a complete order. Copy all of it, or open the file you were sent." : null;
   const ran = done === text && text !== "";
   return (
-    <section aria-label="Submit an order" data-testid="submit-order">
-      <PanelHead title="Submit an order" onClose={onClose}>
-        Paste an order that a commander signed. You pay the network fee, and the war chest pays for the tile.
+    <section aria-label={t("Submit an order")} data-testid="submit-order">
+      <PanelHead title={t("Submit an order")} onClose={onClose}>
+        <T>Paste an order that a commander signed. You pay the network fee, and the war chest pays for the tile.</T>
       </PanelHead>
       <form
         noValidate
@@ -79,23 +82,23 @@ export function SubmitOrder({ start, onClose, onDone }: { start: string; onClose
           }, (did) => `${tileName(order.tile)} is taken for ${coin?.symbol ?? "the coin"}.${did.burned !== null ? ` ${formatTokens(did.burned)} ${coin?.symbol ?? "coins"} burned.` : ""}`);
         }}
       >
-        <LongField id="order-text" label="Order or link" value={text} onChange={(value) => { setText(value); action.clear(); }} problem={unreadable} />
+        <LongField id="order-text" label={t("Order or link")} value={text} onChange={(value) => { setText(value); action.clear(); }} problem={unreadable} />
         {order ? (
           <dl className="mt-3 grid gap-1.5 text-[13px]" data-testid="order-summary">
-            <Row term="Takes tile" strong>{tileName(order.tile)}</Row>
-            <Row term="For">{coin ? (coin.address ? coin.name : "an unlisted coin") : "-"}</Row>
-            <Row term="War chest">{order.chest.toString()}</Row>
-            <Row term="Spends from the war chest">{floorUnits(order.spend, 18)} OKB</Row>
-            <Row term="Burns at least">{formatTokens(order.minCoinsOut)} {coin?.symbol ?? "coins"}</Row>
-            <Row term="Valid until">{untilText(order.deadline)}</Row>
+            <Row term={t("Takes tile")} strong>{tileName(order.tile)}</Row>
+            <Row term={t("For")}>{coin ? (coin.address ? coin.name : t("an unlisted coin")) : "-"}</Row>
+            <Row term={t("War chest")}>{order.chest.toString()}</Row>
+            <Row term={t("Spends from the war chest")}>{floorUnits(order.spend, 18)} OKB</Row>
+            <Row term={t("Burns at least")}>{formatTokens(order.minCoinsOut)} {coin?.symbol ?? "coins"}</Row>
+            <Row term={t("Valid until")}>{untilText(order.deadline)}</Row>
           </dl>
         ) : null}
         {order && !ran ? (
           <p className={`mt-3 text-[13px] leading-relaxed ${now?.problem ? "text-sell" : "text-mute"}`} role="status" data-testid="order-check">
-            {!now ? "Checking the order…" : now.unread ? "X Layer can't be read right now, so the order can't be checked. This page keeps trying." : now.problem ?? "The signature is good and the order can run right now. Someone can still take the tile before you."}
+            {!now ? t("Checking the order…") : now.unread ? t("X Layer can't be read right now, so the order can't be checked. This page keeps trying.") : now.problem ?? t("The signature is good and the order can run right now. Someone can still take the tile before you.")}
           </p>
         ) : null}
-        <Send action={action} idle={order ? `Submit and take ${tileName(order.tile)}` : "Submit order"} testId="order-submit" />
+        <Send action={action} idle={order ? t`Submit and take ${tileName(order.tile)}` : t("Submit order")} testId="order-submit" />
       </form>
     </section>
   );

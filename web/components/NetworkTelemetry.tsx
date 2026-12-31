@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { formatGwei } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
 import { CHAINS, type ChainKey } from "@/lib/chains";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 type Reading = {
   chainId: number | null;
@@ -55,6 +57,7 @@ function formatGweiLabel(gasPrice: bigint | null): string {
 
 /** Compact monochrome network strip: X Layer 196 · Block #… · 0.02 Gwei · OKB $…. Plain text, no status dots. */
 export function NetworkTelemetry({ className }: { className?: string }) {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const chainKey = wallet.chainKey;
   const chain = CHAINS[chainKey];
@@ -95,7 +98,7 @@ export function NetworkTelemetry({ className }: { className?: string }) {
   return (
     <div
       className={`tabular flex min-w-0 items-center gap-x-2 overflow-x-auto whitespace-nowrap text-[11px] text-mute [scrollbar-width:none] ${className ?? ""}`}
-      aria-label="Network telemetry"
+      aria-label={t("Network telemetry")}
       data-testid="network-telemetry"
     >
       <span className="text-ink">
@@ -110,7 +113,7 @@ export function NetworkTelemetry({ className }: { className?: string }) {
       {!reading.ok && reading.blockNumber === null ? (
         <>
           <span aria-hidden="true">·</span>
-          <span>RPC unavailable</span>
+          <span><T>RPC unavailable</T></span>
         </>
       ) : null}
     </div>

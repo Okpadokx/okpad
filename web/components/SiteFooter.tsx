@@ -1,7 +1,9 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { BrandMark } from "@/components/BrandMark";
 import { GithubMark } from "@/components/GithubStarButton";
 import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL, BUILD_PAGE_ENABLED } from "@/lib/config";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 const SECURITY_URL = `${APP_GITHUB_URL}/blob/main/SECURITY.md`;
 
@@ -60,6 +62,7 @@ const rowLink = `group inline-flex items-center rounded py-1.5 text-sm text-mute
 const iconButton = `inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-paper text-mute transition-colors hover:border-cta hover:text-cta ${focus}`;
 
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
+  const { t } = useLocale();
   return (
     <footer
       className={`mt-12 border-t border-line bg-[#0D0E11] ${padded ? "pb-28 md:pb-0" : ""}`}
@@ -72,14 +75,14 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
               <BrandMark size={30} />
               <span className="font-display text-base font-semibold tracking-tight text-ink">{APP_NAME}</span>
             </div>
-            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-mute">Launch and trade tokens on X Layer.</p>
+            <p className="mt-2 max-w-[260px] text-sm leading-relaxed text-mute"><T>Launch and trade tokens on X Layer.</T></p>
             <div className="mt-4 flex items-center gap-2">
               <a
                 href={APP_X_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`OKPad on X (${APP_X_HANDLE})`}
-                title={`OKPad on X (${APP_X_HANDLE})`}
+                aria-label={t`OKPad on X (${APP_X_HANDLE})`}
+                title={t`OKPad on X (${APP_X_HANDLE})`}
                 className={iconButton}
               >
                 <XMark size={15} />
@@ -88,8 +91,8 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
                 href={APP_GITHUB_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="OKPad on GitHub"
-                title="OKPad on GitHub"
+                aria-label={t("OKPad on GitHub")}
+                title={t("OKPad on GitHub")}
                 className={iconButton}
               >
                 <GithubMark size={16} />
@@ -127,9 +130,9 @@ export function SiteFooter({ padded = false }: { padded?: boolean }) {
 
         <div className="flex flex-col gap-2 border-t border-line py-5 text-xs leading-5 text-mute md:flex-row md:items-start md:justify-between md:gap-8">
           <p className="max-w-3xl">
-            © 2026 OKPad. OKPad never holds your funds or signs for you, and nothing here is
+            <T>© 2026 OKPad. OKPad never holds your funds or signs for you, and nothing here is
             financial, legal or tax advice. Anyone can launch a token, OKPad does not review them, and you can lose
-            everything you put in.
+            everything you put in.</T>
           </p>
         </div>
       </div>

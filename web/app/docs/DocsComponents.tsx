@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 export type TocItem = {
   id: string;
@@ -25,6 +28,7 @@ export function CopyButton({
   ariaLabel?: string;
   compact?: boolean;
 }) {
+  const { t } = useLocale();
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
@@ -64,7 +68,7 @@ export function CopyButton({
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={ariaLabel || "Copy " + label}
+      aria-label={ariaLabel || t`Copy ${label}`}
       data-copy-btn="true"
       className={[
         "inline-flex shrink-0 items-center justify-center rounded-sm py-1 text-xs font-medium transition-colors",
@@ -75,7 +79,7 @@ export function CopyButton({
           : "text-mute decoration-white/20 hover:text-ink hover:decoration-white/60",
       ].join(" ")}
     >
-      {copied ? "Copied!" : label}
+      {copied ? t("Copied!") : label}
     </button>
   );
 }
@@ -89,6 +93,7 @@ export function CodeBlock({
   language?: string;
   code: string;
 }) {
+  const { t } = useLocale();
   return (
     <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-card">
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3.5 py-2">
@@ -96,7 +101,7 @@ export function CodeBlock({
           <span className="text-xs font-medium text-ink">{title}</span>
           {language ? <span className="font-mono text-[11px] text-mute">{language}</span> : null}
         </div>
-        <CopyButton value={code} label="Copy" ariaLabel={"Copy " + title} compact />
+        <CopyButton value={code} label={t("Copy")} ariaLabel={t`Copy ${title}`} compact />
       </div>
       {/* Focusable, so long lines can be scrolled with the keyboard. */}
       <pre tabIndex={0} role="region" aria-label={title} className="max-w-full overflow-x-auto p-3.5 text-xs [&_code]:[font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace] leading-relaxed text-ink/95">
@@ -153,16 +158,17 @@ const explorerLink =
   "inline-flex items-center whitespace-nowrap text-xs text-mute underline decoration-white/20 underline-offset-4 transition-colors hover:text-ink hover:decoration-white/60";
 
 export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContract[] }) {
+  const { t } = useLocale();
   return (
     <div>
       <div className="hidden border-y border-white/[0.08] md:block">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-white/[0.08] text-xs text-mute">
-              <th className="w-[38%] py-3 pr-4 font-medium">Contract</th>
+              <th className="w-[38%] py-3 pr-4 font-medium"><T>Contract</T></th>
               <th className="py-3 pl-4 font-medium">
                 <div className="flex flex-wrap items-center gap-x-8 gap-y-1">
-                  <span>Address on X Layer</span>
+                  <span><T>Address on X Layer</T></span>
                 </div>
               </th>
             </tr>
@@ -181,8 +187,8 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                   <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <CopyButton
                       value={c.address}
-                      label="Copy"
-                      ariaLabel={"Copy " + c.name + " address"}
+                      label={t("Copy")}
+                      ariaLabel={t`Copy ${c.name} address`}
                       compact
                     />
                     <a
@@ -199,7 +205,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                       rel="noopener noreferrer"
                       className={explorerLink}
                     >
-                      Source code &#8599;
+                      <T>Source code &#8599;</T>
                     </a>
                   </div>
                 </td>
@@ -219,8 +225,8 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
               </div>
               <CopyButton
                 value={c.address}
-                label="Copy"
-                ariaLabel={"Copy " + c.name + " address"}
+                label={t("Copy")}
+                ariaLabel={t`Copy ${c.name} address`}
                 compact
               />
             </div>
@@ -240,7 +246,7 @@ export function ContractDirectoryTable({ contracts }: { contracts: VerifiedContr
                 rel="noopener noreferrer"
                 className={explorerLink}
               >
-                Source code &#8599;
+                <T>Source code &#8599;</T>
               </a>
             </div>
           </div>
@@ -259,6 +265,7 @@ export function AddressTile({
   value: string;
   href?: string;
 }) {
+  const { t } = useLocale();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3 [&:not(:last-child)]:border-b [&:not(:last-child)]:border-white/[0.06]">
       <div className="grid min-w-0 gap-0.5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-baseline sm:gap-3">
@@ -276,12 +283,13 @@ export function AddressTile({
           <div className="tabular break-all text-xs text-ink">{value}</div>
         )}
       </div>
-      <CopyButton value={value} label="Copy" ariaLabel={"Copy " + label} compact />
+      <CopyButton value={value} label={t("Copy")} ariaLabel={t`Copy ${label}`} compact />
     </div>
   );
 }
 
 export function MobileToc({ items }: { items: TocItem[] }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
 
   return (
@@ -295,18 +303,18 @@ export function MobileToc({ items }: { items: TocItem[] }) {
       >
         <span className="flex items-center gap-2">
           <span className="text-sm font-medium text-ink">
-            On this page
+            <T>On this page</T>
           </span>
-          <span className="text-xs text-mute">({items.length} sections)</span>
+          <span className="text-xs text-mute"><T>({v(items.length)} sections)</T></span>
         </span>
         <span className="text-xs text-mute">
-          {open ? "Hide" : "Show"}
+          {open ? t("Hide") : t("Show")}
         </span>
       </button>
       {open ? (
         <nav
           id="mobile-docs-toc"
-          aria-label="Mobile documentation table of contents"
+          aria-label={t("Mobile documentation table of contents")}
           className="grid grid-cols-1 gap-1 border-t border-white/[0.06] py-3 sm:grid-cols-2"
         >
           {items.map((item) => (
@@ -336,6 +344,7 @@ export function DesktopToc({
   xHandle: string;
   githubUrl: string;
 }) {
+  const { t } = useLocale();
   const [activeId, setActiveId] = useState<string>(items[0]?.id || "");
 
   useEffect(() => {
@@ -368,13 +377,13 @@ export function DesktopToc({
   return (
     <aside className="hidden min-w-0 lg:sticky lg:top-28 lg:block lg:self-start">
       <div className="mb-4 text-sm font-semibold text-ink">
-        On this page
+        <T>On this page</T>
       </div>
 
-      <nav aria-label="Documentation table of contents" className="space-y-4">
+      <nav aria-label={t("Documentation table of contents")} className="space-y-4">
         <div>
           <div className="mb-2 text-xs font-medium text-ink">
-            Guide
+            <T>Guide</T>
           </div>
           <ul className="space-y-0.5 border-l border-white/[0.08]">
             {traderItems.map((item) => {
@@ -401,7 +410,7 @@ export function DesktopToc({
 
         <div>
           <div className="mb-2 text-xs font-medium text-ink">
-            Reference
+            <T>Reference</T>
           </div>
           <ul className="space-y-0.5 border-l border-white/[0.08]">
             {protocolItems.map((item) => {
@@ -429,7 +438,7 @@ export function DesktopToc({
 
       <div className="mt-6 border-t border-white/[0.06] pt-5">
         <div className="mb-2 text-xs font-medium text-ink">
-          Resources
+          <T>Resources</T>
         </div>
         <div className="flex flex-col gap-1.5 text-xs">
           <a
@@ -446,7 +455,7 @@ export function DesktopToc({
             rel="noopener noreferrer"
             className="text-mute transition-colors hover:text-ink"
           >
-            GitHub Repository &#8599;
+            <T>GitHub Repository &#8599;</T>
           </a>
         </div>
       </div>

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { APP_NAME } from "@/lib/config";
 import { linkHost } from "@/lib/outsideLink";
+import { T } from "@/components/T";
+import { v } from "@/lib/i18n/text";
 
 /** A link a token's creator wrote. It shows the real address and asks once before leaving OKPad. */
 export function OutsideLink({ href, className }: { href: string; className?: string }) {
@@ -39,18 +41,18 @@ function LeaveDialog({ href, host, onClose }: { href: string; host: string; onCl
     >
       <div className="p-5">
         <h2 id="leave-heading" className="font-display text-base font-semibold">
-          This site is not run by {APP_NAME}
+          <T>This site is not run by {v(APP_NAME)}</T>
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-mute">
-          The token&apos;s creator added this link. It opens <span className="break-all font-medium text-ink">{host}</span>. Don&apos;t type your seed phrase there, and don&apos;t approve a wallet
-          request you didn&apos;t expect.
+          <T>The token&apos;s creator added this link. It opens <span className="break-all font-medium text-ink">{v(host)}</span>. Don&apos;t type your seed phrase there, and don&apos;t approve a wallet
+          request you didn&apos;t expect.</T>
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" autoFocus onClick={onClose} className={action + " bg-cta text-cta-ink hover:bg-cta-hover"}>
-            Stay on {APP_NAME}
+            <T>Stay on {v(APP_NAME)}</T>
           </button>
           <a href={href} target="_blank" rel="noopener noreferrer nofollow ugc" onClick={onClose} className={action + " border border-line text-ink hover:border-white/25"} data-testid="leave-go">
-            Open the site
+            <T>Open the site</T>
           </a>
         </div>
       </div>

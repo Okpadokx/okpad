@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { MapPicture } from "@/components/map/MapPicture";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 export type PickRow = TokenRow & { image: string };
 export type PickList = { rows: PickRow[]; state: "loading" | "ready" | "failed"; retry: () => void; find: (address: string) => Promise<PickRow | null> };
@@ -16,6 +18,7 @@ export function ownsCoin(row: Pick<TokenRow, "creator" | "feeRecipient">, accoun
 
 /** Coins this wallet launched come first. A pasted address also finds coins the short list leaves out. */
 export function CoinPicker({ list, account, onPick }: { list: PickList; account: string | null; onPick: (address: string) => void }) {
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [missing, setMissing] = useState("");
   const rows = useMemo(() => {
@@ -39,28 +42,28 @@ export function CoinPicker({ list, account, onPick }: { list: PickList; account:
     <div className="mt-1">
       <input
         type="search"
-        aria-label="Search coins"
+        aria-label={t("Search coins")}
         autoComplete="off"
         spellCheck={false}
-        placeholder="Name, ticker or address"
+        placeholder={t("Name, ticker or address")}
         value={query}
         onChange={(event) => void onQuery(event.target.value)}
         className="tap w-full rounded-lg border border-white/15 px-3 text-sm"
       />
       {list.state === "loading" ? (
         <p className="py-3 text-[13px] text-mute" role="status">
-          Loading coins…
+          <T>Loading coins…</T>
         </p>
       ) : list.state === "failed" ? (
         <p className="py-3 text-[13px] text-mute" role="status">
-          Coins can&apos;t be loaded right now.{" "}
+          <T>Coins can&apos;t be loaded right now.</T>{" "}
           <button type="button" className="text-ink underline underline-offset-4" onClick={list.retry}>
-            Try again
+            <T>Try again</T>
           </button>
         </p>
       ) : rows.length === 0 ? (
         <p className="py-3 text-[13px] text-mute" role="status">
-          {missing || (query.trim() ? "No coin matches. Check the spelling or paste its address." : "No coin paired with OKB has been launched yet.")}
+          {missing || (query.trim() ? t("No coin matches. Check the spelling or paste its address.") : t("No coin paired with OKB has been launched yet."))}
         </p>
       ) : (
         <ul className="mt-1 max-h-48 overflow-y-auto overscroll-contain" data-testid="coin-rows">
@@ -71,7 +74,7 @@ export function CoinPicker({ list, account, onPick }: { list: PickList; account:
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {r.name} <span className="text-mute">{r.symbol}</span>
                 </span>
-                {ownsCoin(r, account) ? <span className="shrink-0 text-xs text-mute">Yours</span> : null}
+                {ownsCoin(r, account) ? <span className="shrink-0 text-xs text-mute"><T>Yours</T></span> : null}
               </button>
             </li>
           ))}

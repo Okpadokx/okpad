@@ -9,10 +9,14 @@ import { useChestAction } from "@/components/map/chests/useChestAction";
 import { pillAddr } from "@/lib/format";
 import { floorUnits, readAmount } from "@/lib/tradeChecks";
 import type { ChestInfo } from "@/lib/chestOrder";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 type Props = { chest: ChestInfo; onDone: () => void };
 
 export function FundForm({ chest, onDone }: Props) {
+  const { t } = useLocale();
   const [amount, setAmount] = useState("");
   const [trusts, setTrusts] = useState(false);
   const action = useChestAction({ kind: "fund", symbol: chest.coin.symbol, onDone: () => { setAmount(""); onDone(); } });
@@ -31,18 +35,19 @@ export function FundForm({ chest, onDone }: Props) {
         );
       }}
     >
-      <Field id="fund-amount" label="OKB to add" unit="OKB" aside={youHave(action.okb)} value={amount} onChange={(value) => { setAmount(value); action.clear(); }} problem={amount.trim() && !read.ok ? read.message : null} />
+      <Field id="fund-amount" label={t("OKB to add")} unit="OKB" aside={youHave(action.okb)} value={amount} onChange={(value) => { setAmount(value); action.clear(); }} problem={amount.trim() && !read.ok ? read.message : null} />
       {own ? null : (
         <Tick checked={trusts} onChange={setTrusts}>
-          I trust {pillAddr(chest.opener)}. That wallet can withdraw everything in here, including what I add. I can&apos;t take it back.
+          <T>I trust {v(pillAddr(chest.opener))}. That wallet can withdraw everything in here, including what I add. I can&apos;t take it back.</T>
         </Tick>
       )}
-      <Send action={action} idle={read.ok ? `Add ${read.text} OKB` : "Add OKB"} testId="fund-submit" />
+      <Send action={action} idle={read.ok ? t`Add ${read.text} OKB` : t("Add OKB")} testId="fund-submit" />
     </form>
   );
 }
 
 export function WithdrawForm({ chest, onDone }: Props) {
+  const { t } = useLocale();
   const balance = BigInt(chest.balance);
   const [amount, setAmount] = useState("");
   const [all, setAll] = useState(false);
@@ -65,16 +70,17 @@ export function WithdrawForm({ chest, onDone }: Props) {
         );
       }}
     >
-      <Field id="withdraw-amount" label="OKB to withdraw" unit="OKB" value={amount} onChange={(next) => { setAmount(next); setAll(false); action.clear(); }} problem={amount.trim() && !all && !read.ok ? read.message : tooMuch} />
+      <Field id="withdraw-amount" label={t("OKB to withdraw")} unit="OKB" value={amount} onChange={(next) => { setAmount(next); setAll(false); action.clear(); }} problem={amount.trim() && !all && !read.ok ? read.message : tooMuch} />
       <button type="button" className={textLink} onClick={() => { setAmount(floorUnits(balance, 18)); setAll(true); action.clear(); }}>
-        Everything, {floorUnits(balance, 18)} OKB
+        <T>Everything, {v(floorUnits(balance, 18))} OKB</T>
       </button>
-      <Send action={action} idle={value > 0n && !tooMuch ? `Withdraw ${floorUnits(value, 18)} OKB` : "Withdraw"} testId="withdraw-submit" />
+      <Send action={action} idle={value > 0n && !tooMuch ? t`Withdraw ${floorUnits(value, 18)} OKB` : t("Withdraw")} testId="withdraw-submit" />
     </form>
   );
 }
 
 export function CommanderForm({ chest, onDone }: Props) {
+  const { t } = useLocale();
   const [key, setKey] = useState<ChosenKey | null>(null);
   const [limit, setLimit] = useState(floorUnits(BigInt(chest.maxPerTile), 18));
   const action = useChestAction({ kind: "commander", symbol: chest.coin.symbol, onDone: () => { void key?.keep(); onDone(); } });
@@ -93,14 +99,14 @@ export function CommanderForm({ chest, onDone }: Props) {
         );
       }}
     >
-      <KeySetup about={`War chest ${chest.id} for ${chest.coin.symbol || "a coin"}, made ${new Date().toISOString().slice(0, 10)}`} onChange={(next) => { setKey(next); action.clear(); }} />
-      <Field id="commander-limit" label="Most one order can spend" unit="OKB" value={limit} onChange={(value) => { setLimit(value); action.clear(); }} problem={limit.trim() && "message" in read ? read.message : null} note={LIMIT_HINT} />
+      <KeySetup about={t`War chest ${chest.id} for ${chest.coin.symbol || "a coin"}, made ${new Date().toISOString().slice(0, 10)}`} onChange={(next) => { setKey(next); action.clear(); }} />
+      <Field id="commander-limit" label={t("Most one order can spend")} unit="OKB" value={limit} onChange={(value) => { setLimit(value); action.clear(); }} problem={limit.trim() && "message" in read ? read.message : null} note={LIMIT_HINT} />
       <p className="mt-3 text-[13px] leading-relaxed text-mute">
         {key?.keyHash === chest.keyHash
-          ? "This is the key the war chest already has. Setting it again cancels only the next order. If the key may be stolen, use a new one."
-          : "Every order of the old key stops working."}
+          ? t("This is the key the war chest already has. Setting it again cancels only the next order. If the key may be stolen, use a new one.")
+          : t("Every order of the old key stops working.")}
       </p>
-      <Send action={action} idle="Change commander" testId="commander-submit" />
+      <Send action={action} idle={t("Change commander")} testId="commander-submit" />
     </form>
   );
 }

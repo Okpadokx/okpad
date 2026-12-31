@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { AddressLink } from "@/components/AddressLink";
 import { ghostButton, pageTitle, sectionTitle } from "@/components/earn/styles";
 import { BURN_MAP_ENABLED } from "@/lib/burnMapConfig";
@@ -7,6 +7,9 @@ import { BUYBACK_BPS, CREATOR_BPS, FEE_ROUTER_ADDRESS, POOL_FEE, TREASURY_BPS } 
 import { buybackStage } from "@/lib/earnings";
 import { formatOkb, formatTokens, formatUsdVolume, quoteUnits, shortAddr } from "@/lib/format";
 import type { BurnTapeItem, FeeRouterState } from "@/lib/rpc";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { v } from "@/lib/i18n/text";
 
 /** What the buyback is, and only the numbers that already exist. */
 export function BurnView({
@@ -24,6 +27,7 @@ export function BurnView({
   chainKey: ChainKey;
   ready: boolean;
 }) {
+  const { t } = useLocale();
   const stage = buybackStage(feeRouter);
   const share = `${BUYBACK_BPS / 100}%`;
   const spent = feeRouter?.totalOkbSpentOnBuybacks ?? 0n;
@@ -38,24 +42,24 @@ export function BurnView({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-9 pb-8 pt-2 sm:pt-4">
       <section>
-        <h1 className={pageTitle}>Buyback and burn</h1>
+        <h1 className={pageTitle}><T>Buyback and burn</T></h1>
         <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-mute" data-testid="burn-explainer">
           {stage === "running" ? (
             <>
-              {share} of every trading fee on OKPad is used to automatically buy back and burn the official token,{" "}
-              <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" />. Burned tokens are destroyed, so there are fewer left.
+              <T>{v(share)} of every trading fee on OKPad is used to automatically buy back and burn the official token,{" "}
+              <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" />. Burned tokens are destroyed, so there are fewer left.</T>
             </>
           ) : stage === "chosen" ? (
             <>
-              The official token is <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" />. Once it is locked in the contract,
-              the {share} of trading fees saved here will automatically buy back and burn it.
+              <T>The official token is <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" />. Once it is locked in the contract,
+              the {v(share)} of trading fees saved here will automatically buy back and burn it.</T>
             </>
           ) : stage === "unknown" ? (
-            <>{share} of every trading fee is set aside to automatically buy back and burn the official OKPad token.</>
+            <><T>{v(share)} of every trading fee is set aside to automatically buy back and burn the official OKPad token.</T></>
           ) : (
             <>
-              The official OKPad token is not out yet. Until it is, {share} of every trading fee is saved in the fee contract. Once it launches, that money will
-              automatically buy back and burn the token, so there are fewer left.
+              <T>The official OKPad token is not out yet. Until it is, {v(share)} of every trading fee is saved in the fee contract. Once it launches, that money will
+              automatically buy back and burn the token, so there are fewer left.</T>
             </>
           )}
         </p>
@@ -70,32 +74,32 @@ export function BurnView({
             ))}
           </dl>
         ) : null}
-        {ready && stage === "unknown" ? <p className="mt-4 text-sm text-mute" role="status">The fee contract could not be read right now. This page tries again every few seconds.</p> : null}
+        {ready && stage === "unknown" ? <p className="mt-4 text-sm text-mute" role="status"><T>The fee contract could not be read right now. This page tries again every few seconds.</T></p> : null}
       </section>
 
       <section aria-labelledby="burn-split">
-        <h2 id="burn-split" className={sectionTitle}>Where a {POOL_FEE / 10_000}% trading fee goes</h2>
+        <h2 id="burn-split" className={sectionTitle}><T>Where a {v(POOL_FEE / 10_000)}% trading fee goes</T></h2>
         <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-sm" aria-hidden="true">
           <span className="bg-white/25" style={{ width: CREATOR_BPS / 100 + "%" }} />
           <span className="bg-emerald" style={{ width: BUYBACK_BPS / 100 + "%" }} />
           <span className="flex-1 bg-white/10" />
         </div>
         <dl className="mt-3 grid grid-cols-[70fr_20fr_10fr] gap-0.5 text-[13px] max-sm:grid-cols-3">
-          <Share term="Token creator" bps={CREATOR_BPS} />
-          <Share term="Buyback" bps={BUYBACK_BPS} />
+          <Share term={t("Token creator")} bps={CREATOR_BPS} />
+          <Share term={t("Buyback")} bps={BUYBACK_BPS} />
           <Share term="OKPad" bps={TREASURY_BPS} />
         </dl>
       </section>
 
       {burns.length > 0 ? (
         <section aria-labelledby="burn-latest">
-          <h2 id="burn-latest" className={sectionTitle}>Latest burns</h2>
+          <h2 id="burn-latest" className={sectionTitle}><T>Latest burns</T></h2>
           <ul className="mt-2 divide-y divide-white/[0.06] border-t border-line text-sm">
             {burns.map((b) => (
               <li key={b.txHash} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                 <span className="text-mute">
-                  <span className="tabular font-semibold text-ink">{formatTokens(b.tokensBurned, 0)}</span> tokens burned for{" "}
-                  <span className="tabular text-ink">{formatOkb(b.okbSpent)} OKB</span>
+                  <T><span className="tabular font-semibold text-ink">{v(formatTokens(b.tokensBurned, 0))}</span> tokens burned for{" "}
+                  <span className="tabular text-ink">{v(formatOkb(b.okbSpent))} OKB</span></T>
                 </span>
                 <a className="tabular text-[13px] text-mute hover:text-ink hover:underline" href={`${CHAINS[chainKey].explorer}/tx/${b.txHash}`} target="_blank" rel="noopener noreferrer">
                   {shortAddr(b.txHash)}
@@ -108,16 +112,16 @@ export function BurnView({
 
       {BURN_MAP_ENABLED ? (
         <p className="text-[15px] text-mute">
-          Every coin can be burned too.{" "}
+          <T>Every coin can be burned too.{" "}
           <Link href="/map" className="text-ink underline underline-offset-4">
             See the Burn Map
-          </Link>
+          </Link></T>
         </p>
       ) : null}
 
       <div>
         <a className={ghostButton + " w-full sm:w-auto"} href={explorerAddressUrl(chainKey, FEE_ROUTER_ADDRESS)} target="_blank" rel="noopener noreferrer">
-          See the fee contract on OKX Explorer
+          <T>See the fee contract on OKX Explorer</T>
         </a>
       </div>
     </div>

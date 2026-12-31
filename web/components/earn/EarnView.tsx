@@ -20,6 +20,8 @@ import { plainActionError } from "@/lib/formErrors";
 import { getPublicClient, readCreatorFees, readCreatorQuoteFees, readLaunchpadState, type CreatorOkbFees, type CreatorQuoteFeesResult, type TokenRow } from "@/lib/rpc";
 import { suiteForToken } from "@/lib/suites";
 import { assertSelectedChain, type EthereumProvider } from "@/lib/wallet";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** With no token on the site there is nothing to check. */
 const NO_DIVIDENDS: DividendRead = { rows: [], paying: new Set(), failed: false };
@@ -50,6 +52,7 @@ export function EarnView({
   onDone: () => void;
   onLaunch: () => void;
 }) {
+  const { t } = useLocale();
   const session = useWalletSession();
   // Internal pre-launch verification tokens are not listed publicly; claiming and collecting still cover them.
   const listed = useMemo(() => visibleExploreTokens(tokens), [tokens]);
@@ -227,7 +230,7 @@ export function EarnView({
         <div className="flex flex-wrap gap-2">
           {newcomer ? (
             <button type="button" onClick={onLaunch} className={primaryButton + " flex-1 sm:flex-none"}>
-              Launch a token
+              <T>Launch a token</T>
             </button>
           ) : (
             <button
@@ -238,7 +241,7 @@ export function EarnView({
               className={(nothing ? ghostButton : primaryButton) + " flex-1 sm:flex-none"}
               onClick={() => void claim()}
             >
-              {earnBusy === "claim" ? "Claiming…" : "Claim to wallet"}
+              {earnBusy === "claim" ? t("Claiming…") : t("Claim to wallet")}
             </button>
           )}
           <button
@@ -249,12 +252,12 @@ export function EarnView({
             className={(nothing && !newcomer ? primaryButton : ghostButton) + " flex-1 sm:flex-none"}
             onClick={() => void collect()}
           >
-            {earnBusy === "collect" ? "Collecting…" : "Collect from pools"}
+            {earnBusy === "collect" ? t("Collecting…") : t("Collect from pools")}
           </button>
         </div>
         <div className="md:col-span-2 md:-mt-2">
           <p className="text-[13px] text-mute">
-            New fees wait in each token&apos;s pool. Collect moves them here, then Claim sends them to your wallet.
+            <T>New fees wait in each token&apos;s pool. Collect moves them here, then Claim sends them to your wallet.</T>
           </p>
           <ActionFeedback note={earnNote} testId="earn-feedback" />
         </div>

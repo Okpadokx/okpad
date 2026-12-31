@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { T } from "@/components/T";
 
 export const inputClass = (invalid: boolean) =>
   "w-full min-w-0 rounded-lg border px-3 py-2.5 text-base text-ink outline-none sm:text-sm " +
@@ -39,7 +40,7 @@ export function Field({
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
         <label htmlFor={id} className="text-sm font-medium text-ink">
           {label}
-          {optional ? <span className="font-normal text-mute"> (optional)</span> : null}
+          {optional ? <span className="font-normal text-mute"><T> (optional)</T></span> : null}
         </label>
         {aside ? <span className="text-xs text-mute">{aside}</span> : null}
       </div>

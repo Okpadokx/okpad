@@ -1,4 +1,6 @@
 import { APP_GITHUB_URL } from "@/lib/config";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function GithubMark({ size = 16 }: { size?: number }) {
   return (
@@ -9,16 +11,17 @@ export function GithubMark({ size = 16 }: { size?: number }) {
 }
 
 export function GithubStarButton() {
+  const { t } = useLocale();
   return (
     <a
       href={APP_GITHUB_URL}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Star on GitHub"
+      aria-label={t("Star on GitHub")}
       className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-card px-2 text-xs text-ink hover:border-chrome/40 hover:text-chrome"
     >
       <GithubMark size={15} />
-      <span className="hidden sm:inline">Star</span>
+      <span className="hidden sm:inline"><T>Star</T></span>
     </a>
   );
 }

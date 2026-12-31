@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useWalletSession } from "@/components/WalletSession";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 const REASONS: { id: string; label: string }[] = [
   { id: "scam", label: "Scam or rug" },
@@ -13,6 +15,7 @@ const REASONS: { id: string; label: string }[] = [
 
 /** Report button for a token page. Reports are saved server-side for the OKPad owner to review. */
 export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
+  const { t } = useLocale();
   const wallet = useWalletSession();
   const [storageConfigured, setStorageConfigured] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
@@ -71,18 +74,18 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        Report
+        <T>Report</T>
       </button>
       {open ? (
         <div
           role="dialog"
-          aria-label="Report this token"
+          aria-label={t("Report this token")}
           data-testid="report-token-form"
           className="mt-2 w-full rounded-lg border border-white/[0.08] p-3 text-sm"
         >
-          <p className="font-medium text-ink">Report this token</p>
+          <p className="font-medium text-ink"><T>Report this token</T></p>
           <label className="mt-2 block text-xs text-mute">
-            Reason
+            <T>Reason</T>
             <select
               className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-sm text-ink"
               value={reason}
@@ -96,7 +99,7 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
             </select>
           </label>
           <label className="mt-2 block text-xs text-mute">
-            Details (optional)
+            <T>Details (optional)</T>
             <textarea
               className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-sm text-ink"
               rows={3}
@@ -112,10 +115,10 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
               onClick={() => void submit()}
               className="rounded-lg border border-line px-3 py-1.5 text-xs text-ink hover:border-white/20 disabled:opacity-50"
             >
-              {busy ? "Sending…" : "Send report"}
+              {busy ? t("Sending…") : t("Send report")}
             </button>
             <button type="button" onClick={() => setOpen(false)} className="px-2 py-1.5 text-xs text-mute hover:text-ink">
-              Close
+              <T>Close</T>
             </button>
           </div>
           {message ? (

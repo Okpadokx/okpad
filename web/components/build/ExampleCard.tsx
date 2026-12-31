@@ -1,10 +1,13 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { ExampleArt } from "@/components/build/ExampleArt";
 import { LAUNCH_SETUP_TITLES, setupRows, type ExampleCoin } from "@/lib/exampleCoins";
 import { launchSetupHref } from "@/lib/launchSetup";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** A made-up coin in the site's slab style. The plate always says Example, and there is nothing to trade. */
 export function ExampleCard({ coin }: { coin: ExampleCoin }) {
+  const { t } = useLocale();
   const title = LAUNCH_SETUP_TITLES[coin.setup];
   const headingId = `example-${coin.setup}`;
   return (
@@ -15,7 +18,7 @@ export function ExampleCard({ coin }: { coin: ExampleCoin }) {
             {title}
           </h3>
           <span data-testid="example-label" className="shrink-0 rounded-[4px] bg-paper px-2 py-0.5 text-xs font-semibold text-ink">
-            Example
+            <T>Example</T>
           </span>
         </div>
         <ExampleArt id={coin.setup} className="block aspect-[16/11] w-full border-b border-line" />
@@ -36,10 +39,10 @@ export function ExampleCard({ coin }: { coin: ExampleCoin }) {
           <Link
             href={launchSetupHref(coin.setup)}
             prefetch={false}
-            aria-label={`Use this setup: ${title}`}
+            aria-label={t`Use this setup: ${title}`}
             className="mt-auto flex min-h-11 items-center justify-center rounded-md border border-chrome/40 px-4 font-display text-sm font-bold text-ink transition-colors hover:border-chrome hover:bg-chrome hover:text-cta-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta"
           >
-            Use this setup
+            <T>Use this setup</T>
           </Link>
         </div>
       </article>
