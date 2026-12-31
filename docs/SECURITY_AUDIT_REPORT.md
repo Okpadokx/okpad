@@ -12,7 +12,7 @@
 - **Source revision documented:** `main` at v1.7.0 (OKPad V1.4 contracts). Section 1 was re-executed on this revision. The dependency, CI, and documentation reconciliation after it changes no contract or test source.
 - **Toolchain:** Foundry `forge 1.10.1` · Solc `0.8.33` (`optimizer = true`, `optimizer_runs = 200`, `via_ir = true`)
 - **Target network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
-- **Deployment status:** OKPad V1.5 is live on X Layer Mainnet `196`. It was deployed on December 29, 2026 (blocks `79,809,137`–`79,809,277`), with 7/7 Sourcify v2 `exact_match` runtime bytecode. Verification receipts: [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md). V1.4 (blocks `79,791,453`–`79,791,529`) is superseded; its receipts are in [V1.4 Mainnet Verification](./archive/v1-4-mainnet-verification.md).
+- **Deployment status:** OKPad V1.6 is live on X Layer Mainnet `196`. It was deployed on December 30, 2026 (blocks `79,879,987`–`79,880,122`), with 7/7 Sourcify verified contracts. Live addresses: [Contracts](./contracts.md) and [`deployments/xlayer-196.json`](../deployments/xlayer-196.json). V1.5 (blocks `79,809,137`–`79,809,277`) is superseded for new launches; its receipts are in [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md).
 - **Prior internal review:** [internal reviews](./security/internal-reviews.md) covers the three V2 hook findings (`V2-01`, `V2-02`, `V2-03`) fixed in `v1.3.0`.
 
 ---
@@ -359,7 +359,7 @@ forge coverage --ir-minimum --report summary
 
 ## 5. Contract Bytecode Sizes (`forge build --sizes`)
 
-> These sizes belong to the earlier report snapshot. Live V1.5 bytecode sizes are listed in [Contracts](./contracts.md).
+> These sizes belong to the earlier report snapshot. Live V1.6 bytecode sizes are listed in [Contracts](./contracts.md).
 
 All production contracts compile cleanly under the EIP-170 runtime bytecode limit (`24,576 B`) and EIP-3860 initcode limit (`49,152 B`):
 
