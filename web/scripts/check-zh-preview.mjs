@@ -36,7 +36,10 @@ try {
   const initial = await page.goto(origin + "/zh/docs?source=check#quick-start", { waitUntil: "domcontentloaded", timeout: 120_000 });
   assert.equal(initial.status(), 200);
   const html = await initial.text();
-  console.log("Server preview", { url: page.url(), htmlLang: html.match(/<html[^>]*>/)?.[0]?.match(/lang="[^"]*"/)?.[0], canonical: html.match(/<link[^>]*rel="canonical"[^>]*>/g) });
+  assert.match(html.match(/<html[^>]*>/)?.[0] ?? "", /lang="zh-CN"/, "Chinese must be rendered on the server");
+  const serverCanonical = html.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1];
+  assert.ok(serverCanonical, "The server must render a canonical URL");
+  assert.equal(new URL(serverCanonical, origin).pathname, "/zh/docs");
   await inspect("zh-CN", "/zh/docs");
   assert.match(await page.locator("body").innerText(), /[\u3400-\u9fff]/);
   await switchTo("English", "/docs?source=check#quick-start");
