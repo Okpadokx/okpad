@@ -59,6 +59,7 @@ jobs:
           export E2E_MNEMONIC
           anvil --silent --mnemonic "$E2E_MNEMONIC" --accounts 2 --balance 10 --fork-url "$rpc" --chain-id 196 --hardfork cancun --host 127.0.0.1 --port 8546 > "$RUNNER_TEMP/anvil.log" 2>&1 &
           anvil_pid=$!
+          node scripts/instrument-fork-preflight.mjs
           npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/next.log" 2>&1 &
           next_pid=$!
           cleanup() {
