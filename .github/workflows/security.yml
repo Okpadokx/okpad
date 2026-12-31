@@ -193,6 +193,7 @@ jobs:
           slither . --filter-paths "lib|test|script" --json slither-report.json > slither-report.txt 2>&1 || true
           cat slither-report.txt
       - name: Summarize Slither findings and gate on High/Critical
+        shell: bash
         run: |
           set -o pipefail
           python ../scripts/slither_summary.py slither-report.json slither-reviewed.json | tee slither-summary.md
