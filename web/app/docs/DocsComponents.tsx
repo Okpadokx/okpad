@@ -435,7 +435,7 @@ export function DesktopToc({
             href={xUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-mute transition-colors hover:text-ink"
+            className="inline-flex min-h-6 items-center text-mute transition-colors hover:text-ink"
           >
             X ({xHandle}) &#8599;
           </a>
@@ -443,7 +443,7 @@ export function DesktopToc({
             href={githubUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-mute transition-colors hover:text-ink"
+            className="inline-flex min-h-6 items-center text-mute transition-colors hover:text-ink"
           >
             GitHub Repository &#8599;
           </a>

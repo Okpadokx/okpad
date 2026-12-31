@@ -133,12 +133,12 @@ export function LaunchWizard({
             if (step !== "review") launch.next();
           }}
         >
-          <h3 id={LAUNCH_HEADING_ID} tabIndex={-1} className="mb-5 mt-6 font-display text-lg font-semibold text-white outline-none">
+          <h2 id={LAUNCH_HEADING_ID} tabIndex={-1} className="mb-5 mt-6 font-display text-lg font-semibold text-white outline-none">
             {LAUNCH_STEPS[current]!.title}
             <span className="sr-only">
               , step {current + 1} of {LAUNCH_STEPS.length}
             </span>
-          </h3>
+          </h2>
           {/* Every step stays mounted, so moving back and forth never loses what was typed. */}
           {LAUNCH_STEPS.map((item) => (
             <div key={item.id} hidden={item.id !== step} data-testid={"launch-step-" + item.id}>
