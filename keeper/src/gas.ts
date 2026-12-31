@@ -25,7 +25,7 @@ export class GasBudget {
   constructor(
     readonly policy: GasPolicy,
     readonly gasPrice: bigint,
-    public keeperBalance: bigint,
+    readonly keeperBalance: bigint,
   ) {}
 
   /** Returns null when the tx fits, otherwise the reason it does not. */
@@ -47,7 +47,6 @@ export class GasBudget {
   settle(reservedGas: bigint, gasUsed: bigint, effectiveGasPrice: bigint): void {
     this.used += gasUsed - reservedGas;
     this.spentWei += gasUsed * effectiveGasPrice - reservedGas * this.gasPrice;
-    this.keeperBalance -= gasUsed * effectiveGasPrice;
   }
 }
 
@@ -72,14 +71,9 @@ export function estimatePayoutGas(recipients: number, native: boolean, model: Co
 }
 
 export function payoutCostWei(holders: number, batchSize: number, native: boolean, gasPrice: bigint, model: CostModel = DEFAULT_COST_MODEL): { txs: number; gas: bigint; wei: bigint } {
-  let remaining = holders;
-  let gas = 0n;
-  let txs = 0;
-  while (remaining > 0) {
-    const n = Math.min(batchSize, remaining);
-    gas += estimatePayoutGas(n, native, model);
-    txs++;
-    remaining -= n;
-  }
+  if (!Number.isSafeInteger(holders) || holders < 0) throw new RangeError("Invalid holder count");
+  if (!Number.isSafeInteger(batchSize) || batchSize <= 0) throw new RangeError("Invalid batch size");
+  const txs = Number((BigInt(holders) + BigInt(batchSize) - 1n) / BigInt(batchSize));
+  const gas = BigInt(txs) * model.baseGas + BigInt(holders) * (native ? model.perRecipientNative : model.perRecipientErc20);
   return { txs, gas, wei: gas * gasPrice };
 }
