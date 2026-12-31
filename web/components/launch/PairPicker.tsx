@@ -41,9 +41,9 @@ export function PairPicker({
   const { tx } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const groups = pairGroups(query, pairCoins);
-  const found = groups.reduce((sum, group) => sum + group.items.length, 0);
   const addressSearchEnabled = pairAddressSearchEnabled(process.env.NEXT_PUBLIC_OKPAD_PAIR_ADDRESS_ENABLED);
+  const groups = pairGroups(query, pairCoins, addressSearchEnabled);
+  const found = groups.reduce((sum, group) => sum + group.items.length, 0);
   const addressStatus = addressSearchEnabled ? pairAddressSearchStatus(query, groups.flatMap((group) => group.items)) : null;
   // A chosen pair that isn't one of the common four takes the last place, so the choice stays visible.
   const ids = COMMON.includes(value) ? COMMON : [...COMMON.slice(0, 3), value];
