@@ -495,6 +495,7 @@ export default function LaunchApp({
         )}
         {tab === "launch" && (
           <LaunchView
+            launchFee={launchFee}
             account={account}
             walletClient={walletClient}
             provider={provider}
@@ -593,6 +594,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 const launchLock = { current: false };
 
 function LaunchView({
+  launchFee,
   account,
   walletClient,
   provider,
@@ -602,6 +604,7 @@ function LaunchView({
   setStatus,
   onLaunched,
 }: {
+  launchFee: bigint | null;
   account: `0x${string}` | null;
   walletClient: WalletClient | null;
   provider: EthereumProvider | null;
@@ -1028,6 +1031,7 @@ function LaunchView({
       account={account}
       okbBalance={session.balance}
       usdPrices={usdPrices}
+      launchFee={launchFee}
       pairCoins={pairCoins}
       deployed={deployed}
       launching={launching}

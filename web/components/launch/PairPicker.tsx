@@ -4,15 +4,17 @@ import { useState } from "react";
 import { formatUsdPrice } from "@/lib/format";
 import { pairCode, pairGroups, pairName } from "@/lib/pairs";
 import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
+import { QuoteLogo } from "@/components/QuoteLogo";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
 
 const COMMON = ["OKB", "USDT0", "xBTC", "xETH"];
 
 function PairOption({ asset, selected, usd, onSelect }: { asset: QuoteAsset; selected: boolean; usd: number; onSelect: () => void }) {
   return (
-    <label className={tileClass(selected) + " flex min-w-0 items-baseline justify-between gap-2 px-3 py-2.5"}>
+    <label className={tileClass(selected) + " flex min-w-0 items-start justify-between gap-2 px-3 py-2.5"}>
       <input type="radio" name="launch-pair" value={asset.id} checked={selected} onChange={onSelect} className="sr-only" />
-      <span className="min-w-0">
+      <QuoteLogo symbol={asset.symbol} size={20} className="mt-0.5" />
+      <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-ink">{pairCode(asset)}</span>
         <span className="block truncate text-xs text-mute">{pairName(asset)}</span>
       </span>
