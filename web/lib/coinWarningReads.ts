@@ -6,6 +6,7 @@
 import { parseAbi, type Address, type PublicClient } from "viem";
 import { launchpadAbi, lpLockerAbi } from "./abi.ts";
 import { taxValueToBps, type CoinFacts } from "./coinWarnings.ts";
+import { ZERO_ADDRESS } from "./config.ts";
 import { ALL_SUITES } from "./suites.ts";
 
 const erc20 = parseAbi([
@@ -138,7 +139,7 @@ export async function readCoinFacts(
   }
 
   const locker = await read<Address>(client, token, erc20, "locker");
-  if (locker && locker !== "0x0000000000000000000000000000000000000000") {
+  if (locker && locker !== ZERO_ADDRESS) {
     const unlock = (await read<bigint>(client, locker, lockerAbi, "unlockTime"))
       ?? (await read<bigint>(client, locker, lockerAbi, "lockedUntil"));
     if (unlock !== undefined) {
@@ -147,7 +148,7 @@ export async function readCoinFacts(
       const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
       if (Number(unlock) > 0 && Number(unlock) <= now) facts.liquidityLocked = false;
     }
-  } else if (locker === "0x0000000000000000000000000000000000000000") {
+  } else if (locker === ZERO_ADDRESS) {
     facts.liquidityLocked = false;
   } else {
     for (const suite of ALL_SUITES) {
