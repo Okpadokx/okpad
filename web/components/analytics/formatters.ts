@@ -108,6 +108,11 @@ export function formatAxisUsd(value: number): string {
 }
 
 /** Adds dollar amounts, ignoring ones that have no price. Null when none has a price. */
+/** Treasury receipts shown on the fee split: the 10% pool share plus launch fees. */
+export function treasuryReceivedUsd(treasuryUsd: number | null | undefined, launchFeesUsd: number | null | undefined): number | null {
+  return sumUsd(treasuryUsd, launchFeesUsd);
+}
+
 export function sumUsd(...values: (number | null | undefined)[]): number | null {
   const known = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
   return known.length === 0 ? null : known.reduce((sum, v) => sum + v, 0);
