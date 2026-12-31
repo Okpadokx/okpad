@@ -1,12 +1,11 @@
-import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextRequest, NextResponse } from "next/server";
-import { isSameSiteRequest } from "@/lib/requestGuard";
+import { isSameSiteRequest, readLimitedBody } from "@/lib/requestGuard";
 import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
-import { TOKEN_IMAGE_MAX_BYTES, TOKEN_IMAGE_TYPES, parseTokenImagePath } from "@/lib/tokenImage";
+import { TOKEN_IMAGE_MAX_BYTES, parseTokenImagePath } from "@/lib/tokenImage";
 import {
   TokenImageError,
   getTokenImageStore,
-  tokenImageBlobToken,
+  saveTokenImage,
   tokenImageConfigError,
   tokenImageUploadsEnabled,
 } from "@/lib/tokenImageStore";
@@ -34,6 +33,12 @@ export async function GET(request: NextRequest) {
   const pathname = request.nextUrl.searchParams.get("pathname") || "";
   if (!pathname) return json({ picker: true, configured: !missing, error: missing || undefined });
   if (missing) return unavailable();
+  const limit = limiter.allow(extractClientIp(request.headers));
+  if (!limit.allowed) {
+    return json({ error: "Too many image uploads. Wait a bit and try again." }, 429, {
+      "Retry-After": String(limit.retryAfterSec ?? 600),
+    });
+  }
   if (!parseTokenImagePath(pathname)) return json({ error: "That isn't a token image path." }, 400);
   try {
     const found = await getTokenImageStore()!.head(pathname);
@@ -43,11 +48,13 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** Issues a client upload token for one content-hash path. The private moderation Blob token is never used. */
+/**
+ * Accepts the image bytes, sniffs them on the server, and only then stores a public file.
+ * The browser never receives a token that can write to the public store.
+ */
 export async function POST(request: NextRequest) {
   if (!tokenImageUploadsEnabled()) return json({ error: "Image uploads aren't available." }, 404);
-  const token = tokenImageBlobToken();
-  if (!token) return unavailable();
+  if (tokenImageConfigError()) return unavailable();
   if (!isSameSiteRequest(request.headers)) return json({ error: "Uploads must come from this site." }, 403);
 
   const limit = limiter.allow(extractClientIp(request.headers));
@@ -57,37 +64,18 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  let body: HandleUploadBody;
-  try {
-    body = (await request.json()) as HandleUploadBody;
-  } catch {
-    return json({ error: "The upload couldn't be read. Try again." }, 400);
+  const read = await readLimitedBody(request, TOKEN_IMAGE_MAX_BYTES);
+  if (!read.ok) {
+    return read.status === 413
+      ? json({ error: "That file is over 4 MB. Use a smaller image." }, 413)
+      : json({ error: "The upload couldn't be read. Try again." }, 400);
   }
 
   try {
-    const result = await handleUpload({
-      body,
-      request,
-      token,
-      onBeforeGenerateToken: async (pathname) => {
-        if (!parseTokenImagePath(pathname)) throw new TokenImageError("That isn't a token image path.", 400);
-        return {
-          allowedContentTypes: [...TOKEN_IMAGE_TYPES],
-          maximumSizeInBytes: TOKEN_IMAGE_MAX_BYTES,
-          addRandomSuffix: false,
-          allowOverwrite: false,
-          cacheControlMaxAge: 60 * 60 * 24 * 30,
-          tokenPayload: pathname,
-        };
-      },
-    });
-    return json(result);
+    const saved = await saveTokenImage(getTokenImageStore()!, read.bytes);
+    return json({ url: saved.url });
   } catch (err) {
     if (err instanceof TokenImageError) return json({ error: err.message }, err.status);
-    const message = err instanceof Error ? err.message : "";
-    if (/content type|too large|maximum size/i.test(message)) {
-      return json({ error: /too large|maximum size/i.test(message) ? "That file is over 4 MB. Use a smaller image." : "Use a PNG, JPG, WebP or GIF image." }, 415);
-    }
-    return json({ error: "The image couldn't be uploaded. Try again." }, 400);
+    return json({ error: "The image couldn't be saved. Try again." }, 502);
   }
 }

@@ -30,10 +30,6 @@ export function buildCsp({ nonce, dev = false, rpcUrls = [] }: { nonce: string; 
     "wss://relay.walletconnect.com",
     "wss://relay.walletconnect.org",
     "wss://www.walletlink.org",
-    // Token image client uploads go straight to Vercel Blob.
-    "https://vercel.com",
-    "https://*.blob.vercel-storage.com",
-    "https://*.public.blob.vercel-storage.com",
     ...(dev ? ["ws:", "http://127.0.0.1:8546", "http://localhost:8546"] : []),
   ]);
   return [

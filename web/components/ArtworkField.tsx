@@ -1,15 +1,12 @@
 "use client";
 
-import { upload } from "@vercel/blob/client";
 import { useEffect, useRef, useState } from "react";
 import {
   TOKEN_IMAGE_ACCEPT,
   TOKEN_IMAGE_SIZE_ERROR,
   TOKEN_IMAGE_TYPE_ERROR,
-  bytesToHex,
   sniffTokenImageType,
   tokenImageFileProblem,
-  tokenImagePath,
 } from "@/lib/tokenImage";
 
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -48,10 +45,6 @@ async function compressImage(file: File): Promise<Blob> {
   }
   if (!best) throw new Error("Your browser couldn't prepare the image. Paste an image link instead.");
   return best;
-}
-
-async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
-  return bytesToHex(await crypto.subtle.digest("SHA-256", bytes));
 }
 
 export function ArtworkField({
@@ -133,34 +126,13 @@ export function ArtworkField({
       const sniffed = sniffTokenImageType(new Uint8Array(bytes));
       if (!sniffed) throw new Error(TOKEN_IMAGE_TYPE_ERROR);
       if (bytes.byteLength > 4 * 1024 * 1024) throw new Error(TOKEN_IMAGE_SIZE_ERROR);
-      const hash = await sha256Hex(bytes);
-      const pathname = tokenImagePath(hash, sniffed);
-      const lookup = await fetch("/api/token-images?pathname=" + encodeURIComponent(pathname), { cache: "no-store" });
-      const found = (await lookup.json().catch(() => ({}))) as { exists?: boolean; url?: string; error?: string };
-      if (!lookup.ok) throw new Error(found.error || "The image couldn't be uploaded. Try again.");
-      let url = found.exists && found.url ? found.url : "";
-      if (!url) {
-        try {
-          const blob = await upload(pathname, file, {
-            access: "public",
-            handleUploadUrl: "/api/token-images",
-            contentType: sniffed,
-          });
-          url = blob.url;
-        } catch {
-          const again = await fetch("/api/token-images?pathname=" + encodeURIComponent(pathname), { cache: "no-store" });
-          const raced = (await again.json().catch(() => ({}))) as { exists?: boolean; url?: string };
-          if (!again.ok || !raced.exists || !raced.url) throw new Error("The image couldn't be uploaded. Try again.");
-          url = raced.url;
-        }
-      }
-      const confirm = await fetch("/api/token-images/confirm", {
+      const uploaded = await fetch("/api/token-images", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        headers: { "Content-Type": sniffed },
+        body: file,
       });
-      const saved = (await confirm.json().catch(() => ({}))) as { url?: string; error?: string };
-      if (!confirm.ok || !saved.url) throw new Error(saved.error || "The image couldn't be uploaded. Try again.");
+      const saved = (await uploaded.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!uploaded.ok || !saved.url) throw new Error(saved.error || "The image couldn't be uploaded. Try again.");
       setLocalPreview(file);
       onChange(saved.url);
     } catch (err) {

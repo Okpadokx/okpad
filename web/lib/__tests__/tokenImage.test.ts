@@ -155,8 +155,8 @@ test("the upload routes report a missing Blob token and keep the picker off by d
   const blocked = await POST(
     new NextRequest("https://okpad.family/api/token-images", {
       method: "POST",
-      headers: { "content-type": "application/json", origin: "https://okpad.family", host: "okpad.family", "sec-fetch-site": "same-origin" },
-      body: JSON.stringify({ type: "blob.generate-client-token", payload: { pathname: "token-images/" + "ab".repeat(32) + ".png", clientPayload: null, multipart: false } }),
+      headers: { "content-type": "image/png", origin: "https://okpad.family", host: "okpad.family", "sec-fetch-site": "same-origin" },
+      body: PNG,
     }),
   );
   assert.equal(blocked.status, 503);
@@ -165,7 +165,29 @@ test("the upload routes report a missing Blob token and keep the picker off by d
   const store = memoryTokenImageStore();
   setTokenImageStoreForTests(store);
   process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = "vercel_blob_rw_public_images";
-  const saved = await saveTokenImage(store, PNG);
+  const uploaded = await POST(
+    new NextRequest("https://okpad.family/api/token-images", {
+      method: "POST",
+      headers: { "content-type": "image/png", origin: "https://okpad.family", host: "okpad.family", "sec-fetch-site": "same-origin", "x-forwarded-for": "203.0.113.10" },
+      body: PNG,
+    }),
+  );
+  assert.equal(uploaded.status, 200);
+  const uploadedBody = (await uploaded.json()) as { url?: string };
+  assert.match(uploadedBody.url ?? "", /^https:\/\/example\.public\.blob\.vercel-storage\.com\/token-images\/[a-f0-9]{64}\.png$/);
+  assert.equal(store.files.size, 1);
+
+  const rejected = await POST(
+    new NextRequest("https://okpad.family/api/token-images", {
+      method: "POST",
+      headers: { "content-type": "image/png", origin: "https://okpad.family", host: "okpad.family", "sec-fetch-site": "same-origin", "x-forwarded-for": "203.0.113.11" },
+      body: Buffer.from("%PDF-1.4 not an image"),
+    }),
+  );
+  assert.equal(rejected.status, 415);
+  assert.equal(store.files.size, 1, "a non-image is never stored");
+
+  const saved = { url: uploadedBody.url! };
   const confirmed = await confirm(
     new NextRequest("https://okpad.family/api/token-images/confirm", {
       method: "POST",
@@ -175,4 +197,39 @@ test("the upload routes report a missing Blob token and keep the picker off by d
   );
   assert.equal(confirmed.status, 200);
   assert.equal(((await confirmed.json()) as { url?: string }).url, saved.url);
+
+  const headers = {
+    "content-type": "application/json",
+    origin: "https://okpad.family",
+    host: "okpad.family",
+    "sec-fetch-site": "same-origin",
+    "x-forwarded-for": "203.0.113.50",
+  };
+  let reads = 0;
+  const originalGet = store.get.bind(store);
+  store.get = async (pathname) => {
+    reads += 1;
+    return originalGet(pathname);
+  };
+  let last = confirmed;
+  for (let i = 0; i < 31; i++) {
+    last = await confirm(
+      new NextRequest("https://okpad.family/api/token-images/confirm", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ url: saved.url }),
+      }),
+    );
+  }
+  assert.equal(last.status, 429);
+  const readsAfterLimit = reads;
+  const blockedConfirm = await confirm(
+    new NextRequest("https://okpad.family/api/token-images/confirm", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ url: saved.url }),
+    }),
+  );
+  assert.equal(blockedConfirm.status, 429);
+  assert.equal(reads, readsAfterLimit, "a limited confirm does not read storage");
 });
