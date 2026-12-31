@@ -6,7 +6,7 @@ There has been **no independent third-party audit yet**. All security reviews in
 
 | Version | Status |
 | --- | --- |
-| Live V1.6 deployment (`main` / `develop`) | Supported |
+| Live V1.6 deployment (`main`) | Supported |
 | V1.5 deployment, for tokens already launched on it | Supported |
 | Superseded V1.0 - V1.4 deployments | Not supported (immutable legacy deployments) |
 

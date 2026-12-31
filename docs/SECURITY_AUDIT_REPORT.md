@@ -256,7 +256,7 @@ The sections below are the previous report text. Its Foundry totals (**97 passed
 
 ## 1. Historical V1 X Layer Mainnet (`196`) Contracts (Superseded by V1.1 in PR #68)
 
-> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). X Layer Mainnet `196` now runs **V1.5** (`DirectLaunchFactory` `0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [internal reviews](./security/internal-reviews.md).
+> **Superseded:** The addresses below were the initial V1 deployment (`allowedQuoteCount() == 32`). X Layer Mainnet `196` now runs **V1.6** (`DirectLaunchFactory` `0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe`, `allowedQuoteCount() == 29`); see [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) and [internal reviews](./security/internal-reviews.md).
 
 | Contract | Address | Sourcify Status | On-Chain State (Verified Dec 28, 2026) |
 | --- | --- | --- | --- |
