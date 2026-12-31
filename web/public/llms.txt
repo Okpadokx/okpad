@@ -40,6 +40,7 @@ X: https://x.com/okpadfamily
 ## Pages
 
 - https://okpad.family/ : launch feed and token creation
+- https://okpad.family/claim : connect a wallet and claim a fee share
 - https://okpad.family/leaderboard : ranked launched tokens
 - https://okpad.family/token/{address} : token page with trading
 - https://okpad.family/profile : wallet profile

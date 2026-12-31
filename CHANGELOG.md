@@ -2,6 +2,10 @@
 
 All notable changes to OKPad are documented in this file.
 
+## Unreleased
+
+- The Earn section is now called Claim. `/claim` is the page, and `/earn` redirects there.
+
 ## [1.8.0] - 2026-12-29
 
 ### OKPad V1.5 on X Layer Mainnet 196

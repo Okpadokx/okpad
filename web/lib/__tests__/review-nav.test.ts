@@ -7,7 +7,10 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 // Item 11
 test("SiteHeader links to every app section on desktop, and the phone bar repeats them", () => {
   const header = read("components/SiteHeader.tsx");
-  for (const tab of ["explore", "launch", "trade", "earn", "burn"]) assert.ok(header.includes(`/?tab=${tab}`), tab);
+  for (const tab of ["explore", "launch", "trade", "burn"]) assert.ok(header.includes(`/?tab=${tab}`), tab);
+  assert.ok(header.includes(`href: "/claim"`));
+  assert.ok(header.includes(`label: "Claim"`));
+  assert.equal(header.includes("Earn"), false);
   const bar = read("components/SitePhoneNav.tsx");
   for (const tab of ["explore", "launch", "trade", "earn"]) assert.ok(bar.includes(`id: "${tab}"`), tab);
   assert.match(header, /phoneBar \? null : <SitePhoneNav \/>/);

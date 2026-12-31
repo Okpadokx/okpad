@@ -104,7 +104,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
   { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
+  { id: "earn", label: "Claim" },
   { id: "burn", label: "Burn" },
 ];
 
@@ -112,7 +112,7 @@ const MOBILE_TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
   { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
+  { id: "earn", label: "Claim" },
 ];
 
 function mergeUsdPrices(base: Record<string, number>, extra: Record<string, number>): Record<string, number> {
@@ -258,8 +258,8 @@ export default function LaunchApp({
 
   useEffect(() => {
     const next = new URLSearchParams(window.location.search).get("tab");
-    if (next === "explore" || next === "launch" || next === "trade" || next === "earn" || next === "burn") {
-      setTab(next);
+    if (next === "explore" || next === "launch" || next === "trade" || next === "earn" || next === "claim" || next === "burn") {
+      setTab(next === "claim" ? "earn" : next);
     }
     if (new URLSearchParams(window.location.search).get("focusSearch") === "1") {
       setTab("explore");
