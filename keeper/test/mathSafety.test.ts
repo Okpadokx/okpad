@@ -27,6 +27,6 @@ test("payout planning validates batches and handles large counts without a loop"
   assert.deepEqual(payoutCostWei(0, 1, true, 1n), { txs: 0, gas: 0n, wei: 0n });
   const result = payoutCostWei(Number.MAX_SAFE_INTEGER, 1, true, 2n);
   assert.equal(result.txs, Number.MAX_SAFE_INTEGER);
-  assert.equal(result.gas, BigInt(Number.MAX_SAFE_INTEGER) * 92_000n);
+  assert.equal(result.gas, BigInt(Number.MAX_SAFE_INTEGER) * 160_000n);
   assert.equal(result.wei, result.gas * 2n);
 });
