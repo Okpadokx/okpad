@@ -1,6 +1,6 @@
 "use client";
 
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "@/components/LocaleLink";
@@ -10,7 +10,7 @@ import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { useWalletSession } from "@/components/WalletSession";
 import { CHAINS } from "@/lib/chains";
-import { CREATOR_BPS, POOL_FEE, visibleExploreTokens } from "@/lib/config";
+import { visibleExploreTokens } from "@/lib/config";
 import { formatUsdVolume, pillAddr, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
 import { busiestTokens, creatorEarned, rankCreators, rankTokens, readTraderBoard, type BoardSort, type BoardTrade, type TraderBoard } from "@/lib/leaderboard";
@@ -32,7 +32,6 @@ const PAGE = 25;
 const TRADER_TOKENS = 8;
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 const quietButton = `h-10 rounded-lg border border-line px-4 text-sm font-semibold text-ink transition-colors hover:border-white/25 ${focus}`;
-const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee`;
 
 /** Contracts that show up as the buyer or seller of a trade but are not traders. */
 const NOT_PEOPLE = new Set(
@@ -148,14 +147,14 @@ export function LeaderboardView() {
                 Show {Math.min(PAGE, ranked.length - shown)} more
               </button>
             ) : null}
-            <p className="mt-3 text-xs leading-relaxed text-mute">Creator earned is an estimate: {share} on the last 24 hours of volume.</p>
+            <p className="mt-3 text-xs leading-relaxed text-mute"><Tx text="Creator earnings are estimated from the last 24 hours of volume." /></p>
           </section>
 
           <div className="mt-10 grid gap-x-10 gap-y-10 lg:grid-cols-2">
             <PeopleBoard
               id="top-creators"
               title="Top creators"
-              note={`By ${share} on their tokens, estimated from volume.`}
+              note="Estimated from trading volume on their tokens."
               empty="No creators yet."
               rows={creators.map((c) => ({
                 address: c.address,
@@ -261,7 +260,7 @@ function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: 
   return (
     <section aria-labelledby={id} className="min-w-0">
       <h2 id={id} className="font-display text-lg font-semibold text-ink">{title}</h2>
-      <p className="mt-1 text-[13px] leading-relaxed text-mute">{note}</p>
+      <p className="mt-1 text-[13px] leading-relaxed text-mute"><Tx text={note} /></p>
       {rows === null ? (
         <p role="status" className="mt-4 text-sm text-mute"><T k="leaderboard_LeaderboardView.loadingTrades" /></p>
       ) : rows.length === 0 ? (
