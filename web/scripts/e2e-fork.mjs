@@ -191,7 +191,11 @@ async function runViewport(browser, viewport, label) {
     await fillLaunch(page, name, symbol, "0.05");
     await assertNoOverflow(page, label + " launch review");
     await page.getByTestId("launch-submit").click();
-    await page.getByTestId("launch-success").waitFor({ timeout: 120_000 });
+    const launchResult = page.locator('[data-testid="launch-success"], [data-testid="launch-feedback"][role="alert"]').first();
+    await launchResult.waitFor({ timeout: 120_000 });
+    if (!(await page.getByTestId("launch-success").isVisible())) {
+      fail(label + " launch failed: " + await launchResult.innerText());
+    }
     const address = (await page.getByTestId("launch-token-address").textContent())?.trim();
     if (!/^0x[0-9a-fA-F]{40}$/.test(address || "")) fail(label + " missing launched token address");
     await page.getByRole("link", { name: "Open token page" }).click();
@@ -213,6 +217,11 @@ async function runViewport(browser, viewport, label) {
     }
     await assertClean(bag, label);
     return { label, viewport, launchedToken: address };
+  } catch (error) {
+    await page.screenshot({ path: path.join(ARTIFACTS, "fork-failure-" + label + ".png"), fullPage: true }).catch(() => {});
+    console.error("Visible page:", (await page.locator("body").innerText().catch(() => "")).slice(0, 6000));
+    console.error("Browser errors:", JSON.stringify(bag));
+    throw error;
   } finally {
     await context.close();
   }
