@@ -8,6 +8,7 @@ Repository maintenance and verification scripts. All of them run on Node 20+ wit
 | `export-abis.mjs` | Exports compiled contract ABIs. |
 | `check-rpc-health.mjs` | Checks X Layer RPC endpoint health. |
 | `verify-live-mainnet.mjs` | Read-only on-chain checks of the X Layer Mainnet (196) deployment. |
+| `prepare-missing-quote-allowlist.mjs` | Dry-run only. Reads live chain state for `wCOINx`, `wHOODx`, and `wAMZNx` and prints unsigned owner `setQuote` / conversion-route calldata. Never broadcasts. |
 | `verify-production.mjs` | End-to-end verification of the live website and its APIs after a deployment. |
 
 ## verify-production.mjs
