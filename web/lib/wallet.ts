@@ -220,18 +220,22 @@ function wrapPickedWallet(
   options: { chainKey: ChainKey; timeoutMs: number; onTimeout: () => void },
 ): () => void {
   const original = provider.request.bind(provider) as WalletRequest;
-  let preparing = false;
   let prepared = false;
+  let inflight: Promise<void> | null = null;
   const wrapped: WalletRequest = async (args) => {
-    if (!prepared && !preparing && isWalletPickMethod(args.method)) {
-      preparing = true;
+    if (!prepared && isWalletPickMethod(args.method)) {
+      // Prepare through the original request so this wrapper does not wait on itself.
+      // A timeout must not start a second wallet request while the first is still open.
+      inflight ??= prepareInjectedLogin(options.chainKey, { request: original });
       try {
-        await withTimeout(prepareInjectedLogin(options.chainKey, provider), options.timeoutMs, "The wallet");
+        await withTimeout(inflight, options.timeoutMs, "The wallet");
+        prepared = true;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err ?? "");
-        if (/timed out/i.test(message)) options.onTimeout();
-      } finally {
-        preparing = false;
+        if (/timed out/i.test(message)) {
+          options.onTimeout();
+          throw err;
+        }
         prepared = true;
       }
     }
