@@ -57,6 +57,7 @@ export function filesOf(tree) {
 export function rolesOf(manifest) {
   return {
     deployer: manifest.deployer,
+    owner: manifest.owner,
     platformTreasury: manifest.platformTreasury,
     buybackExecutor: manifest.buybackExecutor,
     mainToken: manifest.mainToken,

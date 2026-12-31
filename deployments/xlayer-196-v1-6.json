@@ -5,7 +5,7 @@
   "deployedAt": "2026-12-30T16:47:13.333Z",
   "commit": "e6c1fccb050430b4f39be9843358b48a358ed9c1",
   "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
-  "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+  "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
   "buybackExecutor": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
   "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
   "deploymentBlock": 79879987,
@@ -802,27 +802,27 @@
   "v16Checks": {
     "ownership": {
       "DirectLaunchFactory": {
-        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
         "twoStep": true,
         "pendingOwner": "0x0000000000000000000000000000000000000000"
       },
       "FeeRouter": {
-        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
         "twoStep": true,
         "pendingOwner": "0x0000000000000000000000000000000000000000"
       },
       "LpLocker": {
-        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
         "twoStep": true,
         "pendingOwner": "0x0000000000000000000000000000000000000000"
       },
       "LaunchpadTokenDeployer": {
-        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
         "twoStep": true,
         "pendingOwner": "0x0000000000000000000000000000000000000000"
       },
       "HolderDividendFactory": {
-        "owner": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+        "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
         "twoStep": true,
         "pendingOwner": "0x0000000000000000000000000000000000000000"
       }

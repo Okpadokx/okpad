@@ -48,6 +48,21 @@ export const CHAINS: Record<ChainKey, XLayerChain> = {
 
 export const DEFAULT_CHAIN: ChainKey = "mainnet";
 
+/** Explorer MetaMask stores when the site asks it to add X Layer. */
+export const XLAYER_WALLET_EXPLORER = "https://www.oklink.com/xlayer";
+
+/** Params for `wallet_addEthereumChain`. MetaMask does not ship X Layer. */
+export function addEthereumChainParams(chainKey: ChainKey) {
+  const chain = CHAINS[chainKey];
+  return {
+    chainId: chain.hexId,
+    chainName: chain.key === "mainnet" ? "X Layer" : chain.name,
+    nativeCurrency: chain.nativeCurrency,
+    rpcUrls: [chain.rpcUrl],
+    blockExplorerUrls: [chain.key === "mainnet" ? XLAYER_WALLET_EXPLORER : chain.explorer],
+  };
+}
+
 export function explorerAddressUrl(chainKey: ChainKey, address: string): string {
   return `${CHAINS[chainKey].explorer}/address/${address}`;
 }

@@ -8,6 +8,7 @@
     "test:sdk": "make test-sdk",
     "build:web": "make build-web",
     "verify:manifests": "make verify-manifests",
+    "verify:owner": "node scripts/check-owner-onchain.mjs",
     "verify:mainnet": "make verify-mainnet",
     "check:rpc": "make check-rpc",
     "sync:addresses": "node scripts/sync-addresses.mjs --write",

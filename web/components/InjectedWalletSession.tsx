@@ -51,9 +51,9 @@ export default function InjectedWalletSession({ onSession, loginWanted, onLoginO
   const applyWalletChain = useCallback((chainId: number) => {
     setWalletChainId(chainId);
     if (chainId !== CHAINS.mainnet.id) {
-      setStatus("Switch back to X Layer 196.");
+      setStatus("This wallet is not on X Layer.");
     } else {
-      setStatus((current) => (current === "Switch back to X Layer 196." ? "" : current));
+      setStatus((current) => (current === "This wallet is not on X Layer." ? "" : current));
     }
   }, []);
 
@@ -195,10 +195,10 @@ export default function InjectedWalletSession({ onSession, loginWanted, onLoginO
         await switchOrAddChain(provider, key);
         const current = await readChainId(provider);
         applyWalletChain(current);
-      } catch (err) {
-        const message = walletErrorMessage(err, "Could not switch network", "switch");
-        setConnectError(message);
-        setStatus(message);
+      } catch {
+        const current = await readChainId(provider).catch(() => null);
+        if (current !== null) applyWalletChain(current);
+        else setStatus("This wallet is not on X Layer.");
       }
     },
     [applyWalletChain, provider],

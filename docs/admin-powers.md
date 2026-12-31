@@ -4,7 +4,7 @@ This page lists every `onlyOwner` function across the live V1.6 contracts on X L
 
 ## Current Ownership State
 
-- **Current Owner EOA:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A`
+- **Current Owner EOA:** `0x448311052223c8B090e9f5d0D5E33881f3AE97af`
 - **Immutable Platform Treasury:** `0x3679a78B588e75877017875Da74ea62ea966239A` (cannot be changed by the owner)
 - **Ownable contracts (V1.5 and V1.6):** `DirectLaunchFactory`, `FeeRouter`, `LpLocker`, `LaunchpadTokenDeployer`, `HolderDividendFactory`.
 - **Ownerless contracts:** `TaxRouter`, `LaunchpadToken`, `HolderDividendPool`.

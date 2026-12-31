@@ -28,4 +28,8 @@ export const PINNED_CODE_HASHES: Readonly<Record<string, `0x${string}`>> = {
   "0xa4e37db99444dda262e6f3ceb5a075b3ac1bd621": "0x7dfc732637d57058e1e0b6d70916a9572aa6f7f140afa7247210345fecc91c6f",
   // V1.5 HolderDividendFactory
   "0x874383527c3d2a4284f0cec661631b8ef2452661": "0x68f7fab642c1004225665dbc0d745679f40d5b9124e4fdf0a6980a1696eaf30a",
+  // BurnMap
+  "0x049b910db77f70699cd5ee253db8e0bff7b31470": "0x0bde37635466c798d9198e3429af68f0948cfed3b611d4ec7fcd592611e86ef7",
+  // BurnMapCommand
+  "0x3fc0cde5a34159e0bc19f0f085a23b78c6685469": "0x3377235640cc31e5bfcf73b7423450f02ec09784f8f77df745f5b357ec30308e",
 };

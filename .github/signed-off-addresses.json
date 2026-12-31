@@ -6,6 +6,7 @@
   "launchpadTokenCreationCodeSha256": "c8d70d453362daa1ad93847eaa47e91e488895d23d2d9e3c00a81984b222dc75",
   "roles": {
     "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+    "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
     "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
     "buybackExecutor": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
     "mainToken": "0x0000000000000000000000000000000000000000",
@@ -38,6 +39,10 @@
       "addresses": 4,
       "sha256": "f993ba1f94533e4c3905df2c2c3b1727608eb9b3dc16768e458bc31318d3688f"
     },
+    "deployments/xlayer-196-burn-map.json": {
+      "addresses": 5,
+      "sha256": "f7d2e37c0030b7a3f66aa759bd224a4b387d75066c0a1e2ce614d2f1a66b88eb"
+    },
     "deployments/xlayer-196-live-tests.json": {
       "addresses": 32,
       "sha256": "d4efbe83cabcf3e1acc62a640013cbbe88ec8c65c3b3219b4f7abe7ba56bdb97"
@@ -48,11 +53,11 @@
     },
     "deployments/xlayer-196-v1-6.json": {
       "addresses": 95,
-      "sha256": "28f5886643a5527f354e28cc4075983c388acb1b0d49deebaa13c709d4068695"
+      "sha256": "885c432af1932894ac4092abb35e7437cb215a6944c85651594511471b6f5939"
     },
     "deployments/xlayer-196.json": {
-      "addresses": 202,
-      "sha256": "aa9f6ddbfff5eaead689d2981ff1f152715f78767d6ecefcb412f434264a62b8"
+      "addresses": 203,
+      "sha256": "29c36d0ec90bbc284444d0cc335f4b6e69bf53b2bc78c2f1cc0798c5314d35d0"
     },
     "examples/02-prepare-launch-calldata.mjs": {
       "addresses": 1,
@@ -87,8 +92,8 @@
       "sha256": "57677900086bf58dbb79dd3dd94d8586b34886e17d44d0b3aa8792e784fdb4cc"
     },
     "keeper/src/config.ts": {
-      "addresses": 8,
-      "sha256": "2651e778a419928668fa309914c7768ffb3e02b4cd71aeba150d54e7b19ec9d7"
+      "addresses": 9,
+      "sha256": "3dacbde02aea1fe453475e3a1bc22d9e4de0df2bb7c8767dae607a3d700b6831"
     },
     "keeper/src/enumerate.ts": {
       "addresses": 1,
@@ -170,6 +175,10 @@
       "addresses": 2,
       "sha256": "2ee579a2a74a54ddb5f73ca986240e3c5e2e171dc7f2e3fe4210598c73cd6b92"
     },
+    "web/lib/burnMapConfig.ts": {
+      "addresses": 2,
+      "sha256": "a0beb6054b18ffab9bd22da8e835e51b6374d579b3ef4c9e1bf305446059e6a9"
+    },
     "web/lib/buyback.ts": {
       "addresses": 1,
       "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
@@ -179,8 +188,8 @@
       "sha256": "5cc684ada2c8d9b1eb3f26558ad2d4df81a7de86f4344cbd9904ba9ebf6091c8"
     },
     "web/lib/codeHashes.ts": {
-      "addresses": 11,
-      "sha256": "6d6329eb61ac3830eddde9e05ce64269e46acb548be906f7d4ffde6c1f39c596"
+      "addresses": 13,
+      "sha256": "ac01abf2d45889f76e513fc423aa0642306f118740096ef702742b8a4ca2fa75"
     },
     "web/lib/comments.ts": {
       "addresses": 1,
@@ -212,7 +221,7 @@
     },
     "web/lib/moderation.ts": {
       "addresses": 1,
-      "sha256": "ea42773b652259f3e26580d26a537d6a639e09612c934ac84d4f0c8fcbfac55c"
+      "sha256": "33398d70675e3771d331683c92632cfdb6403a03c87d72add138b40beafdda0e"
     },
     "web/lib/prices.ts": {
       "addresses": 5,

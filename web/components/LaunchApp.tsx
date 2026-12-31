@@ -33,6 +33,7 @@ import {
 import { tabFromSearch, tabHref, tabTitle } from "@/lib/appTab";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
+import { WrongNetworkNotice } from "@/components/WrongNetworkNotice";
 import { ActionFeedback } from "@/components/ActionFeedback";
 import { useSiteControl } from "@/components/useSiteControl";
 import { useWalletSession } from "@/components/WalletSession";
@@ -56,6 +57,7 @@ import {
   LAUNCHPAD_ADDRESS,
   HOLDER_DIVIDEND_FACTORY_ADDRESS,
   holderDividendFactoryReady,
+  OK_ADDRESS_ENABLED,
   defaultPublicTradeToken,
   publicPendingBuybackOkb,
   aggregateExploreTokens,
@@ -71,6 +73,10 @@ import { launchMinTokens } from "@/lib/launchMath";
 import { pairCoinUnavailable, readUsablePairCoins } from "@/lib/pairCoinStatus";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices } from "@/lib/prices";
 import { encodeMetadata, parseMetadata, sanitizeLaunchText } from "@/lib/metadata";
+import { resolveOkLaunchSalt } from "@/lib/okAddressLaunch";
+import { mineOkAddressInWorker } from "@/lib/okAddressClient";
+import { predictTokenOffchain, readerFromClient } from "@/lib/okAddress";
+import { randomLaunchSalt } from "@/lib/okAddressMine";
 import { fetchLaunchSnapshot, fetchTokenSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, launchpadAbi } from "@/lib/abi";
@@ -366,7 +372,7 @@ export default function LaunchApp({
   const active = tradeToken;
   const rawStatus = status || session.status;
   // "Connected 0x…" is redundant with the wallet button, so it never gets a banner.
-  const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) ? "" : rawStatus;
+  const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) || rawStatus === "This wallet is not on X Layer." ? "" : rawStatus;
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
@@ -422,6 +428,9 @@ export default function LaunchApp({
           </div>
         </div>
         <CommandJump trigger={false} />
+        {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
+          <WrongNetworkNotice onSwitch={() => void session.switchMainnet()} />
+        ) : null}
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
           <button
             type="button"
@@ -448,14 +457,6 @@ export default function LaunchApp({
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
-        ) : null}
-        {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
-          <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
-            Switch back to X Layer 196.
-            <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>
-              Switch to 196
-            </button>
-          </p>
         ) : null}
         {bannerStatus ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">
@@ -612,8 +613,11 @@ function LaunchView({
   const holderDividends = form.feeTarget === "holders";
   const feeRecipient = form.feeTarget === "other" ? form.feeRecipient : "";
   const quoteAsset = quoteFor(form);
-  /** Set only when someone picks a custom token address; every other launch gets a random salt. */
+  /** Salt sent with the launch. The 0C0C miner fills it by default; a user-picked salt wins. */
   const [launchSalt, setLaunchSalt] = useState<`0x${string}` | "">("");
+  const [userPickedSalt, setUserPickedSalt] = useState(false);
+  const [okAddressMining, setOkAddressMining] = useState(false);
+  const [okAddressFallback, setOkAddressFallback] = useState(false);
   const [usdPrices, setUsdPrices] = useState<Record<string, number>>(() => mergeUsdPrices(fallbackUsdPrices(), snapshotUsdPrices));
   const session = useWalletSession();
   const connectFirst = useConnectFirst({ connected: Boolean(walletClient && account && provider), openLogin: session.openLogin, setNote });
@@ -631,6 +635,57 @@ function LaunchView({
   useEffect(() => {
     setPendingLaunchState(readPendingLaunch(account));
   }, [account]);
+
+  // Fill launchSalt with a 0C0C salt on the review step, unless the user already picked one.
+  useEffect(() => {
+    if (!OK_ADDRESS_ENABLED || launch.step !== "review" || userPickedSalt || !account) {
+      setOkAddressMining(false);
+      return;
+    }
+    if (launchSalt) {
+      setOkAddressMining(false);
+      return;
+    }
+    let cancelled = false;
+    let cleanName = "";
+    let cleanSymbol = "";
+    try {
+      cleanName = sanitizeLaunchText(name, 32);
+      cleanSymbol = sanitizeLaunchText(symbol, 12);
+    } catch {
+      return;
+    }
+    setOkAddressMining(true);
+    setOkAddressFallback(false);
+    (async () => {
+      try {
+        const client = getPublicClient(chainKey);
+        const reader = readerFromClient(client, LAUNCHPAD_ADDRESS as Address);
+        const probe = await predictTokenOffchain(reader, account, cleanName, cleanSymbol, randomLaunchSalt());
+        if (cancelled) return;
+        const mined = await mineOkAddressInWorker({
+          creator: account,
+          name: cleanName,
+          symbol: cleanSymbol,
+          inputs: probe.inputs,
+          quote: quoteAsset.address,
+        });
+        if (cancelled) return;
+        if (mined.found && mined.salt) {
+          setLaunchSalt(mined.salt);
+        } else {
+          setOkAddressFallback(true);
+        }
+      } catch {
+        if (!cancelled) setOkAddressFallback(true);
+      } finally {
+        if (!cancelled) setOkAddressMining(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [account, chainKey, launch.step, launchSalt, name, quoteAsset.address, symbol, userPickedSalt]);
 
   useEffect(() => {
     setUsdPrices((prev) => mergeUsdPrices(prev, snapshotUsdPrices));
@@ -753,6 +808,25 @@ function LaunchView({
         ("0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)))
           .map((b) => b.toString(16).padStart(2, "0"))
           .join("")) as `0x${string}`) as `0x${string}`;
+      if (OK_ADDRESS_ENABLED) {
+        const resolved = await resolveOkLaunchSalt({
+          client: getPublicClient(chainKey),
+          creator: account,
+          name: cleanName,
+          symbol: cleanSymbol,
+          quote: quoteAsset.address,
+          currentSalt: launchSalt,
+          userPicked: userPickedSalt,
+        });
+        salt = resolved.salt;
+        setLaunchSalt(resolved.salt);
+        if (resolved.fallback) {
+          setOkAddressFallback(true);
+          setNote({ tone: "info", message: resolved.message });
+        } else if (resolved.userPicked && resolved.message) {
+          setNote({ tone: "info", message: resolved.message });
+        }
+      }
       let recipient = feeRecipient.trim() ? assertAddress(feeRecipient.trim(), "Fee recipient") : "0x0000000000000000000000000000000000000000";
       if (holderDividends) {
         if (!holderDividendFactoryReady()) {
@@ -950,8 +1024,16 @@ function LaunchView({
       launching={launching}
       pendingHash={pendingLaunch?.hash ?? null}
       customSalt={launchSalt}
-      onCustomSalt={setLaunchSalt}
+      userPickedSalt={userPickedSalt}
+      okAddressMining={okAddressMining}
+      okAddressFallback={okAddressFallback}
+      onCustomSalt={(salt) => {
+        setUserPickedSalt(salt !== "");
+        setLaunchSalt(salt);
+        setOkAddressFallback(false);
+      }}
       onSubmit={() => void submit()}
+      onConnect={session.openLogin}
     />
   );
 }
