@@ -3,6 +3,7 @@ import { getAddress } from "viem";
 import { APP_NAME } from "@/lib/config";
 import { pillAddr } from "@/lib/format";
 import { addressFromPath } from "@/lib/tokenLookup";
+import { localizedPath } from "@/lib/i18n/server";
 
 export async function generateMetadata({ params }: { params: Promise<{ address: string }> }): Promise<Metadata> {
   const address = addressFromPath((await params).address);

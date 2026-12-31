@@ -452,7 +452,8 @@ export const en = {
     legal: "Legal",
     terms: "Terms",
     privacy: "Privacy",
-    okpadOnGithub: "OKPad on GitHub"
+    okpadOnGithub: "OKPad on GitHub",
+    build: "Build"
   },
   SiteHeader: {
     docs: "Docs {v0}",
@@ -721,7 +722,12 @@ export const en = {
     noTokensMatch: "No tokens match",
     useTheStarOnA: "Use the star on a token to keep it here.",
     tryAnotherNameTickerOr: "Try another name, ticker or address, or clear the filters.",
-    loadingTokensFromXLayer: "Loading tokens from X Layer"
+    loadingTokensFromXLayer: "Loading tokens from X Layer",
+    anyoneCanLaunchATokenHere: "Anyone can launch a token here. OKPad does not review them.",
+    tokenCount: "{v0} tokens",
+    tokenCountOne: "1 token",
+    tokensListedHere: "{v0} of {v1} tokens are listed here",
+    tradedInLast24Hours: "{v0} traded in the last 24 hours."
   },
   home_LatestTrades: {
     latestTrades: "Latest trades",
@@ -1094,7 +1100,9 @@ export const en = {
     pairWithOkbAStablecoin: "Pair with OKB, a stablecoin, or a wrapped stock. Turn on holder rewards if you want.",
     confirmLaunch: "Confirm launch",
     noTokensYetLaunchThe: "No tokens yet. Launch the first one in three steps.",
-    launchYourOwnInThree: "Launch your own in three steps"
+    launchYourOwnInThree: "Launch your own in three steps",
+    notSureWhichSettings: "Not sure which settings to pick?",
+    seeExampleSetups: "See example setups"
   },
   launch_LinkFields: {
     xLink: "X link",
@@ -1764,6 +1772,17 @@ export const en = {
     writeTheInitialBuyWithoutAComma: "Write the initial buy without a comma, for example 1000 or 0.5.",
     thereIsntEnoughOkbAndPairCoin: "There isn't enough OKB and pair coin on the way for that amount. {v0} Use a smaller amount, or trade in the pair coin instead of OKB.",
     stoppedByThePersonTrading: "Stopped by the person trading",
+    launchTitle: "Launch a token | OKPad",
+    tradeTitle: "Trade | OKPad",
+    earnTitle: "Earn | OKPad",
+    burnTitle: "Buyback and burn | OKPad",
+    searchAllPairsIncludingOkpad: "Search all {v0} pairs, including stocks and OKPad coins",
+    tokenHolders: "Token holders",
+    website: "Website",
+    nTokens: "{v0} tokens",
+    nBuys: "{v0} buys",
+    nobodyHoldsItRightNow: "Nobody holds it right now",
+    inTotalAtTheCurrentPrice: ", {v0} in total at the current price",
   },
 } as const;
 

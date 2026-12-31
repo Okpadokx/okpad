@@ -1,6 +1,7 @@
 "use client";
 
 import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 import { useMemo, useRef } from "react";
 import type { Address } from "viem";
@@ -15,7 +16,8 @@ import { TokenTable } from "@/components/home/TokenTable";
 import { TrendingRow } from "@/components/home/TrendingRow";
 import { useTokenSearch } from "@/components/home/useTokenSearch";
 import type { ChainKey } from "@/lib/chains";
-import { DEFAULT_FEED, feedTotalText, selectFeed, trendingTokens, withFound, type FeedOptions } from "@/lib/homeFeed";
+import { formatUsdVolume } from "@/lib/format";
+import { DEFAULT_FEED, selectFeed, trendingTokens, withFound, type FeedOptions } from "@/lib/homeFeed";
 import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 
@@ -76,7 +78,18 @@ export function HomeView({
     () => selectFeed(searched, options, query, { watchlist, dividends: dividends.tokens }),
     [searched, options, query, watchlist, dividends.tokens],
   );
-  const volume = tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0);
+  const { t, locale } = useLocale();
+  const volume = tokens.reduce((sum, token) => sum + (token.volume24hUsd || 0), 0);
+  const shownCount = tokenCount !== null && tokenCount > tokens.length
+    ? t("home_HomeView.tokensListedHere", { v0: tokens.length, v1: tokenCount })
+    : tokens.length === 1
+      ? t("home_HomeView.tokenCountOne")
+      : t("home_HomeView.tokenCount", { v0: tokens.length });
+  const joiner = locale === "zh-CN" ? "，" : ", ";
+  const end = locale === "zh-CN" ? "。" : ".";
+  const statsText = volume > 0
+    ? shownCount + joiner + t("home_HomeView.tradedInLast24Hours", { v0: formatUsdVolume(volume) })
+    : shownCount + end;
 
   // With nothing listed, the launch steps carry the button, so the header does not repeat it.
   const showsSteps = tokens.length === 0 && ready && online;
@@ -119,8 +132,8 @@ export function HomeView({
               </ul>
             )}
             <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
-              {feedTotalText(tokens.length, tokenCount, volume)} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
-              Anyone can launch a token here. OKPad does not review them.
+              {statsText} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
+              <T k="home_HomeView.anyoneCanLaunchATokenHere" />
             </p>
           </section>
           <div className="grid min-w-0 gap-6 pt-2">

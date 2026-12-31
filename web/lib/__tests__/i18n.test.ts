@@ -75,7 +75,7 @@ test("English and Simplified Chinese catalogs have the same keys and placeholder
     if (marks(text).join("|") !== marks(translated).join("|")) mismatched.push(key);
   }
   assert.deepEqual(mismatched, []);
-  assert.equal(zh.get("docs_page.getAWalletWithSome"), "准备一个有一些 OKB 的钱包");
+  assert.equal(zh.get("docs_page.getAWalletWithSome"), "准备一个备有 OKB 的钱包");
   assert.equal(zh.get("docs_page.analyticsTitle"), "数据 | {v0}");
 });
 

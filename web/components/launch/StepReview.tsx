@@ -57,7 +57,7 @@ export function StepReview({
   usdPrices: Record<string, number>;
   hasCustomAddress: boolean;
 }) {
-  const { tx } = useLocale();
+  const { t, tx } = useLocale();
   const { form, goTo } = launch;
   const active = launch.step === "review";
   const quote = quoteFor(form);
@@ -143,7 +143,7 @@ export function StepReview({
             ) : form.feeTarget === "other" ? (
               <span className="font-mono text-[13px]">{form.feeRecipient}</span>
             ) : account ? (
-              "Your wallet, " + pillAddr(account)
+              t("runtime.yourWallet2", { v0: pillAddr(account) })
             ) : (
               tx(en.launch_StepReview.theWalletYouConnect)
             )}

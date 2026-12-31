@@ -1,6 +1,7 @@
 "use client";
 
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 import { useMemo, useState } from "react";
 import Link from "@/components/LocaleLink";
@@ -60,6 +61,7 @@ export function TradeTab({
   onLaunch: () => void;
   onRetry: () => void;
 }) {
+  const { tx } = useLocale();
   const [side, setSide] = useState<TradeSide>("buy");
   const [query, setQuery] = useState("");
   /** Phones show the list only while someone is choosing. */
@@ -91,8 +93,7 @@ export function TradeTab({
               {token.name} <span className="text-mute">{token.symbol}</span>
             </h1>
             <p className="truncate text-[13px] text-mute">
-              <span className="tabular text-ink">{marketCapText(token)}</span> market cap,{" "}
-              <span className="tabular">{tokenPriceText(token)}</span> each
+              <T k="token_TradeTab.marketCapEach" vars={{ v0: marketCapText(token), v1: tx(tokenPriceText(token)) }} parts={{ t0: <span className="tabular text-ink" />, t1: <span className="tabular" /> }} />
             </p>
           </div>
           <button
@@ -102,7 +103,7 @@ export function TradeTab({
             className="tap shrink-0 rounded-lg border border-line px-3 text-[13px] text-ink hover:border-white/25 md:hidden"
             onClick={() => setChoosing((open) => !open)}
           >
-            {choosing ? "Close" : "Change"}
+            {choosing ? <T k="CommandJump.close" /> : <T k="ArtworkField.change" />}
           </button>
         </div>
         <div id="trade-token-list" className={choosing ? "mb-4 md:hidden" : "hidden"}>
@@ -111,7 +112,7 @@ export function TradeTab({
         <TradePanel token={token} chainKey={chainKey} side={side} onSide={setSide} onDone={onDone} />
         <p className="mt-4 text-[13px]">
           <Link href={`/token/${token.address}`} className="text-cobalt hover:underline">
-            Chart, holders and trades for {token.symbol}
+            <T k="token_TradeTab.chartHoldersAndTradesFor" vars={{ v0: token.symbol }} />
           </Link>
         </p>
       </section>
@@ -137,14 +138,15 @@ function TokenPicker({
   selected: string;
   onPick: (address: Address) => void;
 }) {
+  const { t, tx } = useLocale();
   return (
     <>
       <input
         type="search"
-        aria-label="Search tokens to trade"
+        aria-label={t("token_TradeTab.searchTokensToTrade")}
         autoComplete="off"
         spellCheck={false}
-        placeholder="Name, ticker or address"
+        placeholder={t("home_FeedToolbar.nameTickerOrAddress")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         className="tap w-full rounded-lg border border-white/15 px-3 text-sm text-ink"
@@ -152,7 +154,7 @@ function TokenPicker({
       <SearchNote search={search} className="mt-2" />
       {rows.length === 0 && search.loading ? null : rows.length === 0 ? (
         <p className="mt-3 text-sm text-mute" role="status">
-          No token matches &ldquo;{query.trim()}&rdquo;. Check the spelling or paste its address. <OpenAddress query={query} />
+          <T k="token_TradeTab.noTokenMatchesLdquoRdquo" vars={{ v0: query.trim() }} /> <OpenAddress query={query} />
         </p>
       ) : (
         <ul className="mt-2 max-h-[60vh] divide-y divide-white/[0.06] overflow-y-auto" data-testid="trade-token-rows">

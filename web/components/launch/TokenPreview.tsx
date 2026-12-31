@@ -11,7 +11,7 @@ import { en } from "@/messages/en";
 import { useLocale } from "@/components/LocaleProvider";
 
 export function feeTargetLabel(form: LaunchForm, account: string | null): string {
-  if (form.feeTarget === "holders") return "Token holders";
+  if (form.feeTarget === "holders") return en.launch_StepFees.tokenHolders;
   if (form.feeTarget === "other") return form.feeRecipient ? pillAddr(form.feeRecipient) : en.launch_StepFees.anotherWallet;
   return account ? pillAddr(account) : en.terms_page.yourWallet;
 }
@@ -21,7 +21,7 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
   const { tx } = useLocale();
   const quote = quoteFor(form);
   const preset = quote.presets.find((item) => item.id === form.preset) ?? quote.presets[0]!;
-  const shownLinks = [form.twitter.trim() && "X", form.telegram.trim() && "Telegram", form.website.trim() && "Website"].filter(Boolean);
+  const shownLinks = [form.twitter.trim() && "X", form.telegram.trim() && "Telegram", form.website.trim() && tx(en.launch_LinkFields.website)].filter(Boolean);
   const rows = [
     [en.token_address_opengraphimage.marketCap, startingMcLabel(quote, preset.amount, usdPrices[quote.id] ?? 0)],
     [en.launch_PairPicker.pair, pairCode(quote)],
@@ -45,7 +45,7 @@ export function TokenPreview({ form, account, usdPrices }: { form: LaunchForm; a
           {rows.map(([label, value]) => (
             <div key={tx(label)} className="flex items-baseline justify-between gap-3 border-b border-white/[0.08] py-2">
               <dt className="text-mute">{tx(label)}</dt>
-              <dd className="tabular min-w-0 text-right text-ink">{value}</dd>
+              <dd className="tabular min-w-0 text-right text-ink">{typeof value === "string" ? tx(value) : value}</dd>
             </div>
           ))}
         </dl>

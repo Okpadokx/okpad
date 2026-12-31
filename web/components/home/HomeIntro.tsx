@@ -21,10 +21,7 @@ export function HomeIntro({
     >
       <div className="min-w-0">
         <h1 className="font-display text-[28px] font-bold leading-[1.02] tracking-[-0.04em] text-ink sm:text-[54px]">
-          Drop it.{" "}
-          <em className="whitespace-nowrap font-serif-editorial text-[33px] font-normal italic tracking-[-0.01em] text-chrome sm:text-[62px]">
-            Trade it.
-          </em>
+          <T k="home_HomeIntro.dropItTradeIt" parts={{ t0: <em className="whitespace-nowrap font-serif-editorial text-[33px] font-normal italic tracking-[-0.01em] text-chrome sm:text-[62px]" /> }} />
         </h1>
         <p className="mt-2.5 hidden max-w-xl text-[15px] leading-relaxed text-mute sm:block">
           <T k="home_HomeIntro.launchAndTradeTokensOn" />
@@ -46,26 +43,26 @@ export function HomeIntro({
           <div>
             <dt className="sr-only"><T k="home_HomeIntro.creatorsEarn" /></dt>
             <dd>
-              <strong className="font-semibold text-ink">{CREATOR_BPS / 100}%</strong> of {POOL_FEE / 10_000}% fee to creators
+              <T k="home_HomeIntro.ofFeeToCreators" vars={{ v0: CREATOR_BPS / 100, v1: POOL_FEE / 10_000 }} parts={{ t0: <strong className="font-semibold text-ink" /> }} />
             </dd>
           </div>
           <div>
             <dt className="sr-only"><T k="home_HomeIntro.holderRewards" /></dt>
             <dd>
-              <strong className="font-semibold text-ink">Optional</strong> holder rewards
+              <T k="home_HomeIntro.optionalHolderRewards" parts={{ t0: <strong className="font-semibold text-ink" /> }} />
             </dd>
           </div>
           <div>
             <dt className="sr-only"><T k="home_HomeIntro.pairs" /></dt>
             <dd>
-              <strong className="font-semibold text-ink">{FIXED_QUOTE_ASSETS.length}</strong> pairs
+              <T k="home_HomeIntro.pairs2" vars={{ v0: FIXED_QUOTE_ASSETS.length }} parts={{ t0: <strong className="font-semibold text-ink" /> }} />
             </dd>
           </div>
           {launchFee !== null ? (
             <div>
               <dt className="sr-only"><T k="home_HomeIntro.launchFee" /></dt>
               <dd className="tabular">
-                <strong className="font-semibold text-ink">{formatOkb(launchFee)} OKB</strong> launch
+                <T k="home_HomeIntro.okbLaunch" vars={{ v0: formatOkb(launchFee) }} parts={{ t0: <strong className="font-semibold text-ink" /> }} />
               </dd>
             </div>
           ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 import type { RefObject } from "react";
 import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
@@ -18,10 +19,10 @@ const chip = "tap rounded-lg border px-3 text-xs transition-colors sm:min-h-8";
 const chipOff = "border-line text-mute hover:border-white/25 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45";
 const chipOn = "border-ink bg-white/10 text-ink";
 
-function busyLabel(stage: TradeStage): string {
-  if (stage === "check") return "Checking the price…";
-  if (stage === "sent" || stage === "approving") return "Waiting for X Layer…";
-  return "Open your wallet to continue…";
+function busyLabel(stage: TradeStage, t: (key: "runtime.checkingThePrice" | "launch_LaunchWizard.waitingForXLayer" | "runtime.openYourWalletToContinue") => string): string {
+  if (stage === "check") return t("runtime.checkingThePrice");
+  if (stage === "sent" || stage === "approving") return t("launch_LaunchWizard.waitingForXLayer");
+  return t("runtime.openYourWalletToContinue");
 }
 
 /** Buy and sell for one token. The token page and the Trade tab both use this. */
@@ -41,21 +42,22 @@ export function TradePanel({
   onDone?: () => void;
 }) {
   const trade = useTrade({ token, chainKey, side, onDone });
+  const { t, tx } = useLocale();
   const { session, stage, hopDisabledForTax, payWithOkb, slippage, slippageBps, unit } = trade;
   const buying = side === "buy";
   const connected = Boolean(session.account);
   const wrongNetwork = connected && session.walletChainId !== null && session.walletChainId !== CHAINS[chainKey].id;
   const impact = trade.priceImpactBps;
   const slippageInvalid = slippageBps === null;
-  const name = (buying ? "Buy " : "Sell ") + token.symbol;
+  const name = t(buying ? "token_TradePanel.buy" : "token_TradePanel.sell") + token.symbol;
   const label = stage
-    ? busyLabel(stage)
+    ? busyLabel(stage, t)
     : session.loginPending
-      ? "Opening sign-in…"
+      ? t("token_TradePanel.openingSignIn")
       : !connected
-        ? "Connect wallet to " + side
+        ? t("runtime.connectWalletTo2", { v0: t(buying ? "token_PhoneBar.buy" : "token_PhoneBar.sell") })
         : wrongNetwork
-          ? "Switch network and " + side
+          ? t("runtime.switchNetworkAnd2", { v0: t(buying ? "token_PhoneBar.buy" : "token_PhoneBar.sell") })
           : name;
 
   function pickSide(next: TradeSide) {
@@ -95,7 +97,7 @@ export function TradePanel({
 
       {trade.pairIsOkb ? null : (
         <div className="mt-3">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label={buying ? "Pay with" : "Get paid in"}>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={buying ? t("token_TradePanel.payWith") : t("token_TradePanel.getPaidIn")}>
             <button
               type="button"
               disabled={hopDisabledForTax}
@@ -104,7 +106,7 @@ export function TradePanel({
               className={`${chip} ${payWithOkb ? chipOn : chipOff}`}
               onClick={() => trade.setPayWithOkb(true)}
             >
-              {buying ? "Pay with OKB" : "Get OKB"}
+              {buying ? <T k="token_TradePanel.payWithOkb" /> : <T k="token_TradePanel.getOkb" />}
             </button>
             <button
               type="button"
@@ -113,23 +115,23 @@ export function TradePanel({
               className={`${chip} ${payWithOkb ? chipOff : chipOn}`}
               onClick={() => trade.setPayWithOkb(false)}
             >
-              {buying ? "Pay with " : "Get "}
+              {buying ? <T k="token_TradePanel.payWith2" /> : <T k="token_TradePanel.get" />}
               {token.quoteSymbol}
             </button>
           </div>
           {hopDisabledForTax ? (
             <p className="mt-1.5 text-xs leading-relaxed text-mute" data-testid="taxed-hop-note">
-              {taxedHopBlockedMessage(token.quoteSymbol, token.extraTaxBps)}
+              {tx(taxedHopBlockedMessage(token.quoteSymbol, token.extraTaxBps))}
             </p>
           ) : null}
         </div>
       )}
 
       <div className="mt-3.5 flex items-baseline justify-between gap-3 text-[13px] text-mute">
-        <label htmlFor="trade-amount">{buying ? "You pay" : "You sell"}</label>
+        <label htmlFor="trade-amount">{buying ? <T k="token_TradePanel.youPay" /> : <T k="token_TradePanel.youSell" />}</label>
         {connected && trade.held !== null ? (
           <span className="tabular truncate" data-testid="trade-balance">
-            You have {floorUnits(trade.held, trade.inputDecimals, buying ? 4 : 2)}
+            <T k="token_TradePanel.youHave" vars={{ v0: floorUnits(trade.held, trade.inputDecimals, buying ? 4 : 2) }} />
           </span>
         ) : null}
       </div>
@@ -151,7 +153,7 @@ export function TradePanel({
         />
         <span className="max-w-[40%] shrink-0 truncate pr-3 text-sm text-mute">{unit}</span>
       </div>
-      <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Quick amounts">
+      <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label={t("token_TradePanel.quickAmounts")}>
         {buying && trade.native
           ? OKB_AMOUNTS.map((value) => (
               <button key={value} type="button" disabled={Boolean(stage)} className={`${chip} tabular px-1 ${chipOff}`} onClick={() => trade.setAmount(value)}>
@@ -177,7 +179,7 @@ export function TradePanel({
         <div className="flex items-baseline justify-between gap-3">
           <dt className="shrink-0 text-mute"><T k="token_TradePanel.youGetAbout" /></dt>
           <dd className="tabular min-w-0 truncate text-right text-[15px] font-semibold text-ink" data-testid="quote-output">
-            {trade.quoteLoading ? "Checking…" : trade.quoteOut > 0n ? trade.outText(trade.quoteOut) : "-"}
+            {trade.quoteLoading ? t("runtime.checkingThePrice") : trade.quoteOut > 0n ? trade.outText(trade.quoteOut) : "-"}
           </dd>
         </div>
         <div className="flex items-baseline justify-between gap-3">
@@ -191,18 +193,19 @@ export function TradePanel({
         <div className="flex items-baseline justify-between gap-3">
           <dt className="text-mute"><T k="token_TradePanel.feesIncluded" /></dt>
           <dd className="tabular text-ink">
-            {payWithOkb && pairCoinOf(token) ? "1% in each of 2 pools" : "1% pool fee"}{token.extraTaxBps > 0 ? ` and ${token.extraTaxBps / 100}% token tax` : ""}
+            {payWithOkb && pairCoinOf(token) ? tx("1% in each of 2 pools") : <T k="token_TradePanel.n1PoolFee" vars={{ v0: token.extraTaxBps > 0 ? t("runtime.andTokenTax", { v0: token.extraTaxBps / 100 }) : "" }} />}
+            {payWithOkb && pairCoinOf(token) && token.extraTaxBps > 0 ? t("runtime.andTokenTax", { v0: token.extraTaxBps / 100 }) : null}
           </dd>
         </div>
       </dl>
       {trade.quoteError ? (
         <p className="mt-2 text-[13px] leading-relaxed text-sell" role="alert" data-testid="quote-error">
-          {trade.quoteError}
+          {tx(trade.quoteError)}
         </p>
       ) : null}
       {impact !== null && impact > HIGH_PRICE_IMPACT_BPS ? (
         <p className="mt-2 text-[13px] leading-relaxed text-sell" role="alert" data-testid="price-impact-warning">
-          This trade is large for the {payWithOkb && pairCoinOf(token) ? "two pools it goes through" : "pool"}. You lose about {(impact / 100).toFixed(1)}% against the current price. A smaller amount costs less.
+          <T k="token_TradePanel.thisTradeIsLargeFor" vars={{ v0: (impact / 100).toFixed(1) }} />
         </p>
       ) : null}
 
@@ -244,11 +247,11 @@ export function TradePanel({
       </details>
       {slippageInvalid ? (
         <p className="mt-1 text-[13px] text-sell" role="alert" data-testid="slippage-error">
-          Slippage must be between {MIN_SLIPPAGE_PCT}% and {MAX_SLIPPAGE_PCT}%.
+          <T k="token_TradePanel.slippageMustBeBetweenAnd" vars={{ v0: MIN_SLIPPAGE_PCT, v1: MAX_SLIPPAGE_PCT }} />
         </p>
       ) : slippageBps > 500 ? (
         <p className="mt-1 text-[13px] text-amber-300" data-testid="high-slippage-note">
-          At {slippageBps / 100}% you could get much less than shown.
+          <T k="token_TradePanel.atYouCouldGetMuch" vars={{ v0: slippageBps / 100 }} />
         </p>
       ) : null}
 
@@ -266,12 +269,12 @@ export function TradePanel({
         <TradeFeedbackBanner feedback={trade.feedback} explorer={CHAINS[chainKey].explorer} />
         {!trade.feedback && !connected && session.connectError ? (
           <p className="mt-2.5 text-[13px] leading-relaxed text-sell" role="alert">
-            {session.connectError}
+            {tx(session.connectError)}
           </p>
         ) : null}
         {stage && trade.slow ? (
           <p className="mt-2 text-[13px] leading-relaxed text-mute">
-            {stage === "sent" || stage === "approving" ? "This is taking longer than usual." : "Nothing happens until you answer in your wallet. Can't see the request? Open the wallet app or extension."}{" "}
+            {stage === "sent" || stage === "approving" ? <T k="token_TradePanel.thisIsTakingLongerThan" /> : <T k="token_TradePanel.nothingHappensUntilYouAnswer" />}{" "}
             <button type="button" className="text-cobalt underline underline-offset-4" onClick={trade.stopWaiting} data-testid="stop-waiting">
               <T k="token_TradePanel.stopWaiting" />
             </button>
