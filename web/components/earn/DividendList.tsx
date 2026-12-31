@@ -11,7 +11,7 @@ import { sumByAsset, totalUsd } from "@/lib/earnings";
 import { claimWalletDividends, type DividendRead } from "@/lib/earningsReads";
 import { plainActionError } from "@/lib/formErrors";
 import { formatQuote, formatTokens, formatUsdVolume } from "@/lib/format";
-import { assertSelectedChain } from "@/lib/wallet";
+import { assertSelectedChain, readAccounts } from "@/lib/wallet";
 
 /** One action starts sequential wallet claims, one transaction per pool. */
 export function DividendList({
@@ -49,7 +49,7 @@ export function DividendList({
     try {
       for (const row of claims) {
         await assertSelectedChain(provider, chainKey);
-        const accounts = await provider.request({ method: "eth_accounts" });
+        const accounts = await readAccounts(provider);
         if (!Array.isArray(accounts) || typeof accounts[0] !== "string" || accounts[0].toLowerCase() !== account.toLowerCase()) {
           throw new Error("Your wallet account changed. Reconnect the original account to continue.");
         }
