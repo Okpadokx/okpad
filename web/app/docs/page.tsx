@@ -177,8 +177,8 @@ export default function DocsPage() {
     <div data-docs-page="" className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Docs" />
 
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-7 sm:px-4 sm:py-10">
-        <div className="mb-7 border-b border-white/[0.08] pb-7 sm:mb-10 sm:pb-9">
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 pt-5 pb-7 sm:px-4 sm:py-10">
+        <div className="mb-4 border-b border-white/[0.08] pb-4 sm:mb-10 sm:pb-9">
           <h1 className="font-display text-[26px] font-semibold leading-tight tracking-tight text-ink sm:text-[34px]">How {APP_NAME} works</h1>
           <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-mute sm:text-base">
             {APP_NAME} lets anyone launch a token on X Layer and trade it right away. Each token gets its own Uniswap V3 pool, the liquidity is
