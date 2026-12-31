@@ -4,7 +4,7 @@ import { fetchPoolsMarketStats, poolStatsReadAt, usdVolumeToOkbWei, type PoolMar
 import { okpadBrandWarning, type BrandWarning } from "./brandWarning";
 import { isOfficialToken } from "./impersonation";
 import { MAX_FIRST_ROWS, MAX_LISTED, publicList } from "./publicList";
-import { isHiddenExploreToken, isImpersonationToken, publicLaunchSnapshot } from "./config";
+import { isHiddenExploreToken, isImpersonationToken, isTestLaunchToken, publicLaunchSnapshot } from "./config";
 import { withDeadline } from "./deadline";
 import { readHiddenTokensShared, rememberOfficialToken } from "./hiddenListCache";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
@@ -131,7 +131,8 @@ async function readPublicLists(chainKey: ChainKey): Promise<PublicLists> {
   const known = publicLists.get(full);
   if (known?.hidden === hidden) return known;
   const visible = publicLaunchSnapshot(full);
-  const all = ownerHidden.size === 0 ? visible : { ...visible, tokens: visible.tokens.filter((t) => !ownerHidden.has(t.address.toLowerCase())) };
+  const kept = visible.tokens.filter((t) => !ownerHidden.has(t.address.toLowerCase()) && !isTestLaunchToken(t));
+  const all = kept.length === visible.tokens.length ? visible : { ...visible, tokens: kept };
   const lists = { hidden, all, listed: publicList(all, MAX_LISTED), first: publicList(all, MAX_FIRST_ROWS) };
   publicLists.set(full, lists);
   return lists;
