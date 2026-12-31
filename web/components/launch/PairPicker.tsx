@@ -45,7 +45,7 @@ export function PairPicker({
   );
 
   return (
-    <ChoiceGroup legend="Pair" hint="What people pay with to buy your token, and what your fees are paid in.">
+    <ChoiceGroup legend="Pair">
       {open ? (
         <div className="rounded-lg border border-white/[0.12]">
           <div className="border-b border-white/[0.08] p-2">

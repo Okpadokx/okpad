@@ -641,9 +641,9 @@ function LaunchView({
     setPendingLaunchState(readPendingLaunch(account));
   }, [account]);
 
-  // Fill launchSalt with a 0C0C salt on the review step, unless the user already picked one.
+  // Fill launchSalt with a 0C0C salt on the trading step, unless the user already picked one.
   useEffect(() => {
-    if (!OK_ADDRESS_ENABLED || launch.step !== "review" || userPickedSalt || !account) {
+    if (!OK_ADDRESS_ENABLED || launch.step !== "fees" || userPickedSalt || !account) {
       setOkAddressMining(false);
       return;
     }

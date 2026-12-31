@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
-import { firstBuyShare, formatShare, launchCost, quoteFor } from "@/lib/launchForm";
+import { launchCost, quoteFor } from "@/lib/launchForm";
 import { pairCoinUnavailable } from "@/lib/pairCoinStatus";
 import { quoteAmountLabel, startingMcLabel } from "@/lib/prices";
 import { pairCoinWarning } from "@/lib/quotes";
@@ -34,7 +33,6 @@ export function StepMarket({
   const usd = usdPrices[quote.id] ?? 0;
   const cost = launchCost(form.devBuy, quote, LAUNCH_FEE_OKB);
   const preset = quote.presets.find((item) => item.id === form.preset) ?? quote.presets[0]!;
-  const share = cost ? firstBuyShare(cost.buyAmount, preset.amount) : 0;
   const short = account && cost && quote.kind === "okb" && cost.totalOkb > okbBalance;
 
   return (
@@ -55,13 +53,13 @@ export function StepMarket({
           ) : (
             <p className="mt-3 rounded-lg border border-white/[0.12] px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="pair-coin-warning">
               {pairCoinWarning(quote.symbol)}{" "}
-              <span className="text-mute">Your creator fees are paid in {quote.symbol} too.</span>
+              <span className="text-mute"></span>
             </p>
           )
         ) : null}
       </div>
 
-      <ChoiceGroup legend="Starting market cap" hint="The value of all 1 billion tokens at the opening price. A higher start means each buyer gets fewer tokens.">
+      <ChoiceGroup legend="Starting market cap">
         <div className="grid grid-cols-3 gap-2">
           {quote.presets.map((item) => {
             const label = startingMcLabel(quote, item.amount, usd);
@@ -79,29 +77,11 @@ export function StepMarket({
 
       <Field
         id="launch-dev-buy"
-        label="Your first buy"
+        label="Opening buy"
         optional
         error={errors.devBuy}
         aside={account && quote.kind === "okb" ? "You have " + formatOkb(okbBalance) + " OKB" : null}
-        hint={
-          short ? (
-            "That plus the launch fee is more OKB than this wallet holds."
-          ) : share > 0 ? (
-            <>
-              Gets you {formatShare(share)} of the supply. It happens inside the launch, before anyone else can buy.
-            </>
-          ) : quote.kind === "coin" ? (
-            <>
-              Paid in {quote.symbol} from your wallet. Don&apos;t have any?{" "}
-              <Link className="text-cobalt hover:underline" href={`/token/${quote.address}`} target="_blank">
-                Get {quote.symbol} first
-              </Link>
-              . Leave it blank to skip.
-            </>
-          ) : (
-            "Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip."
-          )
-        }
+        hint={short ? "That plus the launch fee is more OKB than this wallet holds." : null}
       >
         {(props) => (
           <div>

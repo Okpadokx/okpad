@@ -32,10 +32,7 @@ export function CreatedTokens({ tokens, chainKey, own, ready }: { tokens: TokenR
               <TokenCard
                 key={token.address}
                 token={token}
-                spark={sparks[token.address.toLowerCase()]}
-                watched={watchlist.includes(token.address.toLowerCase())}
                 eager={i < 5}
-                onToggleWatch={() => toggle(token.address)}
               />
             ))}
           </ul>
