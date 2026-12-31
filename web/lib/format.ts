@@ -83,6 +83,12 @@ export function formatPctChange(value?: number | null): string {
   return `${sign}${value.toFixed(2)}%`;
 }
 
+/** Convert a chain timestamp only when it fits the JavaScript date range. */
+export function timestampIso(timestampSec: bigint): string | null {
+  if (timestampSec <= 0n || timestampSec > 8_640_000_000_000n) return null;
+  return new Date(Number(timestampSec) * 1000).toISOString();
+}
+
 export function formatRelativeTime(timestampSec?: number | null): string {
   if (!timestampSec || !Number.isFinite(timestampSec) || timestampSec <= 0) return "—";
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - Math.floor(timestampSec));
