@@ -1,5 +1,8 @@
-export type QuoteKind = "okb" | "usdc" | "stock";
-export type QuoteGroupId = "blue" | "stables" | "equities";
+import { PAIR_COINS, type PairCoin } from "./pairCoins.ts";
+
+/** "coin" is another OKPad coin (lib/pairCoins.ts). */
+export type QuoteKind = "okb" | "usdc" | "stock" | "coin";
+export type QuoteGroupId = "blue" | "stables" | "equities" | "coins";
 
 export type QuoteAsset = {
   id: string;
@@ -11,7 +14,10 @@ export type QuoteAsset = {
   group: QuoteGroupId;
   ticker?: string;
   presets: { id: number; label: string; amount: bigint }[];
+  /** How OKB reaches this asset: OKB to `token` at feeIn, then to the asset at feeOut. `token` is the asset itself for one pool. */
   hop?: { token: `0x${string}`; feeIn: number; feeOut: number };
+  /** Kind "coin" only: what the coin itself is paired with. */
+  base?: { symbol: PairCoin["base"]; address: `0x${string}`; decimals: number };
 };
 
 const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as const;
@@ -47,6 +53,31 @@ function stock(
 function formatStock(amount: bigint): string {
   const whole = Number(amount) / 1e18;
   return whole.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+const COIN_BASES: Record<PairCoin["base"], NonNullable<QuoteAsset["base"]>> = {
+  OKB: { symbol: "OKB", address: WOKB, decimals: 18 },
+  USDC: { symbol: "USDC", address: USDC, decimals: 6 },
+  USDG: { symbol: "USDG", address: USDG, decimals: 6 },
+  USDT0: { symbol: "USDT0", address: USDT0, decimals: 6 },
+};
+
+/** A row of the pair coin list as a quote asset. OKPad coins have 18 decimals and trade in a 1% pool with their base. */
+export function pairCoinAsset(coin: PairCoin): QuoteAsset {
+  const base = COIN_BASES[coin.base];
+  return {
+    // The address, because another coin can have the same ticker as anything else in this list.
+    id: "coin-" + coin.address.toLowerCase(),
+    symbol: coin.symbol,
+    name: coin.name,
+    address: coin.address,
+    decimals: 18,
+    kind: "coin",
+    group: "coins",
+    base,
+    hop: coin.base === "OKB" ? { token: coin.address, feeIn: 10_000, feeOut: 0 } : { token: base.address, feeIn: 500, feeOut: 10_000 },
+    presets: coin.presets.map((amount, id) => ({ id, label: `${formatStock(BigInt(amount))} ${coin.symbol}`, amount: BigInt(amount) })),
+  };
 }
 
 export const QUOTE_ASSETS: QuoteAsset[] = [
@@ -179,7 +210,11 @@ export const QUOTE_ASSETS: QuoteAsset[] = [
   stock("wMEITx", "MEIT", "0xad1b65C8556957cf23d1B5e9accdc449b415fA97", 336196280390109660427n, { token: USDG, feeIn: 500, feeOut: 500 }),
   stock("wTTWOx", "TTWO", "0xC30A91A854cFff001656cEA8F76005009bf62546", 14293385629664254903n, { token: USDG, feeIn: 500, feeOut: 500 }),
   stock("wBABAx", "BABA", "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b", 35944650205658342555n, { token: USDG, feeIn: 500, feeOut: 500 }),
+  ...PAIR_COINS.map(pairCoinAsset),
 ];
+
+/** The pairs that are always there: OKB, stablecoins, major coins and wrapped stocks. */
+export const FIXED_QUOTE_ASSETS: readonly QuoteAsset[] = QUOTE_ASSETS.filter((asset) => asset.kind !== "coin");
 
 export const TAX_PRESETS = [
   { bps: 0, label: "0%" },
@@ -203,4 +238,15 @@ export function quoteByAddress(address?: string | null): QuoteAsset | undefined 
 
 export function quoteKind(address?: string | null): QuoteKind {
   return quoteByAddress(address)?.kind ?? "okb";
+}
+
+/** The pair coin a token is priced in, or null for every other kind of pair. */
+export function pairCoinOf(token: { quote?: string | null }): QuoteAsset | null {
+  const asset = quoteByAddress(token.quote);
+  return asset?.kind === "coin" ? asset : null;
+}
+
+/** Said wherever someone picks or meets a coin priced in another OKPad coin. */
+export function pairCoinWarning(symbol: string): string {
+  return `This coin is priced in ${symbol}. If ${symbol} falls, this coin's dollar value falls too.`;
 }

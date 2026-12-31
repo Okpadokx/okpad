@@ -11,6 +11,9 @@ export const APP_X_URL = "https://x.com/okpadfamily";
 export const APP_GITHUB_URL = "https://github.com/Okpadokx/okpad";
 export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID === "disabled" ? "" : (process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmy6itjv901vk0hl9yeyuzvdx")).trim();
 
+/** The /build page, the links to it and its launch form links. Off unless a build turns it on. */
+export const BUILD_PAGE_ENABLED = process.env.NEXT_PUBLIC_BUILD_PAGE !== "off";
+
 export const POOL_FEE = 10_000;
 export const CREATOR_BPS = 7000;
 export const TREASURY_BPS = 1000;

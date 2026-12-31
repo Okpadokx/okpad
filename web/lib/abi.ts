@@ -1,3 +1,20 @@
+/** DirectLaunchFactory.quoteConfig: whether a coin can be launched against, and at which starting market caps. */
+export const quoteConfigAbi = [
+  {
+    type: "function",
+    name: "quoteConfig",
+    stateMutability: "view",
+    inputs: [{ name: "quote", type: "address" }],
+    outputs: [
+      { name: "allowed", type: "bool" },
+      { name: "decimals", type: "uint8" },
+      { name: "preset0", type: "uint256" },
+      { name: "preset1", type: "uint256" },
+      { name: "preset2", type: "uint256" },
+    ],
+  },
+] as const;
+
 export const launchpadAbi = [
   { type: "function", name: "tokenCount", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   {

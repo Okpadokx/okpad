@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { APP_DOMAIN, APP_NAME } from "@/lib/config";
 import { withDeadline } from "@/lib/deadline";
-import { formatQuote, formatUsdCompact, pillAddr } from "@/lib/format";
+import { aboutUsd, formatQuote, formatUsdCompact, pillAddr } from "@/lib/format";
 import { identicon } from "@/lib/identicon";
 import { downloadPublicImage } from "@/lib/imageHash";
 import { parseMetadata } from "@/lib/metadata";
@@ -86,7 +86,7 @@ function Card({ token, art, address }: { token: TokenRow | null; art: string | n
   const cap = !token
     ? null
     : token.marketCapUsd > 0
-      ? formatUsdCompact(token.marketCapUsd)
+      ? aboutUsd(token) + formatUsdCompact(token.marketCapUsd)
       : `${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`;
   return (
     <div

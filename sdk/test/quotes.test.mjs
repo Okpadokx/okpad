@@ -5,8 +5,9 @@ import path from "node:path";
 import { QUOTE_ASSETS, isAllowedQuote, quoteBySymbol } from "../dist/index.js";
 
 test("QUOTE_ASSETS lists the 29 configured mainnet quotes", () => {
-  assert.equal(QUOTE_ASSETS.length, 29);
-  const symbols = QUOTE_ASSETS.map((q) => q.symbol);
+  const fixed = QUOTE_ASSETS.filter((q) => q.kind !== "coin");
+  assert.equal(fixed.length, 29);
+  const symbols = fixed.map((q) => q.symbol);
   assert.deepEqual(symbols, [
     "OKB",
     "USDC",

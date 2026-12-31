@@ -2,7 +2,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { TokenLabel } from "@/components/earn/TokenLabel";
 import { sectionTitle } from "@/components/earn/styles";
 import type { PoolFees } from "@/lib/earningsReads";
-import { formatDexNumber, formatPoolQuoteLiquidity, formatUsdVolume, quoteUnits } from "@/lib/format";
+import { aboutUsd, formatDexNumber, formatPoolQuoteLiquidity, formatUsdVolume, quoteUnits } from "@/lib/format";
 import type { TokenRow } from "@/lib/rpc";
 
 /** Tokens this wallet launched or is paid for, with the fees that still sit in each pool. */
@@ -69,7 +69,7 @@ function Waiting({ token, fees }: { token: TokenRow; fees: PoolFees | null | und
       {fees.quote > 0n ? (
         <div className="tabular font-semibold text-ink">
           {quote.value}
-          {quote.usd ? <span className="ml-2 hidden font-normal text-mute sm:inline">{quote.usd}</span> : null}
+          {quote.usd ? <span className="ml-2 hidden font-normal text-mute sm:inline">{aboutUsd(token) + quote.usd}</span> : null}
         </div>
       ) : null}
       {fees.tokens > 0n ? (

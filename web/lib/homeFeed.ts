@@ -1,5 +1,5 @@
 /** Sorting, filtering and trending rules for the home page feed. */
-import { QUOTE_ASSETS, quoteByAddress, type QuoteGroupId } from "./quotes.ts";
+import { pairCoinOf, QUOTE_ASSETS, quoteByAddress, type QuoteGroupId } from "./quotes.ts";
 
 export type FeedSort = "hot" | "mcap" | "volume" | "new";
 export type FeedShow = "all" | "watch" | "dividends" | "tax";
@@ -27,6 +27,7 @@ const GROUP_LABELS: Record<QuoteGroupId, string> = {
   blue: "OKB, BTC, ETH, SOL",
   stables: "Stablecoins",
   equities: "Wrapped stocks",
+  coins: "OKPad coins",
 };
 
 const newestFirst = (a: FeedToken, b: FeedToken) =>
@@ -85,14 +86,15 @@ export function trendingTokens<T extends FeedToken>(tokens: readonly T[], limit 
     .slice(0, limit);
 }
 
-/** Pair choices: the three families, then each pair that a listed token really uses. */
+/** Pair choices: the families, then each pair that a listed token really uses. */
 export function pairOptions(tokens: readonly Pick<FeedToken, "quote">[]): {
   groups: { value: PairFilter; label: string }[];
   pairs: { value: PairFilter; label: string }[];
 } {
   const used = new Set(tokens.map((t) => t.quote.toLowerCase()));
   return {
-    groups: (Object.keys(GROUP_LABELS) as QuoteGroupId[]).map((id) => ({ value: "group:" + id, label: GROUP_LABELS[id] })),
+    // OKPad coins only appear as a family once a listed token is paired with one.
+    groups: (Object.keys(GROUP_LABELS) as QuoteGroupId[]).filter((id) => id !== "coins" || tokens.some((t) => pairCoinOf(t))).map((id) => ({ value: "group:" + id, label: GROUP_LABELS[id] })),
     pairs: QUOTE_ASSETS.filter((q) => used.has(q.address.toLowerCase())).map((q) => ({
       value: "quote:" + q.address.toLowerCase(),
       label: q.symbol,

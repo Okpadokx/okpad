@@ -3,14 +3,14 @@ import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
-import { formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
+import { aboutUsd, formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
 /** Market cap in dollars, or in the pair's own asset when no dollar price is known. */
 export function marketCapText(token: TokenRow): string {
   return token.marketCapUsd > 0
-    ? formatUsdCompact(token.marketCapUsd)
+    ? aboutUsd(token) + formatUsdCompact(token.marketCapUsd)
     : `${formatQuote(token.marketCap, token.quoteDecimals)} ${token.quoteSymbol}`;
 }
 

@@ -14,7 +14,7 @@ import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi
 import { noteOfficialToken } from "./impersonation";
 import { quoteByAddress , QUOTE_ASSETS} from "./quotes";
 import { ownRpcRules } from "./rpcRest";
-import { ALL_SUITES, CURRENT_SUITE, LEGACY_SUITES, type ProtocolSuite } from "./suites";
+import { ALL_SUITES, CURRENT_SUITE, LEGACY_SUITES, takesPairCoins, type ProtocolSuite } from "./suites";
 
 export type Telemetry = {
   chainId: number | null;
@@ -1156,11 +1156,11 @@ export type CreatorQuoteFeesResult = {
 
 const creatorQuoteFeesInflight = new Map<string, Promise<CreatorQuoteFeesResult>>();
 
-function nonOkbQuoteAssets(): { address: Address; symbol: string; decimals: number }[] {
+function nonOkbQuoteAssets(suite: ProtocolSuite): { address: Address; symbol: string; decimals: number }[] {
   const seen = new Set<string>();
   const list: { address: Address; symbol: string; decimals: number }[] = [];
   for (const q of QUOTE_ASSETS) {
-    if (q.kind === "okb") continue;
+    if (q.kind === "okb" || (q.kind === "coin" && !takesPairCoins(suite))) continue;
     const key = q.address.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1185,7 +1185,7 @@ export async function readCreatorQuoteFees(
   if (existing) return existing;
 
   const job = (async (): Promise<CreatorQuoteFeesResult> => {
-    const quotes = ALL_SUITES.flatMap((suite) => nonOkbQuoteAssets().map((quote) => ({ suite, ...quote })));
+    const quotes = ALL_SUITES.flatMap((suite) => nonOkbQuoteAssets(suite).map((quote) => ({ suite, ...quote })));
     if (quotes.length === 0) return { rows: [], failed: false };
     const client = getPublicClient(chainKey);
     try {

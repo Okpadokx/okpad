@@ -9,6 +9,7 @@ import {
   APP_X_HANDLE,
   APP_X_URL,
   BPS_DENOMINATOR,
+  BUILD_PAGE_ENABLED,
   BUYBACK_BPS,
   CREATOR_BPS,
   FEE_ROUTER_ADDRESS,
@@ -27,8 +28,9 @@ import {
   mainTokenUnset,
 } from "@/lib/config";
 import { CHAINS } from "@/lib/chains";
-import { QUOTE_ASSETS } from "@/lib/quotes";
-import { CURRENT_SUITE, V1_5_SUITE } from "@/lib/suites";
+import { PAIR_COINS } from "@/lib/pairCoins";
+import { FIXED_QUOTE_ASSETS } from "@/lib/quotes";
+import { CURRENT_SUITE, takesPairCoins, V1_5_SUITE } from "@/lib/suites";
 import {
   AddressTile,
   CodeBlock,
@@ -41,6 +43,9 @@ import {
   type VerifiedContract,
 } from "./DocsComponents";
 
+/** Off until the first OKPad coin is listed as a pair. */
+const showPairCoins = PAIR_COINS.length > 0 && takesPairCoins(CURRENT_SUITE);
+
 const TOC_ITEMS: TocItem[] = [
   { id: "real-site", label: "Check you're on the real site", group: "guide" },
   { id: "quick-start", label: "Launch a token", group: "guide" },
@@ -50,6 +55,7 @@ const TOC_ITEMS: TocItem[] = [
   { id: "holder-dividends", label: "Paying holders", group: "guide" },
   { id: "locked-liquidity", label: "What LP locked means", group: "guide" },
   { id: "how-trading-works", label: "Buying and selling", group: "guide" },
+  ...(showPairCoins ? [{ id: "pair-coins", label: "Pairing with an OKPad coin", group: "guide" } as const] : []),
   { id: "security-verification", label: "Risks", group: "guide" },
   { id: "fee-structure", label: "Where fees go", group: "reference" },
   { id: "versions", label: "Contract versions", group: "reference" },
@@ -159,7 +165,7 @@ const STEPS: { title: string; body: ReactNode }[] = [
   { title: "Describe the token", body: "Add a name, a ticker and artwork. A description and links are optional." },
   {
     title: "Pick the pair and starting price",
-    body: `The pair is the coin people buy your token with: OKB, a stablecoin, a major coin or a wrapped stock, ${QUOTE_ASSETS.length} in all. You also pick the market cap it starts at. You can buy some yourself inside the launch, before anyone else.`,
+    body: `The pair is the coin people buy your token with: OKB, a stablecoin, a major coin or a wrapped stock, ${FIXED_QUOTE_ASSETS.length} in all. You also pick the market cap it starts at. You can buy some yourself inside the launch, before anyone else.`,
   },
   { title: "Choose who earns the fees", body: "Your wallet, another wallet, or everyone who holds the token. You can also add a tax. Both are fixed forever." },
   { title: "Check and confirm", body: "Your wallet shows one transaction for the launch. If your first buy uses a coin other than OKB, you approve that coin first. Trading opens as soon as the launch confirms." },
@@ -344,6 +350,32 @@ export default function DocsPage() {
               />
             </SectionCard>
 
+            {showPairCoins ? (
+              <SectionCard id="pair-coins" title="Pairing with another OKPad coin">
+                <P>
+                  Besides OKB, stablecoins and stocks, a new coin can be paired with another OKPad coin. People then buy it with that coin, and its
+                  creator fees are paid in that coin. Offered so far: {PAIR_COINS.map((coin) => coin.symbol).join(", ")}. The launch form shows
+                  the ones you can pick now. OKPad checks each one by hand first, and can stop offering it for new launches at any time.
+                </P>
+                <P>
+                  <strong className="font-semibold text-ink">A coin like this is priced in the other coin.</strong> If the other coin falls, this
+                  coin&apos;s dollar value falls too, even when nobody sells it.
+                </P>
+                <List
+                  items={[
+                    "You can still buy and sell with OKB. The trade then goes through two pools or more, and each launch pool takes its 1% fee. The price impact you see counts all of them.",
+                    "Dollar amounts are estimates. They use the lower of the other coin's price now and its average over the last minutes, and disappear when its pool is too small to trust.",
+                    "Your first buy inside the launch is paid in the other coin, so you need some in your wallet first.",
+                    "If OKPad stops offering a pair, coins that already use it keep trading, and their fees can still be collected and claimed.",
+                    "Being offered as a pair is not a recommendation. OKPad does not vouch for any coin's price.",
+                  ]}
+                />
+                <P>
+                  How a coin is checked is written down in <Out href={REPO_DOCS + "pair-coins.md"}>Pair coins</Out>.
+                </P>
+              </SectionCard>
+            ) : null}
+
             <SectionCard id="security-verification" title="Risks">
               <P>
                 <strong className="font-semibold text-ink">There is no independent third-party audit yet.</strong> The contracts were tested and reviewed
@@ -438,9 +470,9 @@ export default function DocsPage() {
                 </div>
               </details>
               <details className="!mt-0 border-b border-white/[0.06]">
-                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink">All {QUOTE_ASSETS.length} coins you can pair with</summary>
+                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink">All {FIXED_QUOTE_ASSETS.length} coins you can pair with</summary>
                 <div className="border-t border-white/[0.06]">
-                  {QUOTE_ASSETS.map((asset) => (
+                  {FIXED_QUOTE_ASSETS.map((asset) => (
                     <AddressTile key={asset.id} label={asset.symbol} value={asset.address} href={address(asset.address)} />
                   ))}
                 </div>
@@ -458,6 +490,12 @@ export default function DocsPage() {
               <P>
                 Full guides: <Out href={REPO_DOCS + "integrate.md"}>Integrate</Out>, <Out href={REPO_DOCS + "contracts.md"}>Contracts</Out> and{" "}
                 <Out href={REPO_DOCS + "dividends.md"}>Holder dividends</Out>.
+                {BUILD_PAGE_ENABLED ? (
+                  <>
+                    {" "}
+                    For example coins and project ideas, see <Link className={linkClass} href="/build">Build</Link>.
+                  </>
+                ) : null}
               </P>
             </SectionCard>
           </article>

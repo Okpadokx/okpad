@@ -84,7 +84,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     name: "okpad_list_quotes",
     description:
-      "List the 29 verified X Layer Mainnet (196) quote pairs supported by OKPad, optionally filtered by category: native, stable, bluechip, or xstock.",
+      "List the 29 verified X Layer Mainnet (196) quote pairs supported by OKPad, optionally filtered by category: native, stable, bluechip, or xstock." + (QUOTE_CATEGORIES.includes("okpad") ? " Category okpad lists other OKPad coins a new coin can be paired with; a coin paired with one is priced in it and falls with it." : ""),
     inputSchema: {
       type: "object",
       properties: {

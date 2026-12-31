@@ -22,6 +22,7 @@ import { BurnView } from "@/components/burn/BurnView";
 import { EarnView } from "@/components/earn/EarnView";
 import { LaunchWizard } from "@/components/launch/LaunchWizard";
 import { useLaunchForm } from "@/components/launch/useLaunchForm";
+import { usePairCoins } from "@/components/launch/usePairCoins";
 import { CommandJump } from "@/components/CommandJump";
 import {
   CLEAR_TOKEN_SEARCH_EVENT,
@@ -64,6 +65,8 @@ import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains
 import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
 import { quoteByAddress, quoteKind } from "@/lib/quotes";
+import { launchMinTokens } from "@/lib/launchMath";
+import { pairCoinUnavailable, readUsablePairCoins } from "@/lib/pairCoinStatus";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices } from "@/lib/prices";
 import { encodeMetadata, parseMetadata, sanitizeLaunchText } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
@@ -560,6 +563,7 @@ function LaunchView({
   const [launchSalt, setLaunchSalt] = useState<`0x${string}` | "">("");
   const [usdPrices, setUsdPrices] = useState<Record<string, number>>(() => mergeUsdPrices(fallbackUsdPrices(), snapshotUsdPrices));
   const session = useWalletSession();
+  const pairCoins = usePairCoins(chainKey);
   const [launching, setLaunching] = useState(false);
   /** A launch that was broadcast but not confirmed yet. While set, Launch only re-checks it and never sends another. */
   const [pendingLaunch, setPendingLaunchState] = useState<PendingLaunch | null>(null);
@@ -687,6 +691,9 @@ function LaunchView({
         }
         throw err;
       }
+      if (quoteAsset.kind === "coin" && !(await withTimeout(readUsablePairCoins(chainKey), READ_TIMEOUT_MS)).has(quoteAsset.id)) {
+        throw new Error(pairCoinUnavailable(quoteAsset.symbol));
+      }
       const cleanName = sanitizeLaunchText(name, 32);
       const cleanSymbol = sanitizeLaunchText(symbol, 12);
       let salt = (launchSalt ||
@@ -714,6 +721,7 @@ function LaunchView({
         buyAmount,
         feeRecipient: recipient as Address,
         extraTaxBps: taxBps,
+        preset,
       };
       const asking = (message: string) => (detail: string) => setNote({ tone: "info", message, detail });
       const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);
@@ -793,7 +801,7 @@ function LaunchView({
         recipient,
         preset,
         salt,
-        buyAmount > 0n ? 1n : 0n,
+        quoteAsset.kind === "coin" ? launchMinTokens(buyAmount, quoteAsset.presets[preset]?.amount ?? 0n) : buyAmount > 0n ? 1n : 0n,
         quoteAsset.address,
         taxBps,
         quoteAsset.kind === "okb" ? 0n : buyAmount,
@@ -884,6 +892,7 @@ function LaunchView({
       account={account}
       okbBalance={session.balance}
       usdPrices={usdPrices}
+      pairCoins={pairCoins}
       deployed={deployed}
       launching={launching}
       pendingHash={pendingLaunch?.hash ?? null}
