@@ -72,8 +72,7 @@ export function BurnView({
             {burns.map((b) => (
               <li key={b.txHash} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                 <span className="text-mute">
-                  <span className="tabular font-semibold text-ink">{formatTokens(b.tokensBurned, 0)}</span>{" "}<Tx text="tokens burned for" />{" "}
-                  <span className="tabular text-ink">{formatOkb(b.okbSpent)} OKB</span>
+                  <T k="burn_BurnView.tokensBurnedForOkb" vars={{ v0: formatTokens(b.tokensBurned, 0), v1: formatOkb(b.okbSpent) }} parts={{ t0: <span className="tabular font-semibold text-ink" />, t1: <span className="tabular text-ink" /> }} />
                 </span>
                 <a className="tabular text-[13px] text-mute hover:text-ink hover:underline" href={`${CHAINS[chainKey].explorer}/tx/${b.txHash}`} target="_blank" rel="noopener noreferrer">
                   {shortAddr(b.txHash)}

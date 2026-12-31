@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/LocaleLink";
+import { T } from "@/components/T";
 import { Tx } from "@/components/Tx";
 import { localizedPath, serverText } from "@/lib/i18n/server";
 import { notFound } from "next/navigation";
@@ -42,7 +43,7 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
 
 export default async function BuildPage() {
   if (!BUILD_PAGE_ENABLED) notFound();
-  const { tx } = await serverText();
+  const { t, tx } = await serverText();
   const examples = availableExamples();
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
@@ -96,10 +97,7 @@ export default async function BuildPage() {
               <dt className="font-semibold text-ink">{tx("Other pairs")}</dt>
               <dd className="mt-1 text-mute">
                 {tx(`There are ${QUOTE_ASSETS.length} coins to pair with, including other stablecoins and wrapped stocks.`)}{" "}
-                <Link href="/docs" className={textLink}>
-                  {tx("how it works")}
-                </Link>{" "}
-                {tx("before you pick.")}
+                <T k="buildCurrent.beforeYouPick" parts={{ t0: <Link href="/docs" className={textLink} /> }} />
               </dd>
             </div>
           </dl>
@@ -129,7 +127,7 @@ export default async function BuildPage() {
                   <h3 className="font-display text-lg font-bold tracking-tight text-ink sm:text-xl">{tx(tool.name)}</h3>
                   <p className="mt-2 max-w-md text-[15px] leading-relaxed text-mute">{tx(tool.what)}</p>
                   <p className="mt-3 text-sm">
-                    <Out href={docsUrl(tool.docs)}>{tx(tool.id === "tokenlists" ? "The list on GitHub" : `${tool.name} on GitHub`)}</Out>
+                    <Out href={docsUrl(tool.docs)}>{tool.id === "tokenlists" ? t("buildCurrent.line76") : t("buildCurrent.line28", { v0: tx(tool.name) })}</Out>
                   </p>
                 </div>
                 <CodeBlock {...tool.sample} />

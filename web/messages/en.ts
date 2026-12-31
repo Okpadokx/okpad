@@ -1826,6 +1826,7 @@ export const en = {
     line10: "Other pairs",
     line11: "how it works",
     line12: "before you pick.",
+    beforeYouPick: "Read <t0>how it works</t0> before you pick.",
     line13: "Everything here is in",
     line14: "one public repository",
     line15: "The packages are not on npm, so you build them from the source. You need Node.js 20 or newer.",
