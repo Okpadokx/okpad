@@ -64,7 +64,7 @@ interface ICoinBurner {
     error NothingBought();
 
     /// @notice Fees bought and burned the coin.
-    event Burned(address indexed coin, address indexed caller, uint256 spent, uint256 burned);
+    event Burned(address indexed coin, uint256 spent, uint256 burned);
 
     /// @notice Binds a new clone to its coin.
     function initialize(address coin) external;

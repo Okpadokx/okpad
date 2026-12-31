@@ -101,6 +101,24 @@ contract CoinBurnerTest is RealV3Base {
         assertGe(b.totalSpent(), credit);
     }
 
+    function test_FactoryBurnCreatesOnceThenBurns() public {
+        address tk = _launchBurn(address(usd), true, 0);
+        _trade(tk, address(usd), 500e6);
+        assertEq(burners.burnerOf(tk), address(0));
+        (uint256 spent, uint256 burned) = burners.burn(tk);
+        address b = burners.burnerFor(tk);
+        assertEq(burners.burnerOf(tk), b);
+        assertEq(IERC20(tk).balanceOf(DEAD), burned);
+        assertEq(CoinBurner(payable(b)).totalSpent(), spent);
+        vm.expectRevert(ICoinBurner.TooSoon.selector);
+        burners.burn(tk);
+        _trade(tk, address(usd), 500e6);
+        burners.burn(tk);
+        address plain = _launch(address(wokb), false, true, 0);
+        vm.expectRevert(CoinBurnerFactory.NotABurnerCoin.selector);
+        burners.burn(plain);
+    }
+
     function test_CooldownAndNothingToBurn() public {
         address tk = _launchBurn(address(wokb), false, 0);
         CoinBurner b = CoinBurner(payable(burners.create(tk)));
@@ -256,7 +274,7 @@ contract CoinBurnerTest is RealV3Base {
         assertEq(address(b), to);
         assertEq(b.coin(), tk);
         _trade(tk, address(wokb), 5 ether);
-        (, uint256 burned) = b.burn();
+        (, uint256 burned) = burners.burn(tk);
         assertGt(burned, 0);
     }
 

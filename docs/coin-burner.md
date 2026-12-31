@@ -8,8 +8,8 @@ Status: the contracts are written and tested, but not deployed. There has been n
 
 1. `CoinBurnerFactory.burnerFor(coin)` gives every coin an address of its own, known before the coin exists. The launch names it as fee recipient. The live launch contracts need no change.
 2. Fees build up for that address in `FeeRouter`, like for any creator.
-3. Anyone calls `create(coin)` once. Fees from before that wait in `FeeRouter` and are not lost.
-4. Anyone calls `burn()` on the burner. It collects the coin's pool fees, claims the creator share, buys the coin and burns everything it bought, in one transaction. The caller gets no reward.
+3. Anyone calls `burn(coin)` on the factory. The first call also creates the burner. Fees from before that wait in `FeeRouter` and are not lost.
+4. The burner collects the coin's pool fees, claims the creator share, buys the coin and burns everything it bought, in one transaction. The caller gets no reward.
 
 This is separate from the buyback of the OKPad token, which every coin's fees support in the same way whatever its creator chooses. See [Fees and Buybacks](fees-and-buybacks.md).
 

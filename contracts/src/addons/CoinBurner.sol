@@ -146,7 +146,7 @@ contract CoinBurner is ReentrancyGuardTransient, ICoinBurner {
         totalSpent += spent;
         totalBurned += burned;
         IERC20(coin_).safeTransfer(BURN_ADDRESS, burned);
-        emit Burned(coin_, msg.sender, spent, burned);
+        emit Burned(coin_, spent, burned);
     }
 
     /// @notice Pair coins ready for the next burn: fees already credited by FeeRouter plus what this contract holds.

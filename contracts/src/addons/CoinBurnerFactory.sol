@@ -16,6 +16,9 @@ contract CoinBurnerFactory {
     /// @notice CoinBurner that every burner is cloned from.
     /// @dev Anyone can call. Never reverts.
     address public immutable implementation;
+    /// @notice Burner created for a coin, or zero.
+    /// @dev Anyone can call. Never reverts.
+    mapping(address coin => address burner) public burnerOf;
 
     error NotABurnerCoin();
     error StillPossible();
@@ -45,9 +48,20 @@ contract CoinBurnerFactory {
     /// @notice Creates the burner of a coin that names it as fee recipient.
     /// @dev Anyone can call, once per coin.
     /// @dev Reverts with `NotABurnerCoin` if the coin does not name its burner, and if the burner already exists.
-    function create(address coin) external returns (address burner) {
+    function create(address coin) public returns (address burner) {
         if (!usesBurner(coin)) revert NotABurnerCoin();
         burner = _create(coin, coin);
+    }
+
+    /// @notice Burns with everything `coin` has earned, and creates its burner first if there is none.
+    /// @dev Anyone can call; the caller receives nothing.
+    /// @return spent Pair coins spent.
+    /// @return burned Coins sent to the burn address.
+    /// @dev Reverts like `create` for a coin that does not use its burner, and like CoinBurner's `burn`.
+    function burn(address coin) external returns (uint256 spent, uint256 burned) {
+        address burner = burnerOf[coin];
+        if (burner == address(0)) burner = create(coin);
+        return CoinBurner(payable(burner)).burn();
     }
 
     /// @notice Creates the burner of a coin whose address turned out different from the one its launch was prepared
@@ -75,6 +89,7 @@ contract CoinBurnerFactory {
 
     function _create(address key, address coin) internal returns (address burner) {
         burner = Clones.cloneDeterministic(implementation, _salt(key));
+        burnerOf[coin] = burner;
         CoinBurner(payable(burner)).initialize(coin);
         emit BurnerCreated(coin, burner);
     }
