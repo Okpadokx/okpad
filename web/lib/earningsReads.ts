@@ -79,9 +79,21 @@ export type DividendRow = {
   balance: bigint;
 };
 
+export type DividendPoolSummary = {
+  token: TokenRow;
+  pool: Address;
+  symbol: string;
+  decimals: number;
+  /** Amount actually paid to holders, or null if the read failed. */
+  paid: bigint | null;
+  /** Wallet claimable amount, or null if the read failed. */
+  claimable: bigint | null;
+};
+
 export type DividendRead = {
   /** Tokens whose fees go to holders and that this wallet holds or can still claim from. */
   rows: DividendRow[];
+  pools?: DividendPoolSummary[];
   /** Lower-case addresses of every token that pays its holders. */
   paying: Set<string>;
   failed: boolean;
@@ -101,41 +113,42 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
   const found = await readAll(chainKey, [
     ...tokens.map((t, i) => ({ target: factories[i], abi: holderDividendFactoryAbi as Abi, functionName: "poolOf", args: [t.address] })),
   ]);
+  let failed = found.some((value) => typeof value !== "string");
   const pools = tokens.flatMap((token, i) => {
     const pool = dividendPoolFor(token, found[i] as string | null);
     return pool ? [{ token, pool }] : [];
   });
-  const FIELDS = 3;
+  const totalClaimedAbi = [{ type: "function", name: "totalClaimed", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }] as const;
+  const FIELDS = 4;
   const values = await readAll(
     chainKey,
     pools.flatMap(({ token, pool }): Call[] => [
       { target: pool, abi: holderDividendPoolAbi as Abi, functionName: "pendingRewards", args: [account] },
       { target: pool, abi: holderDividendPoolAbi as Abi, functionName: "rewardAsset" },
       { target: token.address, abi: erc20Abi as Abi, functionName: "balanceOf", args: [account] },
+      { target: pool, abi: totalClaimedAbi, functionName: "totalClaimed" },
     ]),
   );
-  let failed = false;
   const rows: DividendRow[] = [];
+  const summaries: DividendPoolSummary[] = [];
   pools.forEach(({ token, pool }, i) => {
-    const [amount, asset, balance] = values.slice(i * FIELDS, i * FIELDS + FIELDS);
-    if (typeof amount !== "bigint" || typeof asset !== "string" || typeof balance !== "bigint") {
+    const [amount, asset, balance, paid] = values.slice(i * FIELDS, i * FIELDS + FIELDS);
+    if (typeof asset !== "string") {
       failed = true;
       return;
     }
-    if (amount === 0n && balance === 0n) return;
     const native = asset.toLowerCase() === ZERO_ADDRESS;
     const quote = native ? undefined : (quoteByAddress(asset) ?? quoteByAddress(token.quote));
-    rows.push({
-      token,
-      pool,
-      symbol: native ? "OKB" : (quote?.symbol ?? token.quoteSymbol),
-      decimals: native ? 18 : (quote?.decimals ?? token.quoteDecimals),
-      amount,
-      balance,
-    });
+    const meta = { symbol: native ? "OKB" : (quote?.symbol ?? token.quoteSymbol), decimals: native ? 18 : (quote?.decimals ?? token.quoteDecimals) };
+    summaries.push({ token, pool, ...meta, paid: typeof paid === "bigint" ? paid : null, claimable: typeof amount === "bigint" ? amount : null });
+    if (typeof paid !== "bigint" || typeof amount !== "bigint" || typeof balance !== "bigint") {
+      failed = true;
+      return;
+    }
+    if (amount > 0n || balance > 0n) rows.push({ token, pool, ...meta, amount, balance });
   });
   rows.sort((a, b) => Number(b.amount > 0n) - Number(a.amount > 0n));
-  return { rows, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
+  return { rows, pools: summaries, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
 }
 
 /** Sends a holder's own dividends to their wallet. Same checks as Claim now on the token page. */
