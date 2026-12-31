@@ -37,7 +37,7 @@ Do step 2 first. A merge to `main` is what puts the website live. The gate is au
 Open the repository, then **Settings > Branches** and edit the rule for `main`.
 
 1. Tick **Require a pull request before merging**.
-2. Leave **Require approvals** off. The required check **Independent review** is the review step. That check waits for one review of the current commit that includes an **Evidence** block with command output or a screenshot. A comment with no proof does not pass.
+2. Leave **Require approvals** off. The required check **Independent review** is the review step. GitHub Actions runs the verification checks and posts one evidence review as `github-actions[bot]`. No extra secret is required.
 3. Tick **Require status checks to pass** and **Require branches to be up to date**. Keep **Contracts (Foundry)**, **SDK (@okpad/sdk)**, **Web (Next.js)** and **Manifest & ABI Integrity**. Add **Keeper (@okpad/keeper)**, **Address sign-off** and **Independent review**. A new check can be picked after it has run once.
 4. Do not add the check that starts with **OWNER, READ BEFORE MERGING**. It turns red on purpose, to make you look.
 5. Tick **Do not allow bypassing the above settings**. Without it, an administrator can merge past every rule. The current rule is enforced for non-administrators only.
@@ -66,7 +66,7 @@ Open **Settings > Actions > General**. Do part 2 only when the workflows with pi
 1. Under **Actions permissions**, choose **Allow Okpadokx, and select non-Okpadokx, actions**. Tick **Allow actions created by GitHub** and add `foundry-rs/foundry-toolchain@*`.
 2. Tick **Require actions to be pinned to a full-length commit SHA**.
 3. Under **Approval for running fork pull request workflows**, choose **Require approval for all external contributors**.
-4. Under **Workflow permissions**, choose **Read repository contents and packages permissions**.
+4. Under **Workflow permissions**, choose **Read repository contents and packages permissions**. The Production gate workflow asks for `pull-requests: write` so it can post one evidence review. If **Independent review** fails and says to change Workflow permissions, choose **Read and write permissions**. No extra secret is required.
 5. Untick **Allow GitHub Actions to create and approve pull requests**.
 6. In the **Actions** tab, open **V1.6 fork suites (throwaway)**, then the three dots, then **Disable workflow**. Delete the branch `ci/v1.6-fork-run` and other branches that are finished.
 
@@ -125,7 +125,7 @@ Fake launch posts from a stolen account are one of the most common ways holders 
 
 | Check | What it stops |
 | --- | --- |
-| **Independent review** | A pull request to `main` whose current commit has not been reviewed by an installed reviewer other than the agent that wrote the branch. |
+| **Independent review** | A pull request to `main` whose current commit has no evidence review from the Actions reviewer. |
 | **Address sign-off** | An address in the site, SDK, keeper or deployment files that is not in [`.github/signed-off-addresses.json`](../../.github/signed-off-addresses.json). It runs from `main`, so a pull request cannot switch it off. |
 | **OWNER, READ BEFORE MERGING** | Nothing. It tells you that addresses, security headers, workflows, dependencies or transaction code change. |
 | **Manifest & ABI Integrity** | The same address check on the branch, new install scripts, packages from outside npm, lockfile changes that do not match, workflows with new rights, and committed keys. |

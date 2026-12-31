@@ -180,6 +180,13 @@ test("workflow guard", () => {
   for (const [text, expected] of cases) assert.match(checkWorkflow(f, text).join("\n"), expected);
 });
 
+test("workflow guard: only the production gate may write pull request reviews", () => {
+  const sha = "a".repeat(40);
+  const text = `permissions:\n  contents: read\n  pull-requests: write\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@${sha} # v4\n        with:\n          persist-credentials: false\n`;
+  assert.deepEqual(checkWorkflow(".github/workflows/production-gate.yml", text), []);
+  assert.match(checkWorkflow(".github/workflows/ci.yml", text).join("\n"), /write permission/);
+});
+
 test("workflow guard: the watcher may send alerts but never gets the wallet key, and a Dependabot action update passes", () => {
   const f = ".github/workflows/security-watch.yml";
   const step = (name) => `permissions:\n  contents: read\non:\n  push:\n    branches: [main, develop]\njobs:\n  a:\n    steps:\n      - uses: actions/cache/restore@${"b".repeat(40)} # v5.0.0\n        env:\n          X: \${{ secrets.${name} }}\n      - run: echo '{ "a": 1 }'\n`;

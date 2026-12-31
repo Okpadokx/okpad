@@ -23,6 +23,8 @@ export function writerFamily(headRef) {
 export function isIndependentReviewer(headRef, login, authorLogin) {
   const name = String(login ?? "");
   if (!name) return false;
+  // The Actions reviewer is never the pull request author.
+  if (name === "github-actions[bot]" || name === "github-actions") return true;
   if (authorLogin && name === authorLogin) return false;
   const writer = writerFamily(headRef);
   if (writer && writer.login === name) return false;

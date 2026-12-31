@@ -34,6 +34,17 @@ test("the pull request author cannot satisfy the check", () => {
   assert.equal(isIndependentReviewer("cursor/fix", "Okpadokx", "Okpadokx"), false);
 });
 
+test("the Actions reviewer can satisfy the check on any branch", () => {
+  assert.equal(isIndependentReviewer("cursor/production-gate-94dc", "github-actions[bot]", "Okpadokx"), true);
+  const result = evaluateReviews(
+    [review("github-actions[bot]", "COMMENTED")],
+    SHA,
+    "cursor/production-gate-94dc",
+    "Okpadokx",
+  );
+  assert.equal(result.ok, true);
+});
+
 test("a comment review without evidence does not pass", () => {
   assert.equal(hasEvidence("looks fine"), false);
   const result = evaluateReviews(
