@@ -23,6 +23,6 @@ Optional:
 - `LIVE_SMOKE_BUY_WEI` defaults to `100000000000000` (0.0001 OKB)
 - `LIVE_SMOKE_IMAGE`, `LIVE_SMOKE_TWITTER`, `LIVE_SMOKE_TELEGRAM`, `LIVE_SMOKE_WEBSITE` set the metadata stored at launch
 
-The script finds a salt whose predicted token address ends in `0C0C`, launches with that salt, and prints every transaction hash plus the expected and observed result. It exits non-zero if a check fails.
+The script finds a salt whose predicted token address ends in `0C0C`, launches with that salt, and prints every transaction hash plus the expected and observed result. Call results are read from `cast --json` so a launch fee, balance, or metadata string can be reused. It exits non-zero if a check fails.
 
 The private key is read from the environment and is redacted if a command error would otherwise echo it.

@@ -4,6 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 MANIFEST="$ROOT/deployments/xlayer-196-v1-6.json"
 
 RPC="${XLAYER_RPC_URL:-}"
@@ -33,6 +34,11 @@ redact() {
 
 note() { redact "$*"; }
 
+# cast call --json, then one plain value. Default cast output is not safe to reuse.
+call() {
+  cast call "$@" --rpc-url "$RPC" --json | python3 "$HERE/decode_cast.py"
+}
+
 FACTORY="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["contracts"]["DirectLaunchFactory"])' "$MANIFEST")"
 LOCKER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["contracts"]["LpLocker"])' "$MANIFEST")"
 ROUTER_FEE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["contracts"]["FeeRouter"])' "$MANIFEST")"
@@ -60,7 +66,7 @@ SALT=""
 PREDICTED=""
 for i in $(seq 0 250000); do
   candidate="$(cast keccak "live-smoke-$STAMP-$i")"
-  predicted="$(cast call "$FACTORY" "predictToken(address,string,string,bytes32)(address)" "$WALLET" "$NAME" "$SYMBOL" "$candidate" --rpc-url "$RPC")"
+  predicted="$(call "$FACTORY" "predictToken(address,string,string,bytes32)(address)" "$WALLET" "$NAME" "$SYMBOL" "$candidate")"
   if [[ "${predicted,,}" == *0c0c ]]; then
     SALT="$candidate"
     PREDICTED="$predicted"
@@ -78,7 +84,7 @@ if [[ "${PREDICTED,,}" != *0c0c ]]; then
   exit 1
 fi
 
-FEE="$(cast call "$FACTORY" "launchFeeOKB()(uint256)" --rpc-url "$RPC")"
+FEE="$(call "$FACTORY" "launchFeeOKB()(uint256)")"
 note "launch fee wei $FEE"
 
 send() {
@@ -123,10 +129,7 @@ if [[ "${TOKEN,,}" != "${PREDICTED,,}" ]]; then
 fi
 note "token match expected $PREDICTED observed $TOKEN"
 
-ONCHAIN_META="$(cast call "$TOKEN" "metadataURI()(string)" --rpc-url "$RPC")"
-# cast returns a quoted string
-ONCHAIN_META="${ONCHAIN_META#\"}"
-ONCHAIN_META="${ONCHAIN_META%\"}"
+ONCHAIN_META="$(call "$TOKEN" "metadataURI()(string)")"
 if [[ "$ONCHAIN_META" != "$META" ]]; then
   note "expected metadata $META"
   note "observed metadata $ONCHAIN_META"
@@ -134,10 +137,10 @@ if [[ "$ONCHAIN_META" != "$META" ]]; then
 fi
 note "metadata match"
 
-BEFORE_TOKENS="$(cast call "$TOKEN" "balanceOf(address)(uint256)" "$WALLET" --rpc-url "$RPC")"
+BEFORE_TOKENS="$(call "$TOKEN" "balanceOf(address)(uint256)" "$WALLET")"
 send "buy" "$SWAP" "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))" \
   "($WOKB,$TOKEN,$POOL_FEE,$WALLET,$BUY_WEI,1,0)" --value "$BUY_WEI"
-AFTER_TOKENS="$(cast call "$TOKEN" "balanceOf(address)(uint256)" "$WALLET" --rpc-url "$RPC")"
+AFTER_TOKENS="$(call "$TOKEN" "balanceOf(address)(uint256)" "$WALLET")"
 note "buy expected token balance above $BEFORE_TOKENS"
 note "buy observed token balance $AFTER_TOKENS"
 python3 -c 'import sys; before=int(sys.argv[1]); after=int(sys.argv[2]);
@@ -145,23 +148,23 @@ sys.exit(0 if after>before else 1)' "$BEFORE_TOKENS" "$AFTER_TOKENS"
 
 BOUGHT="$(python3 -c 'import sys; print(int(sys.argv[2])-int(sys.argv[1]))' "$BEFORE_TOKENS" "$AFTER_TOKENS")"
 send "approve token" "$TOKEN" "approve(address,uint256)" "$SWAP" "$BOUGHT"
-BEFORE_WOKB="$(cast call "$WOKB" "balanceOf(address)(uint256)" "$WALLET" --rpc-url "$RPC")"
+BEFORE_WOKB="$(call "$WOKB" "balanceOf(address)(uint256)" "$WALLET")"
 send "sell" "$SWAP" "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))" \
   "($TOKEN,$WOKB,$POOL_FEE,$WALLET,$BOUGHT,1,0)"
-AFTER_WOKB="$(cast call "$WOKB" "balanceOf(address)(uint256)" "$WALLET" --rpc-url "$RPC")"
+AFTER_WOKB="$(call "$WOKB" "balanceOf(address)(uint256)" "$WALLET")"
 note "sell expected WOKB balance above $BEFORE_WOKB"
 note "sell observed WOKB balance $AFTER_WOKB"
 python3 -c 'import sys; before=int(sys.argv[1]); after=int(sys.argv[2]);
 sys.exit(0 if after>before else 1)' "$BEFORE_WOKB" "$AFTER_WOKB"
 
 send "collect fees" "$LOCKER" "collectFeesForToken(address)" "$TOKEN"
-CLAIMABLE="$(cast call "$ROUTER_FEE" "creatorFees(address)(uint256)" "$WALLET" --rpc-url "$RPC")"
+CLAIMABLE="$(call "$ROUTER_FEE" "creatorFees(address)(uint256)" "$WALLET")"
 note "claim expected creator fees above 0"
 note "claim observed creator fees $CLAIMABLE"
 python3 -c 'import sys; sys.exit(0 if int(sys.argv[1])>0 else 1)' "$CLAIMABLE"
 BEFORE_OKB="$(cast balance "$WALLET" --rpc-url "$RPC")"
 send "claim" "$ROUTER_FEE" "claimCreatorFees()"
-AFTER_CLAIM="$(cast call "$ROUTER_FEE" "creatorFees(address)(uint256)" "$WALLET" --rpc-url "$RPC")"
+AFTER_CLAIM="$(call "$ROUTER_FEE" "creatorFees(address)(uint256)" "$WALLET")"
 AFTER_OKB="$(cast balance "$WALLET" --rpc-url "$RPC")"
 note "claim expected remaining creator fees 0"
 note "claim observed remaining creator fees $AFTER_CLAIM"
