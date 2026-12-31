@@ -1,0 +1,56 @@
+name: Chinese site integration check
+
+on:
+  pull_request:
+    branches: [claude/release-next]
+    paths:
+      - ".github/workflows/zh-integration-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 7b373f2c5cad5951af8ff8e13085937f8127f1d0
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check merge against pinned main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "Integration check"
+          git config user.email "integration-check@users.noreply.github.com"
+          if ! git merge --no-commit --no-ff b4f5a7d2d5e934240975e72efd1091120b1a2fbd; then
+            echo "Cleanly merged file hashes:"
+            git hash-object -- 'web/app/docs/DocsComponents.tsx'
+            git hash-object -- 'web/components/CommandJump.tsx'
+            git hash-object -- 'web/components/SiteHeader.tsx'
+            git hash-object -- 'web/components/earn/FeeTokenList.tsx'
+            git hash-object -- 'web/components/home/TokenCard.tsx'
+            git hash-object -- 'web/components/home/TokenTable.tsx'
+            git hash-object -- 'web/components/launch/LaunchWizard.tsx'
+            git hash-object -- 'web/components/launch/StepReview.tsx'
+            git hash-object -- 'web/lib/__tests__/homeAndToken.test.ts'
+            git hash-object -- 'web/lib/__tests__/helpers/reactStub.ts'
+            echo "Integration requires conflict resolution:"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Verify translated site
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts
+          node --test test/*.test.mjs lib/__tests__/*.test.ts
+          npx --no-install tsc --noEmit -p .
+          npm run build
