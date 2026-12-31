@@ -7,14 +7,17 @@ import { en } from "@/messages/en";
 import { useLocale } from "@/components/LocaleProvider";
 
 /** Bought against sold for the trades listed below it. Left out when there are none. */
-export function TradeFlowBar({ trades, updateFailed = false, onRetry }: {
+export function TradeFlowBar({ trades, updateFailed = false, onChainFallback = false, onRetry }: {
   trades: readonly FlowTrade[];
   updateFailed?: boolean;
+  onChainFallback?: boolean;
   onRetry?: () => void;
 }) {
   const { tx } = useLocale();
   const flow = summarizeFlow(trades);
-  const message = tradeFlowUpdateMessage(updateFailed, trades.length > 0);
+  const message = onChainFallback && flow
+    ? "Market service unavailable. Showing recent on-chain trades."
+    : tradeFlowUpdateMessage(updateFailed, trades.length > 0);
   const notice = message ? (
     <div className="mt-2 flex flex-wrap items-baseline gap-x-3 text-xs text-mute">
       <span role="status"><Tx text={message} /></span>
