@@ -68,8 +68,10 @@ const BYPASSES: Record<string, string> = {
 
 test("the scan catches every known way around", () => {
   for (const [name, code] of Object.entries(BYPASSES)) assert.ok(findWalletCalls(code, "components/New.tsx").problems.length > 0, name);
-  // lib/wallet.ts may connect and switch, nothing more.
+  // lib/wallet.ts may also read the pending nonce, without sending or signing.
   assert.deepEqual(findWalletCalls('provider.request({ method: "eth_chainId" });', "lib/wallet.ts").problems, []);
+  assert.deepEqual(findWalletCalls('client.request({ method: "eth_getTransactionCount", params: [account, "pending"] });', "lib/wallet.ts").problems, []);
+  assert.ok(findWalletCalls('client.request({ method: "eth_getTransactionCount" });', "lib/trade.ts").problems.length > 0);
   for (const code of ['provider.request({ method: "eth_sendTransaction" });', "provider.request({ method });", "provider.request(args);"]) {
     assert.ok(findWalletCalls(code, "lib/wallet.ts").problems.length > 0, code);
   }
