@@ -17,6 +17,7 @@ import {
   inspectAll,
   loadTargets,
   parseArgs,
+  planOwnershipTransfers,
   rpcClient,
   rpcUrlFrom,
   sameAddr,
@@ -47,18 +48,13 @@ async function main() {
 
   const targets = loadTargets();
   const before = await inspectAll(rpc, targets);
-  for (const row of before) {
-    if (sameAddr(row.owner, safe) && (!row.twoStep || sameAddr(row.pending, ZERO))) {
+  const plan = planOwnershipTransfers(before, ownerNow, safe);
+  for (const row of plan) {
+    if (row.action === "skip") {
       console.log(`SKIP  V${row.version} ${row.name} already owned by the Safe`);
       continue;
     }
-    if (!sameAddr(row.owner, ownerNow) && !(row.twoStep && sameAddr(row.pending, safe))) {
-      throw new Error(`V${row.version} ${row.name} owner is ${row.owner}, expected ${ownerNow}`);
-    }
-    if (row.twoStep && row.pending && !sameAddr(row.pending, ZERO) && !sameAddr(row.pending, safe)) {
-      throw new Error(`V${row.version} ${row.name} already has a pending owner ${row.pending}`);
-    }
-    if (sameAddr(row.owner, ownerNow) && !(row.twoStep && sameAddr(row.pending, safe))) {
+    if (row.action === "transfer") {
       await sendFrom(rpc, ownerNow, row.address, transferData(safe));
       console.log(`SENT  V${row.version} ${row.name} transferOwnership(${safe})`);
     }
