@@ -72,6 +72,7 @@ export function TokenView({
   const [holders, setHolders] = useState<{ address: string; balance: bigint }[]>([]);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [side, setSide] = useState<TradeSide>("buy");
+  const [tradeBusy, setTradeBusy] = useState(false);
   const amountRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
   const [status, setStatus] = useState("");
@@ -206,7 +207,7 @@ export function TokenView({
         const { readMarketFromChain } = await import("@/components/token/chainFallback");
         const next = await readMarketFromChain(chainKey, row);
         if (cancelled) return;
-        setHolders(next.holders);
+        if (next.holders !== null) setHolders(next.holders);
         setTape(next.tape);
         setPoints(next.points);
       } catch {
@@ -284,8 +285,13 @@ export function TokenView({
     toast(ok ? "Link copied" : "Share failed. Copy the page URL from the address bar.");
   }
 
+  function selectTradeSide(next: TradeSide) {
+    if (!tradeBusy) setSide(next);
+  }
+
   function focusSwap(next: TradeSide) {
-    setSide(next);
+    if (tradeBusy) return;
+    selectTradeSide(next);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.getElementById(TRADE_PANEL_ID)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     window.setTimeout(
@@ -348,10 +354,9 @@ export function TokenView({
             <PairCoinNote token={token} />
             {holderDividends ? (
               <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
-                Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}
-                <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline">
-                  See payouts and claim
-                </a>
+                <T k="TokenView.holdingPaysYouTheCreator" vars={{ v0: token.symbol }} parts={{
+                  t0: <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline" />,
+                }} />
               </p>
             ) : null}
             <PriceChart
@@ -369,7 +374,8 @@ export function TokenView({
                     token={token}
                     chainKey={chainKey}
                     side={side}
-                    onSide={setSide}
+                    onSide={selectTradeSide}
+                    onBusyChange={setTradeBusy}
                     amountRef={amountRef}
                     onDone={() => {
                       readMarket.current();
@@ -476,7 +482,7 @@ export function TokenView({
         )}
       </main>
       <SiteFooter padded />
-      {token ? <PhoneBar panelId={TRADE_PANEL_ID} onTrade={focusSwap} /> : null}
+      {token ? <PhoneBar panelId={TRADE_PANEL_ID} onTrade={focusSwap} tradeBusy={tradeBusy} /> : null}
     </div>
   );
 }
