@@ -29,6 +29,7 @@ All notable changes to OKPad are documented in this file.
 - **Fake OKPad coins on fallback reads:** when the home page has to read X Layer itself, impersonation tokens stay out of the list, and the first selected trade is a public token.
 - **Claim section:** the Earn section is now called Claim. `/claim` is the page, and `/earn` redirects there.
 - **Treasury fee row:** the 10% row is labeled OKPad treasury. Its received total is the pool-fee share plus launch fees, with those two parts shown under the total.
+- **Launch image upload:** with `TOKEN_IMAGE_UPLOAD` on, the launch form takes a PNG, JPG, WebP or GIF file instead of a pasted image link. The file is stored in a public Blob store under `token-images/` and the https URL is written to token metadata. Launching with no image still works. Animated GIFs count each frame once against the 40 megapixel cap.
 
 - **Docs tax range:** the site docs now say a creator can add a tax of 0% to 5%, matching the launch form and the factory cap.
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.

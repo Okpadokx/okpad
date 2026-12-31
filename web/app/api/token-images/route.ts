@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameSiteRequest, readLimitedBody } from "@/lib/requestGuard";
-import { extractClientIp, SlidingWindowIpRateLimiter } from "@/lib/rpcGuard";
-import { TOKEN_IMAGE_MAX_BYTES, parseTokenImagePath } from "@/lib/tokenImage";
+import { extractClientIp } from "@/lib/rpcGuard";
+import { SharedRateLimiter } from "@/lib/sharedRateLimit";
+import {
+  TOKEN_IMAGE_BURST_LIMIT,
+  TOKEN_IMAGE_BURST_NAME,
+  TOKEN_IMAGE_BURST_WINDOW_MS,
+  TOKEN_IMAGE_MAX_BYTES,
+  parseTokenImagePath,
+} from "@/lib/tokenImage";
 import {
   TokenImageError,
   getTokenImageStore,
@@ -15,9 +22,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 /** Short burst only. A person launching normally stays well under this. */
-const TOKEN_IMAGE_BURST_LIMIT = 20;
-const TOKEN_IMAGE_BURST_WINDOW_MS = 60_000;
-const burstLimiter = new SlidingWindowIpRateLimiter(TOKEN_IMAGE_BURST_LIMIT, TOKEN_IMAGE_BURST_WINDOW_MS, 2_000);
+const burstLimiter = new SharedRateLimiter(TOKEN_IMAGE_BURST_NAME, TOKEN_IMAGE_BURST_LIMIT, TOKEN_IMAGE_BURST_WINDOW_MS);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const TOKEN_IMAGE_SLOW_DOWN = "Slow down, try again in a few seconds.";
 
@@ -55,11 +60,8 @@ export async function POST(request: NextRequest) {
   if (tokenImageConfigError()) return unavailable();
   if (!isSameSiteRequest(request.headers)) return json({ error: "Uploads must come from this site." }, 403);
 
-  const limit = burstLimiter.allow(extractClientIp(request.headers));
-  if (!limit.allowed) {
-    return json({ error: TOKEN_IMAGE_SLOW_DOWN }, 429, {
-      "Retry-After": String(limit.retryAfterSec ?? 5),
-    });
+  if (!(await burstLimiter.allow(extractClientIp(request.headers)))) {
+    return json({ error: TOKEN_IMAGE_SLOW_DOWN }, 429, { "Retry-After": "5" });
   }
 
   const read = await readLimitedBody(request, TOKEN_IMAGE_MAX_BYTES);

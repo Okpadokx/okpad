@@ -245,7 +245,11 @@ export async function processTokenImage(bytes: Uint8Array): Promise<{ data: Buff
   }
   const expected = sniffed.split("/")[1];
   if (meta.format !== expected) throw new TokenImageError("That image couldn't be read. Try a different file.", 415);
-  const pixels = (meta.width ?? 0) * (meta.height ?? 0) * (meta.pages ?? 1);
+  // Animated GIFs opened with animated:true already stack frames into height.
+  // pageHeight is one frame, so count width * pageHeight * pages, not stacked height * pages.
+  const pages = meta.pages ?? 1;
+  const pageHeight = meta.pageHeight ?? meta.height ?? 0;
+  const pixels = (meta.width ?? 0) * pageHeight * (meta.pageHeight != null ? pages : 1);
   if (pixels > TOKEN_IMAGE_MAX_PIXELS) throw new TokenImageError("That image is too large. Use a smaller picture.", 413);
   if ((meta.pages ?? 1) > MAX_GIF_FRAMES) throw new TokenImageError("That GIF has too many frames. Use a shorter GIF.", 413);
 
