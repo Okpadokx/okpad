@@ -73,6 +73,7 @@ export function TokenShareCard({ copy, art, address }: { copy: TokenShareCopy; a
               {copy.name}
             </span>
             <span style={{ fontSize: 30, color: MUTE, marginTop: 10 }}>${copy.ticker}</span>
+            {copy.warning ? <span style={{ fontSize: 22, fontWeight: 600, color: "#FDE68A", marginTop: 14 }}>{copy.warning}</span> : null}
             {copy.note ? <span style={{ fontSize: 22, color: MUTE, marginTop: 14 }}>{copy.note}</span> : null}
           </div>
           <div style={{ display: "flex", gap: 56 }}>

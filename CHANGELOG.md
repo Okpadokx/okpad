@@ -4,7 +4,7 @@ All notable changes to OKPad are documented in this file.
 
 ## Unreleased
 
-- **Share cards:** when `SHARE_CARDS=on`, token pages get a generated card with the name, ticker, image, price and market cap, and the home, launch and docs pages get their own default cards. Off by default.
+- **Share cards:** when `SHARE_CARDS=on`, token pages get a generated card with the name, ticker, image, price and market cap, and the home, launch and docs pages get their own default cards. Off by default. A token that uses the OKPad name and is not the official token still shows “Not an official OKPad token” on that card.
 
 ## [1.8.0] - 2026-12-29
 

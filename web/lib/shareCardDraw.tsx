@@ -58,6 +58,7 @@ export async function drawTokenShareCard(token: TokenRow | null, address: string
     copy.price,
     copy.marketCap,
     copy.note,
+    copy.warning,
     image,
     token?.name ?? "",
     token?.symbol ?? "",

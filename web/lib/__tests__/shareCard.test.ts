@@ -64,6 +64,24 @@ test("a token with no trades still gets a card and says so", () => {
   assert.equal(copy.marketCap, "$48.20K");
 });
 
+test("a generated token card keeps the unofficial-token brand warning", () => {
+  const warning = { label: "Not an official OKPad token" as const };
+  const flagged = tokenShareCopy({ ...token(), name: "OkPad", symbol: "OKP", brandWarning: warning });
+  assert.equal(flagged.warning, "Not an official OKPad token");
+  const ordinary = tokenShareCopy(token());
+  assert.equal(ordinary.warning, "");
+  const missing = tokenShareCopy(null, "0x1234567890abcdef1234567890abcdef12345678");
+  assert.equal(missing.warning, "");
+  assert.match(flagged.description, /Not an official OKPad token/);
+  const view = read("lib/shareCardView.tsx");
+  assert.match(view, /copy\.warning/);
+  const draw = read("lib/shareCardDraw.tsx");
+  assert.match(draw, /copy\.warning/);
+  const route = read("app/api/og/token/[address]/route.tsx");
+  assert.match(route, /warning\.label/);
+  assert.match(route, /drawTokenShareCard/);
+});
+
 test("a missing token or missing price falls back without inventing a market", () => {
   const missing = tokenShareCopy(null, "0x1234567890abcdef1234567890abcdef12345678");
   assert.equal(missing.price, "No price yet");

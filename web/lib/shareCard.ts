@@ -26,6 +26,8 @@ export type TokenShareSource = {
   volumeOkb: bigint;
   volume24hUsd: number;
   txns24h: { buys: number; sells: number };
+  /** Set when the token uses the OKPad name or links but is not the official token. */
+  brandWarning?: { label: string } | null;
 };
 
 export type TokenShareCopy = {
@@ -34,6 +36,7 @@ export type TokenShareCopy = {
   price: string;
   marketCap: string;
   note: string;
+  warning: string;
   title: string;
   description: string;
 };
@@ -88,6 +91,7 @@ export function tokenShareCopy(token: TokenShareSource | null, address = ""): To
       price: "No price yet",
       marketCap: "No market cap yet",
       note: "",
+      warning: "",
       title: `${label} · Trade on ${APP_NAME}`,
       description: `Trade ${label} on ${APP_NAME}.`,
     };
@@ -98,14 +102,16 @@ export function tokenShareCopy(token: TokenShareSource | null, address = ""): To
   const marketCap = marketCapText(token);
   const traded = tokenHasTrades(token);
   const note = traded ? "" : "No trades yet";
+  const warning = token.brandWarning?.label?.trim() || "";
   const symbol = `$${ticker}`;
   const title = `${name} (${symbol}) · Trade on ${APP_NAME}`;
   const parts: string[] = [];
   if (price !== "No price yet") parts.push(`Price ${price}`);
   if (marketCap !== "No market cap yet") parts.push(`Market cap ${marketCap}`);
   if (!traded) parts.push("No trades yet");
+  if (warning) parts.push(warning);
   parts.push(`Trade ${symbol} on ${APP_NAME}.`);
-  return { name, ticker, price, marketCap, note, title, description: parts.join(" · ") };
+  return { name, ticker, price, marketCap, note, warning, title, description: parts.join(" · ") };
 }
 
 export function siteShareCopy(page: SiteSharePage): SiteShareCopy {
