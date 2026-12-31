@@ -58,8 +58,11 @@ export function TokenAvatar({
           <img
             src={resolved}
             alt={symbol || "Token"}
+            width={size}
+            height={size}
             className="h-full w-full object-cover"
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
           />
