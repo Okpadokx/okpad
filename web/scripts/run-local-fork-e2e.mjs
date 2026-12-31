@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mnemonicToAccount } from "viem/accounts";
-import { bytesToHex, createPublicClient, http, parseAbi } from "viem";
+import { bytesToHex, createPublicClient, http, parseAbi, zeroAddress } from "viem";
 import { assertLocalFork } from "./fork-safety.mjs";
 import { LAUNCHPAD_ADDRESS } from "../lib/config.ts";
 import { QUOTE_ASSETS } from "../lib/quotes.ts";
@@ -32,7 +32,7 @@ try {
     address: LAUNCHPAD_ADDRESS,
     abi,
     functionName: "launchQuoted",
-    args: ["Fork Test", "FORK", "", "0x0000000000000000000000000000000000000000", 0, "0x" + randomBytes(32).toString("hex"), 1n, QUOTE_ASSETS.find((asset) => asset.id === "OKB").address, 0, 0n],
+    args: ["Fork Test", "FORK", "", zeroAddress, 0, "0x" + randomBytes(32).toString("hex"), 1n, QUOTE_ASSETS.find((asset) => asset.id === "OKB").address, 0, 0n],
     value: 60_000_000_000_000_000n,
   });
   console.log("Local fork launch simulation passed.");
