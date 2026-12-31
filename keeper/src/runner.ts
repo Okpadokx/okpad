@@ -252,17 +252,23 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
 
   let pendingTxHash: string | null = null;
   if (!config.dryRun && keeper) {
-    const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]).catch(() => [0n, 0n] as const);
+    const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]);
     // The run for the other deployment may have ended a moment ago, so a transaction gets a minute to land.
     const until = Date.now() + Math.min(config.txTimeoutMs, 60_000);
-    let [mined, sent] = await counts();
-    while (sent > mined && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, Math.min(3_000, config.txTimeoutMs)));
-      [mined, sent] = await counts();
-    }
-    if (sent > mined) {
-      pendingTxHash = `nonce ${mined}`;
-      errors.push(`an earlier transaction (nonce ${mined}) is still not confirmed, so nothing can be sent. If this stays, replace it from the keeper wallet with a higher gas price`);
+    try {
+      let [mined, sent] = await counts();
+      while (sent > mined && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, Math.min(3_000, config.txTimeoutMs)));
+        [mined, sent] = await counts();
+      }
+      if (sent > mined) {
+        pendingTxHash = `nonce ${mined}`;
+        errors.push(`an earlier transaction (nonce ${mined}) is still not confirmed, so nothing can be sent. If this stays, replace it from the keeper wallet with a higher gas price`);
+      }
+    } catch (error) {
+      // A failed nonce read must not look like a clear mempool: that would queue a second tx behind a stuck one.
+      pendingTxHash = "nonce unknown";
+      errors.push(`could not read keeper nonce: ${errMsg(error)}`);
     }
   }
   let anyFeeCollectionConfirmed = false;
