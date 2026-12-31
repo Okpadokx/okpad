@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { AddressLink } from "@/components/AddressLink";
 import { ghostButton, pageTitle, sectionTitle } from "@/components/earn/styles";
+import { BURN_MAP_ENABLED } from "@/lib/burnMapConfig";
 import { explorerAddressUrl, CHAINS, type ChainKey } from "@/lib/chains";
 import { BUYBACK_BPS, CREATOR_BPS, FEE_ROUTER_ADDRESS, POOL_FEE, TREASURY_BPS } from "@/lib/config";
 import { buybackStage } from "@/lib/earnings";
@@ -102,6 +104,15 @@ export function BurnView({
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {BURN_MAP_ENABLED ? (
+        <p className="text-[15px] text-mute">
+          Every coin can be burned too.{" "}
+          <Link href="/map" className="text-ink underline underline-offset-4">
+            See the Burn Map
+          </Link>
+        </p>
       ) : null}
 
       <div>
