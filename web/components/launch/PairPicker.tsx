@@ -5,6 +5,7 @@ import { useLocale } from "@/components/LocaleProvider";
 
 import { useState } from "react";
 import { formatUsdPrice } from "@/lib/format";
+import { APP_GITHUB_URL } from "@/lib/config";
 import { pairAddressSearchStatus, pairCode, pairGroups, pairName } from "@/lib/pairs";
 import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
@@ -100,6 +101,12 @@ export function PairPicker({
       >
         {tx(open ? "Show fewer pairs" : "Search all " + (FIXED_QUOTE_ASSETS.length + pairCoins.size) + (pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks"))}
       </button>
+      <p className="mt-3 text-sm leading-relaxed text-mute">
+        {tx("Only listed pairs that pass the available checks can be selected. No token is guaranteed safe.")}{" "}
+        <a className={linkButton} href={APP_GITHUB_URL + "/blob/main/docs/pair-coins.md"} target="_blank" rel="noopener noreferrer">
+          {tx("Pair-coin eligibility rules")}
+        </a>
+      </p>
     </ChoiceGroup>
   );
 }
