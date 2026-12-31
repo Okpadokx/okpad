@@ -87,6 +87,10 @@ test("existing tokens keep their images, including https and ipfs", () => {
   assert.equal(resolveImageUrl(meta.image), "https://ipfs.io/ipfs/bafybeigdyrzt");
   assert.equal(resolveImageUrl("https://example.com/old.png"), "https://example.com/old.png");
   assert.equal(resolveImageUrl("https://okpad.family/i/abc123def456"), "/i/abc123def456");
+  assert.equal(
+    resolveImageUrl("https://okpad.family/token-images/" + "ab".repeat(32) + ".png"),
+    "/token-images/" + "ab".repeat(32) + ".png",
+  );
   assert.equal(meta.twitter, "https://twitter.com/old");
 });
 

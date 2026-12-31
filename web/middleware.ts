@@ -21,7 +21,7 @@ export const config = {
   matcher: [
     {
       // Pages only. next.config.ts covers the API, images and built files, which never hold a page.
-      source: "/((?!api/|_next/static|_next/image|i/|(?:site-version|favicon\\.ico|icon\\.svg|apple-icon\\.png|og\\.jpg|okpad-logo\\.svg|robots\\.txt|llms\\.txt|sitemap\\.xml)$).*)",
+      source: "/((?!api/|_next/static|_next/image|i/|token-images/|(?:site-version|favicon\\.ico|icon\\.svg|apple-icon\\.png|og\\.jpg|okpad-logo\\.svg|robots\\.txt|llms\\.txt|sitemap\\.xml)$).*)",
       // Only Next's own background fetches send this header, and those are never shown as a page.
       missing: [{ type: "header", key: "next-router-prefetch" }],
     },

@@ -36,6 +36,7 @@ const nextConfig: NextConfig = {
       })),
       // Uploaded pictures: opened on their own, they may not run or load anything.
       { source: "/i/:path*", headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; sandbox" }] },
+      { source: "/token-images/:path*", headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; sandbox" }] },
       {
         source: "/(okpad-logo\.svg|og\.jpg|favicon\.ico)",
         headers: [{ key: "Cache-Control", value: STATIC_ASSET_CACHE }],

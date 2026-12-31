@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import test from "node:test";
-import { render } from "./helpers/reactStub.ts";
+import { elements, render, text } from "./helpers/reactStub.ts";
 
 register("../../scripts/react-test-loader.mjs", import.meta.url);
 const { useConnectFirst, CONNECT_FIRST, CONNECTED_NOW } = (await import("../../components/launch/useConnectFirst.ts" as string)) as typeof import("../../components/launch/useConnectFirst.ts");
@@ -33,13 +33,74 @@ test("the launch form checks the fields first, then asks for a wallet before any
   assert.ok(fields! > 0 && ask! > fields! && lock! > ask! && send! > lock!, [fields, ask, lock, send].join());
 });
 
-test("with no wallet connected, launch asks to connect before the empty form", () => {
-  const wizard = readFileSync(new URL("../../components/launch/LaunchWizard.tsx", import.meta.url), "utf8");
-  const gate = wizard.indexOf("if (!account)");
-  const form = wizard.indexOf("launch-step-");
-  const connect = wizard.indexOf('data-testid="launch-connect-button"');
-  assert.ok(gate > 0 && connect > gate && form > connect, "the connect ask must come before the form");
-  assert.match(wizard, /Connect a wallet to launch your token/);
-  const app = readFileSync(new URL("../../components/LaunchApp.tsx", import.meta.url), "utf8");
-  assert.match(app, /onConnect=\{session\.openLogin\}/);
+const { LaunchWizard } = (await import("../../components/launch/LaunchWizard.tsx" as string)) as {
+  LaunchWizard: (props: object) => unknown;
+};
+const { EMPTY_LAUNCH_FORM } = await import("../launchForm.ts");
+
+const ACCOUNT = "0x1111111111111111111111111111111111111111" as const;
+
+function launchState() {
+  return {
+    form: EMPTY_LAUNCH_FORM,
+    step: "token" as const,
+    errors: {},
+    note: null,
+    restored: false,
+    setup: null,
+    launched: null,
+    imageUploading: false,
+    setImageUploading() {},
+    update() {},
+    check() {},
+    setNote() {},
+    showErrors() {},
+    goTo() {},
+    next() {},
+    back() {},
+    reset() {},
+    finish() {},
+  };
+}
+
+function wizardProps(account: `0x${string}` | null, onConnect: () => void) {
+  return {
+    launch: launchState(),
+    chainKey: "mainnet" as const,
+    account,
+    okbBalance: 0n,
+    usdPrices: {},
+    pairCoins: null,
+    deployed: true,
+    launching: false,
+    pendingHash: null,
+    customSalt: "" as const,
+    onCustomSalt() {},
+    onSubmit() {},
+    onConnect,
+  };
+}
+
+const byTestId = (tree: unknown, id: string) => elements(tree).filter((node) => node.props["data-testid"] === id);
+
+test("with no wallet the connect screen shows and the form is hidden, and connecting shows the form", (t) => {
+  let opened = 0;
+  const view = render(LaunchWizard, wizardProps(null, () => void (opened += 1)));
+  t.after(view.unmount);
+
+  assert.equal(byTestId(view.tree, "launch-connect").length, 1, "the connect screen is shown");
+  assert.equal(byTestId(view.tree, "launch-connect-button").length, 1);
+  assert.match(text(view.tree), /Connect a wallet to launch your token/);
+  assert.equal(byTestId(view.tree, "launch-step-token").length, 0, "the form stays hidden");
+  assert.equal(elements(view.tree).some((node) => node.props.id === "launch-name"), false);
+  assert.equal(byTestId(view.tree, "launch-next").length, 0);
+
+  (byTestId(view.tree, "launch-connect-button")[0]!.props.onClick as () => void)();
+  assert.equal(opened, 1, "Connect wallet opens login");
+
+  view.update(wizardProps(ACCOUNT, () => void (opened += 1)));
+  assert.equal(byTestId(view.tree, "launch-connect").length, 0, "the connect screen goes away");
+  assert.equal(byTestId(view.tree, "launch-step-token").length, 1, "the form is shown");
+  assert.equal(byTestId(view.tree, "launch-next").length, 1);
+  assert.match(text(view.tree), /Launch a token/);
 });

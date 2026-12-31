@@ -99,14 +99,19 @@ test("launching with no image still works", () => {
 test("the file picker stays off unless TOKEN_IMAGE_UPLOAD is on, and never uses BLOB_READ_WRITE_TOKEN", () => {
   const uploadBefore = process.env.TOKEN_IMAGE_UPLOAD;
   const tokenBefore = process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
+  const localBefore = process.env.TOKEN_IMAGE_LOCAL_DIR;
   const blobBefore = process.env.BLOB_READ_WRITE_TOKEN;
   try {
     delete process.env.TOKEN_IMAGE_UPLOAD;
     delete process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
+    delete process.env.TOKEN_IMAGE_LOCAL_DIR;
     process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_private_moderation";
     assert.equal(tokenImageUploadsEnabled(), false);
     assert.equal(tokenImageBlobToken(), null);
     assert.equal(tokenImageConfigError(), TOKEN_IMAGE_MISSING_TOKEN);
+    process.env.TOKEN_IMAGE_LOCAL_DIR = "/tmp/okpad-token-images";
+    assert.equal(tokenImageConfigError(), null, "a local directory is enough for a local run");
+    delete process.env.TOKEN_IMAGE_LOCAL_DIR;
     process.env.TOKEN_IMAGE_UPLOAD = "on";
     assert.equal(tokenImageUploadsEnabled(), true);
     process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = "vercel_blob_rw_public_images";
@@ -117,6 +122,8 @@ test("the file picker stays off unless TOKEN_IMAGE_UPLOAD is on, and never uses 
     else process.env.TOKEN_IMAGE_UPLOAD = uploadBefore;
     if (tokenBefore === undefined) delete process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
     else process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = tokenBefore;
+    if (localBefore === undefined) delete process.env.TOKEN_IMAGE_LOCAL_DIR;
+    else process.env.TOKEN_IMAGE_LOCAL_DIR = localBefore;
     if (blobBefore === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
     else process.env.BLOB_READ_WRITE_TOKEN = blobBefore;
   }

@@ -16,6 +16,9 @@ import {
  *
  * TOKEN_IMAGE_UPLOAD turns the file picker on. It stays off unless that value is
  * 1, true or on. TOKEN_IMAGE_READ_WRITE_TOKEN must be a public Blob store token.
+ *
+ * Local testing only: TOKEN_IMAGE_LOCAL_DIR stores files on disk when no Blob
+ * token is set. It is never set on Vercel.
  */
 
 export function tokenImageUploadsEnabled(): boolean {
@@ -28,9 +31,20 @@ export function tokenImageBlobToken(): string | null {
   return token ? token : null;
 }
 
+/** Local testing only: store images on disk when no Blob token is configured. */
+export function tokenImageLocalDir(): string | null {
+  const dir = process.env.TOKEN_IMAGE_LOCAL_DIR?.trim();
+  return dir ? dir : null;
+}
+
 export function tokenImageConfigError(): string | null {
-  if (!tokenImageBlobToken()) return TOKEN_IMAGE_MISSING_TOKEN;
+  if (!tokenImageBlobToken() && !tokenImageLocalDir()) return TOKEN_IMAGE_MISSING_TOKEN;
   return null;
+}
+
+/** Short public URL stored in token metadata for a locally saved image. */
+export function tokenImagePublicUrl(pathname: string, origin = "https://okpad.family"): string {
+  return origin.replace(/\/+$/, "") + "/" + pathname.replace(/^\/+/, "");
 }
 
 export function hashTokenImage(bytes: Uint8Array): string {
@@ -112,10 +126,69 @@ function blobStore(token: string): TokenImageStore {
   };
 }
 
+export function fileTokenImageStore(dir: string, origin = "https://okpad.family"): TokenImageStore {
+  const fs = () => import("node:fs/promises");
+  const path = () => import("node:path");
+  const fileFor = async (pathname: string) => {
+    const parsed = parseTokenImagePath(pathname);
+    if (!parsed) return null;
+    const { join } = await path();
+    return join(dir, parsed.hash + "." + parsed.ext);
+  };
+  return {
+    async head(pathname) {
+      const file = await fileFor(pathname);
+      if (!file) return null;
+      try {
+        const { stat } = await fs();
+        const info = await stat(file);
+        const parsed = parseTokenImagePath(pathname)!;
+        return { url: tokenImagePublicUrl(pathname, origin), size: info.size, contentType: parsed.type };
+      } catch {
+        return null;
+      }
+    },
+    async get(pathname) {
+      const file = await fileFor(pathname);
+      if (!file) return null;
+      try {
+        const { readFile } = await fs();
+        const bytes = new Uint8Array(await readFile(file));
+        const parsed = parseTokenImagePath(pathname)!;
+        return { bytes, contentType: parsed.type, url: tokenImagePublicUrl(pathname, origin) };
+      } catch {
+        return null;
+      }
+    },
+    async put(pathname, data, contentType) {
+      const file = await fileFor(pathname);
+      if (!file) throw new Error("bad token image path");
+      const { mkdir, writeFile, access } = await fs();
+      await mkdir(dir, { recursive: true });
+      try {
+        await access(file);
+        throw new Error("blob already exists");
+      } catch (err) {
+        if (err instanceof Error && err.message === "blob already exists") throw err;
+      }
+      await writeFile(file, data);
+      return { url: tokenImagePublicUrl(pathname, origin) };
+    },
+    async del(pathname) {
+      const file = await fileFor(pathname);
+      if (!file) return;
+      const { unlink } = await fs();
+      await unlink(file).catch(() => undefined);
+    },
+  };
+}
+
 export function getTokenImageStore(): TokenImageStore | null {
   if (overrideStore !== undefined) return overrideStore;
   const token = tokenImageBlobToken();
-  return token ? blobStore(token) : null;
+  if (token) return blobStore(token);
+  const dir = tokenImageLocalDir();
+  return dir ? fileTokenImageStore(dir) : null;
 }
 
 export class TokenImageError extends Error {

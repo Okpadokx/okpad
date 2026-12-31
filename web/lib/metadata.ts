@@ -52,6 +52,8 @@ export function resolveImageUrl(raw?: string | null): string {
     // host serves the page (preview deployments, local runs) instead of only production.
     const uploaded = /^https:\/\/okpad\.family\/i\/([a-z0-9]{12})$/.exec(clean);
     if (uploaded) return "/i/" + uploaded[1];
+    const localTokenImage = /^https:\/\/okpad\.family\/(token-images\/[a-f0-9]{64}\.(?:png|jpg|webp|gif))$/.exec(clean);
+    if (localTokenImage) return "/" + localTokenImage[1];
     if (clean.startsWith("ipfs://")) {
       const path = clean.slice("ipfs://".length).replace(/^ipfs\//i, "");
       return path ? `https://ipfs.io/ipfs/${path}` : "";
