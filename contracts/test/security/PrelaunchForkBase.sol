@@ -126,7 +126,8 @@ abstract contract PrelaunchForkBase is Test {
                 sqrtPriceLimitX96: 0
             })
         );
-        IWOKB(WOKB).withdraw(IERC20(WOKB).balanceOf(who));
+        uint256 wokbBal = IERC20(WOKB).balanceOf(who);
+        if (wokbBal > 0) IWOKB(WOKB).withdraw(wokbBal);
         vm.stopPrank();
     }
 
@@ -135,11 +136,14 @@ abstract contract PrelaunchForkBase is Test {
     }
 
     function _buildTwap(address token, uint256 steps) internal {
+        try feeRouter.growMainPoolOracle(2000) {} catch {}
         for (uint256 i = 0; i < steps; i++) {
-            vm.warp(block.timestamp + 60);
-            vm.roll(block.number + 60);
-            _buyOkb(trader, token, 0.02 ether);
+            vm.warp(block.timestamp + 300);
+            vm.roll(block.number + 150);
+            _buyOkb(trader, token, 0.05 ether);
         }
+        vm.warp(block.timestamp + 60);
+        vm.roll(block.number + 60);
     }
 
     function _endsWith0c0c(address a) internal pure returns (bool) {
