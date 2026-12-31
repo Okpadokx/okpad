@@ -1,9 +1,11 @@
 /** Things that go wrong between two runs and must neither stop payouts for good nor stay silent. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { decodeFunctionData, encodeFunctionResult, keccak256, pad, parseTransaction, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { AutoDividendAdapter, autoDividendFactoryAbi, dividendPoolAbi } from "../src/autoAdapter.js";
@@ -244,6 +246,44 @@ test("wrong holder balances are read again from the chain instead of stopping pa
   const healed = await k.run();
   assert.equal(healed.tokens[0]!.balanceMismatches, 0);
   assert.ok(healed.tokens[0]!.outcomes.some((o) => o.label.startsWith("batchClaimFor") && o.status === "confirmed"));
+});
+
+test("the signed transaction is saved before it is broadcast", async () => {
+  const chain = new Chain();
+  chain.treasury = 10n ** 16n;
+  const k = setup(chain);
+  const handle = chain.handle.bind(chain);
+  let sawBroadcast = false;
+  chain.handle = async (method, params) => {
+    if (method === "eth_sendRawTransaction") {
+      sawBroadcast = true;
+      const saved = loadState(k.statePath, 196, FACTORY).pendingTx;
+      assert.ok(saved?.raw, "pendingTx must be saved before broadcast");
+      assert.equal(saved!.raw, params[0]);
+      assert.equal(saved!.hash, keccak256(params[0]));
+    }
+    return handle(method, params);
+  };
+  await k.run();
+  assert.equal(sawBroadcast, true);
+});
+
+test("the workflow cleaner keeps a saved pending transaction", () => {
+  const pendingTx = { hash: "0x" + "ab".repeat(32), nonce: "7", label: "batchClaimFor", raw: "0x02f86c" };
+  const dir = mkdtempSync(join(tmpdir(), "keeper-clean-"));
+  writeFileSync(join(dir, "state.json"), JSON.stringify({
+    version: 1,
+    chainId: 196,
+    factory: FACTORY,
+    holders: {},
+    pendingTx,
+    lastRunAt: null,
+    runs: 1,
+  }));
+  const cleaner = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "scripts", "ci", "check-keeper-state.mjs");
+  const run = spawnSync(process.execPath, [cleaner, dir], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.deepEqual(loadState(join(dir, "state.json"), 196, FACTORY).pendingTx, pendingTx);
 });
 
 test("a saved hash that was never broadcast is rebroadcast as the same payment", async () => {

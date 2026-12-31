@@ -206,6 +206,8 @@ try {
     }
     // Immediate retry in the same round must not pay the same claim again.
     const retry = runKeeper();
+    const afterRetry = BigInt(await rpc("eth_getBalance", [keeper, "latest"]));
+    if (afterRetry < after) gasSpent += after - afterRetry;
     if (retry.status !== 0) throw new Error(`keeper retry at tick ${i} exited ${retry.status}`);
     const logsAfterRetry = await claimLogs(pool, launchFrom, await rpc("eth_blockNumber"));
     if (logsAfterRetry.length !== claims.length) {
