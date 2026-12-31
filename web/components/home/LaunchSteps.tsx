@@ -6,12 +6,9 @@ import { formatOkb } from "@/lib/format";
 /** Clear three-step launch guide, always kept visible on the homepage. */
 export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; launchFee: bigint | null; onLaunch: () => void }) {
   const steps = [
-    { title: "Connect a wallet", body: "OKX Wallet, MetaMask, or any EVM wallet with OKB on X Layer." },
-    { title: "Pick artwork and pair", body: "Pair with OKB, a stablecoin, or a wrapped stock. Turn on holder rewards if you want." },
-    {
-      title: "Confirm launch",
-      body: `${launchFee !== null ? formatOkb(launchFee) + " OKB plus gas. " : ""}Deploys the token and its Uniswap V3 pool, and locks liquidity forever.`,
-    },
+    { title: "home_LaunchSteps.connectAWallet" as const, body: "home_LaunchSteps.okxWalletMetamaskOrAny" as const },
+    { title: "home_LaunchSteps.pickArtworkAndPair" as const, body: "home_LaunchSteps.pairWithOkbAStablecoin" as const },
+    { title: "home_LaunchSteps.confirmLaunch" as const, body: "runtime.okbPlusGasDeploysTheToken" as const },
   ];
   return (
     <section
@@ -21,7 +18,7 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line pb-4">
         <h2 id="launch-steps" className="font-display text-base font-bold tracking-tight text-ink sm:text-lg">
-          {empty ? "No tokens yet. Launch the first one in three steps." : "Launch your own in three steps"}
+          {empty ? <T k="home_LaunchSteps.noTokensYetLaunchThe" /> : <T k="home_LaunchSteps.launchYourOwnInThree" />}
         </h2>
         <button
           type="button"
@@ -38,17 +35,23 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
               {i + 1}
             </span>
             <div className="md:mt-1">
-              <h3 className="text-sm font-semibold text-ink"><Tx text={step.title} /></h3>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-mute"><Tx text={step.body} /></p>
+              <h3 className="text-sm font-semibold text-ink"><T k={step.title} /></h3>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-mute">
+                {step.body === "runtime.okbPlusGasDeploysTheToken" ? (
+                  <T k="runtime.okbPlusGasDeploysTheToken" vars={{ v0: launchFee !== null ? formatOkb(launchFee) : "" }} />
+                ) : (
+                  <T k={step.body} />
+                )}
+              </p>
             </div>
           </li>
         ))}
       </ol>
       {BUILD_PAGE_ENABLED ? (
         <p className="mt-5 border-t border-hairline pt-3.5 text-[13px] text-mute">
-          Not sure which settings to pick?{" "}
+          <T k="home_LaunchSteps.notSureWhichSettings" />{" "}
           <Link href="/build" className="font-semibold text-ink underline decoration-white/25 underline-offset-4 hover:decoration-white/70">
-            See example setups
+            <T k="home_LaunchSteps.seeExampleSetups" />
           </Link>
         </p>
       ) : null}

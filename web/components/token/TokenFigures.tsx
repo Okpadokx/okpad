@@ -1,4 +1,7 @@
+"use client";
+
 import { T, Tx } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 import { formatUsdVolume, volumeText } from "@/lib/format";
 import type { PoolReserves } from "@/lib/poolReserves";
@@ -25,27 +28,28 @@ export function TokenFigures({
   paysHolders: boolean;
   pool: PoolReserves | null;
 }) {
+  const { t, tx } = useLocale();
   const trades = txns24h.buys + txns24h.sells;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4" data-testid="token-figures">
-      <Figure term="24h volume" value={<><Tx text={volumeText(volume24hUsd, trades)} />{partial24h && volume24hUsd > 0 ? "+" : ""}</>} note={partial24h ? "Found so far" : undefined} />
-      <Figure term="24h trades" value={String(trades) + (partial24h ? "+" : "")} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
+      <Figure term={t("home_TokenTable.n24hVolume")} value={tx(volumeText(volume24hUsd, trades)) + (partial24h && volume24hUsd > 0 ? "+" : "")} note={partial24h ? t("runtime.foundSoFar") : undefined} />
+      <Figure term={t("home_TokenTable.n24hTrades")} value={String(trades) + (partial24h ? "+" : "")} note={t("runtime.buysSells", { v0: txns24h.buys, v1: txns24h.sells })} />
       <Figure
-        term="Holders"
-        value={holderCount === null ? "Unknown" : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}
-        note={holderCount === null ? undefined : holderCount === 0 ? "Nobody holds it right now" : holderCountComplete ? `Top 10 hold ${top10Pct}%` : `Found so far. Top 10 hold ${top10Pct}%`}
+        term={t("runtime.holdersLabel")}
+        value={holderCount === null ? t("token_TokenFigures.unknown") : `${holderCount.toLocaleString("en-US")}${holderCountComplete ? "" : "+"}`}
+        note={holderCount === null ? undefined : holderCount === 0 ? t("runtime.nobodyHoldsItRightNow") : holderCountComplete ? t("runtime.top10Hold", { v0: top10Pct }) : t("runtime.foundSoFarTop10Hold", { v0: top10Pct })}
       />
       <Figure
-        term={paysHolders ? "Fees for holders, 24h" : "Creator earned, 24h"}
-        value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : "Unknown"}
+        term={paysHolders ? t("token_TokenFigures.feesForHolders24h") : t("leaderboard_LeaderboardView.creatorEarned24h")}
+        value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : t("token_TokenFigures.unknown")}
         note="Estimated from trading volume"
       />
       {pool ? (
         <div className="col-span-full border-t border-white/[0.06] pt-4" data-testid="pool-reserves">
           <dt className="text-[13px] text-mute"><T k="token_TokenFigures.inThePool" /></dt>
           <dd className="mt-0.5 text-[15px] leading-relaxed text-ink">
-            <span className="tabular">{pool.quote}</span> and <span className="tabular">{pool.tokens}</span>
-            {pool.total ? <span className="text-mute">, {pool.total} in total at the current price</span> : null}
+            <T k="token_TokenFigures.and" vars={{ v0: pool.quote, v1: pool.tokens, v2: "" }} parts={{ t0: <span className="tabular" />, t1: <span className="tabular" /> }} />
+            {pool.total ? <span className="text-mute"><T k="runtime.inTotalAtTheCurrentPrice" vars={{ v0: pool.total }} /></span> : null}
           </dd>
         </div>
       ) : null}

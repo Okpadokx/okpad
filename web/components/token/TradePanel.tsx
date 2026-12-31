@@ -19,10 +19,10 @@ const chip = "tap rounded-lg border px-3 text-xs transition-colors sm:min-h-8";
 const chipOff = "border-line text-mute hover:border-white/25 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45";
 const chipOn = "border-ink bg-white/10 text-ink";
 
-function busyLabel(stage: TradeStage): string {
-  if (stage === "check") return "Checking the price…";
-  if (stage === "sent" || stage === "approving") return "Waiting for X Layer…";
-  return "Open your wallet to continue…";
+function busyLabel(stage: TradeStage, t: (key: "runtime.checkingThePrice" | "launch_LaunchWizard.waitingForXLayer" | "runtime.openYourWalletToContinue") => string): string {
+  if (stage === "check") return t("runtime.checkingThePrice");
+  if (stage === "sent" || stage === "approving") return t("launch_LaunchWizard.waitingForXLayer");
+  return t("runtime.openYourWalletToContinue");
 }
 
 /** Buy and sell for one token. The token page and the Trade tab both use this. */
@@ -57,7 +57,7 @@ export function TradePanel({
   const action = locale === "en" ? side : t(buying ? "token_PhoneBar.buy" : "token_PhoneBar.sell");
   const name = t(buying ? "token_TradePanel.buy" : "token_TradePanel.sell") + token.symbol;
   const label = stage
-    ? tx(busyLabel(stage))
+    ? busyLabel(stage, t)
     : session.loginPending
       ? t("token_TradePanel.openingSignIn")
       : !connected

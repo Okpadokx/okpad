@@ -38,7 +38,7 @@ export function PairPicker({
   pairCoins: ReadonlySet<string>;
   onChange: (id: string) => void;
 }) {
-  const { tx } = useLocale();
+  const { t, tx } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const addressSearchEnabled = pairAddressSearchEnabled(process.env.NEXT_PUBLIC_OKPAD_PAIR_ADDRESS_ENABLED);
@@ -68,7 +68,7 @@ export function PairPicker({
               className={inputClass(false)}
             />
             <p role="status" className="sr-only">
-              {query ? found + tx(found === 1 ? " pair found" : " pairs found") : ""}
+              {query ? found + t(found === 1 ? "launch_PairPicker.pairFound" : "launch_PairPicker.pairsFound") : ""}
             </p>
           </div>
           {addressStatus ? (
@@ -100,7 +100,7 @@ export function PairPicker({
           setQuery("");
         }}
       >
-        {tx(open ? "Show fewer pairs" : "Search all " + (FIXED_QUOTE_ASSETS.length + pairCoins.size) + (pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks"))}
+        {open ? t("launch_PairPicker.showFewerPairs") : pairCoins.size > 0 ? t("runtime.searchAllPairsIncludingOkpad", { v0: FIXED_QUOTE_ASSETS.length + pairCoins.size }) : t("runtime.searchAllPairsIncludingStocks", { v0: FIXED_QUOTE_ASSETS.length })}
       </button>
       <p className="mt-3 text-sm leading-relaxed text-mute">
         {tx("Only listed pairs that pass the available checks can be selected. No token is guaranteed safe.")}{" "}

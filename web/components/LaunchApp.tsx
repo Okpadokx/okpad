@@ -36,6 +36,7 @@ import { tabFromSearch, tabHref, tabTitle } from "@/lib/appTab";
 import { ProfileButton } from "@/components/ProfileButton";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { Tx } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 import { localeFromPathname, localizeHref, stripLocalePrefix } from "@/lib/i18n/locale";
 import { WalletControls } from "@/components/WalletControls";
 import { ActionFeedback } from "@/components/ActionFeedback";
@@ -167,6 +168,7 @@ export default function LaunchApp({
   initialTab?: Tab;
 }) {
   const session = useWalletSession();
+  const { tx } = useLocale();
   const chainKey = session.chainKey;
   const account = session.account;
   const provider = session.provider;
@@ -297,7 +299,7 @@ export default function LaunchApp({
   }, []);
 
   useEffect(() => {
-    document.title = tabTitle(tab);
+    document.title = tx(tabTitle(tab));
   }, [tab]);
 
   // "/" shortcut: switch to Explore if needed, then focus the feed search.
@@ -422,13 +424,14 @@ export default function LaunchApp({
             >
               <T k="LaunchApp.docs" />
             </Link>
-            <LanguageSwitch className="mr-1" />
+            <LanguageSwitch className="mr-1 hidden sm:flex" />
             <ProfileButton />
             <WalletControls />
           </div>
         </div>
         <CommandJump trigger={false} />
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
+          <LanguageSwitch className="px-2 py-1.5 sm:hidden" />
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}

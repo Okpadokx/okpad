@@ -43,7 +43,7 @@ export function Field({
     <div className="min-w-0">
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
         <label htmlFor={id} className="text-sm font-medium text-ink">
-          {label}
+          {tx(label)}
           {optional ? <span className="font-normal text-mute"><T k="ArtworkField.optional" /></span> : null}
         </label>
         {aside ? <span className="text-xs text-mute">{typeof aside === "string" ? tx(aside) : aside}</span> : null}

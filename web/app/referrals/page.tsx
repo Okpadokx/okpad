@@ -1,3 +1,5 @@
+import { localizedPath, requestLocale } from "@/lib/i18n/server";
+import { translateText } from "@/lib/i18n/messages";
 import { T } from "@/components/T";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
@@ -6,21 +8,25 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const locale = await requestLocale();
+  const title = translateText(locale, `Referrals | ${APP_NAME}`);
+  const description = translateText(locale, "Referrals on OKPad are coming soon and not active yet.");
   return {
-  title: `Referrals | ${APP_NAME}`,
-  description: "Referrals on OKPad are coming soon and not active yet.",
+  title,
+  description,
+  alternates: { canonical: await localizedPath("/referrals") },
   openGraph: {
-    title: `Referrals | ${APP_NAME}`,
-    description: "Referrals on OKPad are coming soon and not active yet.",
+    title,
+    description,
     url: "/referrals",
     siteName: APP_NAME,
     type: "website",
-    images: [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: `Referrals | ${APP_NAME}` }],
+    images: [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: title }],
   },
   twitter: {
     card: "summary_large_image",
-    title: `Referrals | ${APP_NAME}`,
-    description: "Referrals on OKPad are coming soon and not active yet.",
+    title,
+    description,
     images: ["/og.jpg?v=151"],
   },
   };

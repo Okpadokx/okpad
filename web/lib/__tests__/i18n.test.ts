@@ -75,7 +75,7 @@ test("English and Simplified Chinese catalogs have the same keys and placeholder
     if (marks(text).join("|") !== marks(translated).join("|")) mismatched.push(key);
   }
   assert.deepEqual(mismatched, []);
-  assert.equal(zh.get("docs_page.getAWalletWithSome"), "准备一个有一些 OKB 的钱包");
+  assert.equal(zh.get("docs_page.getAWalletWithSome"), "准备一个备有 OKB 的钱包");
   assert.equal(zh.get("docs_page.analyticsTitle"), "数据 | {v0}");
 });
 
@@ -147,7 +147,7 @@ test("known English UI strings are not left as raw copy in page components", () 
     "OKPad can't store comments for good yet",
   ];
   const steps = readFileSync(new URL("../../components/home/LaunchSteps.tsx", import.meta.url), "utf8");
-  assert.match(steps, /<Tx text=\{step\.body\}/);
+  assert.match(steps, /<Tx text=\{step\.body\}|<T k=\{step\.body\}/);
   const files = [
     "components/ArtworkField.tsx",
     "components/home/TokenTable.tsx",

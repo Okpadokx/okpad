@@ -9,6 +9,7 @@ import { quoteAmountLabel, startingMcLabel } from "@/lib/prices";
 import { pairCoinWarning } from "@/lib/quotes";
 import { pointForComma } from "@/lib/tradeChecks";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
+import { useLocale } from "@/components/LocaleProvider";
 import { PairPicker } from "./PairPicker";
 import type { LaunchFormState } from "./useLaunchForm";
 
@@ -30,6 +31,7 @@ export function StepMarket({
   okbBalance: bigint;
 }) {
   const { form, errors, update, check } = launch;
+  const { t } = useLocale();
   const quote = quoteFor(form);
   const usd = usdPrices[quote.id] ?? 0;
   const cost = launchCost(form.devBuy, quote, LAUNCH_FEE_OKB);
@@ -82,13 +84,13 @@ export function StepMarket({
         label="Your first buy"
         optional
         error={errors.devBuy}
-        aside={account && quote.kind === "okb" ? "You have " + formatOkb(okbBalance) + " OKB" : null}
+        aside={account && quote.kind === "okb" ? t("runtime.youHave2", { v0: formatOkb(okbBalance) + " OKB" }) : null}
         hint={
           short ? (
             "That plus the launch fee is more OKB than this wallet holds."
           ) : share > 0 ? (
             <>
-              Gets you {formatShare(share)} of the supply. It happens inside the launch, before anyone else can buy.
+              {t("launch_StepMarket.getsYouOfTheSupply", { v0: formatShare(share) })}
             </>
           ) : quote.kind === "coin" ? (
             <>

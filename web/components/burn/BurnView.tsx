@@ -1,4 +1,5 @@
 import { T, Tx } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 import Link from "@/components/LocaleLink";
 import { AddressLink } from "@/components/AddressLink";
 import { ghostButton, pageTitle, sectionTitle } from "@/components/earn/styles";
@@ -25,15 +26,16 @@ export function BurnView({
   chainKey: ChainKey;
   ready: boolean;
 }) {
+  const { t } = useLocale();
   const stage = buybackStage(feeRouter);
   const share = `${BUYBACK_BPS / 100}%`;
   const spent = feeRouter?.totalOkbSpentOnBuybacks ?? 0n;
   const burned = feeRouter?.totalMainTokenBurned ?? 0n;
   const okb = (amount: bigint) => ({ value: `${formatOkb(amount)} OKB`, note: okbUsd > 0 ? formatUsdVolume(quoteUnits(amount) * okbUsd) : undefined });
   const figures = [
-    ...(burned > 0n ? [{ term: "Tokens burned", value: formatTokens(burned, 0), note: "Gone for good" }] : []),
-    ...(spent > 0n ? [{ term: "Spent on buybacks", ...okb(spent) }] : []),
-    ...(publicPendingBuyback > 0n ? [{ term: stage === "running" ? "Waiting for the next buyback" : "Saved so far", ...okb(publicPendingBuyback) }] : []),
+    ...(burned > 0n ? [{ term: t("burn_BurnView.tokensBurned"), value: formatTokens(burned, 0), note: t("burn_BurnView.goneForGood") }] : []),
+    ...(spent > 0n ? [{ term: t("burn_BurnView.spentOnBuybacks"), ...okb(spent) }] : []),
+    ...(publicPendingBuyback > 0n ? [{ term: stage === "running" ? t("burn_BurnView.waitingForTheNextBuyback") : t("burn_BurnView.savedSoFar"), ...okb(publicPendingBuyback) }] : []),
   ];
 
   return (
