@@ -38,6 +38,7 @@ import {
   option,
   padAddr,
   padUint,
+  readLaunchPoolGuard,
   readLaunchState,
   revertSelector,
   rpc,
@@ -154,6 +155,23 @@ function encodeLaunch(name, symbol, metadata, recipient, preset, salt, minOut) {
   ]);
 }
 
+function encodePredict(creator, name, symbol, salt) {
+  return cast(["calldata", "predictToken(address,string,string,bytes32)", creator, name, symbol, salt]);
+}
+
+async function assertPredictedPoolClear(from, name, symbol, salt) {
+  const predicted = decodeAddr(
+    await ethCall(LOCAL, CONTRACTS.DirectLaunchFactory, encodePredict(from, name, symbol, salt)),
+  );
+  const guard = await readLaunchPoolGuard(LOCAL, predicted);
+  if (guard.blocked) {
+    throw new Error(
+      `predicted token ${predicted} pool ${guard.pool} is blocked (${guard.reason}); pick a new salt`,
+    );
+  }
+  return predicted;
+}
+
 async function sendLocal(from, to, data, valueWei = 0n) {
   if (!isLocalRpc(LOCAL)) throw new Error("write blocked: RPC is not local");
   const tx = {
@@ -198,7 +216,14 @@ function tokenFromReceipt(receipt) {
   return decodeAddr(log.topics[1]);
 }
 
-async function launchToken({ from, name, symbol, salt, buyWei, account }) {
+async function launchToken({ from, name, symbol, salt, buyWei, minTokensOut = 0, account }) {
+  if (buyWei > 0n && BigInt(minTokensOut) === 0n) {
+    throw new Error("a launch buy must set a nonzero minTokensOut");
+  }
+  if (buyWei === 0n && BigInt(minTokensOut) !== 0n) {
+    throw new Error("a fee-only launch must set minTokensOut to 0");
+  }
+  await assertPredictedPoolClear(from, name, symbol, salt);
   const fee = decodeUint(await ethCall(LOCAL, CONTRACTS.DirectLaunchFactory, SEL.launchFeeOKB));
   const value = fee + buyWei;
   if (account) {
@@ -206,12 +231,12 @@ async function launchToken({ from, name, symbol, salt, buyWei, account }) {
       account,
       CONTRACTS.DirectLaunchFactory,
       "launch(string,string,string,address,uint8,bytes32,uint256)",
-      [name, symbol, "ipfs://okpad-launch-day-rehearsal", from, "0", salt, "0"],
+      [name, symbol, "ipfs://okpad-launch-day-rehearsal", from, "0", salt, String(minTokensOut)],
       value,
     );
     return { token: tokenFromReceipt(receipt), receipt, fee };
   }
-  const data = encodeLaunch(name, symbol, "ipfs://okpad-launch-day-rehearsal", from, 0, salt, 0);
+  const data = encodeLaunch(name, symbol, "ipfs://okpad-launch-day-rehearsal", from, 0, salt, minTokensOut);
   const receipt = await sendLocal(from, CONTRACTS.DirectLaunchFactory, data, value);
   return { token: tokenFromReceipt(receipt), receipt, fee };
 }
@@ -297,13 +322,15 @@ try {
   const otherSalt = "0x" + stamp + "c8".repeat(24);
 
   console.log("\nStep 1: launch the main token through DirectLaunchFactory");
+  const predictedMain = await assertPredictedPoolClear(keystoreOwner, "OKPad", "OKPAD", mainSalt);
+  record("predicted pool is clear", true, predictedMain);
   const main = await launchToken({
     from: keystoreOwner,
     account: "okpad-owner",
     name: "OKPad",
     symbol: "OKPAD",
     salt: mainSalt,
-    buyWei: 5n * 10n ** 16n, // 0.05 OKB initial buy
+    buyWei: 0n, // fee-only launch, matching the runbook; minTokensOut stays 0
   });
   record("main token launched", Boolean(main.token) && !sameAddr(main.token, ZERO), `${main.token} tx=${main.receipt.transactionHash}`);
 
@@ -312,7 +339,7 @@ try {
     name: "Launch Day Other",
     symbol: "LDOTH",
     salt: otherSalt,
-    buyWei: 5n * 10n ** 16n,
+    buyWei: 0n,
   });
   record("other coin launched", Boolean(other.token) && !sameAddr(other.token, main.token), other.token);
 

@@ -13,6 +13,11 @@ export const CHAIN_ID = 196;
 export const OWNER = "0x448311052223c8B090e9f5d0D5E33881f3AE97af";
 export const ZERO = "0x0000000000000000000000000000000000000000";
 export const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b";
+export const POOL_FEE = 10_000;
+/** Preset-0 launch price when the launch token is Uniswap token0. From DirectLaunchFactory._range. */
+export const PRESET0_SQRT_PRICE_TOKEN0 = 14160672437088442034756227n;
+/** Preset-0 launch price when the launch token is Uniswap token1. From DirectLaunchFactory._range. */
+export const PRESET0_SQRT_PRICE_TOKEN1 = 443254932399781146543600852788155n;
 export const DEFAULT_RPC = "https://rpc.xlayer.tech";
 export const DEFAULT_SITE = "https://okpad.family";
 
@@ -35,6 +40,9 @@ export const SEL = {
   setAndLockMainToken: "0xfc6d1145",
   launch: "0xca0702eb",
   predictToken: "0xd747daad",
+  v3Factory: "0x7c887c59",
+  getPool: "0x1698ee82",
+  slot0: "0x3850c7bd",
   buyWithOkb: "0xe09333ba",
   collectFeesForToken: "0x9dfd6bb7",
   positionOf: "0xfd2d39c5",
@@ -53,6 +61,7 @@ export const ERR = {
   MainTokenAlreadyLocked: "0x4a171d60",
   InvalidMainToken: "0xde746550",
   QuoteMismatch: "0x3acea3d4",
+  PoolPriceMismatch: "0x34c45899",
 };
 
 export function checksum(addr) {
@@ -284,4 +293,48 @@ export async function fetchText(url, tries = 3) {
 export function siteShowsToken(html, token) {
   const needle = checksum(token).replace(/^0x/, "");
   return html.toLowerCase().includes(needle);
+}
+
+export function encodeGetPool(tokenA, tokenB, fee = POOL_FEE) {
+  return SEL.getPool + padAddr(tokenA) + padAddr(tokenB) + padUint(fee);
+}
+
+/** Preset-0 WOKB launch price the factory will require for this token address. */
+export function expectedPreset0SqrtPrice(token, quote = WOKB) {
+  return checksum(token) < checksum(quote) ? PRESET0_SQRT_PRICE_TOKEN0 : PRESET0_SQRT_PRICE_TOKEN1;
+}
+
+/**
+ * A predicted launch is blocked when its 1% WOKB pool already exists.
+ * A live price other than the preset-0 launch price would revert PoolPriceMismatch.
+ */
+export function launchPoolGuard({ pool, liveSqrtPriceX96, expectedSqrtPriceX96 }) {
+  if (!pool || sameAddr(pool, ZERO)) {
+    return { blocked: false, reason: "no pool", wouldRevertPoolPriceMismatch: false };
+  }
+  const priceMismatch =
+    liveSqrtPriceX96 != null && expectedSqrtPriceX96 != null && BigInt(liveSqrtPriceX96) !== BigInt(expectedSqrtPriceX96);
+  return {
+    blocked: true,
+    reason: priceMismatch ? "PoolPriceMismatch" : "pool already exists",
+    wouldRevertPoolPriceMismatch: priceMismatch,
+  };
+}
+
+export async function readLaunchPoolGuard(url, predictedToken, quote = WOKB) {
+  const v3Factory = decodeAddr(await ethCall(url, CONTRACTS.DirectLaunchFactory, SEL.v3Factory));
+  const pool = decodeAddr(await ethCall(url, v3Factory, encodeGetPool(predictedToken, quote, POOL_FEE)));
+  const expectedSqrtPriceX96 = expectedPreset0SqrtPrice(predictedToken, quote);
+  let liveSqrtPriceX96 = null;
+  if (!sameAddr(pool, ZERO)) {
+    const slot0 = await ethCall(url, pool, SEL.slot0);
+    liveSqrtPriceX96 = decodeUint("0x" + String(slot0).replace(/^0x/, "").slice(0, 64));
+  }
+  return {
+    v3Factory,
+    pool,
+    liveSqrtPriceX96,
+    expectedSqrtPriceX96,
+    ...launchPoolGuard({ pool, liveSqrtPriceX96, expectedSqrtPriceX96 }),
+  };
 }

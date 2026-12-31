@@ -9,9 +9,12 @@ import {
   CONTRACTS,
   OWNER,
   WOKB,
+  ZERO,
   buybackPathReady,
   encodeAddressCall,
+  expectedPreset0SqrtPrice,
   isLocalRpc,
+  launchPoolGuard,
   sameAddr,
   SEL,
   siteShowsToken,
@@ -70,6 +73,30 @@ test("docs stress the one-shot dry run", () => {
   assert.equal(docs.includes(OWNER), true);
   assert.equal(docs.includes(CONTRACTS.FeeRouter), true);
   assert.equal(docs.includes(CONTRACTS.DirectLaunchFactory), true);
+  assert.match(docs, /PoolPriceMismatch/);
+  assert.match(docs, /pick a new salt/);
+  assert.match(docs, /getPool/);
+});
+
+test("an existing predicted pool blocks launch", () => {
+  const token = "0x1111111111111111111111111111111111111111";
+  const expected = expectedPreset0SqrtPrice(token, WOKB);
+  assert.equal(launchPoolGuard({ pool: ZERO, liveSqrtPriceX96: null, expectedSqrtPriceX96: expected }).blocked, false);
+  const exists = launchPoolGuard({
+    pool: "0x2222222222222222222222222222222222222222",
+    liveSqrtPriceX96: expected,
+    expectedSqrtPriceX96: expected,
+  });
+  assert.equal(exists.blocked, true);
+  assert.equal(exists.reason, "pool already exists");
+  const mismatch = launchPoolGuard({
+    pool: "0x2222222222222222222222222222222222222222",
+    liveSqrtPriceX96: expected + 1n,
+    expectedSqrtPriceX96: expected,
+  });
+  assert.equal(mismatch.blocked, true);
+  assert.equal(mismatch.wouldRevertPoolPriceMismatch, true);
+  assert.equal(mismatch.reason, "PoolPriceMismatch");
 });
 
 test("owner constant matches the live owner", () => {
@@ -155,6 +182,11 @@ test("rehearsal signs with a keystore account and does not pass a raw key", () =
   assert.match(src, /--password-file/);
   assert.equal(src.includes("XLAYER_OWNER_PRIVATE_KEY"), true);
   assert.match(src, /Never reads\s+XLAYER_OWNER_PRIVATE_KEY/);
+  assert.match(src, /readLaunchPoolGuard/);
+  assert.match(src, /pick a new salt/);
+  assert.match(src, /buyWei: 0n/);
+  assert.equal(src.includes("buyWei: 5n"), false);
+  assert.match(src, /a launch buy must set a nonzero minTokensOut/);
 });
 
 test("verify-main-token fails when pokeBuyback hits HTTP 503", async () => {

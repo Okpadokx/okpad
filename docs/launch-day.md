@@ -36,7 +36,7 @@ node scripts/launch-day/rehearse.mjs
 Expected:
 
 - The verifier prints `PASS` for chain id 196, the owner, `mainToken` unset, unlocked, and `pokeBuyback` reverting `MainTokenNotLocked`. It ends with `verify-main-token passed`.
-- The rehearsal prints `PASS` for: keystore accounts imported, fork owner is the keystore account, main token launched, wrong caller reverts, owner `eth_call` dry-run, dry-run did not write, owner locked main token, second lock reverts, other-coin trade sends buyback share toward the main token, and `verify-main-token` on the fork. It ends with `rehearsal passed`.
+- The rehearsal prints `PASS` for: keystore accounts imported, fork owner is the keystore account, predicted pool is clear, main token launched, wrong caller reverts, owner `eth_call` dry-run, dry-run did not write, owner locked main token, second lock reverts, other-coin trade sends buyback share toward the main token, and `verify-main-token` on the fork. It ends with `rehearsal passed`.
 
 If the live verifier fails because `mainToken` is already set, stop. Do not launch another official token.
 
@@ -78,21 +78,41 @@ Expected: verifier passed; owner is `$OWNER`; `mainToken` is `0x0000000000000000
 
 ### 1. OWNER: launch the main token
 
-Launch through the V1.6 factory. Pay the 0.01 OKB launch fee. An optional initial buy is any extra OKB in the same transaction. Use a fresh salt.
+Launch through the V1.6 factory. Pay the 0.01 OKB launch fee. This runbook does not send an initial buy, so `minTokensOut` stays `0`. Use a fresh salt.
 
 ```bash
+export WOKB=0xe538905cf8410324e03A5A23C1c177a474D59b2b
 export SALT=$(cast keccak "okpad-main-token-$(date -u +%Y%m%dT%H%M%SZ)")
 # Predict first. Write this address down.
-cast call "$FACTORY" "predictToken(address,string,string,bytes32)(address)" \
-  "$OWNER" "OKPad" "OKPAD" "$SALT" --rpc-url "$RPC_URL"
+export PREDICTED=$(cast call "$FACTORY" "predictToken(address,string,string,bytes32)(address)" \
+  "$OWNER" "OKPad" "OKPAD" "$SALT" --rpc-url "$RPC_URL")
+echo "$PREDICTED"
 
+# Stop if that token's 1% WOKB pool already exists. A pool created first at
+# another price makes launch revert PoolPriceMismatch. Pick a new salt and
+# predict again. Do not send the launch.
+export V3_FACTORY=$(cast call "$FACTORY" "v3Factory()(address)" --rpc-url "$RPC_URL")
+export POOL=$(cast call "$V3_FACTORY" "getPool(address,address,uint24)(address)" \
+  "$PREDICTED" "$WOKB" 10000 --rpc-url "$RPC_URL")
+echo "$POOL"
+```
+
+Expected: `POOL` is `0x0000000000000000000000000000000000000000`. If it is any other address, stop and pick a new salt. If the pool exists, also read the price:
+
+```bash
+cast call "$POOL" "slot0()(uint160,int24,uint16,uint16,uint16,uint8,bool)" --rpc-url "$RPC_URL"
+```
+
+Preset 0 expects `14160672437088442034756227` when `$PREDICTED` is below WOKB, or `443254932399781146543600852788155` otherwise. Any other price would revert `PoolPriceMismatch`. Either way, an existing pool is a stop: pick a new salt.
+
+```bash
 # Dry-run the launch (eth_call). Nothing is sent.
 cast call "$FACTORY" "launch(string,string,string,address,uint8,bytes32,uint256)" \
   "OKPad" "OKPAD" "ipfs://<metadata>" "$OWNER" 0 "$SALT" 0 \
   --from "$OWNER" --value 0.01ether --rpc-url "$RPC_URL"
 ```
 
-If the dry-run reverts, stop and fix the inputs. Then send:
+If the dry-run reverts, stop and fix the inputs. A `PoolPriceMismatch` revert means the predicted pool was created first: pick a new salt, predict again, and repeat the pool check. Then send:
 
 ```bash
 cast send "$FACTORY" "launch(string,string,string,address,uint8,bytes32,uint256)" \
@@ -187,6 +207,10 @@ The verifier ends with `verify-main-token passed`. Then open `/docs` and `/?tab=
 A trade on any other V1.6 coin still splits fees 70 / 10 / 20. The 20% buyback share accrues in `pendingBuybackOKB` and is later swapped into `$TOKEN` by `pokeBuyback`.
 
 ## What if
+
+### Predicted pool already exists, or launch dry-run reverts PoolPriceMismatch
+
+Do not send. Pick a new salt, predict the new address, and check `getPool` again. A pool created first for the predicted token can make `DirectLaunchFactory.launch` revert `PoolPriceMismatch`. Retrying with another salt is enough. Do not lock a token from a failed launch.
 
 ### Dry-run of the lock reverts
 
