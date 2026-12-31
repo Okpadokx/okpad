@@ -40,10 +40,18 @@ function validTrade(value: unknown, legacy = false): PendingTrade | null {
   return { ...row, chainKey } as PendingTrade;
 }
 
+function parseStored(storage: StorageLike | null, key: string): unknown {
+  try {
+    return JSON.parse(storage?.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
 function readRows(account: string, chainKey: ChainKey, storage: StorageLike | null): PendingTrade[] {
   try {
-    const raw: unknown = JSON.parse(storage?.getItem(key(account, chainKey)) ?? "[]");
-    const legacy = validTrade(JSON.parse(storage?.getItem(LEGACY_KEY) ?? "null"), true);
+    const raw = parseStored(storage, key(account, chainKey));
+    const legacy = validTrade(parseStored(storage, LEGACY_KEY), true);
     const rows = (Array.isArray(raw) ? raw : []).map((row) => validTrade(row)).filter((row): row is PendingTrade => row !== null);
     if (legacy) rows.push(legacy);
     const seen = new Set<string>();
@@ -80,7 +88,7 @@ export function forgetPendingTrade(hash: string | undefined, account: string, ch
   try {
     const rows = readRows(account, chainKey, storage).filter((row) => row.hash.toLowerCase() !== hash.toLowerCase());
     storage.setItem(key(account, chainKey), JSON.stringify(rows));
-    const legacy = validTrade(JSON.parse(storage.getItem(LEGACY_KEY) ?? "null"), true);
+    const legacy = validTrade(parseStored(storage, LEGACY_KEY), true);
     if (legacy?.hash.toLowerCase() === hash.toLowerCase() && legacy.account.toLowerCase() === account.toLowerCase() && legacy.chainKey === chainKey) {
       storage.removeItem(LEGACY_KEY);
     }
