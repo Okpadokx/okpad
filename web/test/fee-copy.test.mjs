@@ -16,3 +16,15 @@ test("the Earn introduction directs connected wallets to their balances", () => 
   assert.match(intro, /creator fees and holder rewards/);
   assert.doesNotMatch(intro, /CREATOR_BPS|POOL_FEE/);
 });
+
+test("general pages leave fee distribution to the documentation", () => {
+  for (const path of [
+    "../components/home/HomeIntro.tsx",
+    "../components/leaderboard/LeaderboardView.tsx",
+    "../components/burn/BurnView.tsx",
+    "../app/build/page.tsx",
+  ]) {
+    assert.doesNotMatch(source(path), /CREATOR_BPS|TREASURY_BPS|burn-split/);
+  }
+  assert.match(source("../components/token/TokenFigures.tsx"), /Estimated from trading volume/);
+});
