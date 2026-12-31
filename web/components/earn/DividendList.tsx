@@ -15,7 +15,9 @@ import { assertSelectedChain, readAccounts } from "@/lib/wallet";
 import { useLocale } from "@/components/LocaleProvider";
 import { T } from "@/components/T";
 
-/** One action starts sequential wallet claims, one transaction per pool. */
+const CLAIM_ALL_ENABLED = process.env.NEXT_PUBLIC_OKPAD_CLAIM_ALL_ENABLED === "true";
+
+/** Holder rewards, with an optional sequential claim action. */
 export function DividendList({
   chainKey,
   data,
@@ -46,20 +48,20 @@ export function DividendList({
   const waiting = sumByAsset(rows);
   const usd = waiting.length > 0 ? totalUsd(waiting, usdPrices) : null;
 
-  async function claim() {
+  async function claim(selected: typeof claims) {
     if (!wallet.walletClient || !wallet.account || !wallet.provider) {
       wallet.openLogin();
       setNote({ tone: "error", message: t("earn_DividendList.connectAWalletToClaim") });
       return;
     }
-    if (lock.current || claims.length === 0) return;
+    if (lock.current || selected.length === 0) return;
     const { walletClient, account, provider } = wallet;
     lock.current = true;
     const run = ++runId.current;
     setBusy(true);
     let completed = 0;
     try {
-      for (const row of claims) {
+      for (const row of selected) {
         if (runId.current !== run) return;
         await assertSelectedChain(provider, chainKey);
         const accounts = await readAccounts(provider);
@@ -67,12 +69,12 @@ export function DividendList({
         if (!Array.isArray(accounts) || typeof accounts[0] !== "string" || accounts[0].toLowerCase() !== account.toLowerCase()) {
           throw new Error(t("earn_DividendList.accountChanged"));
         }
-        setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: claims.length }) });
+        setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: selected.length }) });
         await claimWalletDividends({
           chainKey, walletClient, account, pool: row.pool,
           onConfirm: (detail) => {
             if (runId.current !== run) throw new Error("Claim cancelled.");
-            setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: claims.length }), detail });
+            setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: selected.length }), detail });
           },
         });
         completed++;
@@ -81,7 +83,7 @@ export function DividendList({
     } catch (err) {
       if (runId.current !== run) return;
       const reason = tx(plainActionError(err, "The holder dividends transaction failed. Try again."));
-      setNote({ tone: "error", message: completed ? t("earn_DividendList.partialClaim", { v0: completed, v1: claims.length, v2: reason }) : reason });
+      setNote({ tone: "error", message: completed ? t("earn_DividendList.partialClaim", { v0: completed, v1: selected.length, v2: reason }) : reason });
     } finally {
       lock.current = false;
       if (mounted.current) setBusy(false);
@@ -93,9 +95,9 @@ export function DividendList({
     <section aria-labelledby="earn-dividends" data-testid="earn-dividends">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 id="earn-dividends" className={sectionTitle}><T k="earn_DividendList.holderRewards" /></h2>
-        <button type="button" className={ghostButton} disabled={busy || claims.length === 0} aria-busy={busy} onClick={() => void claim()}>
+        {CLAIM_ALL_ENABLED && <button type="button" className={ghostButton} disabled={busy || claims.length === 0} aria-busy={busy} onClick={() => void claim(claims)}>
           {busy ? t("earn_DividendList.claiming") : t("earn_DividendList.claimHolderRewards")}
-        </button>
+        </button>}
       </div>
       <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-mute">
         <T k="earn_DividendList.overview" />
@@ -119,6 +121,11 @@ export function DividendList({
                       <dd className="tabular font-semibold text-ink">{pool.claimable === null ? tx("Unknown") : `${formatQuote(pool.claimable, pool.decimals)} ${pool.symbol}`}</dd>
                     </div>
                   </dl>
+                  {!CLAIM_ALL_ENABLED && walletRow && walletRow.amount > 0n && (
+                    <button type="button" className={ghostButton} disabled={busy} aria-busy={busy} onClick={() => void claim([walletRow])}>
+                      {tx("Claim")}
+                    </button>
+                  )}
                 </li>
               );
             })}
