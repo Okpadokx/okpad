@@ -238,7 +238,7 @@ export function TokenView({
   const priceChange24hPct = market?.stats?.priceChange24hPct ?? token?.priceChange24hPct ?? null;
   const reportedTxns = market?.stats?.txns24h ?? token?.txns24h ?? { buys: 0, sells: 0 };
   // Until market data arrives, list the swaps this page read from chain itself.
-  const recentTrades: FlowTrade[] = market?.trades.length
+  const recentTrades: FlowTrade[] = market
     ? market.trades
     : token
       ? tape.map((swap) => flowTradeFromSwap(swap, token))
