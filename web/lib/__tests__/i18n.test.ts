@@ -142,11 +142,12 @@ test("known English UI strings are not left as raw copy in page components", () 
     "Public blockchain data",
     "Whether you prefer the grid or the list on the home page.",
     "% tax",
-    "OKB plus gas.",
     "% token tax",
     "Comments couldn't be loaded right now.",
     "OKPad can't store comments for good yet",
   ];
+  const steps = readFileSync(new URL("../../components/home/LaunchSteps.tsx", import.meta.url), "utf8");
+  assert.match(steps, /<Tx text=\{step\.body\}/);
   const files = [
     "components/ArtworkField.tsx",
     "components/home/TokenTable.tsx",

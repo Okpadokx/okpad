@@ -6,12 +6,13 @@ import test from "node:test";
 
 register("../../scripts/react-test-loader.mjs", {
   parentURL: import.meta.url,
-  data: { mocks: { "@/lib/snapshotCache": ["findToken"], "@/components/TokenView": ["TokenView"], "next/navigation": ["notFound"] } },
+  data: { mocks: { "@/lib/snapshotCache": ["findToken"], "@/components/TokenView": ["TokenView"], "next/navigation": ["notFound"], "@/lib/i18n/server": ["localizedPath", "requestLocale", "serverText"] } },
 });
 let answer: unknown;
 (globalThis as Record<string, unknown>).__mocks = {
   "@/lib/snapshotCache": { findToken: async () => { if (answer instanceof Error) throw answer; return answer; } },
   "@/components/TokenView": { TokenView: () => null },
+  "@/lib/i18n/server": { localizedPath: async (path: string) => path, requestLocale: async () => "en", serverText: async () => ({ tx: (text: string) => text }) },
   "next/navigation": { notFound: () => { throw new Error("404"); } },
 };
 const token = await import("../../app/token/[address]/page.tsx" as string);

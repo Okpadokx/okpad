@@ -1,3 +1,4 @@
+import { localizedPath } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { getAddress } from "viem";
 import { APP_NAME } from "@/lib/config";
@@ -15,7 +16,6 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   return {
     title,
     description,
-    alternates: { canonical: url },
     openGraph: { title, description, url, siteName: APP_NAME, type: "website", images },
     twitter: { card: "summary_large_image", title, description, images: images.map((i) => i.url) },
   };

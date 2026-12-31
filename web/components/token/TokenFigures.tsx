@@ -28,7 +28,7 @@ export function TokenFigures({
   const trades = txns24h.buys + txns24h.sells;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4" data-testid="token-figures">
-      <Figure term="24h volume" value={volumeText(volume24hUsd, trades) + (partial24h && volume24hUsd > 0 ? "+" : "")} note={partial24h ? "Found so far" : undefined} />
+      <Figure term="24h volume" value={<><Tx text={volumeText(volume24hUsd, trades)} />{partial24h && volume24hUsd > 0 ? "+" : ""}</>} note={partial24h ? "Found so far" : undefined} />
       <Figure term="24h trades" value={String(trades) + (partial24h ? "+" : "")} note={`${txns24h.buys} buys, ${txns24h.sells} sells`} />
       <Figure
         term="Holders"
@@ -53,7 +53,7 @@ export function TokenFigures({
   );
 }
 
-function Figure({ term, value, note }: { term: string; value: string; note?: string }) {
+function Figure({ term, value, note }: { term: string; value: React.ReactNode; note?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-[13px] text-mute">{term}</dt>

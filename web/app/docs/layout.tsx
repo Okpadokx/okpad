@@ -1,5 +1,5 @@
 import { translateText } from "@/lib/i18n/messages";
-import { localizedPath, requestLocale } from "@/lib/i18n/server";
+import { requestLocale } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
 import "./docs.css";
@@ -9,7 +9,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
   title: translateText(locale, `Docs | ${APP_NAME}`),
   description: translateText(locale, "How to launch a token on OKPad, what it costs, how creators and holders earn, and the risks."),
-  alternates: { canonical: await localizedPath("/docs") },
   openGraph: {
     title: translateText(locale, `Docs | ${APP_NAME}`),
     description: translateText(locale, "How to launch a token on OKPad, what it costs, how creators and holders earn, and the risks."),

@@ -1,5 +1,5 @@
 import { translateText } from "@/lib/i18n/messages";
-import { localizedPath, requestLocale } from "@/lib/i18n/server";
+import { requestLocale } from "@/lib/i18n/server";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
   metadataBase: new URL(APP_SITE_URL),
   title: translateText(locale, `${APP_NAME} on X Layer`),
   description: translateText(locale, defaultDescription),
-  alternates: { canonical: await localizedPath("/") },
+  alternates: { canonical: (await headers()).get(PATH_HEADER)?.split("?")[0] || "/" },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },

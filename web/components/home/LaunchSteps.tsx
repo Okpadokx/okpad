@@ -1,4 +1,4 @@
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 import Link from "@/components/LocaleLink";
 import { BUILD_PAGE_ENABLED } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
@@ -38,8 +38,8 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
               {i + 1}
             </span>
             <div className="md:mt-1">
-              <h3 className="text-sm font-semibold text-ink">{step.title}</h3>
-              <p className="mt-0.5 text-[13px] leading-relaxed text-mute">{step.body}</p>
+              <h3 className="text-sm font-semibold text-ink"><Tx text={step.title} /></h3>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-mute"><Tx text={step.body} /></p>
             </div>
           </li>
         ))}

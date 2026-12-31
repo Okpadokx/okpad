@@ -1,4 +1,3 @@
-import { localizedPath } from "@/lib/i18n/server";
 import { T } from "@/components/T";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
@@ -10,7 +9,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
   title: `Referrals | ${APP_NAME}`,
   description: "Referrals on OKPad are coming soon and not active yet.",
-  alternates: { canonical: await localizedPath("/referrals") },
   openGraph: {
     title: `Referrals | ${APP_NAME}`,
     description: "Referrals on OKPad are coming soon and not active yet.",

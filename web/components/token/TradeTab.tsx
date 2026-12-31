@@ -1,6 +1,6 @@
 "use client";
 
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 
 import { useMemo, useState } from "react";
 import Link from "@/components/LocaleLink";
@@ -92,7 +92,7 @@ export function TradeTab({
             </h1>
             <p className="truncate text-[13px] text-mute">
               <span className="tabular text-ink">{marketCapText(token)}</span> market cap,{" "}
-              <span className="tabular">{tokenPriceText(token)}</span> each
+              <span className="tabular"><Tx text={tokenPriceText(token)} /></span> each
             </p>
           </div>
           <button
