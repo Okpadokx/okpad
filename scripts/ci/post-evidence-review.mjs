@@ -49,19 +49,29 @@ export function buildReviewBody({ sha, intent, evidence, screenshot, blocking })
 }
 
 async function github(token, method, pathName, payload) {
-  const res = await fetch(`https://api.github.com${pathName}`, {
-    method,
-    headers: {
-      Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${token}`,
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "okpad-independent-review",
-      ...(payload ? { "Content-Type": "application/json" } : {}),
-    },
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
-  const text = await res.text();
-  return { ok: res.ok, status: res.status, json: text ? JSON.parse(text) : null };
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch(`https://api.github.com${pathName}`, {
+        method,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "okpad-independent-review",
+          Connection: "close",
+          ...(payload ? { "Content-Type": "application/json" } : {}),
+        },
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+      const text = await res.text();
+      return { ok: res.ok, status: res.status, json: text ? JSON.parse(text) : null };
+    } catch (err) {
+      lastError = err;
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    }
+  }
+  throw lastError;
 }
 
 async function listReviews(token, repo, prNumber) {
@@ -95,20 +105,26 @@ export async function postEvidenceReview({ token, repo, pr, runChecks = defaultC
   if (already) return existing.ok ? existing : { ok: false, reason: existing.reason };
 
   const result = await runChecks();
+  console.log(result.blocking.length ? `checks failed: ${result.blocking.join("; ")}` : "checks passed");
   const built = buildReviewBody({
     sha: pr.head.sha,
     intent: (pr.title || "pull request").slice(0, 200),
-    evidence: result.evidence,
+    evidence: result.evidence.slice(0, 60000),
     screenshot: result.screenshot,
     blocking: result.blocking,
   });
   if (!hasEvidence(built.body)) return { ok: false, reason: "Review body is missing an Evidence block" };
 
-  const posted = await github(token, "POST", `/repos/${repo}/pulls/${pr.number}/reviews`, {
-    commit_id: pr.head.sha,
-    body: built.body,
-    event: built.event,
-  });
+  let posted;
+  try {
+    posted = await github(token, "POST", `/repos/${repo}/pulls/${pr.number}/reviews`, {
+      commit_id: pr.head.sha,
+      body: built.body,
+      event: built.event,
+    });
+  } catch (err) {
+    return { ok: false, reason: `Could not post the evidence review: ${safe(err?.cause?.code || err?.message || err)}` };
+  }
   if (posted.status === 403 || posted.status === 401) {
     return { ok: false, reason: PERMISSION_HELP };
   }
@@ -138,7 +154,11 @@ async function defaultChecks() {
   for (const [name, cmd, args, opts] of steps) {
     const result = run(cmd, args, opts);
     chunks.push(`$ ${name}\n${result.out || `(exit ${result.status})`}`);
-    if (!result.ok) blocking.push(`${name} failed`);
+    console.log(`${name}: ${result.ok ? "pass" : "fail"}`);
+    if (!result.ok) {
+      console.log((result.out || "").slice(-1500));
+      blocking.push(`${name} failed`);
+    }
   }
   run("bash", ["-lc", `${skill} cleanup`]);
   const screenshot = path.join(repoRoot, ".cursor/skills/verify-okpad/artifacts", process.env.VERIFY_RUN_ID, "launch-connect.png");
