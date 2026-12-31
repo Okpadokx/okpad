@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp } from "@/lib/csp";
+import { CHINESE_SITE_ENABLED } from "@/lib/features";
 import {
   LOCALE_COOKIE,
   LOCALE_HEADER,
@@ -33,9 +34,18 @@ export function middleware(request: NextRequest) {
   const locale = localeFromPathname(pathname);
   const saved = request.cookies.get(LOCALE_COOKIE)?.value;
 
+  if (!CHINESE_SITE_ENABLED && locale === "zh-CN") {
+    const url = request.nextUrl.clone();
+    url.pathname = stripLocalePrefix(pathname);
+    const redirect = NextResponse.redirect(url, 307);
+    redirect.headers.set("Content-Security-Policy", csp);
+    redirect.headers.set("Cache-Control", "no-store");
+    return redirect;
+  }
+
   // A visitor who chose Chinese and opens an English address goes to the same page in Chinese.
   // Only the saved choice counts: never the IP address, never Accept-Language.
-  if (locale === "en" && saved === "zh-CN" && isPageVisit(request)) {
+  if (CHINESE_SITE_ENABLED && locale === "en" && saved === "zh-CN" && isPageVisit(request)) {
     const url = request.nextUrl.clone();
     url.pathname = pathname === "/" ? ZH_PREFIX : ZH_PREFIX + pathname;
     const redirect = NextResponse.redirect(url, 307);
