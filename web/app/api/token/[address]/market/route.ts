@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { isAddress } from "viem";
+import { makePublicReadLimiter, MARKET_READ_LIMIT, publicReadDenied } from "@/lib/publicReadLimit";
 import { getTokenMarketData, parseTimeframe } from "@/lib/marketData";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
@@ -10,7 +11,11 @@ export const maxDuration = 30;
 
 const MARKET_CACHE_CONTROL = "public, s-maxage=15, stale-while-revalidate=60";
 
+const limiter = makePublicReadLimiter(MARKET_READ_LIMIT);
+
 export async function GET(request: NextRequest, context: { params: Promise<{ address: string }> }) {
+  const denied = publicReadDenied(request, limiter);
+  if (denied) return denied;
   const { address } = await context.params;
   const chain = request.nextUrl.searchParams.get("chain") || "mainnet";
   const timeframe = parseTimeframe(request.nextUrl.searchParams.get("timeframe"));
