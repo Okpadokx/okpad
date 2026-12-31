@@ -165,7 +165,7 @@ function DexValue({
 function renderTokenCard(token: TokenRow) {
   const symbolText = token.symbol.startsWith("$") ? token.symbol : `$${token.symbol}`;
   const priceParts = splitUsdPrice(token.priceUsd);
-  const quotePriceParts = splitQuoteAmount(token.price, token.quoteDecimals, 6);
+  const quotePriceParts = splitQuoteAmount(token.price, 18, 6);
   const quoteMcParts = splitQuoteAmount(token.marketCap, token.quoteDecimals, 2);
   const usdMc = formatUsdCompact(token.marketCapUsd);
   const lpNftId = token.lpNftTokenId > 0n ? token.lpNftTokenId : token.positionId;

@@ -91,6 +91,7 @@ export function TokenView({
   const [marketLoading, setMarketLoading] = useState(false);
   const [watched, setWatched] = useState(false);
   const [holderDividends, setHolderDividends] = useState(false);
+  const [chartUnderTradeBar, setChartUnderTradeBar] = useState(false);
   const chain = CHAINS[wallet.chainKey];
 
   useEffect(() => {
@@ -137,7 +138,7 @@ export function TokenView({
                 if (!cancelled) setHolderDividends(false);
               });
             void Promise.all([
-              readHolders(wallet.chainKey, loadedToken.address).catch(() => []),
+              readHolders(wallet.chainKey, loadedToken.address, [loadedToken.pool, loadedToken.creator, loadedToken.feeRecipient]).catch(() => []),
               readTradeTape(wallet.chainKey, [loadedToken]).catch(() => []),
               readSwapHistory(wallet.chainKey, [loadedToken]).catch(() => []),
             ]).then(([nextHolders, trades, history]) => {
@@ -442,6 +443,34 @@ export function TokenView({
   } catch {
     priceImpactBps = null;
   }
+  useEffect(() => {
+    if (!token) {
+      setChartUnderTradeBar(false);
+      return;
+    }
+    const update = () => {
+      if (window.innerWidth >= 640) {
+        setChartUnderTradeBar(false);
+        return;
+      }
+      const chart = document.querySelector('[data-testid="price-chart"]');
+      if (!chart) {
+        setChartUnderTradeBar(false);
+        return;
+      }
+      const rect = chart.getBoundingClientRect();
+      const barTop = window.innerHeight - 72;
+      setChartUnderTradeBar(rect.bottom > barTop && rect.top < window.innerHeight);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [token, marketLoading, loaded]);
+
   const priceImpactLabel = priceImpactBps !== null ? `${(priceImpactBps / 100).toFixed(2)}%` : "n/a";
   const highPriceImpact = priceImpactBps !== null && priceImpactBps > HIGH_PRICE_IMPACT_BPS;
 
@@ -500,7 +529,7 @@ export function TokenView({
   return (
     <div className="min-h-screen bg-paper text-ink">
       <SiteHeader title="Token" />
-      <main className="mx-auto max-w-6xl px-3 py-4 pb-28 sm:px-4 sm:pb-4">
+      <main className="mx-auto max-w-6xl px-3 py-4 pb-44 sm:px-4 sm:pb-4">
         {status || wallet.status ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm" role="status">
             {status || wallet.status}
@@ -603,7 +632,7 @@ export function TokenView({
                 <Stat
                   label="Price"
                   value={formatUsdPrice(token.priceUsd)}
-                  hint={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
+                  hint={`${formatQuote(token.price, 18, 8)} ${token.quoteSymbol}`}
                 />
                 <Stat
                   label="24h Volume"
@@ -655,7 +684,7 @@ export function TokenView({
                 </a>
                 {holderDividends ? <HolderDividendsBadge /> : null}
               </div>
-              <div className="mt-4">
+              <div className="mt-4 pb-2 sm:pb-0">
                 <PriceChart
                   candles={market?.ohlcv ?? []}
                   points={points}
@@ -930,7 +959,7 @@ export function TokenView({
           </div>
         )}
       </main>
-      {token ? (
+      {token && !chartUnderTradeBar ? (
         <MobileTradeBar
           side={side}
           onTrade={(next) => focusSwap(next)}

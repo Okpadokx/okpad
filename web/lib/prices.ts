@@ -431,8 +431,8 @@ export async function attachUsdPrices(
   const live = prices ?? (await readQuoteUsdPrices(chainKey, needed.length ? needed : QUOTE_ASSETS.filter((asset) => asset.kind === "okb")));
   return tokens.map((token) => {
     const quoteUsd = quoteUsdFor(token, live);
-    const humanPrice = humanQuotePrice(token.price, token.quoteDecimals);
-    const humanMc = humanQuotePrice(token.marketCap, token.quoteDecimals);
+    const humanPrice = humanQuotePrice(token.price);
+    const humanMc = Number(token.marketCap) / 10 ** token.quoteDecimals;
     return {
       ...token,
       quoteUsd,

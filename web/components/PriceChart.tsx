@@ -365,7 +365,7 @@ export function PriceChart({
     `rounded-md px-2 py-0.5 ${active_ ? "bg-cta hover:bg-cta-hover text-cta-ink font-semibold" : "text-mute"}`;
 
   return (
-    <div className="rounded-2xl border border-line bg-raised p-3">
+    <div className="rounded-2xl border border-line bg-raised p-3" data-testid="price-chart">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="font-display text-sm font-medium">Price chart</div>
@@ -444,7 +444,7 @@ export function PriceChart({
       ) : (
         <div
           ref={containerRef}
-          className="relative h-64 w-full overflow-hidden rounded-lg sm:h-72 lg:h-80"
+          className="relative h-48 w-full overflow-hidden rounded-lg sm:h-72 lg:h-80"
           role="img"
           aria-label="Interactive token price chart. Drag to pan, scroll or pinch to zoom."
           data-testid="price-chart-canvas"

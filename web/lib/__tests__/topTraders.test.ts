@@ -84,8 +84,9 @@ test("Top Traders reset does not change aggregate inputs: impersonation tokens s
     [OKP, REAL],
   );
   const page = readFileSync(new URL("../../app/leaderboard/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /readSwapHistory\(wallet\.chainKey, aggregateTokens\)/);
-  assert.match(page, /rankTopTraders\(swaps, aggregateTokens\)/);
+  assert.match(page, /\/api\/activity\?chain=/);
+  const activity = readFileSync(new URL("../activity.ts", import.meta.url), "utf8");
+  assert.match(activity, /rankTopTraders\(rankSwaps, aggregate\)/);
 });
 
 test("Top Traders cutoff is the fixed reset time", () => {

@@ -9,13 +9,13 @@ import { TokenAvatar } from "@/components/TokenAvatar";
 import { useWalletSession } from "@/components/WalletSession";
 import { formatOkb, formatPctChange, formatUsdCompact, formatUsdPrice, formatUsdVolume } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
-import { readCreatorFeeShares, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
+import { readCreatorFeeShares, readLaunchpadState, type TokenRow } from "@/lib/rpc";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
-import { aggregateExploreTokens, isHiddenExploreToken, isHiddenFromPublicLists, visibleExploreTokens } from "@/lib/config";
-import { rankTopTraders } from "@/lib/topTraders";
+import { isHiddenExploreToken, isHiddenFromPublicLists, visibleExploreTokens } from "@/lib/config";
+import type { PublicActivity } from "@/lib/activityCodec";
 
 type CreatorRow = { address: string; fees: bigint; launched: number };
-type TraderRow = { address: string; volume: bigint };
+type TraderRow = { address: string; volumeUsd: number };
 type SortKey = "volume" | "mc" | "change" | "txns";
 
 function RankBadge({ rank }: { rank: number }) {
@@ -103,7 +103,6 @@ export default function LeaderboardPage() {
         const feedTokens = visibleExploreTokens(state.tokens);
         // Impersonation tokens are not listed, and a creator whose only launches are impersonation tokens is not ranked in Top Creators.
         // Their trades do not count in Top Traders either (see rankTopTraders).
-        const aggregateTokens = aggregateExploreTokens(state.tokens);
         const impersonationAddresses = new Set(
           state.tokens.filter((token) => isHiddenFromPublicLists(token) && !isHiddenExploreToken(token.address)).map((token) => token.address.toLowerCase()),
         );
@@ -118,9 +117,11 @@ export default function LeaderboardPage() {
               return rows;
             }, []),
         );
-        const swaps = await readSwapHistory(wallet.chainKey, aggregateTokens).catch(() => []);
+        const activity = (await fetch(`/api/activity?chain=${wallet.chainKey}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .catch(() => null)) as PublicActivity | null;
         // Top Traders only: trades before the reset cutoff and trades in impersonation tokens are left out.
-        const rankedTraders = rankTopTraders(swaps, aggregateTokens);
+        const rankedTraders = (activity?.traders ?? []).map((row) => ({ address: row.address, volumeUsd: row.volumeUsd }));
         const creatorMap = new Map<string, CreatorRow>();
         for (const token of feedTokens) {
           const key = token.creator.toLowerCase();
@@ -384,7 +385,7 @@ export default function LeaderboardPage() {
               className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"
             />
             <h2 className="font-display text-base font-semibold text-white">Top Traders</h2>
-            <p className="mt-0.5 text-xs text-mute">Most active wallets by recent OKB swap volume.</p>
+            <p className="mt-0.5 text-xs text-mute">Most active wallets by recent swap volume.</p>
             {!ready ? (
               <p className="mt-3 text-sm text-mute">Loading traders…</p>
             ) : !deployed || traders.length === 0 ? (
@@ -400,7 +401,7 @@ export default function LeaderboardPage() {
                       <AddressLink address={row.address} />
                     </div>
                     <span className="tabular shrink-0 text-xs font-semibold text-white">
-                      {formatOkb(row.volume)} OKB
+                      {formatUsdVolume(row.volumeUsd)}
                     </span>
                   </li>
                 ))}

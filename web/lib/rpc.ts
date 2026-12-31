@@ -105,6 +105,8 @@ export type TradeTapeItem = {
   blockNumber: bigint;
   timestamp?: number;
   sqrtPriceX96?: bigint;
+  volumeUsd?: number;
+  quoteSymbol?: string;
 };
 
 export type ProtocolStats = {
@@ -231,8 +233,7 @@ async function getLogsChunked<T>(
 
   const latest = typeof args.toBlock === "bigint" ? args.toBlock : await client.getBlockNumber();
   const requested = typeof args.fromBlock === "bigint" ? args.fromBlock : recentFromBlock(latest);
-  const floor = recentFromBlock(latest);
-  const start = requested > floor ? requested : floor;
+  const start = requested > 0n ? requested : 0n;
   if (start > latest) return [];
 
   if (cachedEarly && cachedEarly.to >= latest && cachedEarly.from <= start && now - cachedEarly.fetchedAt < LOG_CACHE_TTL_MS) {
@@ -264,12 +265,11 @@ async function getLogsChunked<T>(
       for (const part of parts) logs.push(...part);
     }
 
-    const latestFloor = recentFromBlock(latest);
     logs = logs.filter((log) => {
       const blockNumber = (log as { blockNumber?: bigint }).blockNumber;
-      return typeof blockNumber !== "bigint" || blockNumber >= latestFloor;
+      return typeof blockNumber !== "bigint" || blockNumber >= start;
     });
-    logCache.set(key, { from: latestFloor, to: latest, logs, fetchedAt: Date.now() });
+    logCache.set(key, { from: start, to: latest, logs, fetchedAt: Date.now() });
     return logs;
   })().finally(() => {
     logInflight.delete(key);
@@ -341,6 +341,10 @@ async function multicall(
   }
 }
 
+/** Spot prices are stored as human quote tokens per 1 whole token, scaled by 1e18. */
+export const QUOTE_PRICE_DECIMALS = 18;
+const QUOTE_PRICE_SCALE = 10n ** 18n;
+
 export function priceFromSqrt(
   sqrtPriceX96: bigint,
   tokenIsToken0: boolean,
@@ -352,17 +356,22 @@ export function priceFromSqrt(
   const q192 = 2n ** 192n;
   const priceX192 = sqrtPriceX96 * sqrtPriceX96;
   // Uniswap V3 slot0 stores token1/token0 in raw units.
-  // Return quote smallest-units per 1 whole token. Human quote price is
-  // result / 10^quoteDecimals, which applies 10^(tokenDecimals - quoteDecimals).
+  // Return quote tokens per 1 whole token, scaled by 1e18, so low-priced
+  // 6-decimal pairs keep more than integer quote-wei precision.
   const tokenScale = 10n ** BigInt(tokenDecimals);
-  if (tokenIsToken0) return (priceX192 * tokenScale) / q192;
+  const quoteScale = 10n ** BigInt(quoteDecimals);
+  if (tokenIsToken0) return (priceX192 * tokenScale * QUOTE_PRICE_SCALE) / (q192 * quoteScale);
   if (priceX192 === 0n) return 0n;
-  return (q192 * tokenScale) / priceX192;
+  return (q192 * tokenScale * QUOTE_PRICE_SCALE) / (priceX192 * quoteScale);
 }
 
-export function humanQuotePrice(price: bigint, quoteDecimals = 18): number {
-  if (quoteDecimals < 0) return 0;
-  return Number(price) / 10 ** quoteDecimals;
+export function humanQuotePrice(price: bigint, _quoteDecimals = 18): number {
+  return Number(price) / 1e18;
+}
+
+export function marketCapFromPrice(price: bigint, totalSupply: bigint, tokenDecimals: number, quoteDecimals: number): bigint {
+  if (price <= 0n || totalSupply <= 0n || tokenDecimals < 0 || quoteDecimals < 0) return 0n;
+  return (price * totalSupply * 10n ** BigInt(quoteDecimals)) / (QUOTE_PRICE_SCALE * 10n ** BigInt(tokenDecimals));
 }
 
 type LaunchpadStateResult = {
@@ -545,7 +554,7 @@ export async function readLaunchpadState(chainKey: ChainKey): Promise<LaunchpadS
           tokenDecimals,
           totalSupply,
           price,
-          marketCap: (price * totalSupply) / 10n ** BigInt(tokenDecimals),
+          marketCap: marketCapFromPrice(price, totalSupply, tokenDecimals, quoteDecimals),
           volumeOkb: 0n,
           liquidity,
           quoteUsd: 0,
@@ -669,7 +678,9 @@ export function priceFromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
     return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, token.tokenDecimals ?? 18, token.quoteDecimals ?? 18);
   }
   if (swap.tokens === 0n) return 0n;
-  return (swap.okb * 10n ** 18n) / swap.tokens;
+  const tokenDecimals = token.tokenDecimals ?? 18;
+  const quoteDecimals = token.quoteDecimals ?? 18;
+  return (swap.okb * QUOTE_PRICE_SCALE * 10n ** BigInt(tokenDecimals)) / (swap.tokens * 10n ** BigInt(quoteDecimals));
 }
 
 export function protocolStatsFrom(tokens: TokenRow[], feeRouter: FeeRouterState | null, swaps: TradeTapeItem[]): ProtocolStats {
@@ -717,7 +728,11 @@ export async function readBurnTape(chainKey: ChainKey): Promise<BurnTapeItem[]> 
     .slice(0, 20);
 }
 
-export async function readHolders(chainKey: ChainKey, token: Address): Promise<{ address: Address; balance: bigint }[]> {
+export async function readHolders(
+  chainKey: ChainKey,
+  token: Address,
+  seed: Address[] = [],
+): Promise<{ address: Address; balance: bigint }[]> {
   const client = clientFor(CHAINS[chainKey]);
   const latest = await client.getBlockNumber();
   const fromBlock = recentFromBlock(latest);
@@ -728,6 +743,9 @@ export async function readHolders(chainKey: ChainKey, token: Address): Promise<{
     toBlock: latest,
   });
   const set = new Set<Address>();
+  for (const address of seed) {
+    if (address && address !== "0x0000000000000000000000000000000000000000") set.add(address);
+  }
   for (const log of logs) {
     if (log.args.from !== "0x0000000000000000000000000000000000000000") set.add(log.args.from);
     if (log.args.to !== "0x0000000000000000000000000000000000000000") set.add(log.args.to);

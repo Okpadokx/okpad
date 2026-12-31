@@ -117,7 +117,7 @@ const CLI_SNIPPET = [
   "# Inspect live X Layer Mainnet 196 state (every command supports --json)",
   "okpad tokens --limit 10 --json",
   "okpad fee-router --json",
-  "okpad dividends 0x783140DdDC0BCA81Ba0a293D5f0DF47C379D2E3F --json",
+  "okpad dividends 0xd435e90B35F2fBc04bf3b075830Ed6A2530C4a03 --json",
   "",
   "# Dry-run launch calldata (never signs or broadcasts)",
   "okpad launch --dry-run --name \"My Token\" --symbol \"MTK\" --preset 0 --json",
