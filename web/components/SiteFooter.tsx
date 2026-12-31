@@ -62,11 +62,11 @@ const iconButton = `inline-flex h-9 w-9 items-center justify-center rounded-lg b
 export function SiteFooter({ padded = false }: { padded?: boolean }) {
   return (
     <footer
-      className={`mt-12 border-t border-line bg-[#0D0E11] ${padded ? "pb-28 md:pb-0" : ""}`}
+      className={`border-t border-line bg-[#0D0E11] ${padded ? "mt-0 pb-28 md:mt-12 md:pb-0" : "mt-12"}`}
       data-testid="site-footer"
     >
       <div className="mx-auto max-w-6xl px-3 sm:px-4">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 py-8 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] md:gap-10 md:py-10">
+        <div className={`grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] md:gap-10 md:py-10 ${padded ? "pt-4 pb-8" : "py-8"}`}>
           <div className="col-span-2 min-w-0 md:col-span-1">
             <div className="flex items-center gap-2.5">
               <BrandMark size={30} />
