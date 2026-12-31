@@ -40,6 +40,7 @@ import {
 } from "@/lib/tradeChecks";
 import { readTradeResult } from "@/lib/tradeReceipt";
 import { ensureSelectedChain, hasInjectedWallet, readChainId } from "@/lib/wallet";
+import { walletNetworkState } from "@/lib/walletNetwork";
 
 /** Prices and balances are read again this often while the page is visible. */
 const REFRESH_MS = 12_000;
@@ -351,7 +352,9 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     try {
       go("check", "Checking your wallet and the price…");
       const chainId = await withTimeout(readChainId(provider), READ_TIMEOUT_MS).catch(() => null);
-      if (chainId !== chain.id) {
+      const network = walletNetworkState(true, chainId, chain.id);
+      if (network === "unknown") return fail("Couldn't check your wallet network. Reconnect your wallet and try again.");
+      if (network === "wrong") {
         go("switch", "Switch to X Layer in your wallet.");
         // Privy's own switch hides a refusal, so the wallet is asked directly.
         await ensureSelectedChain(provider, chainKey);

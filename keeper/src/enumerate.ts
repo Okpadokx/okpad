@@ -39,7 +39,8 @@ export interface EnumerateOptions {
 export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
-  const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
+  const concurrency = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 1;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
     while (next < items.length) {
       const i = next++;
       out[i] = await fn(items[i]!);

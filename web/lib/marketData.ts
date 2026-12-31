@@ -116,8 +116,8 @@ const launchBlockCache = new Map<string, bigint>();
 const launchBlockInflight = new Map<string, Promise<bigint>>();
 
 export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): MarketTrade {
-  const quoteDecimals = token.quoteDecimals || 18;
-  const tokenDecimals = token.tokenDecimals || 18;
+  const quoteDecimals = token.quoteDecimals ?? 18;
+  const tokenDecimals = token.tokenDecimals ?? 18;
   const quoteAmount = Number(swap.okb) / 10 ** quoteDecimals;
   const tokenAmount = Number(swap.tokens) / 10 ** tokenDecimals;
   const quoteUsd = token.quoteUsd > 0 ? token.quoteUsd : 0;

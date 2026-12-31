@@ -321,6 +321,22 @@ test("gas budget defers transactions beyond the run budget", async () => {
   assert.ok(report.deferred.length >= 1, JSON.stringify(report.deferred));
 });
 
+test("a failed initial simulation cannot send outside the gas budget", async () => {
+  const chain = new FakeChain();
+  const s = setup(chain);
+  let executions = 0;
+  s.executor.simulate = async () => { throw new Error("temporary RPC failure"); };
+  s.executor.execute = async (request) => {
+    executions++;
+    return { label: request.label, to: request.to, status: "confirmed" };
+  };
+  const report = await runOnce({ ...s });
+  assert.equal(executions, 0);
+  assert.ok(report.tokens.some((row) => row.outcomes.some((outcome) =>
+    outcome.status === "failed" && outcome.reason?.includes("temporary RPC failure"))));
+  assert.equal(chain.broadcasts, 0);
+});
+
 test("threshold table covers all 29 quotes with ~$1.50 round close and ~$0.15 payout", async () => {
   const { loadThresholds } = await import("../src/thresholds.js");
   const t = loadThresholds();

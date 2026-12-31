@@ -20,8 +20,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ add
   }
   // Finding a launch takes up to 30 block reads, so addresses OKPad never launched stop here.
   const found = await findToken(chain, address).catch(() => null);
-  if (found && !found.snapshot.token && found.check === "unknown") {
+  if (found && !found.snapshot.token && (found.check === "unknown" || found.snapshot.impersonation)) {
     return NextResponse.json({ error: "Token not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!found?.snapshot.token || found.check !== "launched") {
+    return NextResponse.json({ error: "Token lookup unavailable" }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   try {
     const holdings = await getCreatorHoldings(getPublicClient(chain), getAddress(address) as Address, chain);

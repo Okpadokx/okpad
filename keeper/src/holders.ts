@@ -189,8 +189,10 @@ export async function scanFailedPayoutUsers(p: FailedPayoutScanParams): Promise<
   let state = p.state;
   if (state.lastBlock !== null) {
     const last = BigInt(state.lastBlock);
+    if (last > p.toBlock) return { state, complete: false };
     const hash = await p.rpc.getBlockHash(last);
-    if (last > p.toBlock || !hash || !state.lastBlockHash || hash.toLowerCase() !== state.lastBlockHash.toLowerCase()) {
+    if (!hash) return { state, complete: false };
+    if (!state.lastBlockHash || hash.toLowerCase() !== state.lastBlockHash.toLowerCase()) {
       state = { lastBlock: null, lastBlockHash: null, users: {} };
     }
   }
@@ -204,13 +206,15 @@ export async function scanFailedPayoutUsers(p: FailedPayoutScanParams): Promise<
       scanTo = from + p.maxBlocksPerRun - 1n;
     }
     const logs = await fetchTopicLogs(p.rpc, p.pool, PAYOUT_FAILED_TOPIC, from, scanTo, p.chunkSize);
+    const endHash = await p.rpc.getBlockHash(scanTo);
+    if (!endHash) return { state, complete: false };
     for (const log of logs.filter((l) => !l.removed)) {
       if (log.topics[0]?.toLowerCase() !== PAYOUT_FAILED_TOPIC.toLowerCase() || log.topics.length < 2) continue;
       const user = topicAddress(log.topics[1]!);
       if (user !== ZERO) state.users[user] = 1;
     }
     state.lastBlock = scanTo.toString();
-    state.lastBlockHash = await p.rpc.getBlockHash(scanTo);
+    state.lastBlockHash = endHash;
   }
   return { state, complete: scanTo >= p.toBlock };
 }
@@ -240,8 +244,10 @@ export async function scanHolders(p: ScanHoldersParams): Promise<ScanHoldersResu
   let rescanned = false;
   if (state.lastBlock !== null) {
     const last = BigInt(state.lastBlock);
+    if (last > p.toBlock) return { state, rescanned: false, logsApplied: 0, complete: false };
     const hash = await p.rpc.getBlockHash(last);
-    if (last > p.toBlock || !hash || !state.lastBlockHash || hash.toLowerCase() !== state.lastBlockHash.toLowerCase()) {
+    if (!hash) return { state, rescanned: false, logsApplied: 0, complete: false };
+    if (!state.lastBlockHash || hash.toLowerCase() !== state.lastBlockHash.toLowerCase()) {
       state = emptyScanState();
       rescanned = true;
     }
@@ -257,11 +263,13 @@ export async function scanHolders(p: ScanHoldersParams): Promise<ScanHoldersResu
       scanTo = from + p.maxBlocksPerRun - 1n;
     }
     const logs = await fetchTransferLogs(p.rpc, p.token, from, scanTo, p.chunkSize);
+    const endHash = await p.rpc.getBlockHash(scanTo);
+    if (!endHash) return { state, rescanned, logsApplied: 0, complete: false };
     logsApplied = logs.length;
     state.seen ??= {};
     applyTransfers(state.balances, logs, state.seen);
     state.lastBlock = scanTo.toString();
-    state.lastBlockHash = await p.rpc.getBlockHash(scanTo);
+    state.lastBlockHash = endHash;
   }
   if (!state.seen || Object.keys(state.seen).length === 0) {
     // Older state files without "seen": seed from current balances.

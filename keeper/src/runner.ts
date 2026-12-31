@@ -59,7 +59,7 @@ import {
   type PriceSourceKind,
   type ThresholdTable,
 } from "./thresholds.js";
-import type { TxExecutor, TxOutcome } from "./tx.js";
+import { isBenign, revertReason, type TxExecutor, type TxOutcome } from "./tx.js";
 
 const BUYBACK_BENIGN_REVERTS = [
   "MainTokenNotLocked",
@@ -276,9 +276,12 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     let estimate: bigint;
     try {
       estimate = await executor.simulate(req);
-    } catch {
-      const outcome = await executor.execute(req, call.benignReverts);
-      if (outcome.status === "pending") pendingTxHash = outcome.hash ?? "unknown";
+    } catch (error) {
+      // execute() simulates again. A later success would send without a gas reservation.
+      const reason = revertReason(error);
+      const outcome: TxOutcome = isBenign(reason, call.benignReverts)
+        ? { label: req.label, to: req.to, status: "skipped", reason }
+        : { label: req.label, to: req.to, status: "failed", reason: `simulation failed: ${reason}` };
       targetOutcomes.push(outcome);
       return outcome;
     }

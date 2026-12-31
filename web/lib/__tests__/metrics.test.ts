@@ -888,7 +888,7 @@ test("unknown quotes are skipped instead of being priced with assumed 18 decimal
     feeRecipient: CREATOR,
     pool: "0x0505050505050505050505050505050505050505" as Address,
     quote: UNKNOWN,
-    quoteDecimals: 0,
+    quoteDecimals: Number.NaN,
     tokenIsToken0: true,
     extraTaxBps: 0,
     createdAt: ONE_HOUR_AGO,

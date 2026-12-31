@@ -6,6 +6,7 @@ import { quoteByAddress } from "./quotes.ts";
 export function hopPath(quote: Address, token: Address, buy: boolean): `0x${string}` | null {
   const asset = quoteByAddress(quote);
   const wokb = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
+  if (token.toLowerCase() === quote.toLowerCase() || token.toLowerCase() === wokb.toLowerCase()) return null;
   if (!asset?.hop || asset.kind === "okb") return null;
   const { token: via, feeIn, feeOut } = asset.hop;
   // One pool between OKB and the pair coin, or two with a stablecoin in the middle.
