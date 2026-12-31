@@ -20,7 +20,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     const languages = pageLanguageUrls(route.path, APP_SITE_URL, CHINESE_SITE_ENABLED);
     const entry = { lastModified, changeFrequency: route.changeFrequency, priority: route.priority };
     if ("zh-CN" in languages && languages["zh-CN"]) {
-      return [languages.en, languages["zh-CN"]].map((url) => ({ ...entry, url, alternates: { languages } }));
+      const alternates = { languages: { en: languages.en, "zh-CN": languages["zh-CN"] } };
+      return [languages.en, languages["zh-CN"]].map((url) => ({ ...entry, url, alternates }));
     }
     return [{ ...entry, url: languages.en }];
   });
