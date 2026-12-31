@@ -189,12 +189,6 @@ export function TradePanel({
           <dt className="text-mute">Price impact</dt>
           <dd className="tabular text-ink">{impact !== null ? (impact / 100).toFixed(2) + "%" : "-"}</dd>
         </div>
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-mute">Fees included</dt>
-          <dd className="tabular text-ink">
-            {payWithOkb && pairCoinOf(token) ? "1% in each of 2 pools" : "1% pool fee"}{token.extraTaxBps > 0 ? ` and ${token.extraTaxBps / 100}% token tax` : ""}
-          </dd>
-        </div>
       </dl>
       {trade.quoteError ? (
         <p className="mt-2 text-[13px] leading-relaxed text-sell" role="alert" data-testid="quote-error">

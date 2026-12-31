@@ -7,7 +7,6 @@ import { ALL_SUITES, V1_5_SUITE } from "@/lib/suites";
 import { AssetBreakdown } from "./AssetBreakdown";
 import { BuybackSection } from "./BuybackSection";
 import { DailyChart } from "./DailyChart";
-import { FeeShares } from "./FeeShares";
 import { formatCount, formatTimestamp, formatUsdMetric, hasActivity, sumUsd } from "./formatters";
 import { parseMetricsResponse, type MetricsCoverage, type MetricsResponse } from "./types";
 
@@ -123,7 +122,6 @@ function Filled({ data }: { data: MetricsResponse }) {
         />
       </dl>
       <DailyChart daily={data.daily} updatedAt={data.updatedAt} />
-      <FeeShares totals={totals} split={data.split} />
       <AssetBreakdown assets={data.byAsset} />
       <BuybackSection buyback={data.buyback} />
     </>
@@ -176,7 +174,6 @@ function Quiet({ data }: { data: MetricsResponse }) {
           </Link>
         </div>
       </Notice>
-      <FeeShares totals={null} split={data.split} />
       <BuybackSection buyback={data.buyback} />
     </>
   );

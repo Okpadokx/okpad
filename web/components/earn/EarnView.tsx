@@ -254,7 +254,7 @@ export function EarnView({
         </div>
         <div className="md:col-span-2 md:-mt-2">
           <p className="text-[13px] text-mute">
-            New fees wait in each token&apos;s pool. Collect moves them here, then Claim sends them to your wallet.
+            Collect moves new fees here, then Claim sends them to your wallet.
           </p>
           <ActionFeedback note={earnNote} testId="earn-feedback" />
         </div>

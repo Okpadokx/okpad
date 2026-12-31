@@ -1,5 +1,5 @@
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
-import { CREATOR_BPS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
+import { LP_LOCKER_ADDRESS } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { FIXED_QUOTE_ASSETS } from "@/lib/quotes";
 
@@ -45,7 +45,7 @@ export function HomeIntro({
           <div>
             <dt className="sr-only">Creators earn</dt>
             <dd>
-              <strong className="font-semibold text-ink">{CREATOR_BPS / 100}%</strong> of {POOL_FEE / 10_000}% fee to creators
+              <strong className="font-semibold text-ink">Creator fees</strong> on every trade
             </dd>
           </div>
           <div>
