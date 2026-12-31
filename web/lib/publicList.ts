@@ -13,7 +13,8 @@ export const MAX_FIRST_ROWS = 100;
 const MAX_TEXT = 700;
 
 function poolValueUsd(token: SnapshotToken): number {
-  const amount = Number(token.poolQuoteBalance ?? 0) / 10 ** Math.min(36, Math.max(0, token.quoteDecimals));
+  if (!Number.isInteger(token.quoteDecimals) || token.quoteDecimals < 0 || token.quoteDecimals > 255) return 0;
+  const amount = Number(token.poolQuoteBalance ?? 0) / 10 ** token.quoteDecimals;
   const value = amount * Number(token.quoteUsd);
   return Number.isFinite(value) ? value : 0;
 }
