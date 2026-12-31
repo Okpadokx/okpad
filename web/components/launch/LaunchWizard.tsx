@@ -7,6 +7,7 @@ import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { LAUNCH_STEPS, stepIndex } from "@/lib/launchForm";
 import { linkButton, quietButton } from "./fields";
 import { LaunchSuccess } from "./LaunchSuccess";
+import { SetupNotice } from "./SetupNotice";
 import { StepFees } from "./StepFees";
 import { StepMarket } from "./StepMarket";
 import { StepReview } from "./StepReview";
@@ -20,6 +21,7 @@ export function LaunchWizard({
   account,
   okbBalance,
   usdPrices,
+  pairCoins,
   deployed,
   launching,
   pendingHash,
@@ -32,6 +34,7 @@ export function LaunchWizard({
   account: `0x${string}` | null;
   okbBalance: bigint;
   usdPrices: Record<string, number>;
+  pairCoins: ReadonlySet<string> | null;
   deployed: boolean;
   launching: boolean;
   pendingHash: string | null;
@@ -70,7 +73,7 @@ export function LaunchWizard({
 
   const panels = {
     token: <StepToken launch={launch} />,
-    market: <StepMarket launch={launch} usdPrices={usdPrices} account={account} okbBalance={okbBalance} />,
+    market: <StepMarket launch={launch} usdPrices={usdPrices} pairCoins={pairCoins} account={account} okbBalance={okbBalance} />,
     fees: (
       <StepFees
         launch={launch}
@@ -116,6 +119,7 @@ export function LaunchWizard({
           </ol>
         </nav>
 
+        {launch.setup ? <SetupNotice id={launch.setup} onClear={launch.reset} /> : null}
         {launch.restored ? (
           <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-mute">
             We kept your draft from last time.

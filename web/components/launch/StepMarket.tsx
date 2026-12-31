@@ -1,24 +1,31 @@
 "use client";
 
+import Link from "next/link";
 import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { firstBuyShare, formatShare, launchCost, quoteFor } from "@/lib/launchForm";
+import { pairCoinUnavailable } from "@/lib/pairCoinStatus";
 import { quoteAmountLabel, startingMcLabel } from "@/lib/prices";
+import { pairCoinWarning } from "@/lib/quotes";
 import { pointForComma } from "@/lib/tradeChecks";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { PairPicker } from "./PairPicker";
 import type { LaunchFormState } from "./useLaunchForm";
 
 const QUICK_OKB = ["0.1", "0.5", "1"];
+const NO_COINS: ReadonlySet<string> = new Set();
 
 export function StepMarket({
   launch,
   usdPrices,
+  pairCoins,
   account,
   okbBalance,
 }: {
   launch: LaunchFormState;
   usdPrices: Record<string, number>;
+  /** OKPad coins that can be picked as a pair now, or null while that is being checked. */
+  pairCoins: ReadonlySet<string> | null;
   account: string | null;
   okbBalance: bigint;
 }) {
@@ -32,12 +39,27 @@ export function StepMarket({
 
   return (
     <div className="grid gap-7">
-      <PairPicker
-        value={form.quoteId}
-        usdPrices={usdPrices}
-        // Amounts in one coin mean something else in another, so the buy starts over with the pair.
-        onChange={(quoteId) => update({ quoteId, preset: 0, devBuy: "" })}
-      />
+      <div>
+        <PairPicker
+          value={form.quoteId}
+          usdPrices={usdPrices}
+          pairCoins={pairCoins ?? NO_COINS}
+          // Amounts in one coin mean something else in another, so the buy starts over with the pair.
+          onChange={(quoteId) => update({ quoteId, preset: 0, devBuy: "" })}
+        />
+        {quote.kind === "coin" ? (
+          pairCoins && !pairCoins.has(quote.id) ? (
+            <p className="mt-3 text-sm leading-relaxed text-sell" role="alert" data-testid="pair-coin-unavailable">
+              {pairCoinUnavailable(quote.symbol)}
+            </p>
+          ) : (
+            <p className="mt-3 rounded-lg border border-white/[0.12] px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="pair-coin-warning">
+              {pairCoinWarning(quote.symbol)}{" "}
+              <span className="text-mute">Your creator fees are paid in {quote.symbol} too.</span>
+            </p>
+          )
+        ) : null}
+      </div>
 
       <ChoiceGroup legend="Starting market cap" hint="The value of all 1 billion tokens at the opening price. A higher start means each buyer gets fewer tokens.">
         <div className="grid grid-cols-3 gap-2">
@@ -67,6 +89,14 @@ export function StepMarket({
           ) : share > 0 ? (
             <>
               Gets you {formatShare(share)} of the supply. It happens inside the launch, before anyone else can buy.
+            </>
+          ) : quote.kind === "coin" ? (
+            <>
+              Paid in {quote.symbol} from your wallet. Don&apos;t have any?{" "}
+              <Link className="text-cobalt hover:underline" href={`/token/${quote.address}`} target="_blank">
+                Get {quote.symbol} first
+              </Link>
+              . Leave it blank to skip.
             </>
           ) : (
             "Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip."

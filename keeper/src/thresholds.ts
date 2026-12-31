@@ -13,13 +13,17 @@
  *   - KEEPER_ROUND_CLOSE_THRESHOLD / KEEPER_MIN_PAYOUT: "native:123,0xQuote:456"
  *   - KEEPER_THRESHOLD_SCALE_BPS: scale all table values (e.g. 20000 = 2x)
  *   - KEEPER_LIVE_PRICES=false: disable live QuoterV2 refresh
+ *
+ * An OKPad coin that other coins are paired with has no row in thresholds.json. Its row is made from the chain: the
+ * owner set its first starting market cap to about $3,000, which gives a price nobody else can move, and its own pool
+ * gives today's price. See pairCoinRow.
  */
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAddress, parseAbi, type Address } from "viem";
 import { DEFAULT_QUOTER_V2, WOKB, type KeeperConfig } from "./config.js";
-import { erc20Abi } from "./abis.js";
+import { erc20Abi, factoryAbi } from "./abis.js";
 import { readContract } from "./chain.js";
 import type { RpcClient } from "./rpc.js";
 
@@ -27,6 +31,11 @@ export const DEFAULT_ROUND_CLOSE_USD = 1.5;
 export const DEFAULT_HOLDER_PAYOUT_USD = 0.15;
 /** Max allowed ratio between live QuoterV2 price and static snapshot (3x up or down). */
 export const LIVE_PRICE_MAX_DEVIATION_FACTOR = 3;
+
+/** What preset 0 of every quote is worth when it is set (scripts/v16/pair-coin.mjs). */
+export const PRESET_USD = 3_000;
+/** A pair coin can really move this far from its listing price. Beyond that its pool is not believed. */
+export const PAIR_COIN_MAX_DEVIATION_FACTOR = 100;
 
 export type PriceSourceKind = "live" | "static-stable" | "static-fallback" | "static-clamped" | "static-disabled";
 
@@ -167,6 +176,54 @@ export async function fetchLiveQuoteThreshold(
   }
 }
 
+/** Threshold row of an OKPad coin used as a pair, or null when the quote is not one or could not be read. */
+export async function pairCoinRow(
+  rpc: RpcClient,
+  factory: Address,
+  quoterV2: Address,
+  table: ThresholdTable,
+  quote: Address,
+  block: bigint | "latest",
+  livePrices: boolean,
+): Promise<LivePriceEntry | null> {
+  let decimals: number, start: bigint, base: Address, symbol: string;
+  try {
+    if (!(await readContract<boolean>(rpc, factory, factoryAbi, "isLaunchToken", [quote], block))) return null;
+    const config = await readContract<readonly [boolean, number, bigint, bigint, bigint]>(rpc, factory, factoryAbi, "quoteConfig", [quote], block);
+    const info = await readContract<{ quote: Address; symbol: string }>(rpc, factory, factoryAbi, "getTokenInfo", [quote], block);
+    [decimals, start, base, symbol] = [Number(config[1]), config[2], getAddress(info.quote), info.symbol];
+  } catch {
+    return null;
+  }
+  if (start <= 0n) return null;
+  const rowAt = (usdPrice: number): QuoteThreshold => ({
+    symbol,
+    address: getAddress(quote),
+    decimals,
+    usdPrice,
+    roundCloseThreshold: usdToSmallestUnit(table.roundCloseUsd, usdPrice, decimals).toString(),
+    holderPayoutThreshold: usdToSmallestUnit(table.holderPayoutUsd, usdPrice, decimals).toString(),
+  });
+  const staticUsd = PRESET_USD / (Number(start) / 10 ** decimals);
+  const fixed = (source: PriceSourceKind, liveUsd?: number): LivePriceEntry => ({ row: rowAt(staticUsd), source, staticUsd, ...(liveUsd === undefined ? {} : { liveUsd }) });
+  if (!livePrices) return fixed("static-disabled");
+  const baseRow = table.byAddress.get(base.toLowerCase());
+  if (!baseRow?.usdPrice) return fixed("static-fallback");
+  try {
+    const amountIn = start / 1_000n || 1n; // about $3 at listing, small enough not to move the price itself
+    const res = await readContract<readonly [bigint, bigint, number, bigint]>(
+      rpc, quoterV2, quoterV2Abi, "quoteExactInputSingle",
+      [{ tokenIn: getAddress(quote), tokenOut: base, amountIn, fee: 10_000, sqrtPriceLimitX96: 0n }], block,
+    );
+    const out = (Number(res[0]) / 10 ** baseRow.decimals / 0.99) * baseRow.usdPrice;
+    const liveUsd = out / (Number(amountIn) / 10 ** decimals);
+    if (!isLivePriceWithinBounds(liveUsd, staticUsd, PAIR_COIN_MAX_DEVIATION_FACTOR)) return fixed("static-clamped", liveUsd);
+    return { row: rowAt(liveUsd), source: "live", liveUsd, staticUsd };
+  } catch {
+    return fixed("static-fallback");
+  }
+}
+
 export function thresholdFor(
   table: ThresholdTable,
   quote: Address,
@@ -209,7 +266,7 @@ export async function resolveThresholdFor(
   config: Pick<
     KeeperConfig,
     "roundCloseOverrides" | "minPayout" | "thresholdScaleBps" | "defaultMinPayout" | "livePriceRefresh" | "quoterV2"
-  >,
+  > & { addresses?: Pick<KeeperConfig["addresses"], "factory"> },
 ): Promise<bigint> {
   const key = quote.toLowerCase();
   const isNative = key === WOKB.toLowerCase();
@@ -260,6 +317,13 @@ export async function resolveThresholdFor(
     }
     const v = BigInt(kind === "roundClose" ? effectiveRow.roundCloseThreshold : effectiveRow.holderPayoutThreshold);
     return (v * config.thresholdScaleBps) / 10_000n;
+  }
+  if (!isNative && config.addresses?.factory) {
+    const entry = liveCache.get(key) ?? (await pairCoinRow(rpc, config.addresses.factory, config.quoterV2 ?? DEFAULT_QUOTER_V2, table, quote, block, config.livePriceRefresh));
+    if (entry?.row) {
+      liveCache.set(key, entry);
+      return (BigInt(kind === "roundClose" ? entry.row.roundCloseThreshold : entry.row.holderPayoutThreshold) * config.thresholdScaleBps) / 10_000n;
+    }
   }
   return thresholdFor(table, quote, kind, config);
 }

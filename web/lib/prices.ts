@@ -3,6 +3,7 @@ import { CHAINS, type ChainKey } from "./chains";
 import { MULTICALL3 } from "./config";
 import { formatQuote, quotePerToken } from "./format";
 import { allowExtraReads, getPublicClient, humanQuotePrice, nodeUnreachable } from "./rpc";
+import { averageTick, PRICE_WINDOWS, pairCoinUsd } from "./pairCoinPrice";
 import { QUOTE_ASSETS, quoteByAddress, type QuoteAsset } from "./quotes";
 import type { TokenRow } from "./rpc";
 
@@ -48,6 +49,20 @@ const poolReadAbi = [
       { name: "observationCardinalityNext", type: "uint16" },
       { name: "feeProtocol", type: "uint8" },
       { name: "unlocked", type: "bool" },
+    ],
+  },
+] as const;
+
+const pairPoolAbi = [
+  { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "owner", type: "address" }], outputs: [{ type: "uint256" }] },
+  {
+    type: "function",
+    name: "observe",
+    stateMutability: "view",
+    inputs: [{ name: "secondsAgos", type: "uint32[]" }],
+    outputs: [
+      { name: "tickCumulatives", type: "int56[]" },
+      { name: "secondsPerLiquidityCumulativeX128s", type: "uint160[]" },
     ],
   },
 ] as const;
@@ -122,6 +137,7 @@ function plausibleUsd(asset: QuoteAsset, usd: number): boolean {
   if (asset.id === "xBTC") return usd >= 1_000 && usd <= 500_000;
   if (asset.id === "xETH") return usd >= 50 && usd <= 50_000;
   if (asset.id === "xSOL") return usd >= 1 && usd <= 5_000;
+  if (asset.kind === "coin") return usd <= 20_000;
   return usd >= 0.01 && usd <= 20_000;
 }
 
@@ -228,7 +244,7 @@ const poolToken0Cache = new Map<string, Address>();
 async function readBestPoolUsdBatch(chainKey: ChainKey, assets: QuoteAsset[]): Promise<Map<string, PoolQuote>> {
   const factory = CHAINS[chainKey].v3Factory;
   const best = new Map<string, PoolQuote>();
-  const nonStableAssets = assets.filter((asset) => asset.kind !== "usdc");
+  const nonStableAssets = assets.filter((asset) => asset.kind !== "usdc" && asset.kind !== "coin");
   if (!factory || nonStableAssets.length === 0) return best;
 
   const candidates: PoolCandidate[] = [];
@@ -357,12 +373,63 @@ async function readBestPoolUsdBatch(chainKey: ChainKey, assets: QuoteAsset[]): P
   return best;
 }
 
+/** Dollar prices of OKPad coins used as pairs, by id. A coin without a price that can be relied on is left out. */
+async function readPairCoinUsd(chainKey: ChainKey, coins: QuoteAsset[], prices: Record<string, number>): Promise<Record<string, number>> {
+  const factory = CHAINS[chainKey].v3Factory;
+  if (!factory || coins.length === 0) return {};
+  const poolRows = await multicall(
+    chainKey,
+    coins.map((coin) => ({ target: factory, callData: encodeFunctionData({ abi: factoryAbi, functionName: "getPool", args: [coin.address, coin.base!.address, 10_000] }) })),
+  );
+  const pools = coins.flatMap((coin, i) => {
+    const row = poolRows[i];
+    if (!row?.success || row.returnData === "0x") return [];
+    const pool = decodeFunctionResult({ abi: factoryAbi, functionName: "getPool", data: row.returnData }) as Address;
+    return pool.toLowerCase() === ZERO ? [] : [{ coin, pool }];
+  });
+  const PER_POOL = 2 + PRICE_WINDOWS.length;
+  const reads = await multicall(
+    chainKey,
+    pools.flatMap(({ coin, pool }) => [
+      { target: pool, callData: encodeFunctionData({ abi: poolReadAbi, functionName: "slot0" }) },
+      { target: coin.base!.address, callData: encodeFunctionData({ abi: pairPoolAbi, functionName: "balanceOf", args: [pool] }) },
+      ...PRICE_WINDOWS.map((seconds) => ({ target: pool, callData: encodeFunctionData({ abi: pairPoolAbi, functionName: "observe", args: [[seconds, 0]] }) })),
+    ]),
+  );
+  const out: Record<string, number> = {};
+  pools.forEach(({ coin }, i) => {
+    const [slot, balance, ...windows] = reads.slice(i * PER_POOL, (i + 1) * PER_POOL);
+    if (!slot?.success || !balance?.success) return;
+    try {
+      const at = windows.findIndex((row) => row.success && row.returnData !== "0x");
+      const ticks = at < 0 ? null : (decodeFunctionResult({ abi: pairPoolAbi, functionName: "observe", data: windows[at]!.returnData }) as readonly [readonly bigint[], readonly bigint[]])[0];
+      const usd = pairCoinUsd(
+        {
+          sqrtPriceX96: (decodeFunctionResult({ abi: poolReadAbi, functionName: "slot0", data: slot.returnData }) as readonly [bigint, ...unknown[]])[0],
+          averageTick: ticks ? averageTick(ticks[0]!, ticks[1]!, PRICE_WINDOWS[at]!) : null,
+          coinIsToken0: coin.address.toLowerCase() < coin.base!.address.toLowerCase(),
+          baseBalance: decodeFunctionResult({ abi: pairPoolAbi, functionName: "balanceOf", data: balance.returnData }) as bigint,
+          baseDecimals: coin.base!.decimals,
+        },
+        prices[coin.base!.symbol] ?? 0,
+      );
+      if (usd > 0) out[coin.id] = usd;
+    } catch {
+      /* no price for this one */
+    }
+  });
+  return out;
+}
+
 const QUOTE_USD_FRESH_MS = 15_000;
 const QUOTE_USD_STALE_MS = 120_000;
 const quoteUsdCache = new Map<string, { freshUntil: number; staleUntil: number; prices: Record<string, number> }>();
 const quoteUsdInflight = new Map<string, Promise<Record<string, number>>>();
 
-export async function readQuoteUsdPrices(chainKey: ChainKey = "mainnet", assets: QuoteAsset[] = QUOTE_ASSETS): Promise<Record<string, number>> {
+export async function readQuoteUsdPrices(chainKey: ChainKey = "mainnet", wanted: QuoteAsset[] = QUOTE_ASSETS): Promise<Record<string, number>> {
+  // A pair coin's price is worked out from OKB or a stablecoin, so that one is read along with it.
+  const bases = new Set(wanted.flatMap((asset) => (asset.base ? [asset.base.symbol as string] : [])));
+  const assets = [...wanted, ...QUOTE_ASSETS.filter((asset) => bases.has(asset.id) && !wanted.includes(asset))];
   const cacheKey = `${chainKey}:${assets.map((asset) => asset.id).sort().join(",")}`;
   const now = Date.now();
   const cached = quoteUsdCache.get(cacheKey);
@@ -386,6 +453,7 @@ export async function readQuoteUsdPrices(chainKey: ChainKey = "mainnet", assets:
           prices[asset.id] = 1;
           return;
         }
+        if (asset.kind === "coin") return;
         const quote = live.get(asset.id);
         if (quote && plausibleUsd(asset, quote.usd)) {
           prices[asset.id] = quote.usd;
@@ -395,6 +463,9 @@ export async function readQuoteUsdPrices(chainKey: ChainKey = "mainnet", assets:
         if (fallback && plausibleUsd(asset, fallback)) prices[asset.id] = fallback;
       }),
     );
+    const coins = assets.filter((asset) => asset.kind === "coin");
+    const coinPrices = await readPairCoinUsd(chainKey, coins, prices).catch(() => ({}) as Record<string, number>);
+    for (const coin of coins) if (plausibleUsd(coin, coinPrices[coin.id] ?? 0)) prices[coin.id] = coinPrices[coin.id]!;
     const stamped = Date.now();
     quoteUsdCache.set(cacheKey, {
       freshUntil: stamped + QUOTE_USD_FRESH_MS,
@@ -417,6 +488,7 @@ export async function readQuoteUsdPrices(chainKey: ChainKey = "mainnet", assets:
 export function quoteUsdFor(token: Pick<TokenRow, "quote" | "quoteSymbol">, prices: Record<string, number>): number {
   const asset = quoteByAddress(token.quote);
   if (asset && prices[asset.id] > 0) return prices[asset.id];
+  if (asset?.kind === "coin") return 0;
   if (token.quoteSymbol === "USDC" || token.quoteSymbol === "USDG" || token.quoteSymbol === "USDT0") return 1;
   return 0;
 }

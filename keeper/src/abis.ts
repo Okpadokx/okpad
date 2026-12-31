@@ -1,4 +1,4 @@
-/** Minimal ABIs used by the keeper (V1.5 contracts, synced with auto-buyback bbc6559). */
+/** Minimal ABIs used by the keeper (V1.6 contracts, synced with auto-buyback bbc6559). */
 import { parseAbi } from "viem";
 
 export const factoryAbi = parseAbi([
@@ -8,6 +8,8 @@ export const factoryAbi = parseAbi([
   "function quoteOf(address token) view returns (address)",
   "function allowedQuoteCount() view returns (uint256)",
   "function allowedQuotes(uint256 index) view returns (address)",
+  "function isLaunchToken(address token) view returns (bool)",
+  "function quoteConfig(address quote) view returns (bool allowed, uint8 decimals, uint256 preset0, uint256 preset1, uint256 preset2)",
   "function dividendFactory() view returns (address)",
   "function wokb() view returns (address)",
   "function getTokenInfo(address token) view returns ((address token, address creator, address feeRecipient, string name, string symbol, string metadataURI, uint256 createdAt, address pool, uint256 positionId, uint256 startingMcOkb, bool tokenIsToken0, address quote, uint256 startingMc, uint16 extraTaxBps, uint8 quoteDecimals))",

@@ -138,10 +138,23 @@ export function serializeCheckpoint(cp: MetricsCheckpoint): string {
   return JSON.stringify(payload);
 }
 
+/**
+ * The published file: the current contracts' history, with the history of earlier contracts in `others`.
+ * A reader that knows nothing about `others` still finds the current one.
+ */
+export function serializeCheckpoints(checkpoints: readonly MetricsCheckpoint[]): string {
+  const [first, ...others] = checkpoints.map(serializeCheckpoint);
+  if (!first) throw new Error("No checkpoint to write");
+  return others.length === 0 ? first : `${first.slice(0, -1)},"others":[${others.join(",")}]}`;
+}
+
+/** The checkpoint for one set of contracts, wherever it is in the file. */
 export function deserializeCheckpoint(raw: string, expectedScopeKey: string): MetricsCheckpoint | null {
   try {
-    const parsed = JSON.parse(raw) as Partial<SerializedCheckpoint>;
-    if (parsed?.version !== 1 || parsed.scopeKey !== expectedScopeKey) return null;
+    const file = JSON.parse(raw) as (Partial<SerializedCheckpoint> & { others?: unknown }) | null;
+    const rows = [file, ...(Array.isArray(file?.others) ? (file.others as (Partial<SerializedCheckpoint> | null)[]) : [])];
+    const parsed = rows.find((row) => row?.version === 1 && row.scopeKey === expectedScopeKey);
+    if (!parsed?.scopeKey) return null;
     if (typeof parsed.oldestScanned !== "string" || typeof parsed.newestScanned !== "string") return null;
     return {
       version: 1,
@@ -347,7 +360,10 @@ export class PublishedSnapshotMetricsStore implements MetricsCheckpointStore {
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
   private readonly refreshMs: number;
-  private downloaded: { scopeKey: string; checkpoint: MetricsCheckpoint | null; atMs: number } | null = null;
+  /** Last good download by scope key. */
+  private readonly downloaded = new Map<string, { checkpoint: MetricsCheckpoint; atMs: number }>();
+  /** One file holds every scope, so loads at the same moment share its download. */
+  private fetching: Promise<string | null> | null = null;
 
   constructor(options: PublishedSnapshotStoreOptions) {
     this.url = options.url;
@@ -357,34 +373,29 @@ export class PublishedSnapshotMetricsStore implements MetricsCheckpointStore {
     this.refreshMs = options.refreshMs ?? 5 * 60_000;
   }
 
+  private readFile(now: number): Promise<string | null> {
+    const sep = this.url.includes("?") ? "&" : "?";
+    this.fetching ??= this.fetchFn(`${this.url}${sep}t=${Math.floor(now / this.refreshMs)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(this.timeoutMs),
+    })
+      .then((res) => (res.ok ? res.text() : null))
+      .catch(() => null)
+      .finally(() => {
+        this.fetching = null;
+      });
+    return this.fetching;
+  }
+
   private async download(scopeKey: string): Promise<MetricsCheckpoint | null> {
     const now = Date.now();
-    if (
-      this.downloaded &&
-      this.downloaded.scopeKey === scopeKey &&
-      now - this.downloaded.atMs < this.refreshMs
-    ) {
-      return this.downloaded.checkpoint;
-    }
-    let checkpoint: MetricsCheckpoint | null = null;
-    try {
-      const sep = this.url.includes("?") ? "&" : "?";
-      const res = await this.fetchFn(`${this.url}${sep}t=${Math.floor(now / this.refreshMs)}`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-      if (res.ok) {
-        checkpoint = deserializeCheckpoint(await res.text(), scopeKey);
-      }
-    } catch {
-      checkpoint = null;
-    }
-    if (checkpoint) {
-      this.downloaded = { scopeKey, checkpoint, atMs: now };
-    } else if (this.downloaded?.scopeKey === scopeKey) {
-      // Keep serving the last good download if a refresh fails.
-      return this.downloaded.checkpoint;
-    }
+    const known = this.downloaded.get(scopeKey);
+    if (known && now - known.atMs < this.refreshMs) return known.checkpoint;
+    const raw = await this.readFile(now);
+    const checkpoint = raw === null ? null : deserializeCheckpoint(raw, scopeKey);
+    // Keep serving the last good download if a refresh fails.
+    if (!checkpoint) return known?.checkpoint ?? null;
+    this.downloaded.set(scopeKey, { checkpoint, atMs: now });
     return checkpoint;
   }
 

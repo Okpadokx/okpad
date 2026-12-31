@@ -14,6 +14,7 @@ import { useWalletSession } from "@/components/WalletSession";
 import { APP_SITE_URL } from "@/lib/config";
 import { CURRENT_SUITE, findSuite } from "@/lib/suites";
 import { CreatorHoldings } from "@/components/CreatorHoldings";
+import { PairCoinNote } from "@/components/token/PairCoinNote";
 import { PhoneBar } from "@/components/token/PhoneBar";
 import { TokenFigures } from "@/components/token/TokenFigures";
 import { TokenHero } from "@/components/token/TokenHero";
@@ -279,12 +280,9 @@ export function TokenView({
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <a href="#main" className="skip-link">
-        Skip to the page
-      </a>
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Token" phoneBar={Boolean(token)} />
-      <main id="main" className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-6">
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-6">
         {!valid ? (
           <section className="panel rounded-2xl p-4">
             <h1 className="font-display text-lg font-semibold">Invalid address</h1>
@@ -330,6 +328,7 @@ export function TokenView({
             <div className="empty:hidden">
               <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />
             </div>
+            <PairCoinNote token={token} />
             {holderDividends ? (
               <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
                 Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}
@@ -377,7 +376,7 @@ export function TokenView({
                   volume24hUsd={volume24hUsd}
                   txns24h={txns24h}
                   partial24h={partial24h}
-                  holderCount={market && market.holderCount > 0 ? market.holderCount : null}
+                  holderCount={market && (market.holderCount > 0 || market.holderCountComplete) ? market.holderCount : null}
                   holderCountComplete={market?.holderCountComplete ?? false}
                   top10Pct={top10Pct}
                   paysHolders={holderDividends}

@@ -6,20 +6,16 @@ import { quoteByAddress } from "./quotes.ts";
 export function hopPath(quote: Address, token: Address, buy: boolean): `0x${string}` | null {
   const asset = quoteByAddress(quote);
   const wokb = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
-  if (!asset || asset.kind === "okb") return null;
-  if (asset.kind === "usdc") {
+  if (!asset?.hop || asset.kind === "okb") return null;
+  const { token: via, feeIn, feeOut } = asset.hop;
+  // One pool between OKB and the pair coin, or two with a stablecoin in the middle.
+  if (via.toLowerCase() === asset.address.toLowerCase()) {
     return buy
-      ? encodePacked(["address", "uint24", "address", "uint24", "address"], [wokb, 500, quote, POOL_FEE, token])
-      : encodePacked(["address", "uint24", "address", "uint24", "address"], [token, POOL_FEE, quote, 500, wokb]);
+      ? encodePacked(["address", "uint24", "address", "uint24", "address"], [wokb, feeIn, quote, POOL_FEE, token])
+      : encodePacked(["address", "uint24", "address", "uint24", "address"], [token, POOL_FEE, quote, feeIn, wokb]);
   }
-  if (!asset.hop) return null;
+  const types = ["address", "uint24", "address", "uint24", "address", "uint24", "address"] as const;
   return buy
-    ? encodePacked(
-        ["address", "uint24", "address", "uint24", "address", "uint24", "address"],
-        [wokb, asset.hop.feeIn, asset.hop.token, asset.hop.feeOut, quote, POOL_FEE, token],
-      )
-    : encodePacked(
-        ["address", "uint24", "address", "uint24", "address", "uint24", "address"],
-        [token, POOL_FEE, quote, asset.hop.feeOut, asset.hop.token, asset.hop.feeIn, wokb],
-      );
+    ? encodePacked(types, [wokb, feeIn, via, feeOut, quote, POOL_FEE, token])
+    : encodePacked(types, [token, POOL_FEE, quote, feeOut, via, feeIn, wokb]);
 }

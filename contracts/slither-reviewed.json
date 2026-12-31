@@ -12,6 +12,66 @@
       "file": "src/FeeRouter.sol",
       "function": "_buyMainAndBurn",
       "reason": "The value call is IWOKB(wokb).deposit(), which wraps OKB into WOKB at the immutable wokb address set in the constructor; the recipient is not attacker-controlled."
+    },
+    {
+      "check": "reentrancy-eth",
+      "file": "src/FeeRouter.sol",
+      "function": "pokeBuyback",
+      "reason": "The function is nonReentrant and takes the budget out of storage before the swap. The writes after it add to freshly read storage, so a fee credited during a callback is kept. Proven in V1_6HighFindingsTriage.t.sol."
+    },
+    {
+      "check": "reentrancy-balance",
+      "file": "src/FeeRouter.sol",
+      "function": "pokeBuyback",
+      "reason": "The balance difference is the measured swap result. Input and output are WOKB and an OKPad token, neither of which calls out on transfer, and the output is checked against the time-weighted price."
+    },
+    {
+      "check": "reentrancy-balance",
+      "file": "src/FeeRouter.sol",
+      "function": "_executeGuardedHop",
+      "reason": "Internal, and its only caller is nonReentrant. The price limit and the minimum output bound the result. Quote tokens must be plain ERC-20s without transfer callbacks."
+    },
+    {
+      "check": "reentrancy-balance",
+      "file": "src/FeeRouter.sol",
+      "function": "convertQuoteToBuyback",
+      "reason": "The function is nonReentrant. The first hop is a measured amount and the second hop must sell all of it. Quote tokens must be plain ERC-20s without transfer callbacks."
+    },
+    {
+      "check": "reentrancy-balance",
+      "file": "src/LpLocker.sol",
+      "function": "executeGuardedSwap",
+      "reason": "Only the locker itself can call it, and both of its callers are nonReentrant. The time-weighted price and the caller minimum bound the output."
+    },
+    {
+      "check": "weak-prng",
+      "file": "src/FeeRouter.sol",
+      "function": "_sqrtFromCumulative",
+      "reason": "The modulo rounds an average tick down. It is not a source of randomness."
+    },
+    {
+      "check": "weak-prng",
+      "file": "src/LpLocker.sol",
+      "function": "_sqrtFromCumulative",
+      "reason": "The modulo rounds an average tick down. It is not a source of randomness."
+    },
+    {
+      "check": "weak-prng",
+      "file": "src/HolderDividendPool.sol",
+      "function": "syncRewards",
+      "reason": "The modulo carries the rounding remainder into the next round. It is not a source of randomness."
+    },
+    {
+      "check": "reentrancy-eth",
+      "file": "src/addons/BurnMap.sol",
+      "function": "take",
+      "reason": "The function is nonReentrant, and the tile, its price and the counters are written before the swap. The one write after it adds the burned amount to freshly read storage. test_attack_reentrantCoin_isStopped and test_attack_reentrantCoin_throughTaxRouter_isStopped cover it."
+    },
+    {
+      "check": "reentrancy-balance",
+      "file": "src/addons/BurnMap.sol",
+      "function": "_buyAndBurn",
+      "reason": "Internal, and its only caller is nonReentrant. The differences measure what the pool received and what the burn address gained. Only WOKB and coins launched by the listed factories reach it, and neither calls a trader on transfer."
     }
   ]
 }

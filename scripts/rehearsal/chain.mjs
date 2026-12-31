@@ -86,11 +86,11 @@ export function uniswapArtifacts(dir) {
   };
 }
 
-export function compileHelpers(solFile, workDir) {
+export function compileHelpers(solFile, workDir, { viaIR = false } = {}) {
   const root = path.join(workDir, "helpers");
   fs.mkdirSync(path.join(root, "src"), { recursive: true });
   fs.copyFileSync(solFile, path.join(root, "src/Helpers.sol"));
-  fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.default]\nsolc_version = "0.8.33"\nevm_version = "cancun"\noptimizer = true\n');
+  fs.writeFileSync(path.join(root, "foundry.toml"), '[profile.default]\nsolc_version = "0.8.33"\nevm_version = "cancun"\noptimizer = true\n' + (viaIR ? "via_ir = true\n" : ""));
   const r = spawnSync("forge", ["build", "--root", root], { encoding: "utf8" });
   if (r.status !== 0) throw new Error("helper build failed: " + r.stdout + r.stderr);
   return (name) => JSON.parse(fs.readFileSync(path.join(root, "out/Helpers.sol", name + ".json"), "utf8"));
@@ -175,5 +175,5 @@ export async function buildWorld({ viem, rpc, url, account, artifact, helper, qu
     await send(pool, poolAbi, "increaseObservationCardinalityNext", [50]);
     pools.push(pool);
   }
-  return { pub, wallet, send, units, pools, tokenAbi: token.abi, routerAbi: router.abi, poolAbi };
+  return { pub, wallet, send, placeAt, units, pools, tokenAbi: token.abi, routerAbi: router.abi, poolAbi };
 }

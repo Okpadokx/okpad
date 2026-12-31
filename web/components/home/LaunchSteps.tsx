@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { BUILD_PAGE_ENABLED } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 
 /** Clear three-step launch guide, always kept visible on the homepage. */
@@ -41,6 +43,14 @@ export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; la
           </li>
         ))}
       </ol>
+      {BUILD_PAGE_ENABLED ? (
+        <p className="mt-5 border-t border-hairline pt-3.5 text-[13px] text-mute">
+          Not sure which settings to pick?{" "}
+          <Link href="/build" className="font-semibold text-ink underline decoration-white/25 underline-offset-4 hover:decoration-white/70">
+            See example setups
+          </Link>
+        </p>
+      ) : null}
     </section>
   );
 }

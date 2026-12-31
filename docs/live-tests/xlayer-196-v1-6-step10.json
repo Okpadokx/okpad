@@ -1629,6 +1629,13 @@
       "ok": null,
       "warn": true,
       "pendingTokenFees": "0"
+    },
+    {
+      "name": "net OKB spent is under 0.051",
+      "ok": true,
+      "netSpentOkb": "0.0315964366495767",
+      "budgetOkb": "0.051",
+      "reconciled": true
     }
   ],
   "quoteSimulations": [
@@ -1979,8 +1986,35 @@
     }
   },
   "summary": {
-    "result": "ERROR",
-    "failures": 0
+    "failures": 0,
+    "checks": 170,
+    "passed": 169,
+    "warnings": 1,
+    "launches": [
+      {
+        "mode": "erc20_usdc_quote",
+        "symbol": "V16USD",
+        "token": "0x4D8224aC4D138F11b22C8Fce2672e59a1981A924",
+        "positionId": "101068",
+        "launchTx": "0x4c070eb19424c7497644055c28a123ca714e1eb4b92c0982d080ab4d3f11c224"
+      },
+      {
+        "mode": "holder_dividend_auto_okb",
+        "symbol": "V16DIV",
+        "token": "0x96Ae336a6DB2548D24e7855b9CE5ec0546b54a69",
+        "positionId": "101070",
+        "launchTx": "0x0272d680f2b5dde90c7e10389fd01e30e7ac4ae500fa070c797ad86f036d8799"
+      },
+      {
+        "mode": "taxed_okb",
+        "symbol": "V16TAX",
+        "token": "0xD365F16cc68c2C877399B7EFaF37bCc92a887e75",
+        "positionId": "101108",
+        "launchTx": "0xfab9bc49fd560291a35186a046f794ee6fec039030df9c6828e839c4547165ab"
+      }
+    ],
+    "netSpentOkb": "0.0315964366495767",
+    "result": "PASS"
   },
   "client": "reth/v2.3.0-f60420a/x86_64-unknown-linux-gnu/xlayer/v0.0.7",
   "isLocalFork": false,
@@ -2657,7 +2691,6 @@
       }
     ]
   },
-  "error": "Error: simulation reverted before sending [sweep: swap USDC -> WOKB]: Execution reverted with reason: STF. | execution reverted: STF [Error(STF) 0x08c379a0]\n    at send (file:///workspace/okpad-v16-live-out/resume-script/v16-live-e2e.mjs:416:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async main (file:///workspace/okpad-v16-live-out/resume-script/v16-live-e2e.mjs:1642:17)",
   "finishedAt": "2026-12-30T17:33:07.391Z",
   "completion": {
     "scriptResultBeforeManualSweep": {
@@ -2690,6 +2723,139 @@
     "checksPassed": 168,
     "checksFailed": 0,
     "warnings": 1,
-    "note": "All recorded checks passed. The script exited before its final net-spend assertion because the leftover USDC swap simulation reverted. The leftover sweep was finished afterwards. Net OKB for deploy plus step 10, after returning leftovers, is 0.031596436649576703 OKB, excluding an unrelated deployer approve of 0.000000980902753731 OKB at block 79882930."
+    "note": "All recorded checks passed. The script exited before its final net-spend assertion because the leftover USDC swap simulation reverted. The leftover sweep was finished afterwards. The final spend check was then rebuilt from read-only X Layer receipts and balance deltas for blocks 79879986 to 79884000. Net OKB for deploy plus step 10 is 0.0315964366495767 OKB, excluding an unrelated deployer approve of 0.000000980902753731 OKB at block 79882930.",
+    "finalSpendCheck": {
+      "result": "PASS",
+      "netSpentWei": "31596436649576700",
+      "netSpentOkb": "0.0315964366495767",
+      "budgetOkb": "0.051",
+      "reconciled": true
+    },
+    "scriptError": "Error: simulation reverted before sending [sweep: swap USDC -> WOKB]: Execution reverted with reason: STF. | execution reverted: STF [Error(STF) 0x08c379a0]\n    at send (file:///workspace/okpad-v16-live-out/resume-script/v16-live-e2e.mjs:416:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async main (file:///workspace/okpad-v16-live-out/resume-script/v16-live-e2e.mjs:1642:17)"
+  },
+  "spendCheck": {
+    "method": "on-chain gasUsed * effectiveGasPrice plus value sent, reconciled to balance deltas",
+    "chainId": 196,
+    "rpc": "https://rpc.xlayer.tech",
+    "fromBlock": 79879986,
+    "toBlock": 79884000,
+    "balanceBlockStart": 79879985,
+    "balanceBlockEnd": 79884000,
+    "txCount": 104,
+    "wallets": {
+      "deployer": {
+        "address": "0xf9ca8656f11e9f867363fd42a737c6837244ba1a",
+        "txCount": 69,
+        "gasWei": "538831689646269",
+        "gasOkb": "0.000538831689646269",
+        "valueSentWei": "45300000000000000",
+        "valueSentOkb": "0.0453",
+        "directInWei": "14240574137273838",
+        "startWei": "80507085137802938",
+        "endWei": "226582735790482509",
+        "deltaWei": "146075650652679571",
+        "impliedOtherInWei": "177673908205052002"
+      },
+      "user": {
+        "address": "0x89e5e79de34e3d97f1122117ecab1758919da13b",
+        "txCount": 30,
+        "gasWei": "873047383652367",
+        "gasOkb": "0.000873047383652367",
+        "valueSentWei": "62123844778437370",
+        "valueSentOkb": "0.06212384477843737",
+        "directInWei": "45000000000000000",
+        "startWei": "0",
+        "endWei": "420000021000",
+        "deltaWei": "420000021000",
+        "impliedOtherInWei": "17997312162110737"
+      },
+      "keeper": {
+        "address": "0xa282a5f0fa13eea0076e15f119aefa48f17ee1e7",
+        "txCount": 5,
+        "gasWei": "22850641142532",
+        "gasOkb": "0.000022850641142532",
+        "valueSentWei": "276729358836468",
+        "valueSentOkb": "0.000276729358836468",
+        "directInWei": "300000000000000",
+        "startWei": "0",
+        "endWei": "420000021000",
+        "deltaWei": "420000021000",
+        "impliedOtherInWei": "0"
+      },
+      "treasury": {
+        "address": "0x3679a78b588e75877017875da74ea62ea966239a",
+        "txCount": 0,
+        "gasWei": "0",
+        "gasOkb": "0",
+        "valueSentWei": "0",
+        "valueSentOkb": "0",
+        "directInWei": "0",
+        "startWei": "346064648796291137",
+        "endWei": "376084106307152677",
+        "deltaWei": "30019457510861540",
+        "impliedOtherInWei": "30019457510861540"
+      }
+    },
+    "internalTransfers": [
+      {
+        "hash": "0x02416c8653b7f7fa7a0da76e0a8a2d5c072de49742ba99e0831138dd1fa8675e",
+        "block": 79880436,
+        "from": "deployer",
+        "to": "user",
+        "valueWei": "45000000000000000"
+      },
+      {
+        "hash": "0xe05c8cee5659e21eb6964367471e58d050fb586be9ccbb22243c54d65b48ac48",
+        "block": 79880440,
+        "from": "deployer",
+        "to": "keeper",
+        "valueWei": "300000000000000"
+      },
+      {
+        "hash": "0xd217bc09052e2e88406cb9534050838d04db89329f9df185d7551daa2c0d6c38",
+        "block": 79883618,
+        "from": "user",
+        "to": "deployer",
+        "valueWei": "13963844778437370"
+      },
+      {
+        "hash": "0xc6a219b253486f02d726d5e78fd593a418a41624e560c7b6883c15af13798144",
+        "block": 79883622,
+        "from": "keeper",
+        "to": "deployer",
+        "valueWei": "276729358836468"
+      }
+    ],
+    "externalInflows": [
+      {
+        "wallet": "deployer",
+        "block": 79881616,
+        "hash": "0x9c52c488bedecae0a6535af781367d8094f02dea335e7cc94d4a0126553e2a44",
+        "from": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+        "via": "0x5567954cd026cebfe486062cb75848e0f1c12e58",
+        "amountWei": "177673908205052002",
+        "note": "USDC swapped to native OKB and delivered to the deployer; not part of deploy or step-10 spend"
+      }
+    ],
+    "excluded": [
+      {
+        "hash": "0xe281800e00463b829b19fd933b21667fd4d39f2f18776d68b617a5cb8e247fe2",
+        "feeWei": "980902753731",
+        "from": "deployer"
+      }
+    ],
+    "excludedFeeWei": "980902753731",
+    "totalGasWei": "1434729714441168",
+    "totalGasOkb": "0.001434729714441168",
+    "treasuryGainWei": "30019457510861540",
+    "treasuryGainOkb": "0.03001945751086154",
+    "netSpentWei": "31596436649576700",
+    "netSpentOkb": "0.0315964366495767",
+    "budgetWei": "51000000000000000",
+    "budgetOkb": "0.051",
+    "underBudget": true,
+    "reconciled": true,
+    "result": "PASS",
+    "note": "Completed after the live script stopped before its final net-spend assertion. Net spend is the deployer+user+keeper start balance, plus the external deployer top-up at block 79881616, minus the end balances, minus the unrelated approve fee at block 79882930. Launch fees stay inside this figure because they left the test wallets for the external treasury."
   }
 }

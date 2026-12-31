@@ -68,6 +68,8 @@ export class GuardChain {
   /** Factories answer with zeros for a token they do not know, in place of refusing. */
   blankInfo = false;
   code = new Map<string, Hex>();
+  /** Contracts a single test adds. Null passes the read on to the ones below. */
+  more: ((to: string, data: Hex) => Hex | null) | null = null;
   chainId = 196;
   accounts: Address[] = [ME];
   allowances = new Map<string, bigint>();
@@ -97,6 +99,8 @@ export class GuardChain {
       });
       return encodeAbiParameters([{ type: "tuple[]", components: [{ name: "success", type: "bool" }, { name: "returnData", type: "bytes" }] }], [rows]);
     }
+    const added = this.more?.(to.toLowerCase(), data);
+    if (added) return added;
     const { functionName, args = [] } = decodeFunctionData({ abi: ALL, data }) as { functionName: string; args?: readonly unknown[] };
     const item = ALL.find((row) => row.type === "function" && row.name === functionName && row.inputs.length === args.length) as AbiFunction;
     const at = to.toLowerCase();

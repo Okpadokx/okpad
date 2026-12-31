@@ -87,7 +87,7 @@ function toolchain() {
 function baselineBlock(result, commit) {
   const tc = toolchain();
   return [
-    `- **Commit:** \`${commit}\` (V1.5 contracts)`,
+    `- **Commit:** \`${commit}\` (V${JSON.parse(fs.readFileSync(DEPLOY, "utf8")).version} contracts)`,
     `- **Toolchain:** \`forge ${tc.forge}\` (\`solc ${tc.solc}\`, \`evm_version = "${tc.evm}"\`, \`via_ir = ${tc.viaIr}\`, \`optimizer_runs = ${tc.runs}\`)`,
     "- **Command:** `cd contracts && forge test --no-match-path \"*Fork*\" --summary`",
     `- **Result:** **${result.passed} passed, ${result.failed} failed, ${result.skipped} skipped** across **${result.suites} test suites**.`,

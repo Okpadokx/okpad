@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 
 export default function LeaderboardPage() {
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Leaderboard" />
       <LeaderboardView />
       <SiteFooter />

@@ -11,7 +11,7 @@ export default function ModeratePage() {
   return (
     <div className="min-h-screen">
       <SiteHeader title="Moderation" />
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main id="main" className="mx-auto max-w-3xl px-4 py-6">
         <h1 className="font-display text-2xl font-semibold text-white">Token moderation</h1>
         <p className="mb-4 mt-1 text-sm text-mute">Only the OKPad owner wallet can load reports, hide tokens, show a site notice or pause launching and buying on this website.</p>
         <OwnerModerationPanel />

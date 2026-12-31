@@ -35,7 +35,7 @@ export SAFE=<your Safe address>
 export WALLET="--account okpad-owner"     # or: export WALLET="--ledger"
 ```
 
-Once V1.6 is live, V1.5 still has an owner too. Repeat every ownership step for both versions, with `.previousV1_5.contracts` in place of `.contracts`.
+V1.5 still has an owner too. Repeat every ownership step for both versions, with `.previousV1_5.contracts` in place of `.contracts`.
 
 ## What cannot be stopped
 

@@ -5,7 +5,7 @@ import { computeTopHolders } from "../marketDataParsers.ts";
 // Item 8: top 10 holders share excludes the pool, burned tokens and the LP locker.
 test("top10Pct excludes pool, burn addresses and LP locker but counts the next holders", () => {
   const pool = "0x00000000000000000000000000000000000000a1" as const;
-  const locker = "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060" as const;
+  const locker = "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64" as const;
   const dead = "0x000000000000000000000000000000000000dEaD" as const;
   const creator = "0x00000000000000000000000000000000000000c1" as const;
   const supply = 1_000_000_000n * 10n ** 18n;

@@ -34,6 +34,8 @@ const V1_CONTRACTS = [
   "HolderDividendPool.sol/HolderDividendPool.json",
   "LaunchpadToken.sol/LaunchpadToken.json",
   "ReferralVault.sol/ReferralVault.json",
+  "BurnMap.sol/BurnMap.json",
+  "BurnMapCommand.sol/BurnMapCommand.json",
 ];
 
 // Complete X Layer 196 Cancun opcode allowlist (explicitly excludes Osaka CLZ 0x1e and all undefined opcodes).

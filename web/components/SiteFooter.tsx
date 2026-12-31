@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
 import { GithubMark } from "@/components/GithubStarButton";
-import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL } from "@/lib/config";
+import { APP_GITHUB_URL, APP_NAME, APP_X_HANDLE, APP_X_URL, BUILD_PAGE_ENABLED } from "@/lib/config";
 
 const SECURITY_URL = `${APP_GITHUB_URL}/blob/main/SECURITY.md`;
 
@@ -22,6 +22,7 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
     title: "Learn",
     links: [
       { label: "Docs", href: "/docs" },
+      ...(BUILD_PAGE_ENABLED ? [{ label: "Build", href: "/build" }] : []),
       { label: "Contract addresses", href: "/docs#mainnet-contracts" },
       { label: "Source code", href: APP_GITHUB_URL, external: true },
       { label: "Report a security bug", href: SECURITY_URL, external: true },

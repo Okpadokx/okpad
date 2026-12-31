@@ -78,12 +78,13 @@ async function buildSnapshot(chainKey: ChainKey): Promise<LaunchSnapshot> {
   const needed = QUOTE_ASSETS.filter((asset) =>
     state.tokens.some((token) => token.quote.toLowerCase() === asset.address.toLowerCase()),
   );
-  const missing = needed.filter((asset) => !(quoteUsd[asset.id] > 0) && asset.kind === "stock");
+  const missing = needed.filter((asset) => !(quoteUsd[asset.id] > 0) && (asset.kind === "stock" || asset.kind === "coin"));
   const [extraPrices, poolStats] = await Promise.all([
-    missing.length ? readQuoteUsdPrices(chainKey, missing) : Promise.resolve({}),
+    missing.length ? readQuoteUsdPrices(chainKey, missing) : Promise.resolve({} as Record<string, number>),
     withDeadline(fetchPoolsMarketStats(chainKey, statsOrder(state.tokens)), STATS_WAIT_MS).catch(() => ({}) as Record<string, PoolMarketStats>),
   ]);
-  const live = missing.length ? { ...quoteUsd, ...extraPrices } : quoteUsd;
+  // A read of a few pairs answers 0 for all the others, which must not replace a price we have.
+  const live = { ...quoteUsd, ...Object.fromEntries(Object.entries(extraPrices).filter(([, usd]) => usd > 0)) };
   const pricedTokens = await attachUsdPrices(chainKey, state.tokens, live);
   const okbUsd = live.OKB > 0 ? live.OKB : 0;
   const tokens = pricedTokens.map((token) => {
