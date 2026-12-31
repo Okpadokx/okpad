@@ -14,8 +14,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const limiter = new SlidingWindowIpRateLimiter(20, 10 * 60_000, 2_000);
+/** Short burst only. A person launching normally stays well under this. */
+const TOKEN_IMAGE_BURST_LIMIT = 20;
+const TOKEN_IMAGE_BURST_WINDOW_MS = 60_000;
+const burstLimiter = new SlidingWindowIpRateLimiter(TOKEN_IMAGE_BURST_LIMIT, TOKEN_IMAGE_BURST_WINDOW_MS, 2_000);
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+const TOKEN_IMAGE_SLOW_DOWN = "Slow down, try again in a few seconds.";
 
 function json(body: unknown, status = 200, extra: Record<string, string> = {}) {
   return NextResponse.json(body, { status, headers: { ...HEADERS, ...extra } });
@@ -33,12 +37,6 @@ export async function GET(request: NextRequest) {
   const pathname = request.nextUrl.searchParams.get("pathname") || "";
   if (!pathname) return json({ picker: true, configured: !missing, error: missing || undefined });
   if (missing) return unavailable();
-  const limit = limiter.allow(extractClientIp(request.headers));
-  if (!limit.allowed) {
-    return json({ error: "Too many image uploads. Wait a bit and try again." }, 429, {
-      "Retry-After": String(limit.retryAfterSec ?? 600),
-    });
-  }
   if (!parseTokenImagePath(pathname)) return json({ error: "That isn't a token image path." }, 400);
   try {
     const found = await getTokenImageStore()!.head(pathname);
@@ -49,7 +47,7 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Accepts the image bytes, sniffs them on the server, and only then stores a public file.
+ * Accepts the image bytes, checks type, size and pixels on the server, and only then stores a public file.
  * The browser never receives a token that can write to the public store.
  */
 export async function POST(request: NextRequest) {
@@ -57,10 +55,10 @@ export async function POST(request: NextRequest) {
   if (tokenImageConfigError()) return unavailable();
   if (!isSameSiteRequest(request.headers)) return json({ error: "Uploads must come from this site." }, 403);
 
-  const limit = limiter.allow(extractClientIp(request.headers));
+  const limit = burstLimiter.allow(extractClientIp(request.headers));
   if (!limit.allowed) {
-    return json({ error: "Too many image uploads. Wait a bit and try again." }, 429, {
-      "Retry-After": String(limit.retryAfterSec ?? 600),
+    return json({ error: TOKEN_IMAGE_SLOW_DOWN }, 429, {
+      "Retry-After": String(limit.retryAfterSec ?? 5),
     });
   }
 

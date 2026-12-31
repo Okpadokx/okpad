@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
+import { BlobNotFoundError } from "@vercel/blob";
+import sharp from "sharp";
 
 register("../../scripts/react-test-loader.mjs", { parentURL: import.meta.url, data: { mocks: {} } });
 import { encodeMetadata } from "../metadata.ts";
@@ -18,7 +20,9 @@ import {
   TokenImageError,
   hashTokenImage,
   inspectTokenImageBytes,
+  isMissingBlob,
   memoryTokenImageStore,
+  processTokenImage,
   saveTokenImage,
   setTokenImageStoreForTests,
   tokenImageBlobToken,
@@ -26,6 +30,10 @@ import {
   tokenImageUploadsEnabled,
   verifyStoredTokenImageUrl,
 } from "../tokenImageStore.ts";
+
+async function sample(format: "png" | "jpeg" | "webp" | "gif", size = 64, shade = 120): Promise<Buffer> {
+  return sharp({ create: { width: size, height: size, channels: 3, background: { r: shade, g: 180, b: 120 } } }).toFormat(format).toBuffer();
+}
 
 const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -53,16 +61,17 @@ function form(patch: Partial<LaunchFormInput> = {}): LaunchFormInput {
 
 test("an accepted upload fills the image URL used by the launch", async () => {
   const store = memoryTokenImageStore();
-  const saved = await saveTokenImage(store, PNG);
-  assert.match(saved.url, /^https:\/\/example\.public\.blob\.vercel-storage\.com\/token-images\/[a-f0-9]{64}\.png$/);
-  assert.equal(saved.hash, hashTokenImage(PNG));
-  assert.equal(tokenImagePath(saved.hash, "image/png"), new URL(saved.url).pathname.slice(1));
+  const png = await sample("png");
+  const saved = await saveTokenImage(store, png);
+  assert.match(saved.url, /^https:\/\/example\.public\.blob\.vercel-storage\.com\/token-images\/[a-f0-9]{64}\.webp$/);
+  assert.equal(saved.type, "image/webp");
+  assert.equal(tokenImagePath(saved.hash, "image/webp"), new URL(saved.url).pathname.slice(1));
   assert.equal(isTokenImageBlobUrl(saved.url), true);
   assert.equal(validateLaunchForm(form({ image: saved.url })).image, undefined);
   const encoded = JSON.parse(encodeMetadata({ description: "", image: saved.url, twitter: "", telegram: "", website: "" }));
   assert.equal(encoded.image, saved.url);
   assert.equal(normalizeFetchableImageUrl(saved.url)?.toString(), saved.url);
-  const again = await saveTokenImage(store, PNG);
+  const again = await saveTokenImage(store, png);
   assert.equal(again.url, saved.url);
   assert.equal(again.existed, true);
   assert.equal(store.files.size, 1);
@@ -133,9 +142,50 @@ test("inspectTokenImageBytes refuses a path that does not match the file hash", 
   assert.throws(() => inspectTokenImageBytes(PNG, "token-images/" + "ab".repeat(32) + ".png"), (err: unknown) => err instanceof TokenImageError);
 });
 
+test("BlobNotFoundError is a miss even though its message does not say not found", async () => {
+  const err = new BlobNotFoundError();
+  assert.equal(err.name, "Error");
+  assert.match(err.message, /The requested blob does not exist/);
+  assert.equal(/not found/i.test(err.name + " " + err.message), false);
+  assert.equal(isMissingBlob(err), true);
+  assert.equal(isMissingBlob(new Error("network down")), false);
+  assert.equal(isMissingBlob(new Error("The requested blob does not exist")), false);
+  const named = new Error("other");
+  named.name = "BlobNotFoundError";
+  assert.equal(isMissingBlob(named), true);
+
+  const store = memoryTokenImageStore();
+  const head = store.head.bind(store);
+  store.head = async (pathname) => {
+    try {
+      const found = await head(pathname);
+      if (!found) throw new BlobNotFoundError();
+      return found;
+    } catch (err) {
+      if (isMissingBlob(err)) return null;
+      throw err;
+    }
+  };
+  const saved = await saveTokenImage(store, await sample("png", 48, 40));
+  assert.match(saved.url, /token-images\/[a-f0-9]{64}\.webp$/);
+  assert.equal(store.files.size, 1);
+});
+
+test("a picture over the pixel cap is rejected and a normal picture is re-encoded", async () => {
+  const huge = await sharp({ create: { width: 9000, height: 9000, channels: 3, background: "#224466" } }).png({ compressionLevel: 9 }).toBuffer();
+  assert.ok(huge.length < TOKEN_IMAGE_MAX_BYTES);
+  await assert.rejects(processTokenImage(huge), (err: unknown) => err instanceof TokenImageError && err.status === 413);
+  const processed = await processTokenImage(await sample("jpeg", 80));
+  assert.equal(processed.type, "image/webp");
+  assert.equal((await sharp(processed.data).metadata()).format, "webp");
+});
+
+test("the confirm route is gone", async () => {
+  await assert.rejects(import("../../app/api/token-images/confirm/route.ts"));
+});
+
 test("the upload routes report a missing Blob token and keep the picker off by default", async (t) => {
   const { GET, POST } = await import("../../app/api/token-images/route.ts");
-  const { POST: confirm } = await import("../../app/api/token-images/confirm/route.ts");
   const { NextRequest } = await import("next/server.js");
   const uploadBefore = process.env.TOKEN_IMAGE_UPLOAD;
   const tokenBefore = process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
@@ -172,16 +222,17 @@ test("the upload routes report a missing Blob token and keep the picker off by d
   const store = memoryTokenImageStore();
   setTokenImageStoreForTests(store);
   process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = "vercel_blob_rw_public_images";
+  const png = await sample("png");
   const uploaded = await POST(
     new NextRequest("https://okpad.family/api/token-images", {
       method: "POST",
       headers: { "content-type": "image/png", origin: "https://okpad.family", host: "okpad.family", "sec-fetch-site": "same-origin", "x-forwarded-for": "203.0.113.10" },
-      body: PNG,
+      body: png,
     }),
   );
   assert.equal(uploaded.status, 200);
   const uploadedBody = (await uploaded.json()) as { url?: string };
-  assert.match(uploadedBody.url ?? "", /^https:\/\/example\.public\.blob\.vercel-storage\.com\/token-images\/[a-f0-9]{64}\.png$/);
+  assert.match(uploadedBody.url ?? "", /^https:\/\/example\.public\.blob\.vercel-storage\.com\/token-images\/[a-f0-9]{64}\.webp$/);
   assert.equal(store.files.size, 1);
 
   const rejected = await POST(
@@ -193,50 +244,82 @@ test("the upload routes report a missing Blob token and keep the picker off by d
   );
   assert.equal(rejected.status, 415);
   assert.equal(store.files.size, 1, "a non-image is never stored");
+});
 
-  const saved = { url: uploadedBody.url! };
-  const confirmed = await confirm(
-    new NextRequest("https://okpad.family/api/token-images/confirm", {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: "https://okpad.family", host: "okpad.family", "sec-fetch-site": "same-origin" },
-      body: JSON.stringify({ url: saved.url }),
-    }),
-  );
-  assert.equal(confirmed.status, 200);
-  assert.equal(((await confirmed.json()) as { url?: string }).url, saved.url);
+test("one wallet can upload images for 100 launches when paced like a person", async (t) => {
+  const { POST } = await import("../../app/api/token-images/route.ts");
+  const { NextRequest } = await import("next/server.js");
+  const uploadBefore = process.env.TOKEN_IMAGE_UPLOAD;
+  const tokenBefore = process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
+  const realNow = Date.now;
+  let now = 1_800_000_000_000;
+  Date.now = () => now;
+  t.after(() => {
+    Date.now = realNow;
+    setTokenImageStoreForTests(undefined);
+    if (uploadBefore === undefined) delete process.env.TOKEN_IMAGE_UPLOAD;
+    else process.env.TOKEN_IMAGE_UPLOAD = uploadBefore;
+    if (tokenBefore === undefined) delete process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
+    else process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = tokenBefore;
+  });
 
-  const headers = {
-    "content-type": "application/json",
-    origin: "https://okpad.family",
-    host: "okpad.family",
-    "sec-fetch-site": "same-origin",
-    "x-forwarded-for": "203.0.113.50",
-  };
-  let reads = 0;
-  const originalGet = store.get.bind(store);
-  store.get = async (pathname) => {
-    reads += 1;
-    return originalGet(pathname);
-  };
-  let last = confirmed;
-  for (let i = 0; i < 31; i++) {
-    last = await confirm(
-      new NextRequest("https://okpad.family/api/token-images/confirm", {
+  process.env.TOKEN_IMAGE_UPLOAD = "on";
+  process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = "vercel_blob_rw_public_images";
+  setTokenImageStoreForTests(memoryTokenImageStore());
+  const wallet = "0x1111111111111111111111111111111111111111";
+  for (let i = 0; i < 100; i++) {
+    const image = await sample("png", 32, i + 1);
+    const res = await POST(
+      new NextRequest("https://okpad.family/api/token-images", {
         method: "POST",
-        headers,
-        body: JSON.stringify({ url: saved.url }),
+        headers: {
+          "content-type": "image/png",
+          origin: "https://okpad.family",
+          host: "okpad.family",
+          "sec-fetch-site": "same-origin",
+          "x-forwarded-for": "203.0.113.80",
+          "x-okpad-wallet": wallet,
+        },
+        body: image,
+      }),
+    );
+    assert.equal(res.status, 200, "launch upload " + (i + 1));
+    now += 4_000;
+  }
+});
+
+test("a burst of uploads from one address is asked to slow down", async (t) => {
+  const { POST } = await import("../../app/api/token-images/route.ts");
+  const { NextRequest } = await import("next/server.js");
+  const uploadBefore = process.env.TOKEN_IMAGE_UPLOAD;
+  const tokenBefore = process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
+  t.after(() => {
+    setTokenImageStoreForTests(undefined);
+    if (uploadBefore === undefined) delete process.env.TOKEN_IMAGE_UPLOAD;
+    else process.env.TOKEN_IMAGE_UPLOAD = uploadBefore;
+    if (tokenBefore === undefined) delete process.env.TOKEN_IMAGE_READ_WRITE_TOKEN;
+    else process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = tokenBefore;
+  });
+  process.env.TOKEN_IMAGE_UPLOAD = "on";
+  process.env.TOKEN_IMAGE_READ_WRITE_TOKEN = "vercel_blob_rw_public_images";
+  setTokenImageStoreForTests(memoryTokenImageStore());
+  const png = await sample("png", 24, 90);
+  let last = new Response();
+  for (let i = 0; i < 21; i++) {
+    last = await POST(
+      new NextRequest("https://okpad.family/api/token-images", {
+        method: "POST",
+        headers: {
+          "content-type": "image/png",
+          origin: "https://okpad.family",
+          host: "okpad.family",
+          "sec-fetch-site": "same-origin",
+          "x-forwarded-for": "203.0.113.81",
+        },
+        body: png,
       }),
     );
   }
   assert.equal(last.status, 429);
-  const readsAfterLimit = reads;
-  const blockedConfirm = await confirm(
-    new NextRequest("https://okpad.family/api/token-images/confirm", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ url: saved.url }),
-    }),
-  );
-  assert.equal(blockedConfirm.status, 429);
-  assert.equal(reads, readsAfterLimit, "a limited confirm does not read storage");
+  assert.equal(((await last.json()) as { error?: string }).error, "Slow down, try again in a few seconds.");
 });
