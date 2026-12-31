@@ -197,6 +197,20 @@ test("keeper state: good state is kept as it is", () => {
   assert.deepEqual(state, good());
 });
 
+test("keeper state: a saved pending transaction is kept", () => {
+  const s = { ...good(), pendingTx: { hash: "0x" + "ab".repeat(32), nonce: "5", label: "claimTreasuryFees" } };
+  const { state, dropped } = cleanState(s);
+  assert.deepEqual(dropped, []);
+  assert.deepEqual(state.pendingTx, s.pendingTx);
+});
+
+test("keeper state: a malformed pending transaction is dropped", () => {
+  const s = { ...good(), pendingTx: { hash: "nope", nonce: "5", label: "x" } };
+  const { state, dropped } = cleanState(s);
+  assert.deepEqual(dropped, ["pendingTx"]);
+  assert.equal(state.pendingTx, undefined);
+});
+
 test("keeper state: entries that would mislead the bot are dropped", () => {
   const now = Date.parse("2026-12-30T12:00:00Z");
   const s = good();

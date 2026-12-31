@@ -258,13 +258,36 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
 
   let pendingTxHash: string | null = null;
   if (!config.dryRun && state.pendingTx?.hash) {
-    const receipt = await rpc.getTransactionReceipt(state.pendingTx.hash).catch(() => null);
-    if (!receipt) {
+    let receipt = null as Awaited<ReturnType<RpcClient["getTransactionReceipt"]>> | undefined;
+    try {
+      receipt = await rpc.getTransactionReceipt(state.pendingTx.hash);
+    } catch (error) {
       pendingTxHash = state.pendingTx.hash;
-      warnings.push(`saved transaction ${state.pendingTx.hash} is still pending; not sending a replacement`);
-    } else {
+      errors.push(`could not read receipt for saved transaction ${state.pendingTx.hash}: ${errMsg(error)}`);
+    }
+    if (receipt) {
       state.pendingTx = null;
       checkpoint();
+    } else if (pendingTxHash === null && keeper) {
+      try {
+        const savedNonce = BigInt(state.pendingTx.nonce);
+        const [latest, pending] = await Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]);
+        if (latest > savedNonce) {
+          // The nonce was consumed by this hash or by a replacement.
+          state.pendingTx = null;
+          checkpoint();
+        } else if (pending > latest) {
+          pendingTxHash = state.pendingTx.hash;
+          warnings.push(`saved transaction ${state.pendingTx.hash} is still pending; not sending a replacement`);
+        } else {
+          // Dropped or never broadcast: the nonce is free, so this run may send.
+          state.pendingTx = null;
+          checkpoint();
+        }
+      } catch (error) {
+        pendingTxHash = "nonce unknown";
+        errors.push(`could not read keeper nonce: ${errMsg(error)}`);
+      }
     }
   }
   if (!config.dryRun && keeper) {
@@ -295,6 +318,10 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     } catch {
       const outcome = await executor.execute(req, call.benignReverts);
       if (outcome.status === "pending") pendingTxHash = outcome.hash ?? "unknown";
+      else if (outcome.hash && state.pendingTx?.hash === outcome.hash) {
+        state.pendingTx = null;
+        checkpoint();
+      }
       targetOutcomes.push(outcome);
       return outcome;
     }
