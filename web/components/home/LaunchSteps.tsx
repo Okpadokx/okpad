@@ -7,13 +7,16 @@ import { useLocale } from "@/components/LocaleProvider";
 
 /** Clear three-step launch guide, always kept visible on the homepage. */
 export function LaunchSteps({ empty, launchFee, onLaunch }: { empty: boolean; launchFee: bigint | null; onLaunch: () => void }) {
-  const { tx } = useLocale();
+  const { t, tx } = useLocale();
   const steps = [
     { title: en.home_LaunchSteps.connectAWallet, body: en.home_LaunchSteps.okxWalletMetamaskOrAny },
     { title: en.home_LaunchSteps.pickArtworkAndPair, body: en.home_LaunchSteps.pairWithOkbAStablecoin },
     {
       title: en.home_LaunchSteps.confirmLaunch,
-      body: `${launchFee !== null ? formatOkb(launchFee) + " OKB plus gas. " : ""}Deploys the token and its Uniswap V3 pool, and locks liquidity forever.`,
+      body:
+        launchFee !== null
+          ? t("runtime.okbPlusGasDeploysTheToken", { v0: formatOkb(launchFee) })
+          : t("runtime.deploysTheTokenAndItsUniswap", { v0: "" }),
     },
   ];
   return (

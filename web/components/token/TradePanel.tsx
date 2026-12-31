@@ -40,7 +40,7 @@ export function TradePanel({
   amountRef?: RefObject<HTMLInputElement | null>;
   onDone?: () => void;
 }) {
-  const { tx } = useLocale();
+  const { t, tx } = useLocale();
   const trade = useTrade({ token, chainKey, side, onDone });
   const { session, stage, hopDisabledForTax, payWithOkb, slippage, slippageBps, unit } = trade;
   const buying = side === "buy";
@@ -185,7 +185,7 @@ export function TradePanel({
         </div>
         <div className="flex items-baseline justify-between gap-3">
           <dt className="text-mute"><T k="token_TradePanel.feesIncluded" /></dt>
-          <dd className="tabular text-ink"><T k="token_TradePanel.n1PoolFee" vars={{ v0: token.extraTaxBps > 0 ? ` and ${token.extraTaxBps / 100}% token tax` : "" }} /></dd>
+          <dd className="tabular text-ink"><T k="token_TradePanel.n1PoolFee" vars={{ v0: token.extraTaxBps > 0 ? t("runtime.andTokenTax", { v0: token.extraTaxBps / 100 }) : "" }} /></dd>
         </div>
       </dl>
       {trade.quoteError ? (

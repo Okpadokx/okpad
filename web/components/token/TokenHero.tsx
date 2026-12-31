@@ -102,7 +102,7 @@ export function TokenHero({
         <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm md:justify-end">
           <PriceChange value={change24h} className="font-semibold" />
           {change24h !== null ? <span className="text-mute"><T k="token_TokenHero.in24Hours" /></span> : null}
-          <span className="tabular text-ink">{tokenPriceText(token)}</span>
+          <span className="tabular text-ink">{tx(tokenPriceText(token))}</span>
           <span className="text-mute"><T k="token_TokenHero.perToken" /></span>
         </p>
         <div className="mt-3.5 hidden gap-2 md:flex md:justify-end">

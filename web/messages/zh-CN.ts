@@ -10,7 +10,7 @@ export const zhCN: Messages = {
     switchLabel: "语言",
     en: "English",
     zh: "中文",
-    toEn: "Switch to English",
+    toEn: "切换到 English",
     toZh: "切换到中文"
   },
   docs_DocsComponents: {
@@ -110,7 +110,7 @@ export const zhCN: Messages = {
     messages: "私信",
     weNeverMessageYouFirst: "我们绝不会主动给你发私信。",
     whatCanNeverChangeAfter: "发币后永远不能更改的内容",
-    gas: "Gas",
+    gas: "燃料费",
     paidInOkbToThe: "每笔交易都以 OKB 支付给 X Layer 网络，包括发币、交易和领取。",
     nothingThePoolOpensWith: "不需要。池子开盘时只有代币供应，所以你不用放入任何 OKB。",
     yourFirstBuy: "你的首次买入",
@@ -233,7 +233,7 @@ export const zhCN: Messages = {
     unknownTheLaunchTransactionCould: "未知。无法读取发币交易。"
   },
   GithubStarButton: {
-    star: "Star",
+    star: "标星",
     github: "<t0></t0>GitHub",
     starOnGithub: "在 GitHub 上点 Star"
   },
@@ -1744,6 +1744,16 @@ export const zhCN: Messages = {
     stocks: "股票",
     docs: "文档 | {v0}",
     onOkpad2: "{v0} · OKPad",
+    tradeNamed: "交易 {v0}",
+    taxNamed: "税 {v0}",
+    pageSections: "{v0} 的小节",
+    copiedAddress: "已复制 {v0}",
+    copyAddressTitle: "复制 {v0}",
+    sparkUp: "上涨",
+    sparkDown: "下跌",
+    pctTax: "{v0}% 税",
+    pctTaxDot: " · {v0}% 税",
+    pctTaxComma: "，{v0}% 税",
   },
 
 };

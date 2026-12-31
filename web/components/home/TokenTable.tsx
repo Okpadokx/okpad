@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "@/components/LocaleLink";
 import type { Address } from "viem";
 import { PriceChange } from "@/components/PriceChange";
@@ -10,6 +12,8 @@ import { tradeCount } from "@/lib/homeFeed";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import { T } from "@/components/T";
+import { Tx } from "@/components/Tx";
+import { useLocale } from "@/components/LocaleProvider";
 
 const head = "px-3 py-2 text-right font-normal";
 const cell = "px-3 py-2.5 text-right tabular";
@@ -28,7 +32,8 @@ export function TokenTable({
   onToggleWatch: (address: string) => void;
   onTrade: (address: Address) => void;
 }) {
-  const anySpark = tokens.some((t) => sparks[t.address.toLowerCase()]);
+  const { t } = useLocale();
+  const anySpark = tokens.some((tkn) => sparks[tkn.address.toLowerCase()]);
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-card">
       <table className="w-full table-fixed text-sm md:table-auto">
@@ -60,7 +65,7 @@ export function TokenTable({
                       <Link href={`/token/${token.address}`} data-testid="token-ticker" className="block truncate font-medium text-ink hover:underline md:max-w-[220px]">
                         {token.name} <span className="font-normal text-mute">{token.symbol}</span>
                       </Link>
-                      <div className="mt-0.5 truncate text-xs text-mute"><T k="home_TokenTable.pair" vars={{ v0: token.quoteSymbol, v1: token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : "" }} parts={{ t0: <TokenAge createdAt={token.createdAt} /> }} /></div>
+                      <div className="mt-0.5 truncate text-xs text-mute"><T k="home_TokenTable.pair" vars={{ v0: token.quoteSymbol, v1: token.extraTaxBps > 0 ? t("runtime.pctTaxComma", { v0: token.extraTaxBps / 100 }) : "" }} parts={{ t0: <TokenAge createdAt={token.createdAt} /> }} /></div>
                     </div>
                   </div>
                 </td>
@@ -70,11 +75,11 @@ export function TokenTable({
                     <PriceChange value={token.priceChange24hPct} />
                   </span>
                 </td>
-                <td className={cell + " hidden md:table-cell"}>{tokenPriceText(token)}</td>
+                <td className={cell + " hidden md:table-cell"}><Tx text={tokenPriceText(token)} /></td>
                 <td className={cell + " hidden sm:table-cell"}>
                   <PriceChange value={token.priceChange24hPct} />
                 </td>
-                <td className={cell + " hidden sm:table-cell"}>{volumeText(token.volume24hUsd, token.txns24h.buys + token.txns24h.sells)}</td>
+                <td className={cell + " hidden sm:table-cell"}><Tx text={volumeText(token.volume24hUsd, token.txns24h.buys + token.txns24h.sells)} /></td>
                 <td className={cell + " hidden lg:table-cell"}>{tradeCount(token)}</td>
                 <td className={cell + " hidden lg:table-cell"} data-testid="token-liquidity">
                   {liquidity.value}
@@ -91,7 +96,7 @@ export function TokenTable({
                     <button
                       type="button"
                       data-testid="token-trade"
-                      aria-label={"Trade " + token.name}
+                      aria-label={t("runtime.tradeNamed", { v0: token.name })}
                       className="h-8 rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:border-chrome hover:text-chrome"
                       onClick={() => onTrade(token.address)}
                     ><T k="home_TokenTable.trade" /></button>

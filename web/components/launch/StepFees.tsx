@@ -33,7 +33,7 @@ export function StepFees({
   onCustomSalt: (salt: `0x${string}` | "") => void;
   customSaltCleared: boolean;
 }) {
-  const { tx } = useLocale();
+  const { t, tx } = useLocale();
   const { form, errors, update, check } = launch;
   const targets = holderDividendFactoryReady() ? TARGETS : TARGETS.filter((item) => item.id !== "holders");
 
@@ -80,7 +80,7 @@ export function StepFees({
         <div className="grid grid-cols-6 gap-1.5">
           {TAX_PRESETS.map((item) => (
             <label key={item.bps} className={tileClass(form.taxBps === item.bps) + " tabular py-2.5 text-center text-sm text-ink"}>
-              <input type="radio" name="launch-tax" aria-label={"Tax " + item.label} className="sr-only" checked={form.taxBps === item.bps} onChange={() => update({ taxBps: item.bps })} />
+              <input type="radio" name="launch-tax" aria-label={t("runtime.taxNamed", { v0: tx(item.label) })} className="sr-only" checked={form.taxBps === item.bps} onChange={() => update({ taxBps: item.bps })} />
               {tx(item.label)}
             </label>
           ))}

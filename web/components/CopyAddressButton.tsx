@@ -36,18 +36,18 @@ export function CopyAddressButton({
     event.stopPropagation();
     const ok = await copyText(address);
     if (!ok) {
-      toast("Copy failed. Select the address and copy it manually.");
+      toast(tx(en.runtime.copyFailedSelectTheAddressAnd));
       return;
     }
-    toast(prefix ? `${prefix} copied ${short}` : `Copied ${short}`);
+    toast(prefix ? tx(en.runtime.copied.replace("{v0}", prefix).replace("{v1}", short)) : tx(en.runtime.copiedAddress.replace("{v0}", short)));
   }
 
   return (
     <button
       type="button"
       onClick={copy}
-      title={title ?? `Copy ${address}`}
-      aria-label={`Copy ${prefix ? prefix.toLowerCase() + " " : ""}address ${address}`}
+      title={title ?? tx(en.runtime.copyAddressTitle.replace("{v0}", address))}
+      aria-label={prefix ? tx(en.runtime.copyAddress2.replace("{v0}", prefix.toLowerCase() + " ").replace("{v1}", address)) : tx(en.runtime.copyAddress3.replace("{v0}", address))}
       data-testid="copy-address"
       className={
         className ??

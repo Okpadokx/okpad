@@ -27,7 +27,7 @@ const sections: LegalSection[] = [
     id: "eligibility",
     title: en.terms_page.whoCanUseOkpad,
     paragraphs: [
-      "You may use OKPad only if you are legally allowed to do so where you live, and only where using blockchain applications is permitted. You are responsible for following the laws and tax rules that apply to you.",
+      en.runtime.youMayUseOkpadOnlyIf,
     ],
   },
   {

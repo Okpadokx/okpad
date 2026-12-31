@@ -26,7 +26,7 @@ export function LegalPage({
   sections: LegalSection[];
   other: { label: string; href: string };
 }) {
-  const { tx } = useLocale();
+  const { t, tx } = useLocale();
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title={tx(title)} />
@@ -34,7 +34,7 @@ export function LegalPage({
         <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
             <p className="text-sm font-semibold text-ink"><T k="docs_DocsComponents.onThisPage" /></p>
-            <nav aria-label={`${tx(title)} sections`} className="mt-3 border-l border-line">
+            <nav aria-label={t("runtime.pageSections", { v0: tx(title) })} className="mt-3 border-l border-line">
               <ol className="grid grid-cols-2 gap-x-4 sm:grid-cols-3 lg:flex lg:flex-col">
                 {sections.map((section) => (
                   <li key={section.id}>

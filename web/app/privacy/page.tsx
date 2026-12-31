@@ -24,7 +24,7 @@ const sections: LegalSection[] = [
   },
   {
     id: "blockchain",
-    title: "Public blockchain data",
+    title: en.runtime.publicBlockchainData,
     paragraphs: [
       en.privacy_page.whenYouConnectAWallet,
     ],
@@ -45,7 +45,7 @@ const sections: LegalSection[] = [
       en.privacy_page.yourWalletConnectionPreferenceSuch,
       en.privacy_page.aReferrerAddressIfYou,
       en.privacy_page.aLaunchYouStartedBut,
-      "Whether you prefer the grid or the list on the home page.",
+      en.runtime.gridOrTheListPreference,
       en.privacy_page.profileDetailsYouChooseTo,
       en.privacy_page.thisInformationStaysOnYour,
     ],
@@ -77,7 +77,7 @@ const sections: LegalSection[] = [
     id: "third-parties",
     title: en.privacy_page.thirdPartyLinks,
     paragraphs: [
-      "OKPad links to third-party sites such as X, GitHub, and the X Layer block explorer. Those sites have their own privacy policies, and OKPad is not responsible for their practices.",
+      en.runtime.okpadLinksToThirdPartySites,
     ],
   },
   {

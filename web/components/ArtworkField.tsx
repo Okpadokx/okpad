@@ -149,7 +149,7 @@ export function ArtworkField({
           aria-invalid={shownError ? true : undefined}
           aria-describedby={shownError ? errorId : undefined}
           className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors placeholder:text-mute " + (shownError ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-chrome/60 focus:ring-1 focus:ring-chrome/25")}
-          placeholder="https://... or ipfs://... link to your token image"
+          placeholder={tx(en.runtime.httpsOrIpfsLinkToYour)}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={mode === "checking"}

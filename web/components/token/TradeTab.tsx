@@ -72,7 +72,7 @@ export function TradeTab({
             <h1 className="truncate font-display text-base font-semibold text-ink">
               {token.name} <span className="text-mute">{token.symbol}</span>
             </h1>
-            <p className="truncate text-[13px] text-mute"><T k="token_TradeTab.marketCapEach" vars={{ v0: marketCapText(token), v1: tokenPriceText(token) }} parts={{ t0: <span className="tabular text-ink">{marketCapText(token)}</span>, t1: <span className="tabular">{tokenPriceText(token)}</span> }} /></p>
+            <p className="truncate text-[13px] text-mute"><T k="token_TradeTab.marketCapEach" vars={{ v0: marketCapText(token), v1: tx(tokenPriceText(token)) }} parts={{ t0: <span className="tabular text-ink">{marketCapText(token)}</span>, t1: <span className="tabular">{tx(tokenPriceText(token))}</span> }} /></p>
           </div>
           <button
             type="button"

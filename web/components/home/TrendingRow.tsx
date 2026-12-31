@@ -20,7 +20,7 @@ export function TrendingRow({
   tokens: TokenRow[];
   sparks?: Record<string, number[]>;
 }) {
-  const { tx } = useLocale();
+  const { t, tx } = useLocale();
   if (tokens.length === 0) return null;
   const top = tokens.slice(0, 3);
   return (
@@ -61,7 +61,7 @@ export function TrendingRow({
                     </span>
                     {spark ? <Sparkline values={spark} className="mt-1.5 h-4 w-full sm:h-5" /> : null}
                     <span className="mt-1.5 hidden justify-between text-[11px] text-mute sm:flex">
-                      <span>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax` : tx(en.home_TrendingRow.n0Tax)}</span>
+                      <span>{token.extraTaxBps > 0 ? t("runtime.pctTax", { v0: token.extraTaxBps / 100 }) : tx(en.home_TrendingRow.n0Tax)}</span>
                       <TokenAge createdAt={token.createdAt} />
                     </span>
                   </span>

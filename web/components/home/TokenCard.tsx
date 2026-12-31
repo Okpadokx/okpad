@@ -42,6 +42,7 @@ export function TokenCard({
   eager: boolean;
   onToggleWatch: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <li className="relative min-w-0" data-testid="token-card">
       <Link
@@ -65,7 +66,7 @@ export function TokenCard({
           </span>
           {spark ? <Sparkline values={spark} className="mt-2 h-5 w-full sm:h-6" /> : null}
           <span className="mt-auto flex flex-wrap justify-between gap-x-2 border-t border-white/[0.06] pt-2 text-[11px] text-mute">
-            <span><T k="home_TokenCard.pair" vars={{ v0: token.quoteSymbol, v1: token.extraTaxBps > 0 ? ` · ${token.extraTaxBps / 100}% tax` : "" }} /></span>
+            <span><T k="home_TokenCard.pair" vars={{ v0: token.quoteSymbol, v1: token.extraTaxBps > 0 ? t("runtime.pctTaxDot", { v0: token.extraTaxBps / 100 }) : "" }} /></span>
             <TokenAge createdAt={token.createdAt} />
           </span>
         </span>

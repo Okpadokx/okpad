@@ -1743,6 +1743,16 @@ export const en = {
     stocks: "Stocks",
     docs: "Docs | {v0}",
     onOkpad2: "{v0} on OKPad",
+    tradeNamed: "Trade {v0}",
+    taxNamed: "Tax {v0}",
+    pageSections: "{v0} sections",
+    copiedAddress: "Copied {v0}",
+    copyAddressTitle: "Copy {v0}",
+    sparkUp: "up",
+    sparkDown: "down",
+    pctTax: "{v0}% tax",
+    pctTaxDot: " · {v0}% tax",
+    pctTaxComma: ", {v0}% tax",
   },
 } as const;
 
