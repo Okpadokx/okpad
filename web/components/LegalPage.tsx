@@ -24,8 +24,11 @@ export function LegalPage({
 }) {
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
+      <a href="#main" className="skip-link">
+        Skip to the page
+      </a>
       <SiteHeader title={title} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-4 sm:py-10">
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-6 sm:px-4 sm:py-10">
         <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <aside className="min-w-0 lg:sticky lg:top-28 lg:self-start">
             <p className="text-sm font-semibold text-ink">On this page</p>

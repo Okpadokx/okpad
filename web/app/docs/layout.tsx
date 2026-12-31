@@ -23,5 +23,12 @@ export const metadata: Metadata = {
 };
 
 export default function SectionLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <>
+      <a href="#main" className="skip-link">
+        Skip to the page
+      </a>
+      {children}
+    </>
+  );
 }

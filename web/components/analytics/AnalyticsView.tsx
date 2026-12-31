@@ -43,7 +43,7 @@ export function AnalyticsView() {
   }, [load]);
 
   return (
-    <main className="mx-auto max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
+    <main id="main" className="mx-auto max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-2xl">
           <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Analytics</h1>

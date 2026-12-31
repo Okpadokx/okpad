@@ -135,6 +135,7 @@ export function CommandJump({ trigger = true }: { trigger?: boolean } = {}) {
           <div className="w-full max-w-lg rounded border border-line bg-card p-3">
             <input
               autoFocus
+              aria-label="Search token, ticker, or address"
               className="w-full rounded border border-line px-3 py-2 text-sm"
               placeholder="Search token, ticker, or 0x address"
               value={query}
