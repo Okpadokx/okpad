@@ -1,5 +1,6 @@
 import { CHAINS, type ChainKey } from "./chains";
 import { isAddress } from "viem";
+import { REPLACED_CODE, REPLACED_MESSAGE } from "./formErrors";
 import { cleanDisplayText } from "./tokenText";
 
 export type EthereumProvider = {
@@ -157,6 +158,7 @@ export function walletErrorMessage(err: unknown, fallback: string, kind: WalletE
     if (kind === "switch") return "Network switch rejected.";
     return "Transaction rejected in wallet.";
   }
+  if (message.includes(REPLACED_CODE)) return REPLACED_MESSAGE;
   if (/insufficient funds|insufficient balance/i.test(message)) {
     return "Insufficient OKB balance.";
   }

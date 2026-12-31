@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPublicClient, custom, type Hex } from "viem";
+import { register } from "node:module";
 import { plainActionError } from "../formErrors.ts";
 import { waitForSuccessfulReceipt } from "../receipts.ts";
 import { tradeErrorMessage } from "../tradeChecks.ts";
@@ -39,6 +40,9 @@ test("a transaction cancelled in the wallet is not reported as confirmed", async
     () => assert.fail("a cancelled transaction was treated as confirmed"),
     (err: Error) => err,
   );
+  register("../../scripts/ts-ext-loader.mjs", import.meta.url);
+  const { walletErrorMessage } = await import("../wallet.ts");
+  assert.equal(walletErrorMessage(error, "x"), plainActionError(error, "x"));
   assert.equal(plainActionError(error, "x"), "The transaction was cancelled or replaced in your wallet, so it didn't go through. You can try again.");
   assert.equal(
     tradeErrorMessage(error, { side: "buy", symbol: "HCAT", payout: "OKB", stage: "sent" }),
