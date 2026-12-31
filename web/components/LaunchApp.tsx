@@ -339,7 +339,7 @@ export default function LaunchApp({
   const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) ? "" : rawStatus;
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <a href="#main" className="skip-link">
         Skip to the page
       </a>
@@ -413,7 +413,7 @@ export default function LaunchApp({
         </div>
       </header>
 
-      <main id="main" className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
+      <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-4 md:pb-6">
         {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (

@@ -40,13 +40,10 @@ export default function BuildPage() {
   if (!BUILD_PAGE_ENABLED) notFound();
   const examples = availableExamples();
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <a href="#main" className="skip-link">
-        Skip to the page
-      </a>
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Build" />
 
-      <main id="main" className="mx-auto max-w-6xl px-3 pb-8 pt-8 sm:px-4 sm:pt-14">
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 pb-8 pt-8 sm:px-4 sm:pt-14">
         <div className="max-w-3xl">
           <h1 className="font-display text-balance text-[34px] font-bold leading-[1.06] tracking-[-0.035em] text-ink sm:text-[54px]">Launch a coin, or build on top of one</h1>
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-mute sm:text-[17px]">
