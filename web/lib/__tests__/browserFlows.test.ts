@@ -154,7 +154,7 @@ test("a trade that was still waiting when the page was reloaded keeps the button
   const me = "0x00000000000000000000000000000000000000C1";
   const hash = "0x" + "ab".repeat(32);
   Object.assign(globalThis, { window: { localStorage }, document: { visibilityState: "visible" } });
-  const { rememberPendingTrade, readWalletPendingTrade } = await import("../pendingTrade.ts");
+  const { forgetPendingTrade, rememberPendingTrade, readWalletPendingTrade } = await import("../pendingTrade.ts");
   const { TRANSFER_TOPIC } = await import("../tradeReceipt.ts");
   const row = { address: token, symbol: "FOX", pool: token, quote: "0xe538905cf8410324e03A5A23C1c177a474D59b2b", quoteSymbol: "OKB", quoteDecimals: 18, extraTaxBps: 0, poolQuoteBalance: 1n };
   const never = () => new Promise(() => {});
@@ -202,6 +202,7 @@ test("a trade that was still waiting when the page was reloaded keeps the button
   assert.ok(readWalletPendingTrade(me, "mainnet"), "still unknown, so the next visit asks again");
   assert.equal(readWalletPendingTrade("0x00000000000000000000000000000000000000C2", "mainnet"), null, "another wallet");
   assert.equal(readWalletPendingTrade(me, "testnet"), null, "another chain");
+  forgetPendingTrade(hash, me, "mainnet");
   rememberPendingTrade({ ...pending, sentAt: Date.now() - 31 * 60_000 });
   assert.ok(readWalletPendingTrade(me, "mainnet"), "an unresolved broadcast does not expire");
 });
