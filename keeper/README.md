@@ -27,3 +27,19 @@ Every call the keeper makes is permissionless. If the keeper stops, holders can 
 ## Failure Policy
 
 The CLI exits non-zero **only** for run-wide problems (aborts such as low balance/cap/gas ceiling, RPC down, enumeration/scan failure, or all dividend tokens failing). Per-token failures back off that token and warn. Pending transactions halt further sends for that run to avoid nonce collisions and are not treated as failures.
+
+## Faster payout runs
+
+GitHub Actions currently runs every 15 minutes. An always-on host can run every 180 seconds. The keeper checks gas price, per-run gas budget and the wallet reserve before sending. On-chain minimum round timing and reward thresholds still apply, so more frequent checks do not guarantee more frequent payouts.
+
+Do not shorten the production schedule solely because the wallet has enough balance for one run. The current gas budget resets each run. Scan state is saved to the `keeper-state` branch after the signed job completes. A crash after broadcast and before that save can leave an outstanding transaction without a durable local record. Reverted attempts and retries also consume gas.
+
+Before enabling a faster schedule:
+
+1. Set an explicit daily spending limit and reserve, covering all deployments sharing the wallet.
+2. Persist a reservation before signing or broadcasting. Track chain, sender, nonce, transaction hash and maximum gas cost. Fail closed if the ledger cannot be read or saved.
+3. Reconcile pending transactions and receipts before sending more. Count reverted transactions and replacements. Account for transactions still pending across a UTC day boundary.
+4. Serialize all runners using the same wallet. Test crashes before and after broadcast, retries, delayed receipts, day rollover and concurrent runs.
+5. Start with a dry run, review estimated costs, then obtain owner approval for the budget and schedule. Keep the 15-minute schedule as the default until these checks pass.
+
+This is a proposed rollout. The production schedule and spending settings have not changed.
