@@ -39,7 +39,11 @@ class UsdAccumulator {
   private sum = 0;
   private missingPrice = false;
 
-  add(amount: bigint, decimals: number, priceUsd: number | undefined): void {
+  add(amount: bigint | null, decimals: number, priceUsd: number | undefined): void {
+    if (amount === null) {
+      this.missingPrice = true;
+      return;
+    }
     if (amount <= 0n) return;
     if (typeof priceUsd !== "number" || !Number.isFinite(priceUsd) || priceUsd <= 0) {
       this.missingPrice = true;
@@ -115,11 +119,23 @@ function utcDateKey(timestampSec: number): string {
   return new Date(timestampSec * 1000).toISOString().slice(0, 10);
 }
 
-function launchFeeAt(timestampSec: number, updates: DecodedLaunchFeeEvent[], fallback: bigint): bigint {
-  if (updates.length === 0) return fallback;
-  let active = fallback;
+// DirectLaunchFactory initializes launchFeeOKB to 0.01 ether.
+const INITIAL_LAUNCH_FEE = 10n ** 16n;
+
+function launchFeeAt(
+  timestampSec: number,
+  updates: DecodedLaunchFeeEvent[],
+  currentFee: bigint,
+  completeHistory: boolean,
+): bigint | null {
+  if (!completeHistory && updates.length === 0) return null;
+  let active: bigint | null = completeHistory
+    ? updates.length === 0 ? currentFee : INITIAL_LAUNCH_FEE
+    : null;
   for (const update of updates) {
-    if (update.timestamp <= timestampSec) {
+    // A launch and a fee update in the same second cannot be ordered by timestamp alone.
+    if (update.timestamp === timestampSec) return null;
+    if (update.timestamp < timestampSec) {
       active = update.launchFeeOKB;
     } else {
       break;
@@ -347,7 +363,7 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
       tokenInfo &&
       tokenInfo.quote.toLowerCase() === key &&
       Number.isInteger(tokenInfo.quoteDecimals) &&
-      tokenInfo.quoteDecimals > 0
+      tokenInfo.quoteDecimals >= 0
     ) {
       // Decimals recorded on-chain for this token's own quote.
       return {
@@ -425,10 +441,11 @@ export function computeMetricsResponse(input: MetricsComputeInput): MetricsRespo
   // Each factory has its own launch fee.
   const okbPrice = priceFor(wokbLower);
   const launchFees = parts.flatMap((part) => {
-    const updates = [...part.events.launchFeeUpdates].sort((a, b) => a.timestamp - b.timestamp);
+    const updates = [...part.events.launchFeeUpdates].sort((a, b) =>
+      a.timestamp - b.timestamp || (a.blockNumber < b.blockNumber ? -1 : a.blockNumber > b.blockNumber ? 1 : 0));
     return part.state.tokens
       .filter((token) => !isExcludedToken(token.address))
-      .map((token) => ({ token, fee: launchFeeAt(token.createdAt, updates, part.state.launchFeeOKB) }));
+      .map((token) => ({ token, fee: launchFeeAt(token.createdAt, updates, part.state.launchFeeOKB, part.events.completeHistory) }));
   });
   for (const { token, fee } of launchFees) {
     totals.launches += 1;
