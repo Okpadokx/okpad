@@ -7,6 +7,7 @@ import { CHAINS, type ChainKey } from "@/lib/chains";
 import type { TokenRow } from "@/lib/rpc";
 import { HIGH_PRICE_IMPACT_BPS, MAX_SLIPPAGE_PCT, MIN_SLIPPAGE_PCT, taxedHopBlockedMessage } from "@/lib/trade";
 import { floorUnits, type TradeSide, type TradeStage } from "@/lib/tradeChecks";
+import { walletNetworkState } from "@/lib/walletNetwork";
 
 const OKB_AMOUNTS = ["0.1", "0.5", "1", "5"];
 const PARTS = [25, 50, 75, 100];
@@ -41,7 +42,7 @@ export function TradePanel({
   const { session, stage, hopDisabledForTax, payWithOkb, slippage, slippageBps, unit } = trade;
   const buying = side === "buy";
   const connected = Boolean(session.account);
-  const wrongNetwork = connected && session.walletChainId !== null && session.walletChainId !== CHAINS[chainKey].id;
+  const network = walletNetworkState(connected, session.walletChainId, CHAINS[chainKey].id);
   const impact = trade.priceImpactBps;
   const slippageInvalid = slippageBps === null;
   const name = (buying ? "Buy " : "Sell ") + token.symbol;
@@ -49,11 +50,13 @@ export function TradePanel({
     ? busyLabel(stage)
     : session.loginPending
       ? "Opening sign-in…"
-      : !connected
+      : network === "disconnected"
         ? "Connect wallet to " + side
-        : wrongNetwork
-          ? "Switch network and " + side
-          : name;
+        : network === "unknown"
+          ? "Check wallet network"
+          : network === "wrong"
+            ? "Switch network and " + side
+            : name;
 
   function pickSide(next: TradeSide) {
     if (stage) return;
