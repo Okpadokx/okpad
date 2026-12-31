@@ -14,14 +14,14 @@ import { getAddress, isAddress, type Address, type Hex } from "viem";
 export const CHAIN_ID = 196;
 export const DEFAULT_RPC_URLS = ["https://xlayerrpc.okx.com", "https://rpc.xlayer.tech"];
 
-/** Fallback V1.5 deployment (deployments/xlayer-196.json). Overridden by deployment file or env vars. */
+/** Fallback V1.6 deployment (deployments/xlayer-196.json). Overridden by deployment file or env vars. */
 export const DEFAULT_ADDRESSES = {
-  factory: "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529" as Address,
-  lpLocker: "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060" as Address,
-  feeRouter: "0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a" as Address,
-  dividendFactory: "0x874383527c3d2a4284F0CeC661631B8ef2452661" as Address,
+  factory: "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe" as Address,
+  lpLocker: "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64" as Address,
+  feeRouter: "0x8F8C14014d215aD892454F93cfbb925073b1B8cF" as Address,
+  dividendFactory: "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7" as Address,
 };
-export const DEFAULT_START_BLOCK = 79_809_137n;
+export const DEFAULT_START_BLOCK = 79_879_987n;
 export const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
 export const DEFAULT_QUOTER_V2 = "0xD1b797D92d87B688193A2B976eFc8D577D204343" as Address;
 /** Deployer/owner address. The keeper refuses to run with a key for this address. */

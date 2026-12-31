@@ -14,22 +14,28 @@ X: https://x.com/okpadfamily
 - Explorer: https://www.okx.com/web3/explorer/xlayer
 - Native gas token: OKB (18 decimals)
 
-## Contracts (X Layer 196)
+## Contracts (X Layer 196, V1.6, used by new launches)
 
-- DirectLaunchFactory: 0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529
-- FeeRouter: 0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a
-- LpLocker: 0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060
-- TaxRouter: 0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621
-- HolderDividendFactory: 0x874383527c3d2a4284F0CeC661631B8ef2452661
+- DirectLaunchFactory: 0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe
+- FeeRouter: 0x8F8C14014d215aD892454F93cfbb925073b1B8cF
+- LpLocker: 0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64
+- TaxRouter: 0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D
+- HolderDividendFactory: 0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7
 - Platform treasury: 0x3679a78B588e75877017875Da74ea62ea966239A
 
-## Verified source (Sourcify, exact match)
+## Earlier contracts (V1.5, still used by the tokens launched on them)
 
-- https://repo.sourcify.dev/196/0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529
-- https://repo.sourcify.dev/196/0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a
-- https://repo.sourcify.dev/196/0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060
-- https://repo.sourcify.dev/196/0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621
-- https://repo.sourcify.dev/196/0x874383527c3d2a4284F0CeC661631B8ef2452661
+A token stays on the contracts that launched it. Ask each DirectLaunchFactory `isLaunchToken(token)` to find out which set a token uses.
+
+- V1.5 addresses: https://github.com/Okpadokx/okpad/blob/main/docs/contracts.md#earlier-version-v15 (also `previousV1_5` in the deployment manifest below)
+
+## Verified source (Sourcify)
+
+- https://repo.sourcify.dev/196/0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe
+- https://repo.sourcify.dev/196/0x8F8C14014d215aD892454F93cfbb925073b1B8cF
+- https://repo.sourcify.dev/196/0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64
+- https://repo.sourcify.dev/196/0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D
+- https://repo.sourcify.dev/196/0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7
 
 ## HTTP API
 

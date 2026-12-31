@@ -1,6 +1,8 @@
 # OKPad V1.5 Live Mainnet Verification & QA (X Layer Mainnet 196)
 
-> Deployment and live end-to-end verification are complete. The separate live automatic buyback test is recorded in section 5. V1.5 is live on X Layer Mainnet and supersedes V1.4. Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
+> **New launches use V1.6.** The addresses are in [Contracts](./contracts.md). Tokens launched on V1.5 stay on the contracts below and keep trading, earning and paying dividends. This page is the record of the V1.5 deployment.
+>
+> Deployment and live end-to-end verification are complete. The separate live automatic buyback test is recorded in section 5. V1.5 superseded V1.4. Source-level facts below were checked against the integrated V1.5 contracts; the deployed contract source is `87aaa47` (contract sources are unchanged from `87aaa47` through `fa24213`).
 
 - **Network:** X Layer Mainnet (Chain ID `196`) · RPC `https://rpc.xlayer.tech`
 - **Deployed:** Dec 29, 2026, 4:02 PM ET (start block) to 4:05 PM ET (final route-lock block); blocks `79,809,137`–`79,809,277`. All 66 deployment and setup transactions succeeded.

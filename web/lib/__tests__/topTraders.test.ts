@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { aggregateExploreTokens } from "../config.ts";
+import { ALL_SUITES, V1_5_SUITE } from "../suites.ts";
 import { TOP_TRADERS_EXCLUDED_TOKENS, TOP_TRADERS_EXCLUDED_WALLETS, TOP_TRADERS_SINCE, rankTopTraders } from "../topTraders.ts";
 
 const OKP = "0xa8bF4f24A2462EEa648c24f2Dd6c371585Bb0000";
@@ -113,8 +114,8 @@ test("Top Traders: the deployer and keeper wallets are never ranked, even after 
 test("Top Traders: protocol contracts named as swap recipients are not ranked", () => {
   const protocol = [
     "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA", // SwapRouter02
-    "0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621", // TaxRouter
-    "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060", // LpLocker
+    "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D", // TaxRouter
+    "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64", // LpLocker
   ];
   const rows = rankTopTraders(
     [
@@ -124,6 +125,14 @@ test("Top Traders: protocol contracts named as swap recipients are not ranked", 
     tokens,
   );
   assert.deepEqual(rows, [{ address: ALICE.toLowerCase(), volume: 1n }]);
+});
+
+test("Top Traders: the contracts of every supported version are left out", () => {
+  for (const suite of [...ALL_SUITES, V1_5_SUITE]) {
+    for (const contract of [suite.factory, suite.feeRouter, suite.lpLocker, suite.taxRouter]) {
+      assert.ok(TOP_TRADERS_EXCLUDED_WALLETS.has(contract.toLowerCase()), `${suite.label} ${contract}`);
+    }
+  }
 });
 
 test("Top Traders: trades in the V1.5 live test tokens Test A-D never count", () => {

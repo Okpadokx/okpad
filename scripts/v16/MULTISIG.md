@@ -2,7 +2,7 @@
 
 These are the steps for moving ownership from the deployer wallet to a Safe multisig that acts
 through an OpenZeppelin TimelockController. Sections 0 to 5 are for V1.6.
-**V1.5, which is live today, is different: read [V1.5](#v15-live-today) first.** **Nothing here has been run on live X Layer.** The steps were rehearsed on a local X Layer fork on Dec 29, 2026 against V1.6 commit 7e06746 (see the rehearsal note at the end).
+**V1.5, which still serves the tokens launched on it, is different: read [V1.5](#v15) before moving it.** **Nothing here has been run on live X Layer.** The steps were rehearsed on a local X Layer fork on Dec 29, 2026 against V1.6 commit 7e06746 (see the rehearsal note at the end).
 Every transaction below is for the owner to send. This file only prepares the steps.
 
 In V1.6 every ownable contract uses OpenZeppelin Ownable2Step:
@@ -189,7 +189,7 @@ Expected: owner() = TIMELOCK and pendingOwner() = 0x0000000000000000000000000000
 Then run a harmless governance action end to end, for example setLaunchFeeOKB with the current
 0.01 OKB value, through Safe -> schedule -> delay -> execute, and confirm it succeeds.
 
-## V1.5 (live today)
+## V1.5
 
 On V1.5, DirectLaunchFactory, FeeRouter, LpLocker and LaunchpadTokenDeployer use one-step ownership.
 `transferOwnership` takes effect at once: the new owner never has to accept, and a wrong address loses control
@@ -200,7 +200,7 @@ control: if the timelock can accept it, the timelock address, the Safe and the s
 
        export RPC_URL=https://rpc.xlayer.tech
        export MANIFEST=deployments/xlayer-196.json
-       export RECORD=.                   # after the switch to V1.6 use: export RECORD=.previousV1_5
+       export RECORD=.previousV1_5       # after a rollback to V1.5 use: export RECORD=.
        export FACTORY=$(jq -r "$RECORD | .contracts.DirectLaunchFactory" "$MANIFEST")
        export FEE_ROUTER=$(jq -r "$RECORD | .contracts.FeeRouter" "$MANIFEST")
        export LP_LOCKER=$(jq -r "$RECORD | .contracts.LpLocker" "$MANIFEST")

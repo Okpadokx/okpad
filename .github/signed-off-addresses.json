@@ -1,21 +1,21 @@
 {
   "readme": "Signed-off addresses. CI fails when an address in the code differs from this file. Only change it when the owner has checked every new address on the explorer. Update: node scripts/ci/address-guard.mjs --write",
   "chainId": 196,
-  "version": "1.5",
-  "sourceCommit": "35af583ec8389d10fd8cb3d655cd9208bee93ebe",
-  "launchpadTokenCreationCodeSha256": "b95dfe8dc5420f9aa6ffc9e96b64e908e888b78207fccbfea54f8d0372919ed2",
+  "version": "1.6",
+  "sourceCommit": "e6c1fccb050430b4f39be9843358b48a358ed9c1",
+  "launchpadTokenCreationCodeSha256": "c8d70d453362daa1ad93847eaa47e91e488895d23d2d9e3c00a81984b222dc75",
   "roles": {
     "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
     "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
     "buybackExecutor": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
     "mainToken": "0x0000000000000000000000000000000000000000",
-    "FeeRouter": "0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a",
-    "LpLocker": "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060",
-    "DirectLaunchFactory": "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
-    "LaunchpadTokenDeployer": "0x956ff6aa7Db48dc06E671Ca07fa48E7539A12189",
-    "TaxRouter": "0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621",
-    "HolderDividendFactory": "0x874383527c3d2a4284F0CeC661631B8ef2452661",
-    "HolderDividendPool": "0xFA7d22B5df7Da9250552715D381dcBd3F4710a33"
+    "FeeRouter": "0x8F8C14014d215aD892454F93cfbb925073b1B8cF",
+    "LpLocker": "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64",
+    "LaunchpadTokenDeployer": "0x04dC30216042379926887F1B29beFF071c891233",
+    "DirectLaunchFactory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
+    "TaxRouter": "0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D",
+    "HolderDividendFactory": "0xbfcA1EEeadbc923364A8c25C7c82288FBD2618B7",
+    "HolderDividendPool": "0x8d55832CC5499a4dB0733f3637fe1b66B9EEd173"
   },
   "files": {
     "cli/src/commands.ts": {
@@ -44,15 +44,15 @@
     },
     "deployments/xlayer-196-quotes.json": {
       "addresses": 58,
-      "sha256": "d71d86f425ad2c24d43317c6d4e32ae6414bb10c9aeee01ccfb34e3dcd36a4bd"
+      "sha256": "a0a858ae319ec343f088ea830cf938efa774643cfee3dbb0fabe3ce736c5a3e6"
     },
     "deployments/xlayer-196-v1-6.json": {
       "addresses": 95,
       "sha256": "28f5886643a5527f354e28cc4075983c388acb1b0d49deebaa13c709d4068695"
     },
     "deployments/xlayer-196.json": {
-      "addresses": 114,
-      "sha256": "fe08bc0b7328e372d102f53614b6bde27a04eac69327296fba986b961371f96e"
+      "addresses": 202,
+      "sha256": "aa9f6ddbfff5eaead689d2981ff1f152715f78767d6ecefcb412f434264a62b8"
     },
     "examples/02-prepare-launch-calldata.mjs": {
       "addresses": 1,
@@ -60,15 +60,15 @@
     },
     "indexer/config.yaml": {
       "addresses": 5,
-      "sha256": "e2c8b06b092fae02ab373e5a31e102fb5ace75f1b3b26af6874843ee3d3e3e6a"
+      "sha256": "b5e125e90016267a9441a2ba186fae578bf4b5fd1328988c91cd0e57bdeb7238"
     },
     "indexer/src/config.ts": {
       "addresses": 6,
-      "sha256": "e563409bc15da2b9b8087dadd3f8538ac3bc38eda0a19c41bb39894984ee34d9"
+      "sha256": "f5d4f8bff9f3292ac34756e0e0865a9fe1421f3235353560cdbf9bfd8f14f5dd"
     },
     "indexer/src/handlers.ts": {
       "addresses": 4,
-      "sha256": "7079c4dab639b572bd810ce2555f8d95081e4fbeeef533aaa0b10b08cceadf61"
+      "sha256": "2915e816dc40a68c87faac3be5bcc261b566f4c2719ac4c22e544f7408bf16c9"
     },
     "indexer/src/suites.ts": {
       "addresses": 5,
@@ -88,7 +88,7 @@
     },
     "keeper/src/config.ts": {
       "addresses": 8,
-      "sha256": "70a095e033cddd486a20723f26693ab8254139f166f76ce1a00caaf64d7a2cb2"
+      "sha256": "2651e778a419928668fa309914c7768ffb3e02b4cd71aeba150d54e7b19ec9d7"
     },
     "keeper/src/enumerate.ts": {
       "addresses": 1,
@@ -99,8 +99,8 @@
       "sha256": "a44a0bc31e0bb2434c6a04edcebb9643eed35dbc8dc1e314d33a61680dff80dc"
     },
     "keeper/src/oracle.ts": {
-      "addresses": 21,
-      "sha256": "85c5766e869f1743683c1bc5269e08be5ef53e60614297e99dc9ed3916a35f12"
+      "addresses": 24,
+      "sha256": "2807c4409077852fb7fa1f64f945afdcaf0eecf7aefc071754b68e9e745fb27b"
     },
     "keeper/src/thresholds.ts": {
       "addresses": 3,
@@ -132,7 +132,7 @@
     },
     "sdk/src/addresses.ts": {
       "addresses": 17,
-      "sha256": "96bc4c547e6ed33e6151d7046a2f175ebdb536492d78811de0ef173bbcaf26c7"
+      "sha256": "6e477d91ffbdb4faa7fcde6b4013df21f974f025e3c787fd15937ff1ea8168f1"
     },
     "sdk/src/dividends.ts": {
       "addresses": 1,
@@ -179,16 +179,16 @@
       "sha256": "5cc684ada2c8d9b1eb3f26558ad2d4df81a7de86f4344cbd9904ba9ebf6091c8"
     },
     "web/lib/codeHashes.ts": {
-      "addresses": 6,
-      "sha256": "4443ac76b64da7461f7f4b30b261a7ac2f8ff291032ebc0946033a359bcb231a"
+      "addresses": 11,
+      "sha256": "6d6329eb61ac3830eddde9e05ce64269e46acb548be906f7d4ffde6c1f39c596"
     },
     "web/lib/comments.ts": {
       "addresses": 1,
       "sha256": "0fff9ee671b05ea25f58ed9584635fad2558e23c031003fd52d393bff5973fb0"
     },
     "web/lib/config.ts": {
-      "addresses": 32,
-      "sha256": "4036b3f6937dcaf5935aa41e222d38554ce402c652b514ec08de0c7f2b731544"
+      "addresses": 35,
+      "sha256": "5d10866d8e5106fe5b5d5366e5b575370ca4bd7e10deec35736abdc2d657c9b7"
     },
     "web/lib/copycat.ts": {
       "addresses": 11,
@@ -204,7 +204,7 @@
     },
     "web/lib/marketDataParsers.ts": {
       "addresses": 3,
-      "sha256": "7de04d57ac37816bb60a7b27501d87beebf8c0eafadbc3a9ab8d240e8d62de74"
+      "sha256": "11b07b2e8f07b6096b3f2410a3938790ff564a6b38321420ad14150c68196944"
     },
     "web/lib/metrics/service.ts": {
       "addresses": 2,
@@ -235,8 +235,8 @@
       "sha256": "e2c8b06b092fae02ab373e5a31e102fb5ace75f1b3b26af6874843ee3d3e3e6a"
     },
     "web/lib/topTraders.ts": {
-      "addresses": 11,
-      "sha256": "a9d3516a2a9455d2995e0d75e75f1fbc77dc3c7195908d38d3f87f61b95e45f2"
+      "addresses": 7,
+      "sha256": "403ed02ceb24574ed69d26acc24c7a6d9409a3de3345fd3759329ca96e6d6ed7"
     },
     "web/lib/trade.ts": {
       "addresses": 1,
@@ -256,11 +256,11 @@
     },
     "web/public/llms.txt": {
       "addresses": 11,
-      "sha256": "7ab82607fad1f3b8ebf28d9101323514d92e26f670500d6cc23227e7fd440c85"
+      "sha256": "1e0a807e72af431678d115193406c02a3bf7a4df3387ab9f1aeb3536e4522f68"
     },
     "web/scripts/e2e-ui.mjs": {
       "addresses": 11,
-      "sha256": "148fedd1043da7890ea362bc3d6c7a23de8275ce6cdff963359cabc60a57f7cf"
+      "sha256": "f4e4ac11f288ade2d167d242a808c8c353aa75542f0cf395bf4dd9f507e0b2e6"
     }
   }
 }

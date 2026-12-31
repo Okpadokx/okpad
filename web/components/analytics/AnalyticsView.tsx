@@ -16,8 +16,8 @@ const quietButton = `h-9 rounded-lg border border-line px-3 text-sm text-ink tra
 const textLink = `rounded underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`;
 
 /** The numbers cover one set of contracts, so the page names it. */
-const CONTRACTS_NAME =
-  CURRENT_SUITE.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase() ? "OKPad's V1.5 contracts" : "OKPad's current contracts";
+const ON_V1_5 = CURRENT_SUITE.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase();
+const CONTRACTS_NAME = ON_V1_5 ? "OKPad's V1.5 contracts" : "OKPad's current contracts";
 
 export function AnalyticsView() {
   const [data, setData] = useState<MetricsResponse | null>(null);
@@ -53,7 +53,7 @@ export function AnalyticsView() {
               {CONTRACTS_NAME}
             </a>{" "}
             since they went live at block {Number(CURRENT_SUITE.deployBlock).toLocaleString("en-US")}. Read from X Layer. OKPad&apos;s own test tokens
-            are left out.
+            are left out.{ON_V1_5 ? null : " Tokens from the earlier V1.5 contracts still trade and pay out, but aren't counted here."}
           </p>
         </div>
         <div className="flex items-center gap-3">

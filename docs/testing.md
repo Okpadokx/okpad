@@ -44,19 +44,19 @@ cd ../keeper && npm ci && npm run typecheck && npm test
 cd ../web && npm ci && node --test test/*.test.mjs lib/__tests__/*.test.ts && npm run build
 ```
 
-## Mainnet V1.5 Deployment Gas (Recorded On-Chain)
+## Mainnet V1.6 Deployment Gas (Recorded On-Chain)
 
 <!-- BEGIN:GENERATED_DEPLOY_GAS -->
-Recorded from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) (blocks `79,809,137` to `79,809,153`):
+Recorded from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) (blocks `79,879,987` to `79,880,000`):
 
 | Contract | Deploy Gas | Block |
 | --- | --- | --- |
-| `FeeRouter` | 5,439,567 | 79,809,137 |
-| `LpLocker` | 3,045,271 | 79,809,140 |
-| `LaunchpadTokenDeployer` | 1,179,390 | 79,809,143 |
-| `DirectLaunchFactory` | 3,735,300 | 79,809,145 |
-| `TaxRouter` | 1,161,694 | 79,809,150 |
-| `HolderDividendFactory` + `HolderDividendPool` impl | 3,298,823 | 79,809,153 |
+| `FeeRouter` | 5,466,087 | 79,879,987 |
+| `LpLocker` | 3,471,864 | 79,879,990 |
+| `LaunchpadTokenDeployer` | 1,217,586 | 79,879,992 |
+| `DirectLaunchFactory` | 3,788,882 | 79,879,994 |
+| `TaxRouter` | 1,161,694 | 79,879,998 |
+| `HolderDividendFactory` + `HolderDividendPool` impl | 3,627,774 | 79,880,000 |
 <!-- END:GENERATED_DEPLOY_GAS -->
 
 Regenerate this page with `node scripts/sync-doc-metrics.mjs --write --forge-log <forge-summary.log>` after contract changes. CI checks the deployment gas table against `deployments/xlayer-196.json`.

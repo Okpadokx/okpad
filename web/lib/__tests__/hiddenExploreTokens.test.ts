@@ -24,7 +24,7 @@ const NORMAL2 = "0x2222222222222222222222222222222222222222";
 const HIDDEN = [V12TEST, V12DIV, V13STD, V13DIV, V14STD, V14TSTD, V14TDIV, V14TTAX];
 
 test("HIDDEN_EXPLORE_TOKENS lists the internal pre-launch verification tokens", () => {
-  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 19);
+  assert.equal(HIDDEN_EXPLORE_TOKENS.size, 22);
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13STD));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V13DIV));
   assert.ok(HIDDEN_EXPLORE_TOKENS.has(V14STD));

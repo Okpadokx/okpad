@@ -119,6 +119,17 @@ test("migration updates every place that must change, once", { skip: switched },
   assert.match(again.stdout, /changes:\n {2}\(none\)/);
 });
 
+test("after the switch, the same command changes nothing, and tests about V1.5 keep the V1.5 factory", { skip: !switched && "the repository is still on V1.5" }, () => {
+  const dir = checkout();
+  const args = ["--repo", dir, "--deployment", path.join(REPO, "deployments/xlayer-196-v1-6.json"), "--e2e", path.join(REPO, "docs/live-tests/xlayer-196-v1-6-step10.json")];
+  const again = run(path.join(REPO, "scripts/v16-migrate/migrate-v16.mjs"), args);
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.match(again.stdout, /changes:\n {2}\(none\)/);
+  for (const f of ["web/lib/__tests__/pairCoinsV15.test.ts", "sdk/test/pair-coins.test.mjs"]) {
+    assert.ok(read(dir, f).includes(manifest.previousV1_5.contracts.DirectLaunchFactory), f);
+  }
+});
+
 test("migration refuses a deployment without proven creation code and changes nothing", () => {
   const dir = checkout();
   const { dep } = inputs(fs.mkdtempSync(path.join(os.tmpdir(), "okpad-migrate-in-")), { launchpadTokenCreationCode: null });

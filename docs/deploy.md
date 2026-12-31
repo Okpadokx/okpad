@@ -34,7 +34,7 @@ npm run sync:addresses
 npm run verify:manifests
 ```
 
-5. Run live mainnet verification (`npm run verify:mainnet`) and record transaction hashes in a verification doc (see [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md)).
+5. Run live mainnet verification (`npm run verify:mainnet`) and record transaction hashes in a verification doc (example: [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md)).
 
 ## Release Policy
 
