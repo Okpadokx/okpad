@@ -9,6 +9,9 @@ import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { serverText } from "@/lib/i18n/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -81,8 +84,9 @@ function Pattern({ address }: { address: string }) {
   );
 }
 
-function Card({ token, art, address }: { token: TokenRow | null; art: string | null; address: string }) {
-  const name = token ? cut(token.name || token.symbol, 34) : "Token on OKPad";
+async function Card({ token, art, address }: { token: TokenRow | null; art: string | null; address: string }) {
+  const { tx } = await serverText();
+  const name = token ? cut(token.name || token.symbol, 34) : tx(en.token_address_opengraphimage.tokenOnOkpad);
   const cap = !token
     ? null
     : token.marketCapUsd > 0
@@ -116,7 +120,7 @@ function Card({ token, art, address }: { token: TokenRow | null; art: string | n
           </div>
           {cap ? (
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 28, color: MUTE }}>Market cap</span>
+              <span style={{ fontSize: 28, color: MUTE }}><T k="token_address_opengraphimage.marketCap" /></span>
               <span style={{ fontSize: cap.length > 9 ? 72 : 104, fontWeight: 700, lineHeight: 1.05, letterSpacing: "-0.03em" }}>{cap}</span>
             </div>
           ) : null}

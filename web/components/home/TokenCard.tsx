@@ -1,4 +1,6 @@
-import Link from "next/link";
+"use client";
+
+import Link from "@/components/LocaleLink";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
@@ -6,6 +8,8 @@ import { Sparkline } from "@/components/home/Sparkline";
 import { formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Market cap in dollars, or in the pair's own asset when no dollar price is known. */
 export function marketCapText(token: TokenRow): string {
@@ -15,11 +19,12 @@ export function marketCapText(token: TokenRow): string {
 }
 
 export function TokenAge({ createdAt }: { createdAt: bigint }) {
+  const { tx } = useLocale();
   const seconds = Number(createdAt);
   if (!(seconds > 0)) return null;
   return (
     <time dateTime={new Date(seconds * 1000).toISOString()} suppressHydrationWarning>
-      {formatRelativeTime(seconds)}
+      {tx(formatRelativeTime(seconds))}
     </time>
   );
 }
@@ -37,6 +42,7 @@ export function TokenCard({
   eager: boolean;
   onToggleWatch: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <li className="relative min-w-0" data-testid="token-card">
       <Link
@@ -53,16 +59,14 @@ export function TokenCard({
           </span>
           <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
             <span className="tabular text-[16px] font-bold leading-6 text-ink sm:text-[17px]">
-              <span className="sr-only">Market cap </span>
+              <span className="sr-only"><T k="token_address_opengraphimage.marketCap" /></span>
               {marketCapText(token)}
             </span>
             <PriceChange value={token.priceChange24hPct} className="text-xs font-semibold" />
           </span>
           {spark ? <Sparkline values={spark} className="mt-2 h-5 w-full sm:h-6" /> : null}
           <span className="mt-auto flex flex-wrap justify-between gap-x-2 border-t border-white/[0.06] pt-2 text-[11px] text-mute">
-            <span>
-              {token.quoteSymbol} pair{token.extraTaxBps > 0 ? ` · ${token.extraTaxBps / 100}% tax` : ""}
-            </span>
+            <span><T k="home_TokenCard.pair" vars={{ v0: token.quoteSymbol, v1: token.extraTaxBps > 0 ? t("runtime.pctTaxDot", { v0: token.extraTaxBps / 100 }) : "" }} /></span>
             <TokenAge createdAt={token.createdAt} />
           </span>
         </span>

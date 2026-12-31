@@ -5,8 +5,11 @@ import { formatUsdPrice } from "@/lib/format";
 import { pairCode, pairGroups, pairName } from "@/lib/pairs";
 import { QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
-const COMMON = ["OKB", "USDT0", "xBTC", "xETH"];
+const COMMON = [en.HolderDividendsPanel.okb, en.launch_PairPicker.usdt0, "xBTC", "xETH"];
 
 function PairOption({ asset, selected, usd, onSelect }: { asset: QuoteAsset; selected: boolean; usd: number; onSelect: () => void }) {
   return (
@@ -23,6 +26,7 @@ function PairOption({ asset, selected, usd, onSelect }: { asset: QuoteAsset; sel
 
 /** Four common pairs up front, and every pair behind a search. */
 export function PairPicker({ value, usdPrices, onChange }: { value: string; usdPrices: Record<string, number>; onChange: (id: string) => void }) {
+  const { tx } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const groups = pairGroups(query);
@@ -34,14 +38,14 @@ export function PairPicker({ value, usdPrices, onChange }: { value: string; usdP
   );
 
   return (
-    <ChoiceGroup legend="Pair" hint="What people pay with to buy your token, and what your fees are paid in.">
+    <ChoiceGroup legend={tx(en.launch_PairPicker.pair)} hint={tx(en.launch_PairPicker.whatPeoplePayWithTo)}>
       {open ? (
         <div className="rounded-lg border border-white/[0.12]">
           <div className="border-b border-white/[0.08] p-2">
             <input
               type="search"
-              aria-label="Search pairs"
-              placeholder="Search, for example Nvidia or USDC"
+              aria-label={tx(en.launch_PairPicker.searchPairs)}
+              placeholder={tx(en.launch_PairPicker.searchForExampleNvidiaOr)}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -50,17 +54,17 @@ export function PairPicker({ value, usdPrices, onChange }: { value: string; usdP
               className={inputClass(false)}
             />
             <p role="status" className="sr-only">
-              {query ? found + (found === 1 ? " pair found" : " pairs found") : ""}
+              {query ? found + (found === 1 ? tx(en.launch_PairPicker.pairFound) : tx(en.launch_PairPicker.pairsFound)) : ""}
             </p>
           </div>
           <div className="max-h-80 overflow-y-auto overscroll-contain p-2">
             {groups.map((group) => (
-              <div key={group.id} role="group" aria-label={group.label} className="mb-3 last:mb-0">
-                <div className="mb-1.5 px-1 text-xs text-mute">{group.label}</div>
+              <div key={group.id} role="group" aria-label={tx(group.label)} className="mb-3 last:mb-0">
+                <div className="mb-1.5 px-1 text-xs text-mute">{tx(group.label)}</div>
                 <div className="grid gap-1.5 sm:grid-cols-2">{group.items.map(option)}</div>
               </div>
             ))}
-            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute">No pair matches that. Try a ticker like NVDA.</p> : null}
+            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute"><T k="launch_PairPicker.noPairMatchesThatTry" /></p> : null}
           </div>
         </div>
       ) : (
@@ -75,7 +79,7 @@ export function PairPicker({ value, usdPrices, onChange }: { value: string; usdP
           setQuery("");
         }}
       >
-        {open ? "Show fewer pairs" : "Search all " + QUOTE_ASSETS.length + " pairs, including stocks"}
+        {open ? tx(en.launch_PairPicker.showFewerPairs) : tx("Search all " + QUOTE_ASSETS.length + " pairs, including stocks")}
       </button>
     </ChoiceGroup>
   );

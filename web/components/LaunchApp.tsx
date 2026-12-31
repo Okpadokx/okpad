@@ -10,10 +10,11 @@ import { guarded, type LaunchIntent } from "@/lib/txGuard";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TokenAvatar } from "@/components/TokenAvatar";
@@ -86,13 +87,14 @@ import {
   type TradeTapeItem,
 } from "@/lib/rpc";
 import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Each tab brings its own code, so opening Explore does not download the trade panel. */
 const TradeTab = dynamic(() => import("@/components/token/TradeTab").then((m) => m.TradeTab), {
   loading: () => (
-    <p className="min-h-[430px] pt-6 text-sm text-mute" role="status">
-      Loading…
-    </p>
+    <p className="min-h-[430px] pt-6 text-sm text-mute" role="status"><T k="LaunchApp.loading" /></p>
   ),
 });
 
@@ -101,18 +103,18 @@ const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
 type Tab = AppTab;
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "explore", label: "Explore" },
-  { id: "launch", label: "Launch" },
-  { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
-  { id: "burn", label: "Burn" },
+  { id: "explore", label: en.LaunchApp.explore },
+  { id: "launch", label: en.LaunchApp.launch },
+  { id: "trade", label: en.home_TokenTable.trade },
+  { id: "earn", label: en.LaunchApp.earn },
+  { id: "burn", label: en.LaunchApp.burn },
 ];
 
 const MOBILE_TABS: { id: Tab; label: string }[] = [
-  { id: "explore", label: "Explore" },
-  { id: "launch", label: "Launch" },
-  { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
+  { id: "explore", label: en.LaunchApp.explore },
+  { id: "launch", label: en.LaunchApp.launch },
+  { id: "trade", label: en.home_TokenTable.trade },
+  { id: "earn", label: en.LaunchApp.earn },
 ];
 
 function mergeUsdPrices(base: Record<string, number>, extra: Record<string, number>): Record<string, number> {
@@ -156,6 +158,7 @@ export default function LaunchApp({
   initialSnapshot?: LaunchSnapshot | null;
   initialTab?: Tab;
 }) {
+  const { tx } = useLocale();
   const session = useWalletSession();
   const chainKey = session.chainKey;
   const account = session.account;
@@ -322,84 +325,65 @@ export default function LaunchApp({
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <a href="#main" className="skip-link">
-        Skip to the page
-      </a>
+      <a href="#main" className="skip-link"><T k="LaunchApp.skipToThePage" /></a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
           <div className="flex shrink-0 items-center gap-2">
             <BrandMark size={28} />
             <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
           </div>
-          <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label="App sections">
+          <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label={tx(en.LaunchApp.appSections)}>
             {TABS.map((item) => (
               <button
                 key={item.id}
                 onClick={() => setTab(item.id)}
                 className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-semibold text-[#C9CED6] hover:text-ink"}`}
               >
-                {item.label}
+                {tx(item.label)}
               </button>
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Analytics
-            </Link>
-            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Leaderboard
-            </Link>
+            <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"><T k="LaunchApp.analytics" /></Link>
+            <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"><T k="LaunchApp.leaderboard" /></Link>
             <Link
               href="/docs"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Docs (opens in a new tab)"
+              aria-label={tx(en.LaunchApp.docsOpensInANew)}
               className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"
-            >
-              Docs ↗
-            </Link>
+            ><T k="LaunchApp.docs" /></Link>
+            <LanguageSwitch className="mr-1 hidden sm:flex" />
             <ProfileButton />
             <WalletControls />
           </div>
         </div>
         <CommandJump trigger={false} />
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label={tx(en.LaunchApp.quickLinks)}>
+          <LanguageSwitch className="px-2 py-1.5 sm:hidden" />
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
             onClick={() => setTab("burn")}
-          >
-            Burn
-          </button>
-          <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink">
-            Analytics
-          </Link>
-          <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink">
-            Leaderboard
-          </Link>
-          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink">
-            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
-          </Link>
+          ><T k="LaunchApp.burn" /></button>
+          <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink"><T k="LaunchApp.analytics" /></Link>
+          <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink"><T k="LaunchApp.leaderboard" /></Link>
+          <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink"><T k="LaunchApp.docs2" parts={{ t0: <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span> }} /></Link>
         </div>
       </header>
 
       <main id="main" className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
         {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
-          <p className="mb-2 text-xs text-mute">Reading live markets.</p>
+          <p className="mb-2 text-xs text-mute"><T k="LaunchApp.readingLiveMarkets" /></p>
         ) : !deployed ? (
-          <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
+          <p className="mb-2 text-xs text-mute"><T k="LaunchApp.awaitingDeploymentCountersStayAt" /></p>
         ) : null}
         {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
-          <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
-            Switch back to X Layer 196.
-            <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>
-              Switch to 196
-            </button>
-          </p>
+          <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status"><T k="LaunchApp.switchBackToXLayer" parts={{ t0: <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>Switch to 196</button> }} /></p>
         ) : null}
         {bannerStatus ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">
-            {bannerStatus}
+            {tx(bannerStatus)}
           </p>
         ) : null}
 
@@ -489,7 +473,7 @@ export default function LaunchApp({
       </main>
       <SiteFooter padded />
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
+      <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label={tx(en.LaunchApp.appSections)}>
         <div className="grid grid-cols-5">
           {MOBILE_TABS.map((item) => (
             <button
@@ -498,7 +482,7 @@ export default function LaunchApp({
               className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-[#C9CED6]"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
-              {item.label}
+              {tx(item.label)}
             </button>
           ))}
           <Link
@@ -509,7 +493,8 @@ export default function LaunchApp({
               <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
               <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
             </svg>
-            Profile
+            
+            <T k="LaunchApp.profile" />
           </Link>
         </div>
       </nav>
@@ -518,11 +503,12 @@ export default function LaunchApp({
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const { tx } = useLocale();
   return (
     <div className="min-w-0 rounded-lg border border-white/[0.07] bg-white/[0.02] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-      <div className="text-[11px] uppercase tracking-[0.06em] text-mute">{label}</div>
+      <div className="text-[11px] uppercase tracking-[0.06em] text-mute">{tx(label)}</div>
       <div className="tabular mt-0.5 text-sm font-semibold text-white">{value}</div>
-      {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{hint}</div> : null}
+      {hint ? <div className="tabular mt-0.5 text-[11px] text-mute">{tx(hint)}</div> : null}
     </div>
   );
 }
@@ -603,7 +589,7 @@ function LaunchView({
 
   async function submit() {
     if (launchLock.current) {
-      if (!launching) setNote({ tone: "info", message: "A launch is already open in your wallet. Confirm or reject it there first." });
+      if (!launching) setNote({ tone: "info", message: en.LaunchApp.aLaunchIsAlreadyOpen });
       return;
     }
     const pending = pendingLaunch ?? readPendingLaunch(account);
@@ -611,7 +597,7 @@ function LaunchView({
       const short = pending.hash.slice(0, 10) + "…";
       launchLock.current = true;
       setLaunching(true);
-      setNote({ tone: "info", message: "Checking whether your earlier launch was confirmed…" });
+      setNote({ tone: "info", message: en.LaunchApp.checkingWhetherYourEarlierLaunch });
       const notFoundAsNull = (err: unknown) => {
         if (err instanceof Error && /not.*found|could not be found/i.test(err.message + " " + err.name)) return null;
         throw err;
@@ -625,7 +611,7 @@ function LaunchView({
           onLaunched();
         } else if (receipt) {
           setPendingLaunch(null);
-          setNote({ tone: "error", message: "Your earlier launch failed on X Layer, so no token was created. You can launch again." });
+          setNote({ tone: "error", message: en.LaunchApp.yourEarlierLaunchFailedOn });
         } else if (
           Date.now() - pending.sentAt > PENDING_DROP_MS &&
           !(await withTimeout(client.getTransaction({ hash: pending.hash }).catch(notFoundAsNull), READ_TIMEOUT_MS))
@@ -645,7 +631,7 @@ function LaunchView({
     }
 
     if (launch.imageUploading) {
-      setNote({ tone: "info", message: "Wait for the image to finish uploading, then launch." });
+      setNote({ tone: "info", message: en.LaunchApp.waitForTheImageTo });
       return;
     }
 
@@ -664,18 +650,18 @@ function LaunchView({
 
     // 2. Wallet and network checks, reported right under the button.
     if (!deployed) {
-      setNote({ tone: "error", message: "Launching is paused until the network is ready. Try again in a moment." });
+      setNote({ tone: "error", message: en.LaunchApp.launchingIsPausedUntilThe });
       return;
     }
     if (!walletClient || !account || !provider) {
-      setNote({ tone: "error", message: "Connect a wallet to launch your token." });
+      setNote({ tone: "error", message: en.LaunchApp.connectAWalletToLaunch });
       session.openLogin();
       return;
     }
 
     launchLock.current = true;
     setLaunching(true);
-    setNote({ tone: "info", message: "Checking your wallet and balance…" });
+    setNote({ tone: "info", message: en.LaunchApp.checkingYourWalletAndBalance });
     let launchSentHash: string | null = null;
     let approvalSent = false;
     try {
@@ -759,9 +745,9 @@ function LaunchView({
               functionName: "approve",
               args: [LAUNCHPAD_ADDRESS as Address, 0n],
               gas: resetGas,
-            }), () => setNote({ tone: "info", message: "Still waiting for your wallet to confirm the approval. Don't start the launch again." }));
+            }), () => setNote({ tone: "info", message: en.LaunchApp.stillWaitingForYourWallet }));
             approvalSent = true;
-            await waitForWallet(waitForSuccessfulReceipt(client, resetHash, "Approval reset"), () => setNote({ tone: "info", message: "The approval was sent. Still waiting for X Layer to confirm it…" }));
+            await waitForWallet(waitForSuccessfulReceipt(client, resetHash, "Approval reset"), () => setNote({ tone: "info", message: en.LaunchApp.theApprovalWasSentStill }));
             approvalSent = false;
           }
           setNote({ tone: "info", message: "Approve " + quoteAsset.symbol + " in your wallet so the launch can use your initial buy." });
@@ -780,9 +766,9 @@ function LaunchView({
             functionName: "approve",
             args: [LAUNCHPAD_ADDRESS as Address, buyAmount],
             gas: approveGas,
-          }), () => setNote({ tone: "info", message: "Still waiting for your wallet to confirm the approval. Don't start the launch again." }));
+          }), () => setNote({ tone: "info", message: en.LaunchApp.stillWaitingForYourWallet }));
           approvalSent = true;
-          await waitForWallet(waitForSuccessfulReceipt(client, approveHash, "Approval"), () => setNote({ tone: "info", message: "The approval was sent. Still waiting for X Layer to confirm it…" }));
+          await waitForWallet(waitForSuccessfulReceipt(client, approveHash, "Approval"), () => setNote({ tone: "info", message: en.LaunchApp.theApprovalWasSentStill }));
           approvalSent = false;
         }
       }
@@ -798,7 +784,7 @@ function LaunchView({
         taxBps,
         quoteAsset.kind === "okb" ? 0n : buyAmount,
       ] as const;
-      setNote({ tone: "info", message: "Checking the launch with the network…" });
+      setNote({ tone: "info", message: en.LaunchApp.checkingTheLaunchWithThe });
       try {
         await withTimeout(preflightContract(client, {
           account,
@@ -826,7 +812,7 @@ function LaunchView({
         const plain = plainActionError(raw, "", quoteAsset.symbol);
         throw new Error(plain || plainActionError(err, "The launch would fail on X Layer right now. Nothing was sent. Try again in a moment.", quoteAsset.symbol));
       }
-      setNote({ tone: "info", message: "Confirm the launch in your wallet." });
+      setNote({ tone: "info", message: en.LaunchApp.confirmTheLaunchInYour });
       const gas = await withTimeout(launchContractGas(client, {
         account,
         address: LAUNCHPAD_ADDRESS as Address,
@@ -844,11 +830,11 @@ function LaunchView({
         args: launchArgs,
         value,
         gas,
-      }), () => setNote({ tone: "info", message: "Still waiting for your wallet. Confirm or reject the launch there. Don't start it again." }));
+      }), () => setNote({ tone: "info", message: en.LaunchApp.stillWaitingForYourWallet2 }));
       launchSentHash = hash;
       setPendingLaunch({ hash, account, sentAt: Date.now() });
-      setNote({ tone: "info", message: "Launch sent. Waiting for X Layer to confirm it…" });
-      const receipt = await waitForWallet(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), () => setNote({ tone: "info", message: "Launch sent. X Layer is taking longer than usual to confirm it. Don't launch again." }));
+      setNote({ tone: "info", message: en.LaunchApp.launchSentWaitingForX });
+      const receipt = await waitForWallet(waitForSuccessfulReceipt(getPublicClient(chainKey), hash, "Transaction"), () => setNote({ tone: "info", message: en.LaunchApp.launchSentXLayerIs }));
       setPendingLaunch(null);
       // A launch that was sped up in the wallet was confirmed under another hash.
       launch.finish({ hash: receipt.transactionHash ?? hash, ...(readLaunchedToken(receipt) ?? { address: null, name, symbol, image }) });

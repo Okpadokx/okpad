@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import { copyText, useToast } from "@/components/ToastProvider";
 import { ShieldIcon } from "@/components/BrandMark";
@@ -32,6 +32,9 @@ import type { TradeSide } from "@/lib/tradeChecks";
 import { readWatchlist, toggleWatchlist } from "@/lib/watchlist";
 import type { Timeframe, TokenMarketPayload } from "@/lib/marketData";
 import { flowTradeFromSwap, seenIn24h, type FlowTrade } from "@/lib/tradeFlow";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 // These carry the code that talks to wallets and contracts, so they load beside the page, not before it.
 const TradePanel = dynamic(() => import("@/components/token/TradePanel").then((m) => m.TradePanel), { loading: () => <TradePanelSpace /> });
@@ -40,9 +43,7 @@ const HolderDividendsPanel = dynamic(() => import("@/components/HolderDividendsP
 /** Holds the panel's place, so nothing below it moves when it arrives. */
 function TradePanelSpace() {
   return (
-    <p className="min-h-[430px] text-sm text-mute" role="status">
-      Loading the trade panel…
-    </p>
+    <p className="min-h-[430px] text-sm text-mute" role="status"><T k="TokenView.loadingTheTradePanel" /></p>
   );
 }
 
@@ -59,6 +60,7 @@ export function TokenView({
   rawAddress: string;
   initialSnapshot?: TokenSnapshot | null;
 }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const valid = ADDRESS.test(rawAddress);
   const bootToken = initialSnapshot?.token ? tokenFromJson(initialSnapshot.token) : null;
@@ -263,7 +265,7 @@ export function TokenView({
       }
     }
     const ok = await copyText(shareUrl);
-    toast(ok ? "Link copied" : "Share failed. Copy the page URL from the address bar.");
+    toast(ok ? tx(en.TokenView.linkCopied) : tx(en.TokenView.shareFailedCopyThePage));
   }
 
   function focusSwap(next: TradeSide) {
@@ -280,37 +282,27 @@ export function TokenView({
 
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <a href="#main" className="skip-link">
-        Skip to the page
-      </a>
-      <SiteHeader title="Token" phoneBar={Boolean(token)} />
+      <a href="#main" className="skip-link"><T k="LaunchApp.skipToThePage" /></a>
+      <SiteHeader title={tx(en.ReferralsPanel.token)} phoneBar={Boolean(token)} />
       <main id="main" className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-6">
         {!valid ? (
           <section className="panel rounded-2xl p-4">
-            <h1 className="font-display text-lg font-semibold">Invalid address</h1>
-            <p className="mt-2 text-sm text-mute">Check the token link and try again.</p>
+            <h1 className="font-display text-lg font-semibold"><T k="TokenView.invalidAddress" /></h1>
+            <p className="mt-2 text-sm text-mute"><T k="TokenView.checkTheTokenLinkAnd" /></p>
           </section>
         ) : !loaded ? (
-          <p className="text-sm text-mute">Reading token.</p>
+          <p className="text-sm text-mute"><T k="TokenView.readingToken" /></p>
         ) : impersonation ? (
           <section className="panel rounded-2xl p-4" data-testid="impersonation-notice">
-            <h1 className="font-display text-lg font-semibold">Unofficial token</h1>
-            <p className="mt-2 text-sm text-mute">
-              This token is a fake, unofficial token. It is not created or endorsed by OKPad, and OKPad has no official token.
-            </p>
-            <p className="mt-2 text-sm text-mute">
-              It is hidden from OKPad lists and search. Its address is{" "}
-              <a className="text-cobalt hover:underline" href={explorerAddressUrl(wallet.chainKey, rawAddress)} target="_blank" rel="noopener noreferrer">
-                {rawAddress}
-              </a>
-              .
-            </p>
+            <h1 className="font-display text-lg font-semibold"><T k="TokenView.unofficialToken" /></h1>
+            <p className="mt-2 text-sm text-mute"><T k="TokenView.thisTokenIsAFake" /></p>
+            <p className="mt-2 text-sm text-mute"><T k="TokenView.itIsHiddenFromOkpad" vars={{ v0: rawAddress }} parts={{ t0: <a className="text-cobalt hover:underline" href={explorerAddressUrl(wallet.chainKey, rawAddress)} target="_blank" rel="noopener noreferrer">{rawAddress}</a> }} /></p>
           </section>
         ) : !token ? (
           <section className="panel rounded-2xl p-4">
-            <h1 className="font-display text-lg font-semibold">{lookupFailed ? "Token unavailable right now" : "Token not found"}</h1>
+            <h1 className="font-display text-lg font-semibold">{lookupFailed ? tx(en.TokenView.tokenUnavailableRightNow) : tx(en.TokenView.tokenNotFound)}</h1>
             <p className="mt-2 text-sm text-mute">
-              {lookupFailed ? "We couldn't reach X Layer to check this token. This page tries again by itself, or you can reload it." : deployed ? "No token with this address was launched on OKPad. Check the address, or look for it on Explore." : "OKPad could not be read right now. Reload the page in a moment."}
+              {lookupFailed ? tx(en.TokenView.weCouldnTReachX) : deployed ? tx(en.TokenView.noTokenWithThisAddress) : tx(en.TokenView.okpadCouldNotBeRead)}
             </p>
           </section>
         ) : (
@@ -331,12 +323,7 @@ export function TokenView({
               <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />
             </div>
             {holderDividends ? (
-              <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
-                Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}
-                <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline">
-                  See payouts and claim
-                </a>
-              </p>
+              <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note"><T k="TokenView.holdingPaysYouTheCreator" vars={{ v0: token.symbol }} parts={{ t0: <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline">See payouts and claim</a> }} /></p>
             ) : null}
             <PriceChart
               candles={market?.ohlcv ?? []}
@@ -348,7 +335,7 @@ export function TokenView({
             />
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
               <div className="grid min-w-0 gap-6 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1">
-                <section id={TRADE_PANEL_ID} aria-label="Trade" className="panel scroll-mt-28 rounded-2xl p-4">
+                <section id={TRADE_PANEL_ID} aria-label={tx(en.home_TokenTable.trade)} className="panel scroll-mt-28 rounded-2xl p-4">
                   <TradePanel
                     token={token}
                     chainKey={chainKey}
@@ -366,7 +353,7 @@ export function TokenView({
                     <HolderDividendsPanel token={token} onStatus={setStatus} />
                     {status ? (
                       <p className="mt-2 text-sm text-mute" role="status">
-                        {status}
+                        {tx(status)}
                       </p>
                     ) : null}
                   </div>
@@ -388,9 +375,7 @@ export function TokenView({
                 <TopHolders holders={displayHolders} top10Pct={top10Pct} loading={marketLoading} />
                 {meta?.description ? (
                   <section aria-labelledby="about-heading">
-                    <h2 id="about-heading" className="font-display text-sm font-semibold text-ink">
-                      From the creator
-                    </h2>
+                    <h2 id="about-heading" className="font-display text-sm font-semibold text-ink"><T k="TokenView.fromTheCreator" /></h2>
                     <p className="mt-2 max-w-prose text-sm leading-relaxed text-mute">{meta.description}</p>
                   </section>
                 ) : null}
@@ -403,28 +388,24 @@ export function TokenView({
                   symbol={token.symbol}
                 />
                 <section aria-labelledby="trust-heading">
-                  <h2 id="trust-heading" className="font-display text-sm font-semibold text-ink">
-                    Contract facts
-                  </h2>
+                  <h2 id="trust-heading" className="font-display text-sm font-semibold text-ink"><T k="TokenView.contractFacts" /></h2>
                   <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-mute">
                     <li className="inline-flex items-center gap-1.5 text-ink">
                       <ShieldIcon />
                       {(token.lpNftTokenId ?? token.positionId) > 0n
-                        ? `LP Locked Forever, LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`
-                        : "LP Locked Forever"}
+                        ? tx(`LP Locked Forever, LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`)
+                        : tx(en.TokenView.lpLockedForever)}
                     </li>
-                    <li>No Mint</li>
-                    <li>No Pause</li>
-                    <li>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax on each buy and sell` : "No tax"}</li>
+                    <li><T k="TokenView.noMint" /></li>
+                    <li><T k="TokenView.noPause" /></li>
+                    <li>{token.extraTaxBps > 0 ? tx(`${token.extraTaxBps / 100}% tax on each buy and sell`) : tx(en.TokenView.noTax)}</li>
                     <li>
                       <a
                         className="text-cobalt hover:underline"
                         href={`https://repo.sourcify.dev/196/${suite.factory}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                      >
-                        Launched on OKPad
-                      </a>
+                      ><T k="TokenView.launchedOnOkpad" /></a>
                     </li>
                     <li>
                       <a
@@ -432,28 +413,17 @@ export function TokenView({
                         href={explorerAddressUrl(chainKey, suite.lpLocker)}
                         target="_blank"
                         rel="noopener noreferrer"
-                      >
-                        See the lock contract
-                      </a>
+                      ><T k="TokenView.seeTheLockContract" /></a>
                     </li>
-                    <li className="inline-flex items-center gap-1.5">
-                      Pool <span className="tabular text-ink">{pillAddr(token.pool)}</span>
-                      <CopyAddressButton address={token.pool} prefix="Pool" label="Copy" />
-                    </li>
+                    <li className="inline-flex items-center gap-1.5"><T k="TokenView.pool" vars={{ v0: pillAddr(token.pool) }} parts={{ t0: <span className="tabular text-ink">{pillAddr(token.pool)}</span>, t1: <CopyAddressButton address={token.pool} prefix="Pool" label={tx(en.docs_DocsComponents.copy)} /> }} /></li>
                   </ul>
                   {token.extraTaxBps > 0 ? (
-                    <p className="mt-2 text-[13px] text-ink" data-testid="tax-scope-note">
-                      Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
-                    </p>
+                    <p className="mt-2 text-[13px] text-ink" data-testid="tax-scope-note"><T k="TokenView.taxOnlyAppliesToTrades" /></p>
                   ) : null}
-                  <p className="mt-2 text-[13px] text-mute" data-testid="not-a-review-note">
-                    Not a review of this token.
-                  </p>
+                  <p className="mt-2 text-[13px] text-mute" data-testid="not-a-review-note"><T k="TokenView.notAReviewOfThis" /></p>
                 </section>
                 <TokenComments tokenAddress={token.address} />
-                <Link href="/" className="text-sm text-cobalt hover:underline">
-                  Back to Explore
-                </Link>
+                <Link href="/" className="text-sm text-cobalt hover:underline"><T k="TokenView.backToExplore" /></Link>
               </div>
             </div>
           </div>

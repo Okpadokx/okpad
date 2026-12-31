@@ -1,7 +1,18 @@
 /**
  * Runs one component's hooks without a browser, so races and late answers can be tested on the real file.
  * Child components are not run: they stay in the returned tree with their props.
+ * A T node is expanded from the English catalog, because tests look for the English UI text.
  */
+import { en } from "../../../messages/en.ts";
+
+function englishMessage(key: string): string {
+  let node: unknown = en;
+  for (const part of key.split(".")) {
+    if (!node || typeof node !== "object") return key;
+    node = (node as Record<string, unknown>)[part];
+  }
+  return typeof node === "string" ? node : key;
+}
 type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: (() => void) | void; effect?: () => (() => void) | void; pending?: boolean };
 type Runner = { slots: Slot[]; at: number; schedule: () => void };
 
@@ -56,10 +67,14 @@ export const useContext = (context: { value: unknown }) => context.value;
 export const memo = <T>(component: T) => component;
 export const forwardRef = <T>(component: T) => component;
 export const Fragment = "fragment";
+export const isValidElement = (node: unknown): node is Node => Boolean(node && typeof node === "object" && "type" in node && "props" in node);
+export function cloneElement(element: Node, props?: Record<string, unknown>, ...children: unknown[]) {
+  return { type: element.type, props: { ...element.props, ...props, ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) } };
+}
 export type Node = { type: unknown; props: Record<string, unknown> };
 export const jsx = (type: unknown, props: Record<string, unknown>): Node => ({ type, props });
 export const jsxs = jsx;
-export default { useState, useRef, useMemo, useCallback, useEffect, createContext, useContext, Fragment };
+export default { useState, useRef, useMemo, useCallback, useEffect, createContext, useContext, Fragment, cloneElement, isValidElement };
 
 export function render<P, R>(component: (props: P) => R, props: P) {
   let latest = props;
@@ -127,5 +142,15 @@ export function elements(node: unknown): Node[] {
 export function text(node: unknown): string {
   if (Array.isArray(node)) return node.map(text).join("");
   if (typeof node === "string" || typeof node === "number") return String(node);
-  return node && typeof node === "object" && "props" in node ? text((node as Node).props.children) : "";
+  if (!node || typeof node !== "object" || !("props" in node)) return "";
+  const props = (node as Node).props;
+  if (typeof props.k === "string") {
+    let shown = englishMessage(props.k);
+    const vars = props.vars && typeof props.vars === "object" ? (props.vars as Record<string, unknown>) : {};
+    const parts = props.parts && typeof props.parts === "object" ? (props.parts as Record<string, unknown>) : {};
+    shown = shown.replace(/\{(\w+)\}/g, (_, name: string) => (name in vars ? text(vars[name]) || String(vars[name] ?? "") : ""));
+    shown = shown.replace(/<(\w+)>([\s\S]*?)<\/\1>/g, (_, name: string, inner: string) => text(parts[name]) || inner);
+    return shown;
+  }
+  return text(props.children);
 }
