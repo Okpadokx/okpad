@@ -2,17 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useWalletSession } from "@/components/WalletSession";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const REASONS: { id: string; label: string }[] = [
-  { id: "scam", label: "Scam or rug" },
-  { id: "impersonation", label: "Copies another token or brand" },
-  { id: "offensive", label: "Offensive name or artwork" },
-  { id: "spam", label: "Spam" },
-  { id: "other", label: "Other" },
+  { id: "scam", label: en.ReportTokenButton.scamOrRug },
+  { id: "impersonation", label: en.ReportTokenButton.copiesAnotherTokenOrBrand },
+  { id: "offensive", label: en.ReportTokenButton.offensiveNameOrArtwork },
+  { id: "spam", label: en.ReportTokenButton.spam },
+  { id: "other", label: en.ReportTokenButton.other },
 ];
 
 /** Report button for a token page. Reports are saved server-side for the OKPad owner to review. */
 export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [storageConfigured, setStorageConfigured] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
@@ -41,19 +45,19 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
     setMessage(null);
     try {
       const res = await fetch("/api/reports", {
-        method: "POST",
+        method: en.ArtworkField.post,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tokenAddress, reason, details, reporter: wallet.account ?? undefined }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setMessage({ tone: "error", text: data.error || "Could not send the report." });
+        setMessage({ tone: "error", text: data.error || tx(en.ReportTokenButton.couldNotSendTheReport) });
         return;
       }
-      setMessage({ tone: "ok", text: "Thanks. Your report was saved for review." });
+      setMessage({ tone: "ok", text: en.ReportTokenButton.thanksYourReportWasSaved });
       setDetails("");
     } catch {
-      setMessage({ tone: "error", text: "Could not send the report. Check your connection and try again." });
+      setMessage({ tone: "error", text: en.ReportTokenButton.couldNotSendTheReport2 });
     } finally {
       setBusy(false);
     }
@@ -70,19 +74,18 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
         className="rounded border border-line px-2 py-0.5 text-xs text-mute hover:text-ink"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-      >
-        Report
-      </button>
+      ><T k="ReportTokenButton.report" /></button>
       {open ? (
         <div
           role="dialog"
-          aria-label="Report this token"
+          aria-label={tx(en.ReportTokenButton.reportThisToken)}
           data-testid="report-token-form"
           className="mt-2 w-full rounded-lg border border-white/[0.08] p-3 text-sm"
         >
-          <p className="font-medium text-ink">Report this token</p>
+          <p className="font-medium text-ink"><T k="ReportTokenButton.reportThisToken" /></p>
           <label className="mt-2 block text-xs text-mute">
-            Reason
+            
+            <T k="ReportTokenButton.reason" />
             <select
               className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-sm text-ink"
               value={reason}
@@ -90,13 +93,14 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
             >
               {REASONS.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.label}
+                  {tx(r.label)}
                 </option>
               ))}
             </select>
           </label>
           <label className="mt-2 block text-xs text-mute">
-            Details (optional)
+            
+            <T k="ReportTokenButton.detailsOptional" />
             <textarea
               className="mt-1 w-full rounded-lg border border-line bg-transparent px-2 py-1.5 text-sm text-ink"
               rows={3}
@@ -112,15 +116,13 @@ export function ReportTokenButton({ tokenAddress }: { tokenAddress: string }) {
               onClick={() => void submit()}
               className="rounded-lg border border-line px-3 py-1.5 text-xs text-ink hover:border-white/20 disabled:opacity-50"
             >
-              {busy ? "Sending…" : "Send report"}
+              {busy ? tx(en.ReportTokenButton.sending) : tx(en.ReportTokenButton.sendReport)}
             </button>
-            <button type="button" onClick={() => setOpen(false)} className="px-2 py-1.5 text-xs text-mute hover:text-ink">
-              Close
-            </button>
+            <button type="button" onClick={() => setOpen(false)} className="px-2 py-1.5 text-xs text-mute hover:text-ink"><T k="CommandJump.close" /></button>
           </div>
           {message ? (
             <p className={"mt-2 text-xs " + (message.tone === "ok" ? "text-ink" : "text-sell")} role="status" data-testid="report-token-message">
-              {message.text}
+              {tx(message.text)}
             </p>
           ) : null}
         </div>

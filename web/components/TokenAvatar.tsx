@@ -2,6 +2,8 @@
 
 import { useId, useState } from "react";
 import { resolveImageUrl } from "@/lib/metadata";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 function hashSeed(seed: string): number {
   let hash = 2166136261;
@@ -28,10 +30,11 @@ export function TokenAvatar({
   image?: string | null;
   size?: number;
 }) {
+  const { tx } = useLocale();
   const [failed, setFailed] = useState(false);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const resolved = !failed ? resolveImageUrl(image) : "";
-  const seed = `${address || "okpad"}:${symbol || "TKN"}`;
+  const seed = `${address || "okpad"}:${symbol || tx(en.TokenAvatar.tkn)}`;
   const hash = hashSeed(seed);
   const hue = hash % 360;
   const hue2 = (hue + 38 + ((hash >>> 9) % 64)) % 360;
@@ -50,14 +53,14 @@ export function TokenAvatar({
           height: size,
           borderRadius: radius,
           background: `linear-gradient(140deg, hsla(${hue} 85% 62% / 0.85), rgba(255,255,255,0.10) 48%, hsla(${hue2} 85% 58% / 0.75))`,
-          boxShadow: "0 2px 10px rgba(0,0,0,0.45)",
+          boxShadow: en.TokenAvatar.n02px10pxRgba0,
         }}
       >
         <div className="h-full w-full overflow-hidden bg-raised" style={{ borderRadius: Math.max(2, radius - 1.5) }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={resolved}
-            alt={symbol || "Token"}
+            alt={symbol || tx(en.ReferralsPanel.token)}
             className="h-full w-full object-cover"
             loading="lazy"
             referrerPolicy="no-referrer"
@@ -118,7 +121,7 @@ export function TokenAvatar({
         </svg>
         <span
           className="relative font-display font-bold tracking-tight text-white"
-          style={{ fontSize, textShadow: "0 1px 2px rgba(0,0,0,0.65)" }}
+          style={{ fontSize, textShadow: en.TokenAvatar.n01px2pxRgba0 }}
         >
           {mark}
         </span>

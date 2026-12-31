@@ -1,8 +1,10 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import { copyText, useToast } from "@/components/ToastProvider";
 import { ShieldIcon } from "@/components/BrandMark";
@@ -42,7 +44,7 @@ const HolderDividendsPanel = dynamic(() => import("@/components/HolderDividendsP
 function TradePanelSpace() {
   return (
     <p className="min-h-[430px] text-sm text-mute" role="status">
-      Loading the trade panel…
+      <T k="TokenView.loadingTheTradePanel" />
     </p>
   );
 }
@@ -285,16 +287,16 @@ export function TokenView({
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-6">
         {!valid ? (
           <section className="panel rounded-2xl p-4">
-            <h1 className="font-display text-lg font-semibold">Invalid address</h1>
-            <p className="mt-2 text-sm text-mute">Check the token link and try again.</p>
+            <h1 className="font-display text-lg font-semibold"><T k="TokenView.invalidAddress" /></h1>
+            <p className="mt-2 text-sm text-mute"><T k="TokenView.checkTheTokenLinkAnd" /></p>
           </section>
         ) : !loaded ? (
-          <p className="text-sm text-mute">Reading token.</p>
+          <p className="text-sm text-mute"><T k="TokenView.readingToken" /></p>
         ) : impersonation ? (
           <section className="panel rounded-2xl p-4" data-testid="impersonation-notice">
-            <h1 className="font-display text-lg font-semibold">Unofficial token</h1>
+            <h1 className="font-display text-lg font-semibold"><T k="TokenView.unofficialToken" /></h1>
             <p className="mt-2 text-sm text-mute">
-              This token is a fake, unofficial token. It is not created or endorsed by OKPad, and OKPad has no official token.
+              <T k="TokenView.thisTokenIsAFake" />
             </p>
             <p className="mt-2 text-sm text-mute">
               It is hidden from OKPad lists and search. Its address is{" "}
@@ -388,7 +390,7 @@ export function TokenView({
                 {meta?.description ? (
                   <section aria-labelledby="about-heading">
                     <h2 id="about-heading" className="font-display text-sm font-semibold text-ink">
-                      From the creator
+                      <T k="TokenView.fromTheCreator" />
                     </h2>
                     <p className="mt-2 max-w-prose text-sm leading-relaxed text-mute">{meta.description}</p>
                   </section>
@@ -403,7 +405,7 @@ export function TokenView({
                 />
                 <section aria-labelledby="trust-heading">
                   <h2 id="trust-heading" className="font-display text-sm font-semibold text-ink">
-                    Contract facts
+                    <T k="TokenView.contractFacts" />
                   </h2>
                   <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-mute">
                     <li className="inline-flex items-center gap-1.5 text-ink">
@@ -412,8 +414,8 @@ export function TokenView({
                         ? `LP Locked Forever, LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`
                         : "LP Locked Forever"}
                     </li>
-                    <li>No Mint</li>
-                    <li>No Pause</li>
+                    <li><T k="TokenView.noMint" /></li>
+                    <li><T k="TokenView.noPause" /></li>
                     <li>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax on each buy and sell` : "No tax"}</li>
                     <li>
                       <a
@@ -422,7 +424,7 @@ export function TokenView({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        Launched on OKPad
+                        <T k="TokenView.launchedOnOkpad" />
                       </a>
                     </li>
                     <li>
@@ -432,7 +434,7 @@ export function TokenView({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        See the lock contract
+                        <T k="TokenView.seeTheLockContract" />
                       </a>
                     </li>
                     <li className="inline-flex items-center gap-1.5">
@@ -442,16 +444,16 @@ export function TokenView({
                   </ul>
                   {token.extraTaxBps > 0 ? (
                     <p className="mt-2 text-[13px] text-ink" data-testid="tax-scope-note">
-                      Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+                      <T k="TokenView.taxOnlyAppliesToTrades" />
                     </p>
                   ) : null}
                   <p className="mt-2 text-[13px] text-mute" data-testid="not-a-review-note">
-                    Not a review of this token.
+                    <T k="TokenView.notAReviewOfThis" />
                   </p>
                 </section>
                 <TokenComments tokenAddress={token.address} />
                 <Link href="/" className="text-sm text-cobalt hover:underline">
-                  Back to Explore
+                  <T k="TokenView.backToExplore" />
                 </Link>
               </div>
             </div>

@@ -1,7 +1,12 @@
+"use client";
+
 import { AddressLink } from "@/components/AddressLink";
 import { formatDexNumber, formatRelativeTime, formatUsdVolume, shortAddr } from "@/lib/format";
 import type { FlowTrade } from "@/lib/tradeFlow";
 import { isTradingContract } from "@/lib/tradingContracts";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const MAX_ROWS = 15;
 
@@ -16,26 +21,27 @@ export function TokenTrades({
   explorer: string;
   loading: boolean;
 }) {
+  const { tx } = useLocale();
   return (
     <section aria-labelledby="trades-heading">
-      <h2 id="trades-heading" className="font-display text-sm font-semibold text-ink">Recent trades</h2>
+      <h2 id="trades-heading" className="font-display text-sm font-semibold text-ink"><T k="token_TokenTrades.recentTrades" /></h2>
       {trades.length === 0 ? (
-        <p className="mt-2 text-sm text-mute">{loading ? "Loading trades…" : "No recent trades."}</p>
+        <p className="mt-2 text-sm text-mute">{loading ? tx(en.token_TokenTrades.loadingTrades) : tx(en.token_TokenTrades.noRecentTrades)}</p>
       ) : (
         <table className="mt-1.5 w-full text-[13px]">
           <thead className="sr-only">
             <tr>
-              <th scope="col">Trade</th>
-              <th scope="col">Value</th>
-              <th scope="col">Trader</th>
-              <th scope="col">Time and transaction</th>
+              <th scope="col"><T k="home_TokenTable.trade" /></th>
+              <th scope="col"><T k="token_TokenTrades.value" /></th>
+              <th scope="col"><T k="token_TokenTrades.trader" /></th>
+              <th scope="col"><T k="token_TokenTrades.timeAndTransaction" /></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06]">
             {trades.slice(0, MAX_ROWS).map((t) => (
               <tr key={t.txHash + t.kind + t.tokenAmount}>
                 <td className="py-2.5 pr-2">
-                  <span className={t.kind === "buy" ? "text-emerald" : "text-sell"}>{t.kind === "buy" ? "Bought" : "Sold"}</span>{" "}
+                  <span className={t.kind === "buy" ? "text-emerald" : "text-sell"}>{t.kind === "buy" ? tx(en.token_TradeFlowBar.bought) : tx(en.token_TradeFlowBar.sold)}</span>{" "}
                   <span className="tabular text-ink">{formatDexNumber(t.tokenAmount, t.tokenAmount >= 100 ? 0 : 2)}</span>{" "}
                   <span className="hidden text-mute sm:inline">{symbol}</span>
                 </td>
@@ -56,7 +62,7 @@ export function TokenTrades({
                     rel="noopener noreferrer"
                     title={"Transaction " + shortAddr(t.txHash)}
                   >
-                    {t.timestamp > 0 ? formatRelativeTime(t.timestamp) : shortAddr(t.txHash)}
+                    {t.timestamp > 0 ? tx(formatRelativeTime(t.timestamp)) : shortAddr(t.txHash)}
                   </a>
                 </td>
               </tr>

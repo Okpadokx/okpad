@@ -1,5 +1,8 @@
 "use client";
 
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+
 import { useState } from "react";
 import { formatUsdPrice } from "@/lib/format";
 import { pairCode, pairGroups, pairName } from "@/lib/pairs";
@@ -34,6 +37,7 @@ export function PairPicker({
   pairCoins: ReadonlySet<string>;
   onChange: (id: string) => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const groups = pairGroups(query, pairCoins);
@@ -51,8 +55,8 @@ export function PairPicker({
           <div className="border-b border-white/[0.08] p-2">
             <input
               type="search"
-              aria-label="Search pairs"
-              placeholder="Search, for example Nvidia or USDC"
+              aria-label={t("launch_PairPicker.searchPairs")}
+              placeholder={t("launch_PairPicker.searchForExampleNvidiaOr")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -61,7 +65,7 @@ export function PairPicker({
               className={inputClass(false)}
             />
             <p role="status" className="sr-only">
-              {query ? found + (found === 1 ? " pair found" : " pairs found") : ""}
+              {query ? found + t(found === 1 ? "launch_PairPicker.pairFound" : "launch_PairPicker.pairsFound") : ""}
             </p>
           </div>
           <div className="max-h-80 overflow-y-auto overscroll-contain p-2">
@@ -71,7 +75,7 @@ export function PairPicker({
                 <div className="grid gap-1.5 sm:grid-cols-2">{group.items.map(option)}</div>
               </div>
             ))}
-            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute">No pair matches that. Try a ticker like NVDA.</p> : null}
+            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute"><T k="launch_PairPicker.noPairMatchesThatTry" /></p> : null}
           </div>
         </div>
       ) : (
@@ -86,7 +90,7 @@ export function PairPicker({
           setQuery("");
         }}
       >
-        {open ? "Show fewer pairs" : "Search all " + (FIXED_QUOTE_ASSETS.length + pairCoins.size) + (pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks")}
+        {open ? t("launch_PairPicker.showFewerPairs") : pairCoins.size > 0 ? t("runtime.searchAllPairsIncludingOkpad", { v0: FIXED_QUOTE_ASSETS.length + pairCoins.size }) : t("runtime.searchAllPairsIncludingStocks", { v0: FIXED_QUOTE_ASSETS.length })}
       </button>
     </ChoiceGroup>
   );

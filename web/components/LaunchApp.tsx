@@ -1,4 +1,6 @@
 "use client";
+
+import { T } from "@/components/T";
 import { isHiddenExploreToken } from "@/lib/config";
 import { filterModeratedTokens } from "@/lib/moderation";
 
@@ -10,7 +12,7 @@ import { guarded, type LaunchIntent } from "@/lib/txGuard";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
 import { BrandMark, ShieldIcon } from "@/components/BrandMark";
@@ -32,6 +34,10 @@ import {
 } from "@/components/SearchShortcut";
 import { tabFromSearch, tabHref, tabTitle } from "@/lib/appTab";
 import { ProfileButton } from "@/components/ProfileButton";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
+import { Tx } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+import { localeFromPathname, localizeHref, stripLocalePrefix } from "@/lib/i18n/locale";
 import { WalletControls } from "@/components/WalletControls";
 import { ActionFeedback } from "@/components/ActionFeedback";
 import { useSiteControl } from "@/components/useSiteControl";
@@ -96,7 +102,7 @@ import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWal
 const TradeTab = dynamic(() => import("@/components/token/TradeTab").then((m) => m.TradeTab), {
   loading: () => (
     <p className="min-h-[430px] pt-6 text-sm text-mute" role="status">
-      Loading…
+      <T k="LaunchApp.loading" />
     </p>
   ),
 });
@@ -162,6 +168,7 @@ export default function LaunchApp({
   initialTab?: Tab;
 }) {
   const session = useWalletSession();
+  const { tx } = useLocale();
   const chainKey = session.chainKey;
   const account = session.account;
   const provider = session.provider;
@@ -274,13 +281,13 @@ export default function LaunchApp({
   const openTab = useCallback((next: Tab) => {
     setTab(next);
     if (tabFromSearch(window.location.search) === next) return;
-    window.history.pushState(null, "", tabHref(next));
+    window.history.pushState(null, "", localizeHref(tabHref(next), localeFromPathname(window.location.pathname)));
     window.scrollTo({ top: 0 });
   }, []);
 
   useEffect(() => {
     const follow = () => {
-      if (window.location.pathname === "/") setTab(tabFromSearch(window.location.search));
+      if (stripLocalePrefix(window.location.pathname) === "/") setTab(tabFromSearch(window.location.search));
     };
     follow();
     if (new URLSearchParams(window.location.search).get("focusSearch") === "1") {
@@ -292,7 +299,7 @@ export default function LaunchApp({
   }, []);
 
   useEffect(() => {
-    document.title = tabTitle(tab);
+    document.title = tx(tabTitle(tab));
   }, [tab]);
 
   // "/" shortcut: switch to Explore if needed, then focus the feed search.
@@ -371,7 +378,7 @@ export default function LaunchApp({
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
       <a href="#main" className="skip-link">
-        Skip to the page
+        <T k="LaunchApp.skipToThePage" />
       </a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
@@ -397,16 +404,16 @@ export default function LaunchApp({
                 aria-current={tab === item.id ? "page" : undefined}
                 className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-semibold text-[#C9CED6] hover:text-ink"}`}
               >
-                {item.label}
+                <Tx text={item.label} />
               </button>
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             <Link href="/analytics" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Analytics
+              <T k="LaunchApp.analytics" />
             </Link>
             <Link href="/leaderboard" className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm">
-              Leaderboard
+              <T k="LaunchApp.leaderboard" />
             </Link>
             <Link
               href="/docs"
@@ -415,43 +422,45 @@ export default function LaunchApp({
               aria-label="Docs (opens in a new tab)"
               className="hidden rounded-lg px-2 py-1.5 text-xs font-semibold text-[#C9CED6] transition-colors hover:text-ink lg:inline-flex lg:text-sm"
             >
-              Docs ↗
+              <T k="LaunchApp.docs" />
             </Link>
+            <LanguageSwitch className="mr-1 hidden sm:flex" />
             <ProfileButton />
             <WalletControls />
           </div>
         </div>
         <CommandJump trigger={false} />
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
+          <LanguageSwitch className="px-2 py-1.5 sm:hidden" />
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
             onClick={() => openTab("burn")}
             aria-current={tab === "burn" ? "page" : undefined}
           >
-            Burn
+            <T k="LaunchApp.burn" />
           </button>
           <Link href="/analytics" className="rounded px-2 py-1.5 hover:text-ink">
-            Analytics
+            <T k="LaunchApp.analytics" />
           </Link>
           <Link href="/leaderboard" className="rounded px-2 py-1.5 hover:text-ink">
-            Leaderboard
+            <T k="LaunchApp.leaderboard" />
           </Link>
           <Link href="/docs" target="_blank" rel="noopener noreferrer" className="rounded px-2 py-1.5 hover:text-ink">
-            Docs <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
+            <T k="docs_page.docs" /> <span aria-hidden="true" className="ml-0.5 text-[10px] opacity-70">↗</span>
           </Link>
         </div>
       </header>
 
       <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-4 md:pb-6">
         {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
-          <p className="mb-2 text-xs text-mute">Reading live markets.</p>
+          <p className="mb-2 text-xs text-mute"><T k="LaunchApp.readingLiveMarkets" /></p>
         ) : !deployed ? (
-          <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
+          <p className="mb-2 text-xs text-mute"><T k="LaunchApp.awaitingDeploymentCountersStayAt" /></p>
         ) : null}
         {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
           <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
-            Switch back to X Layer 196.
+            <T k="runtime.switchBackToXLayer196" />
             <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>
               Switch to 196
             </button>
@@ -554,7 +563,7 @@ export default function LaunchApp({
               className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-[#C9CED6]"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
-              {item.label}
+              <Tx text={item.label} />
             </button>
           ))}
           <Link
@@ -565,7 +574,7 @@ export default function LaunchApp({
               <circle cx="9" cy="6.2" r="2.6" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
               <path d="M3.8 14.4c.7-2.6 2.6-3.9 5.2-3.9s4.5 1.3 5.2 3.9" fill="none" stroke="#C9CED6" strokeWidth="1.4" />
             </svg>
-            Profile
+            <T k="LaunchApp.profile" />
           </Link>
         </div>
       </nav>

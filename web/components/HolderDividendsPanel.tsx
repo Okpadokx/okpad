@@ -12,15 +12,18 @@ import type { TokenRow } from "@/lib/rpc";
 import { readDividendState, syncDividendPoolRewards, type DividendPoolState } from "@/lib/dividends";
 import { claimWalletDividends } from "@/lib/earningsReads";
 import { assertSelectedChain, walletErrorMessage } from "@/lib/wallet";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 /** Plain text label (no badge or dot styling). */
 export function HolderDividendsBadge() {
-  return <span className="text-[11px] font-medium text-chrome">Holder fee sharing on</span>;
+  return <span className="text-[11px] font-medium text-chrome"><T k="HolderDividendsPanel.holderFeeSharingOn" /></span>;
 }
 
 function rewardMeta(state: DividendPoolState, token: TokenRow): { symbol: string; decimals: number } {
   const asset = state.rewardAsset;
-  if (!asset || asset.toLowerCase() === ZERO_ADDRESS.toLowerCase()) return { symbol: "OKB", decimals: 18 };
+  if (!asset || asset.toLowerCase() === ZERO_ADDRESS.toLowerCase()) return { symbol: en.HolderDividendsPanel.okb, decimals: 18 };
   const quote = quoteByAddress(asset) ?? quoteByAddress(token.quote);
   return { symbol: quote?.symbol ?? token.quoteSymbol ?? "quote", decimals: quote?.decimals ?? 18 };
 }
@@ -76,6 +79,7 @@ export function HolderDividendsPanel({
   mockState?: DividendPoolState;
   mockAccount?: Address | null;
 }) {
+  const { tx } = useLocale();
   const wallet = useWalletSession();
   const [liveState, setLiveState] = useState<DividendPoolState | null>(mockState ?? null);
   const [busy, setBusy] = useState(false);
@@ -114,7 +118,7 @@ export function HolderDividendsPanel({
   async function run(label: string, action: (walletClient: WalletClient, activeAccount: Address) => Promise<string | void>) {
     if (!wallet.walletClient || !wallet.account || !wallet.provider) {
       wallet.openLogin();
-      setNote({ tone: "error", message: "Connect a wallet to claim or sync holder dividends." });
+      setNote({ tone: "error", message: en.HolderDividendsPanel.connectAWalletToClaim });
       return;
     }
     if (lock.current) return;
@@ -126,7 +130,7 @@ export function HolderDividendsPanel({
       const customMessage = await action(wallet.walletClient, wallet.account);
       // The transaction is done. Figures that can't be read again right now don't change that.
       await latestRefresh.current().then(setLiveState, () => undefined);
-      setNote({ tone: "success", message: customMessage || "Holder dividends updated." });
+      setNote({ tone: "success", message: customMessage || tx(en.HolderDividendsPanel.holderDividendsUpdated) });
     } catch (err) {
       setNote({ tone: "error", message: plainActionError(err, "The holder dividends transaction failed. Try again.") });
     } finally {
@@ -172,37 +176,32 @@ export function HolderDividendsPanel({
   return (
     <section className={"border-t border-white/[0.08] " + (compact ? "pt-3" : "pt-4")}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-display text-sm font-semibold text-white">Holder Dividends</h3>
+        <h3 className="font-display text-sm font-semibold text-white"><T k="HolderDividendsPanel.holderDividends" /></h3>
         <HolderDividendsBadge />
       </div>
-      <p className="mt-1 text-xs leading-relaxed text-mute">
-        Fee sharing is on for {token.symbol}. Holders earn automatically just by holding, with no staking.
-        Rewards are paid in rounds based on how much and how long you hold. The keeper pays dividends
-        automatically every 15 minutes, or you can use Claim now to claim manually instead of waiting. Selling
-        everything before a round closes forfeits that round.
-      </p>
+      <p className="mt-1 text-xs leading-relaxed text-mute"><T k="HolderDividendsPanel.feeSharingIsOnFor" vars={{ v0: token.symbol }} /></p>
       {!state.deployed ? (
-        <p className="mt-3 text-xs text-mute">The dividend pool for this token is not deployed yet.</p>
+        <p className="mt-3 text-xs text-mute"><T k="HolderDividendsPanel.theDividendPoolForThis" /></p>
       ) : (
         <>
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-            <Stat label="Fee sharing" value="On" accent />
-            <Stat label="Rounds paid" value={state.roundsPaid !== null ? state.roundsPaid.toString() : "Unavailable"} />
+            <Stat label={tx(en.HolderDividendsPanel.feeSharing)} value="On" accent />
+            <Stat label={tx(en.HolderDividendsPanel.roundsPaid)} value={state.roundsPaid !== null ? state.roundsPaid.toString() : tx(en.HolderDividendsPanel.unavailable)} />
             <Stat
-              label="Your balance"
-              value={account ? formatTokens(state.yourBalance) + " " + token.symbol : "Connect wallet"}
+              label={tx(en.HolderDividendsPanel.yourBalance)}
+              value={account ? formatTokens(state.yourBalance) + " " + token.symbol : tx(en.OwnerModerationPanel.connectWallet)}
             />
             <Stat
-              label="Pending dividends"
-              value={account ? formatReward(state.pending, reward.decimals) + " " + reward.symbol : "Connect wallet"}
+              label={tx(en.HolderDividendsPanel.pendingDividends)}
+              value={account ? formatReward(state.pending, reward.decimals) + " " + reward.symbol : tx(en.OwnerModerationPanel.connectWallet)}
               accent={hasPending}
             />
             <Stat
-              label="Last round paid"
+              label={tx(en.HolderDividendsPanel.lastRoundPaid)}
               value={round ? formatReward(round.lastRoundAmount, reward.decimals) + " " + reward.symbol : "0 " + reward.symbol}
             />
             <Stat
-              label="Paid to holders so far"
+              label={tx(en.HolderDividendsPanel.paidToHoldersSoFar)}
               value={round ? formatReward(round.totalClaimed, reward.decimals) + " " + reward.symbol : "0 " + reward.symbol}
             />
           </dl>
@@ -210,15 +209,15 @@ export function HolderDividendsPanel({
           {round ? (
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[0.06] pt-3">
               <Stat
-                label="Waiting for the next round"
+                label={tx(en.HolderDividendsPanel.waitingForTheNextRound)}
                 value={formatReward(round.waitingRewards, reward.decimals) + " " + reward.symbol}
                 note={
                   [
                     uncollectedTotal > 0n
-                      ? "Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected"
+                      ? tx("Includes " + formatReward(uncollectedTotal, reward.decimals) + " " + reward.symbol + " uncollected")
                       : null,
                     round.minRoundReward > 0n
-                      ? "Min round payout " + formatReward(round.minRoundReward, reward.decimals) + " " + reward.symbol
+                      ? tx("Min round payout " + formatReward(round.minRoundReward, reward.decimals) + " " + reward.symbol)
                       : null,
                   ]
                     .filter(Boolean)
@@ -226,12 +225,12 @@ export function HolderDividendsPanel({
                 }
               />
               <Stat
-                label="Received by the pool"
+                label={tx(en.HolderDividendsPanel.receivedByThePool)}
                 value={formatReward(round.totalReceived, reward.decimals) + " " + reward.symbol}
               />
               {state.parkedStream && state.parkedStream.active ? (
                 <Stat
-                  label="Streaming to holders over 24h"
+                  label={tx(en.HolderDividendsPanel.streamingToHoldersOver24h)}
                   value={
                     formatReward(
                       state.parkedStream.remaining + state.parkedStream.pendingNotification,
@@ -243,15 +242,12 @@ export function HolderDividendsPanel({
                   note={
                     [
                       state.parkedStream.remaining > 0n
-                        ? formatStreamRemaining(state.parkedStream.secondsRemaining) + " left in the current stream"
+                        ? tx(formatStreamRemaining(state.parkedStream.secondsRemaining)) + tx(" left in the current stream")
                         : null,
                       state.parkedStream.pendingNotification > 0n
-                        ? formatReward(state.parkedStream.pendingNotification, reward.decimals) +
-                          " " +
-                          reward.symbol +
-                          " starts streaming at the next fee sync"
+                        ? tx(formatReward(state.parkedStream.pendingNotification, reward.decimals) + " " + reward.symbol + " starts streaming at the next fee sync")
                         : null,
-                      "Released parked fees are paid out gradually instead of all at once",
+                      en.HolderDividendsPanel.releasedParkedFeesArePaid,
                     ]
                       .filter(Boolean)
                       .join(" · ") || undefined
@@ -260,7 +256,7 @@ export function HolderDividendsPanel({
               ) : null}
               {hasRoundShare && state.roundWeight ? (
                 <Stat
-                  label="Your current round share"
+                  label={tx(en.HolderDividendsPanel.yourCurrentRoundShare)}
                   value={formatRoundShare(state.roundWeight.userWeight, state.roundWeight.totalWeight)}
                 />
               ) : null}
@@ -269,19 +265,13 @@ export function HolderDividendsPanel({
 
           {hasFailedPayout && failedExpiry ? (
             <div className="mt-3 border-t border-white/[0.06] pt-3 text-xs">
-              <div className="font-medium text-ink">
-                Undelivered payout: {formatReward(failedAmount, reward.decimals)} {reward.symbol}
-              </div>
-              <p className="mt-0.5 text-mute">
-                An automatic wallet push could not be delivered. {failedExpiry.text} Use Claim now below to pull it directly.
-              </p>
+              <div className="font-medium text-ink"><T k="HolderDividendsPanel.undeliveredPayout" vars={{ v0: formatReward(failedAmount, reward.decimals), v1: reward.symbol }} /></div>
+              <p className="mt-0.5 text-mute"><T k="HolderDividendsPanel.anAutomaticWalletPushCould" vars={{ v0: failedExpiry.text }} /></p>
             </div>
           ) : null}
 
           {account && state.excluded ? (
-            <p className="mt-3 text-xs text-mute">
-              This wallet is excluded from dividends (the token pool, protocol contracts and burn addresses do not earn).
-            </p>
+            <p className="mt-3 text-xs text-mute"><T k="HolderDividendsPanel.thisWalletIsExcludedFrom" /></p>
           ) : null}
 
           <div className="mt-3 flex flex-wrap items-center gap-2.5">
@@ -290,23 +280,17 @@ export function HolderDividendsPanel({
               className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
               disabled={busy || (Boolean(account) && !hasPending)}
               onClick={claimNow}
-            >
-              Claim now
-            </button>
+            ><T k="HolderDividendsPanel.claimNow" /></button>
             <button
               type="button"
               className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-ink hover:border-white/30 disabled:opacity-50"
               disabled={busy}
               onClick={syncFees}
-            >
-              Sync fees
-            </button>
+            ><T k="HolderDividendsPanel.syncFees" /></button>
           </div>
           <ActionFeedback note={note} testId="dividends-feedback" />
           <div className="mt-2">
-            <span className="text-[11px] leading-relaxed text-mute">
-              The keeper pays dividends automatically every 15 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool.
-            </span>
+            <span className="text-[11px] leading-relaxed text-mute"><T k="HolderDividendsPanel.theKeeperPaysDividendsAutomatically" /></span>
           </div>
         </>
       )}
@@ -325,11 +309,12 @@ function Stat({
   note?: string;
   accent?: boolean;
 }) {
+  const { tx } = useLocale();
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-mute">{label}</dt>
+      <dt className="text-[11px] text-mute">{tx(label)}</dt>
       <dd className={"tabular mt-0.5 break-words text-sm font-medium " + (accent ? "text-chrome" : "text-ink")}>{value}</dd>
-      {note ? <p className="mt-0.5 text-[11px] text-mute">{note}</p> : null}
+      {note ? <p className="mt-0.5 text-[11px] text-mute">{tx(note)}</p> : null}
     </div>
   );
 }
@@ -339,6 +324,6 @@ function formatStreamRemaining(seconds: bigint): string {
   if (total <= 0) return "under a minute";
   const hours = Math.floor(total / 3600);
   const mins = Math.floor((total % 3600) / 60);
-  if (hours === 0) return mins === 0 ? "under a minute" : mins + "m";
+  if (hours === 0) return mins === 0 ? en.HolderDividendsPanel.underAMinute : mins + "m";
   return mins > 0 ? hours + "h " + mins + "m" : hours + "h";
 }

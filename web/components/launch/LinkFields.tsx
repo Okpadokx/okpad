@@ -2,11 +2,13 @@
 
 import type { LaunchFieldErrors } from "@/lib/formErrors";
 import { Field, inputClass } from "./fields";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const LINKS = [
-  { field: "twitter", label: "X link", placeholder: "@yourname or x.com/yourname" },
-  { field: "telegram", label: "Telegram", placeholder: "@yourname or t.me/yourname" },
-  { field: "website", label: "Website", placeholder: "example.com" },
+  { field: "twitter", label: en.launch_LinkFields.xLink, placeholder: en.launch_LinkFields.yournameOrXComYourname },
+  { field: "telegram", label: en.profile_ProfileEditor.telegram, placeholder: en.launch_LinkFields.yournameOrTMeYourname },
+  { field: "website", label: en.launch_LinkFields.website, placeholder: "example.com" },
 ] as const;
 
 type LinkName = (typeof LINKS)[number]["field"];
@@ -23,10 +25,11 @@ export function LinkFields({
   onChange: (patch: Partial<Record<LinkName, string>>) => void;
   onBlur: (field: LinkName) => void;
 }) {
+  const { tx } = useLocale();
   return (
     <div className="grid gap-4">
       {LINKS.map(({ field, label, placeholder }) => (
-        <Field key={field} id={"launch-" + field} label={label} error={errors[field]}>
+        <Field key={field} id={"launch-" + field} label={tx(label)} error={errors[field]}>
           {(props) => (
             <input
               {...props}
@@ -35,7 +38,7 @@ export function LinkFields({
               autoCapitalize="none"
               spellCheck={false}
               autoComplete="off"
-              placeholder={placeholder}
+              placeholder={tx(placeholder)}
               className={inputClass(Boolean(errors[field]))}
               value={values[field]}
               onChange={(event) => onChange({ [field]: event.target.value })}

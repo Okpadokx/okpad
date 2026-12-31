@@ -71,5 +71,5 @@ test("token cards show pool quote liquidity instead of raw Uniswap L", () => {
   const app = read("components/home/TokenTable.tsx");
   assert.match(app, /formatPoolQuoteLiquidity\(/);
   assert.doesNotMatch(app, /formatPoolLiquidity\(/);
-  assert.match(app, /Liquidity in pool/);
+  assert.match(app + read("messages/en.ts"), /Liquidity in pool/);
 });

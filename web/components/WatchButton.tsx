@@ -1,4 +1,6 @@
 "use client";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 export function WatchButton({
   name,
@@ -11,10 +13,11 @@ export function WatchButton({
   onToggle: () => void;
   className?: string;
 }) {
+  const { tx } = useLocale();
   return (
     <button
       type="button"
-      aria-label={(watched ? "Remove " : "Add ") + name + (watched ? " from watchlist" : " to watchlist")}
+      aria-label={(watched ? tx(en.WatchButton.remove) : tx(en.WatchButton.add)) + name + (watched ? tx(en.WatchButton.fromWatchlist) : tx(en.WatchButton.toWatchlist))}
       aria-pressed={watched}
       onClick={onToggle}
       className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${watched ? "text-emerald" : "text-mute hover:text-ink"} ${className}`}

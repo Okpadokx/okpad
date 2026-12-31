@@ -5,6 +5,7 @@ import { PrivyProvider, type PrivyClientConfig, type WalletListEntry } from "@pr
 import { PrivyWalletSession } from "@/components/PrivyWalletSession";
 import type { WalletBridgeProps } from "@/components/WalletSession";
 import { PRIVY_APP_ID, xlayerMainnet } from "@/lib/privy";
+import { en } from "@/messages/en";
 
 const WALLET_LIST: WalletListEntry[] = [
   "okx_wallet",
@@ -31,7 +32,7 @@ const CONFIG: PrivyClientConfig = {
     logo: "/okpad-logo.svg",
     walletChainType: "ethereum-only",
     walletList: WALLET_LIST,
-    landingHeader: "Connect to OKPad",
+    landingHeader: en.PrivyBridge.connectToOkpad,
     showWalletLoginFirst: true,
   },
 };

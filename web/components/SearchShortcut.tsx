@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useLocale } from "@/components/LocaleProvider";
 
 export const TOKEN_SEARCH_SELECTOR = "[data-token-search]";
 export const FOCUS_TOKEN_SEARCH_EVENT = "okpad:focus-token-search";
@@ -26,6 +27,7 @@ function visibleSearch(): HTMLInputElement | null {
  * or opens the jump search on pages without a feed search. Escape clears, then blurs.
  */
 export function SearchShortcut() {
+  const { href: localize } = useLocale();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -45,7 +47,7 @@ export function SearchShortcut() {
         const jump = { handled: false };
         window.dispatchEvent(new CustomEvent(OPEN_JUMP_SEARCH_EVENT, { detail: jump }));
         // Pages without a token search or jump dialog (e.g. docs) go to the feed search.
-        if (!jump.handled) window.location.assign("/?tab=explore&" + FOCUS_SEARCH_PARAM + "=1");
+        if (!jump.handled) window.location.assign(localize("/?tab=explore&" + FOCUS_SEARCH_PARAM + "=1"));
         return;
       }
       if (event.key === "Escape") {

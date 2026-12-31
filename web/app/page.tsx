@@ -3,6 +3,8 @@ import LaunchApp from "@/components/LaunchApp";
 import { isAppTab, tabHref, tabTitle } from "@/lib/appTab";
 import { APP_NAME } from "@/lib/config";
 import { getFirstSnapshot } from "@/lib/snapshotCache";
+import { requestLocale } from "@/lib/i18n/server";
+import { translateText } from "@/lib/i18n/messages";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +14,7 @@ type Props = { searchParams: Promise<{ tab?: string | string[] }> };
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { tab } = await searchParams;
   if (!isAppTab(tab) || tab === "explore") return {};
-  const title = tabTitle(tab);
+  const title = translateText(await requestLocale(), tabTitle(tab));
   const images = [{ url: "/og.jpg?v=151", width: 1200, height: 630, type: "image/jpeg", alt: title }];
   return {
     title,

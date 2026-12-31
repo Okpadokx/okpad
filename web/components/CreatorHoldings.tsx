@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { formatUnits } from "viem";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 type Holdings = {
   boughtAtLaunch: boolean | null;
@@ -21,7 +24,7 @@ export function creatorChange(data: Pick<Holdings, "boughtAtLaunch" | "launchBuy
   const now = BigInt(data.currentBalance);
   if (now >= bought) return "Still holds everything bought at launch.";
   const pct = Number(((bought - now) * 1000n) / bought) / 10;
-  return `Has sold or moved ${now === 0n ? "all" : `${pct < 0.1 ? "less than 0.1" : pct}%`} of the launch buy.`;
+  return `Has sold or moved ${now === 0n ? "all" : `${pct < 0.1 ? en.CreatorHoldings.lessThan01 : pct}%`} of the launch buy.`;
 }
 
 function fmtTokens(value: string): string {
@@ -60,6 +63,7 @@ export function CreatorHoldings({
   chainKey?: string;
   symbol?: string;
 }) {
+  const { tx } = useLocale();
   const [data, setData] = useState<Holdings | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -87,66 +91,48 @@ export function CreatorHoldings({
   const early = data?.earlyBuyers;
   return (
     <section aria-labelledby="creator-heading" data-testid="creator-holdings">
-      <h2 id="creator-heading" className="font-display text-sm font-semibold text-ink">
-        Creator and first buyers
-      </h2>
+      <h2 id="creator-heading" className="font-display text-sm font-semibold text-ink"><T k="CreatorHoldings.creatorAndFirstBuyers" /></h2>
       {failed ? (
-        <p className="mt-2 text-sm text-mute">Couldn&apos;t read this from X Layer right now. Reload the page to try again.</p>
+        <p className="mt-2 text-sm text-mute"><T k="CreatorHoldings.couldnTReadThisFrom" /></p>
       ) : (
         <dl className="mt-1.5 divide-y divide-white/[0.06] text-[13px]" aria-busy={!data}>
-          <Row term="Creator holds now">
+          <Row term={tx("Creator holds now")}>
             {data ? (
-              <span data-testid="creator-holds-now">
-                <span className="tabular text-ink">
-                  {fmtTokens(data.currentBalance)} {symbol}
-                </span>{" "}
-                ({fmtShare(data.currentShareBps)} of supply)
-              </span>
+              <span data-testid="creator-holds-now"><T k="CreatorHoldings.ofSupply" vars={{ v0: fmtTokens(data.currentBalance), v1: symbol, v2: fmtShare(data.currentShareBps) }} parts={{ t0: <span className="tabular text-ink">{fmtTokens(data.currentBalance)} {symbol}</span> }} /></span>
             ) : (
-              "Loading…"
+              tx(en.LaunchApp.loading)
             )}
-            {change ? <span className="mt-0.5 block text-mute">{change}</span> : null}
+            {change ? <span className="mt-0.5 block text-mute">{tx(change)}</span> : null}
           </Row>
-          <Row term="Creator bought at launch">
+          <Row term={tx("Creator bought at launch")}>
             {data ? (
               <span data-testid="creator-launch-buy">
                 {data.boughtAtLaunch ? (
-                  <>
-                    <span className="tabular text-ink">
-                      {fmtTokens(data.launchBuyTokens)} {symbol}
-                    </span>{" "}
-                    ({fmtShare(data.launchBuyShareBps)}) for {fmtPaid(data.launchBuyPaid, quoteDecimals)} {quoteSymbol}
-                    {explorer && data.launchTxHash ? (
+                  <><T k="CreatorHoldings.for" vars={{ v0: fmtTokens(data.launchBuyTokens), v1: symbol, v2: fmtShare(data.launchBuyShareBps), v3: fmtPaid(data.launchBuyPaid, quoteDecimals), v4: quoteSymbol, v5: explorer && data.launchTxHash ? (
                       <>
                         {", "}
                         <a className="text-cobalt hover:underline" href={explorer + "/tx/" + data.launchTxHash} target="_blank" rel="noopener noreferrer">
                           launch transaction
                         </a>
                       </>
-                    ) : null}
-                  </>
+                    ) : null }} parts={{ t0: <span className="tabular text-ink">{fmtTokens(data.launchBuyTokens)} {symbol}</span> }} /></>
                 ) : data.boughtAtLaunch === null ? (
-                  "Unknown. The launch transaction could not be read."
+                  tx(en.CreatorHoldings.unknownTheLaunchTransactionCould)
                 ) : (
-                  <span className="text-ink">Nothing</span>
+                  <span className="text-ink"><T k="CreatorHoldings.nothing" /></span>
                 )}
               </span>
             ) : (
-              "Loading…"
+              tx(en.LaunchApp.loading)
             )}
           </Row>
           {early ? (
-            <Row term={`Others who bought in the first ${early.blocks} blocks`}>
+            <Row term={tx(`Others who bought in the first ${early.blocks} blocks`)}>
               <span data-testid="early-buyers">
                 {early.wallets === 0 ? (
-                  <span className="text-ink">Nobody</span>
+                  <span className="text-ink"><T k="CreatorHoldings.nobody" /></span>
                 ) : (
-                  <>
-                    <span className="tabular text-ink">
-                      {early.wallets} {early.wallets === 1 ? "wallet" : "wallets"}
-                    </span>
-                    , {fmtShare(early.shareBps)} of supply. Buying this fast is often done by bots.
-                  </>
+                  <><T k="CreatorHoldings.ofSupplyBuyingThisFast" vars={{ v0: early.wallets, v1: early.wallets === 1 ? "wallet" : "wallets", v2: fmtShare(early.shareBps) }} parts={{ t0: <span className="tabular text-ink">{early.wallets} {early.wallets === 1 ? "wallet" : "wallets"}</span> }} /></>
                 )}
               </span>
             </Row>
@@ -158,9 +144,10 @@ export function CreatorHoldings({
 }
 
 function Row({ term, children }: { term: string; children: React.ReactNode }) {
+  const { tx } = useLocale();
   return (
     <div className="grid gap-x-6 gap-y-0.5 py-2 sm:grid-cols-[210px_minmax(0,1fr)]">
-      <dt className="text-mute">{term}</dt>
+      <dt className="text-mute">{tx(term)}</dt>
       <dd className="text-mute">{children}</dd>
     </div>
   );

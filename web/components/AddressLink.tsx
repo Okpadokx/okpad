@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { pillAddr } from "@/lib/format";
 
 export function AddressLink({ address, className }: { address: string; className?: string }) {
