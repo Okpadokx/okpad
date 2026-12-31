@@ -14,6 +14,9 @@ All notable changes to OKPad are documented in this file.
 ### Burn Map
 - **The Burn Map is live** at `/map`: 100 tiles that coins take by burning their own supply, with war chests at `/map/chests` that follow orders signed with ML-DSA-65. Addresses are in [Contracts](docs/contracts.md#burn-map), rules and limits in [Burn Map](docs/burn-map.md).
 
+### Buy Back and Burn for Every Coin
+- **`CoinBurner` and `CoinBurnerFactory`** (not deployed yet): a creator can name a coin's own burner as fee recipient at launch. The creator fees then buy that coin and burn it. No owner, no withdrawal, and no change to the live contracts. Rules and limits are in [Buy Back and Burn](docs/coin-burner.md).
+
 ### Web, Tools & Docs
 - **Launch asks for a wallet first:** with no wallet connected, the launch page asks to connect one before the form, instead of letting the form be filled and failing at the end.
 - **Launch image upload:** with `TOKEN_IMAGE_UPLOAD` on, the launch form takes a PNG, JPG, WebP or GIF file instead of a pasted image link. The file is stored in a public Blob store under `token-images/` and the https URL is written to token metadata. Launching with no image still works.
