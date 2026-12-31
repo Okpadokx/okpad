@@ -62,6 +62,13 @@ export function cleanState(state, now = Date.now()) {
     lastRunAt: typeof state.lastRunAt === "string" && Number.isFinite(Date.parse(state.lastRunAt)) ? new Date(state.lastRunAt).toISOString() : null,
     runs: Number.isSafeInteger(state.runs) && state.runs >= 0 ? state.runs : 0,
   };
+  if (state.pendingTx !== undefined) {
+    const p = state.pendingTx;
+    if (p === null) clean.pendingTx = null;
+    else if (isObject(p) && typeof p.hash === "string" && HASH.test(p.hash) && typeof p.nonce === "string" && /^\d{1,20}$/.test(p.nonce) && typeof p.label === "string") {
+      clean.pendingTx = { hash: p.hash, nonce: p.nonce, label: p.label.slice(0, 200) };
+    } else dropped.push("pendingTx");
+  }
   for (const v of [...Object.values(clean.tokenBackoff), ...Object.values(clean.buybackBackoff)]) v.lastError = v.lastError.slice(0, 500);
   // Without a scanned block there is nothing to compare the start block with. The bot looks it up again.
   for (const v of [...Object.values(clean.holders), ...Object.values(clean.failedPayouts)]) if (v.lastBlock == null && v.deploymentBlock != null) v.deploymentBlock = null;

@@ -88,6 +88,7 @@ export function loadState(path: string, chainId: number, factory: string): Keepe
   parsed.failedPayouts ??= {};
   parsed.tokenBackoff ??= {};
   parsed.buybackBackoff ??= {};
+  parsed.pendingTx ??= null;
   return parsed;
 }
 
