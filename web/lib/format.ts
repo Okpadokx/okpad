@@ -47,16 +47,20 @@ export function formatUsdPrice(value?: number | null): string {
   return `$${formatDexNumber(value, 4)}`;
 }
 
-type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string; quote?: string; marketCap?: bigint; totalSupply?: bigint; tokenDecimals?: number };
+type Priced = { priceUsd: number; price: bigint; quoteDecimals: number; quoteSymbol: string; quote?: string; marketCap?: bigint; totalSupply?: bigint; tokenDecimals?: number; pricePrecision?: number };
 
 /** "~" in front of dollar amounts that go through another OKPad coin's own pool, which can be small and move fast. */
 export function aboutUsd(token: { quote?: string | null }): "~" | "" {
   return pairCoinOf(token) ? "~" : "";
 }
 
-/** One token in the pair's coin. `price` alone is a whole number of raw units, which is too coarse for USDC or BTC pairs. */
-export function quotePerToken(token: Pick<Priced, "price" | "quoteDecimals" | "marketCap" | "totalSupply" | "tokenDecimals">): number {
-  if (!token.marketCap || !token.totalSupply) return Number(token.price) / 10 ** token.quoteDecimals;
+/** One token in the pair's coin. Market cap keeps raw quote units. A stored price may carry extra decimals on new rows. */
+export function quotePerToken(token: Pick<Priced, "price" | "quoteDecimals" | "marketCap" | "totalSupply" | "tokenDecimals" | "pricePrecision">): number {
+  if (!token.marketCap || !token.totalSupply) {
+    const extra = Number(token.pricePrecision ?? 0);
+    const decimals = token.quoteDecimals + (Number.isInteger(extra) && extra > 0 ? extra : 0);
+    return Number(token.price) / 10 ** decimals;
+  }
   return Number(token.marketCap) / 10 ** token.quoteDecimals / (Number(token.totalSupply) / 10 ** (token.tokenDecimals ?? 18));
 }
 
