@@ -1,4 +1,4 @@
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 import { formatUsdVolume, volumeText } from "@/lib/format";
 import type { PoolReserves } from "@/lib/poolReserves";
@@ -25,7 +25,6 @@ export function TokenFigures({
   paysHolders: boolean;
   pool: PoolReserves | null;
 }) {
-  const share = `${CREATOR_BPS / 100}% of the ${POOL_FEE / 10_000}% pool fee, estimated from volume`;
   const trades = txns24h.buys + txns24h.sells;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4" data-testid="token-figures">
@@ -39,7 +38,7 @@ export function TokenFigures({
       <Figure
         term={paysHolders ? "Fees for holders, 24h" : "Creator earned, 24h"}
         value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : "Unknown"}
-        note={share}
+        note="Estimated from trading volume"
       />
       {pool ? (
         <div className="col-span-full border-t border-white/[0.06] pt-4" data-testid="pool-reserves">
@@ -59,7 +58,7 @@ function Figure({ term, value, note }: { term: string; value: string; note?: str
     <div className="min-w-0">
       <dt className="text-[13px] text-mute">{term}</dt>
       <dd className="tabular mt-0.5 truncate text-lg font-semibold text-ink">{value}</dd>
-      {note ? <dd className="mt-0.5 text-xs leading-snug text-mute">{note}</dd> : null}
+      {note ? <dd className="mt-0.5 text-xs leading-snug text-mute"><Tx text={note} /></dd> : null}
     </div>
   );
 }
