@@ -7,7 +7,7 @@ import { ExampleCard } from "@/components/build/ExampleCard";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { IDEAS, INSTALL_SAMPLE, TOOLS, docsUrl } from "@/lib/buildGuide";
-import { APP_GITHUB_URL, APP_NAME, BPS_DENOMINATOR, BUILD_PAGE_ENABLED, CREATOR_BPS, LAUNCH_FEE_OKB, POOL_FEE } from "@/lib/config";
+import { APP_GITHUB_URL, APP_NAME, BUILD_PAGE_ENABLED, LAUNCH_FEE_OKB, POOL_FEE } from "@/lib/config";
 import { availableExamples } from "@/lib/exampleCoins";
 import { QUOTE_ASSETS } from "@/lib/quotes";
 
@@ -79,8 +79,7 @@ export default function BuildPage() {
             <div>
               <dt className="font-semibold text-ink">The same for every coin</dt>
               <dd className="mt-1 text-mute">
-                1 billion supply, liquidity locked for good, and {LAUNCH_FEE_OKB} OKB plus gas to launch. Each trade pays a {POOL_FEE / 10_000}% pool fee, and{" "}
-                {(CREATOR_BPS / BPS_DENOMINATOR) * 100}% of that is the creator&apos;s share.
+                1 billion supply, liquidity locked for good, and {LAUNCH_FEE_OKB} OKB plus gas to launch. Each trade pays a {POOL_FEE / 10_000}% pool fee.
               </dd>
             </div>
             <div>
