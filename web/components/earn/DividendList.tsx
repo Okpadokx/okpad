@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionFeedback, type ActionNote } from "@/components/ActionFeedback";
 import { useWalletSession } from "@/components/WalletSession";
 import { TokenLabel } from "@/components/earn/TokenLabel";
@@ -32,6 +32,13 @@ export function DividendList({
   const [note, setNote] = useState<ActionNote>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const runId = useRef(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    setNote(null);
+    return () => { mounted.current = false; runId.current++; };
+  }, [wallet.account, chainKey]);
   const rows = data?.rows ?? [];
   const claims = planDividendClaims(rows);
   const byPool = new Map(rows.map((row) => [row.pool.toLowerCase(), row]));
@@ -47,30 +54,37 @@ export function DividendList({
     if (lock.current || claims.length === 0) return;
     const { walletClient, account, provider } = wallet;
     lock.current = true;
+    const run = ++runId.current;
     setBusy(true);
     let completed = 0;
     try {
       for (const row of claims) {
+        if (runId.current !== run) return;
         await assertSelectedChain(provider, chainKey);
         const accounts = await readAccounts(provider);
+        if (runId.current !== run) return;
         if (!Array.isArray(accounts) || typeof accounts[0] !== "string" || accounts[0].toLowerCase() !== account.toLowerCase()) {
           throw new Error(t("earn_DividendList.accountChanged"));
         }
         setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: claims.length }) });
         await claimWalletDividends({
           chainKey, walletClient, account, pool: row.pool,
-          onConfirm: (detail) => setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: claims.length }), detail }),
+          onConfirm: (detail) => {
+            if (runId.current !== run) throw new Error("Claim cancelled.");
+            setNote({ tone: "info", message: t("earn_DividendList.confirmClaimProgress", { v0: row.token.symbol, v1: completed + 1, v2: claims.length }), detail });
+          },
         });
         completed++;
       }
-      setNote({ tone: "success", message: t("earn_DividendList.claimedPools", { v0: completed }) });
+      if (runId.current === run) setNote({ tone: "success", message: t("earn_DividendList.claimedPools", { v0: completed }) });
     } catch (err) {
+      if (runId.current !== run) return;
       const reason = tx(plainActionError(err, "The holder dividends transaction failed. Try again."));
       setNote({ tone: "error", message: completed ? t("earn_DividendList.partialClaim", { v0: completed, v1: claims.length, v2: reason }) : reason });
     } finally {
       lock.current = false;
-      setBusy(false);
-      if (completed > 0) onClaimed();
+      if (mounted.current) setBusy(false);
+      if (completed > 0 && runId.current === run) onClaimed();
     }
   }
 
@@ -93,7 +107,7 @@ export function DividendList({
               const walletRow = byPool.get(pool.pool.toLowerCase());
               return (
                 <li key={pool.pool} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
-                  <TokenLabel token={pool.token}>{walletRow ? t("earn_DividendList.youHold", { v0: formatTokens(walletRow.balance, 0) }) : t("earn_DividendList.holderRewardsEnabled")}</TokenLabel>
+                  <TokenLabel token={pool.token}>{walletRow?.balance !== null && walletRow?.balance !== undefined ? t("earn_DividendList.youHold", { v0: formatTokens(walletRow.balance, 0) }) : walletRow ? tx("Unknown") : t("earn_DividendList.holderRewardsEnabled")}</TokenLabel>
                   <dl className="grid grid-cols-2 gap-x-5 gap-y-1 text-right text-sm">
                     <div>
                       <dt className="text-[13px] text-mute"><T k="earn_DividendList.paidToHolders" /></dt>
