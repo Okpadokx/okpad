@@ -3,7 +3,7 @@
 import { T } from "@/components/T";
 import { useLocale } from "@/components/LocaleProvider";
 
-import type { RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
 import { useTrade } from "@/components/token/useTrade";
 import { CHAINS, type ChainKey } from "@/lib/chains";
@@ -33,6 +33,7 @@ export function TradePanel({
   onSide,
   amountRef,
   onDone,
+  onBusyChange,
 }: {
   token: TokenRow;
   chainKey: ChainKey;
@@ -40,10 +41,14 @@ export function TradePanel({
   onSide: (side: TradeSide) => void;
   amountRef?: RefObject<HTMLInputElement | null>;
   onDone?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { t, tx, locale } = useLocale();
   const trade = useTrade({ token, chainKey, side, onDone });
   const { session, stage, hopDisabledForTax, payWithOkb, slippage, slippageBps, unit } = trade;
+  const busy = Boolean(stage);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const buying = side === "buy";
   const connected = Boolean(session.account);
   const wrongNetwork = connected && session.walletChainId !== null && session.walletChainId !== CHAINS[chainKey].id;
@@ -69,6 +74,7 @@ export function TradePanel({
 
   return (
     <form
+      aria-busy={busy}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
