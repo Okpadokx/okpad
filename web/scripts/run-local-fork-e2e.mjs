@@ -16,7 +16,7 @@ const response = await fetch(rpc, {
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "anvil_setBalance", params: [account.address, "0x8ac7230489e80000"] }),
   redirect: "error",
-  signal: AbortSignal.timeout(5000),
+  signal: AbortSignal.timeout(60000),
 });
 const result = await response.json();
 if (!response.ok || result.error || !Object.hasOwn(result, "result") || (result.result !== null && result.result !== true)) {
