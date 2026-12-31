@@ -8,7 +8,10 @@ const TURNSTILE = "https://challenges.cloudflare.com";
 
 function origin(url: string | undefined): string | null {
   try {
-    return url ? new URL(url.trim()).origin : null;
+    if (!url) return null;
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
   } catch {
     return null;
   }
