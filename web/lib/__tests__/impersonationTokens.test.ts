@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   aggregateExploreTokens,
@@ -93,14 +94,24 @@ test("impersonation tokens are removed from public lists and tapes but verificat
   assert.equal(defaultPublicTradeToken([okp], null), null);
 });
 
-test("public snapshot keeps impersonation tokens so aggregates include them, and still drops verification tokens", () => {
-  const snapshot = { tokens: [okp, testToken, real], feeRouter: { pendingBuybackOKB: "5" }, launchFee: "1" };
+test("public snapshot drops impersonation tokens and verification tokens, and keeps real launches", () => {
+  const fakeByName = { address: "0x3333333333333333333333333333333333333333", name: "OKPad Family", symbol: "OKP", metadataURI: '{"twitter":"https://x.com/okpadfamily","website":"https://okpad.family"}' };
+  const snapshot = { tokens: [okp, fakeByName, testToken, real], feeRouter: { pendingBuybackOKB: "5" }, launchFee: "1" };
   const out = publicLaunchSnapshot(snapshot);
-  assert.deepEqual(out.tokens.map((t) => t.address), [OKP, NORMAL]);
+  assert.deepEqual(out.tokens.map((t) => t.address), [NORMAL]);
+  assert.equal(out.tokens.some((t) => t.address === OKP || t.address === fakeByName.address), false);
   assert.deepEqual(out.feeRouter, snapshot.feeRouter);
-  // Only an impersonation token launched: pending buyback is not zeroed as if nothing public existed.
+  assert.equal(snapshot.tokens.length, 4, "input snapshot is not mutated");
+  // Aggregates still count impersonation launches; only the public snapshot rows are dropped.
   assert.equal(publicPendingBuybackOkb(7n, [okp]), 7n);
   assert.equal(publicPendingBuybackOkb(7n, [testToken]), 0n);
+});
+
+test("token lookup still finds an impersonation row after the public snapshot drops it", () => {
+  const src = readFileSync(new URL("../snapshotCache.ts", import.meta.url), "utf8");
+  assert.match(src, /aggregateExploreTokens\(full\.tokens\)/);
+  assert.match(src, /isImpersonationToken\(found\)/);
+  assert.match(src, /token: impersonation \? null : found/);
 });
 
 test("the official token is listed, and a fake with the same name still is not", () => {

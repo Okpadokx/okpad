@@ -4,7 +4,7 @@ import { fetchPoolsMarketStats, poolStatsReadAt, usdVolumeToOkbWei, type PoolMar
 import { okpadBrandWarning, type BrandWarning } from "./brandWarning";
 import { isOfficialToken } from "./impersonation";
 import { MAX_FIRST_ROWS, MAX_LISTED, publicList } from "./publicList";
-import { isHiddenExploreToken, isImpersonationToken, isTestLaunchToken, publicLaunchSnapshot } from "./config";
+import { aggregateExploreTokens, isHiddenExploreToken, isImpersonationToken, isTestLaunchToken, publicLaunchSnapshot } from "./config";
 import { withDeadline } from "./deadline";
 import { readHiddenTokensShared, rememberOfficialToken } from "./hiddenListCache";
 import { attachUsdPrices, readQuoteUsdPrices } from "./prices";
@@ -257,8 +257,9 @@ export async function findToken(chainKey: ChainKey, address: string): Promise<{ 
   const wanted = address.toLowerCase() as `0x${string}`;
   const pick = (full: LaunchSnapshot): TokenSnapshot => {
     // Direct token pages keep working for tokens the owner hid from public lists.
+    // Impersonation rows stay in this lookup so the token page can show the unofficial notice.
     const snapshot = publicLaunchSnapshot(full);
-    const found = snapshot.tokens.find((row) => row.address.toLowerCase() === wanted) ?? null;
+    const found = aggregateExploreTokens(full.tokens).find((row) => row.address.toLowerCase() === wanted) ?? null;
     // Tokens that impersonate OKPad are not served for trading, share cards or market data; the token page
     // shows an "unofficial token" notice instead (see lib/impersonation.ts).
     const impersonation = found !== null && isImpersonationToken(found);
