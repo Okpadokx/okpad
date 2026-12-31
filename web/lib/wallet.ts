@@ -176,6 +176,23 @@ export async function connectProvider(provider: EthereumProvider): Promise<{ add
   return { address: accounts[0], provider };
 }
 
+/**
+ * Privy asks MetaMask to add X Layer and then to sign in. Doing both in one login can leave the
+ * sign-in request unauthorized (wallet error 4100) after the site is already connected. Connect and
+ * switch first, so Privy only has to ask for the signature.
+ */
+export async function prepareInjectedLogin(chainKey: ChainKey = "mainnet"): Promise<void> {
+  const provider = getInjectedProvider() ?? getOkxProvider();
+  if (!provider) return;
+  try {
+    const accounts = await readAccounts(provider);
+    if (!accounts[0]) await connectProvider(provider);
+    await ensureSelectedChain(provider, chainKey);
+  } catch {
+    // Privy asks again if the wallet is still locked, refused, or on another network.
+  }
+}
+
 /** Used when the browser blocks storage. Connecting must work there too. */
 const unsaved = new Map<string, string>();
 

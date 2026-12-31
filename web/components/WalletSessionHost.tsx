@@ -10,6 +10,7 @@ import {
 import { DEFAULT_CHAIN } from "@/lib/chains";
 import { PRIVY_APP_ID } from "@/lib/config";
 import { setGuardSession } from "@/lib/guardSession";
+import { prepareInjectedLogin } from "@/lib/wallet";
 import { hasSavedSignIn } from "@/lib/walletRestore";
 
 const USES_PRIVY = PRIVY_APP_ID.length > 0;
@@ -103,7 +104,8 @@ export function WalletSessionHost({ children }: { children: ReactNode }) {
   const openLogin = useCallback(() => {
     setLoadError("");
     setWanted(true);
-    setLoginWanted(true);
+    // Put the wallet on X Layer before Privy asks it to sign in.
+    void prepareInjectedLogin("mainnet").finally(() => setLoginWanted(true));
   }, []);
   const onLoginOpened = useCallback(() => setLoginWanted(false), []);
 
