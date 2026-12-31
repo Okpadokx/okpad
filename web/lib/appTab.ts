@@ -12,6 +12,22 @@ export function tabFromSearch(search: string): AppTab {
   return isAppTab(tab) ? tab : "explore";
 }
 
+/** The tab for the current path. /claim is the claim section even when the query is empty. */
+export function tabFromLocation(pathname: string, search: string): AppTab {
+  if (pathname === "/claim") return "earn";
+  return tabFromSearch(search);
+}
+
+/**
+ * Address to open for a tab, or null when the current address already shows it.
+ * /claim with an empty query is the claim section, so Explore has to leave that path.
+ */
+export function hrefForTabChange(pathname: string, search: string, next: AppTab): string | null {
+  if (next === "earn") return pathname === "/claim" ? null : appTabHref(next);
+  if (pathname === "/" && tabFromSearch(search) === next) return null;
+  return appTabHref(next);
+}
+
 /** Address of a tab, so reloading, sharing and the back button keep it. */
 export function tabHref(tab: AppTab): string {
   return tab === "explore" ? "/" : "/?tab=" + tab;

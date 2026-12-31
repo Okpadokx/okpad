@@ -30,7 +30,7 @@ import {
   FOCUS_TOKEN_SEARCH_EVENT,
   TOKEN_SEARCH_SELECTOR,
 } from "@/components/SearchShortcut";
-import { tabFromSearch, tabHref, tabTitle } from "@/lib/appTab";
+import { hrefForTabChange, tabFromLocation, tabTitle } from "@/lib/appTab";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { WrongNetworkNotice } from "@/components/WrongNetworkNotice";
@@ -281,18 +281,17 @@ export default function LaunchApp({
   /** Opens a tab and puts it in the address, so reload, share and the back button work as on any other page. */
   const openTab = useCallback((next: Tab) => {
     setTab(next);
-    if (tabFromSearch(window.location.search) === next) return;
-    window.history.pushState(null, "", tabHref(next));
+    const href = hrefForTabChange(window.location.pathname, window.location.search, next);
+    if (!href) return;
+    window.history.pushState(null, "", href);
     window.scrollTo({ top: 0 });
   }, []);
 
   useEffect(() => {
     const follow = () => {
-      if (window.location.pathname === "/claim") {
-        setTab("earn");
-        return;
+      if (window.location.pathname === "/claim" || window.location.pathname === "/") {
+        setTab(tabFromLocation(window.location.pathname, window.location.search));
       }
-      if (window.location.pathname === "/") setTab(tabFromSearch(window.location.search));
     };
     follow();
     if (new URLSearchParams(window.location.search).get("focusSearch") === "1") {
