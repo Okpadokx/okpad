@@ -3,14 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ActionFeedback } from "@/components/ActionFeedback";
 import { CHAINS, type ChainKey } from "@/lib/chains";
-import { LAUNCH_FEE_OKB } from "@/lib/config";
 import { LAUNCH_STEPS, stepIndex } from "@/lib/launchForm";
 import { linkButton, quietButton } from "./fields";
 import { LaunchSuccess } from "./LaunchSuccess";
 import { SetupNotice } from "./SetupNotice";
 import { StepFees } from "./StepFees";
 import { StepMarket } from "./StepMarket";
-import { StepReview } from "./StepReview";
 import { StepToken } from "./StepToken";
 import { TokenPreview } from "./TokenPreview";
 import { LAUNCH_HEADING_ID, type LaunchFormState } from "./useLaunchForm";
@@ -99,8 +97,9 @@ export function LaunchWizard({
 
   const panels = {
     token: <StepToken launch={launch} />,
-    market: <StepMarket launch={launch} usdPrices={usdPrices} pairCoins={pairCoins} account={account} okbBalance={okbBalance} />,
     fees: (
+      <div className="grid gap-7">
+      <StepMarket launch={launch} usdPrices={usdPrices} pairCoins={pairCoins} account={account} okbBalance={okbBalance} />
       <StepFees
         launch={launch}
         chainKey={chainKey}
@@ -112,50 +111,20 @@ export function LaunchWizard({
         }}
         customSaltCleared={customSaltCleared}
       />
-    ),
-    review: (
-      <StepReview
-        launch={launch}
-        chainKey={chainKey}
-        account={account}
-        usdPrices={usdPrices}
-        hasCustomAddress={userPickedSalt}
-        customSalt={customSalt}
-        userPicked={userPickedSalt}
-        okAddressMining={okAddressMining}
-        okAddressFallback={okAddressFallback}
-      />
+      </div>
     ),
   };
   const submitLabel = pendingHash ? "Check my earlier launch" : account ? "Launch token" : "Connect wallet to launch";
   const busyLabel = pendingHash ? "Waiting for X Layer…" : "Launching…";
 
   return (
-    <div className="grid gap-6 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
-      <section className="min-w-0 rounded-2xl border border-line bg-card p-4 max-md:pb-24 sm:p-6">
-        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
-        <p className="mt-1 text-sm text-mute">1 billion supply, liquidity locked for good, {LAUNCH_FEE_OKB} OKB to launch.</p>
+    <div className="grid gap-6 pb-8 md:grid-cols-[15rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
+      <section className="min-w-0 rounded-2xl border border-line bg-card p-4 max-md:order-1 max-md:pb-24 sm:p-6 md:order-2">
+        <div className="flex items-baseline justify-between gap-3">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">{LAUNCH_STEPS[current]!.title}</h1>
+          <p className="text-sm text-mute" data-testid="launch-step-count">Step {current + 1} of {LAUNCH_STEPS.length}</p>
+        </div>
 
-        <nav aria-label="Launch steps" className="mt-5">
-          <ol className="grid grid-cols-4 gap-1.5 sm:gap-2">
-            {LAUNCH_STEPS.map((item, index) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-current={item.id === step ? "step" : undefined}
-                  onClick={() => launch.goTo(item.id)}
-                  className={
-                    "w-full border-t-2 pt-2 text-left text-sm transition-colors " +
-                    (index === current ? "border-emerald font-medium text-ink" : index < current ? "border-emerald/45 text-mute hover:text-ink" : "border-white/[0.12] text-mute hover:text-ink")
-                  }
-                >
-                  <span className="tabular mr-1">{index + 1}</span>{" "}
-                  {item.label}
-                </button>
-              </li>
-            ))}
-          </ol>
-        </nav>
 
         {launch.setup ? <SetupNotice id={launch.setup} onClear={launch.reset} /> : null}
         {launch.restored ? (
@@ -172,18 +141,15 @@ export function LaunchWizard({
           onSubmit={(event) => {
             event.preventDefault();
             // Enter moves between steps but never sends a launch.
-            if (step !== "review") launch.next();
+            if (step !== "fees") launch.next();
           }}
         >
-          <h3 id={LAUNCH_HEADING_ID} tabIndex={-1} className="mb-5 mt-6 font-display text-lg font-semibold text-white outline-none">
-            {LAUNCH_STEPS[current]!.title}
-            <span className="sr-only">
-              , step {current + 1} of {LAUNCH_STEPS.length}
-            </span>
+          <h3 id={LAUNCH_HEADING_ID} tabIndex={-1} className="sr-only">
+            {LAUNCH_STEPS[current]!.title}, step {current + 1} of {LAUNCH_STEPS.length}
           </h3>
           {/* Every step stays mounted, so moving back and forth never loses what was typed. */}
           {LAUNCH_STEPS.map((item) => (
-            <div key={item.id} hidden={item.id !== step} data-testid={"launch-step-" + item.id}>
+            <div key={item.id} hidden={item.id !== step} className="mt-6" data-testid={"launch-step-" + item.id}>
               {panels[item.id]}
             </div>
           ))}
@@ -198,7 +164,7 @@ export function LaunchWizard({
                 Back
               </button>
             ) : null}
-            {step === "review" ? (
+            {step === "fees" ? (
               <button
                 type="button"
                 data-testid="launch-submit"
@@ -222,7 +188,7 @@ export function LaunchWizard({
               <a className={linkButton} href={CHAINS[chainKey].explorer + "/tx/" + pendingHash} target="_blank" rel="noopener noreferrer">
                 View transaction
               </a>
-              {step === "review" ? null : (
+              {step === "fees" ? null : (
                 <button type="button" className={linkButton + " ml-3"} onClick={onSubmit}>
                   Check again
                 </button>
@@ -232,7 +198,7 @@ export function LaunchWizard({
           {!deployed ? <p className="mt-2 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
         </form>
       </section>
-      <TokenPreview form={form} account={account} usdPrices={usdPrices} />
+      <TokenPreview form={form} account={account} />
     </div>
   );
 }
