@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { privateKeyToAccount } from "viem/accounts";
 
@@ -16,7 +17,7 @@ const transpiled = ts.transpileModule(src, {
 const tmpModPath = path.join(webRoot, "test/.comments-compiled.mjs");
 fs.writeFileSync(tmpModPath, transpiled);
 
-const commentsMod = await import(`${tmpModPath}?t=${Date.now()}`);
+const commentsMod = await import(`${pathToFileURL(tmpModPath).href}?t=${Date.now()}`);
 fs.unlinkSync(tmpModPath);
 
 const {

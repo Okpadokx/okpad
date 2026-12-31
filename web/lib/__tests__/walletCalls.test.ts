@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { findWalletCalls } from "./helpers/walletCalls.ts";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url)).replaceAll("\\", "/");
 const SKIP = new Set(["node_modules", ".next", "__tests__", "test", "public", "scripts"]);
 
 function sources(dir = ROOT): string[] {
