@@ -56,6 +56,7 @@ function run(cmd, args, opts = {}) {
     env: { ...process.env, PATH: `${process.env.HOME}/.foundry/bin:${process.env.PATH}` },
     timeout: opts.timeout ?? 120000,
   });
+  if (result.error && !result.stderr) result.stderr = String(result.error.message || result.error);
   return result;
 }
 
@@ -166,7 +167,7 @@ async function driveLaunch() {
   const { chromium } = require("playwright");
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  await page.goto(`${appUrl}/?tab=launch`, { waitUntil: "networkidle", timeout: 60000 });
+  await page.goto(`${appUrl}/?tab=launch`, { waitUntil: "domcontentloaded", timeout: 60000 });
   const heading = page.getByRole("heading", { name: "Launch a token" });
   await heading.waitFor({ timeout: 30000 });
   const shot = path.join(evidenceDir, "launch-connect.png");
@@ -196,7 +197,7 @@ async function forkLaunch() {
     "--json",
   ], { timeout: 120000 });
   write(path.join(evidenceDir, "fork-launch.json"), send.stdout || send.stderr);
-  if (send.status !== 0) throw new Error(send.stderr || "fork launch failed");
+  if (send.status !== 0) throw new Error((send.stderr || send.stdout || "fork launch failed").slice(0, 2000));
   const receipt = JSON.parse(send.stdout);
   if (receipt.status !== "0x1" && receipt.status !== 1) throw new Error("fork launch receipt failed");
   console.log(`fork launch tx ${receipt.transactionHash}`);

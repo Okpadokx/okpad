@@ -27,7 +27,7 @@ function run(cmd, args, opts = {}) {
   return {
     ok: result.status === 0,
     status: result.status,
-    out: `${result.stdout || ""}${result.stderr || ""}`.trim(),
+    out: `${result.stdout || ""}${result.stderr || ""}${result.error ? String(result.error.message || result.error) : ""}`.trim(),
   };
 }
 
