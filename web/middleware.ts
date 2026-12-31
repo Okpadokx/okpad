@@ -61,15 +61,8 @@ export function middleware(request: NextRequest) {
   headers.set(LOCALE_HEADER, locale);
   headers.set(PATH_HEADER, pathname);
 
-  let response: NextResponse;
-  if (locale === "zh-CN") {
-    // /zh/docs is served by the same page as /docs, rendered in Chinese.
-    const url = request.nextUrl.clone();
-    url.pathname = stripLocalePrefix(pathname);
-    response = NextResponse.rewrite(url, { request: { headers } });
-  } else {
-    response = NextResponse.next({ request: { headers } });
-  }
+  // Pass the language headers through before the configured route rewrite.
+  const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
   if (locale === "zh-CN" && saved !== "zh-CN") {
     response.cookies.set(LOCALE_COOKIE, "zh-CN", { path: "/", maxAge: COOKIE_MAX_AGE, sameSite: "lax" });
