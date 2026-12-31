@@ -18,6 +18,7 @@ test("production CSP lets Privy run its sign-in worker and frames", () => {
   assert.match(directives["frame-src"]!, /https:\/\/auth\.privy\.io/);
   assert.match(directives["frame-src"]!, /https:\/\/verify\.walletconnect\.com/);
   assert.match(directives["frame-src"]!, /https:\/\/verify\.walletconnect\.org/);
+  assert.match(directives["frame-src"]!, /https:\/\/challenges\.cloudflare\.com/);
   assert.match(directives["connect-src"]!, /https:\/\/auth\.privy\.io/);
   assert.match(directives["connect-src"]!, /https:\/\/\*\.rpc\.privy\.systems/);
   assert.match(directives["script-src"]!, /'nonce-test-nonce'/);
@@ -32,4 +33,13 @@ test("the page policy source no longer blocks every worker", () => {
   assert.match(src, /worker-src 'self'/);
   assert.match(src, /child-src/);
   assert.doesNotMatch(src, /worker-src 'none'/);
+});
+
+test("the merged page policy keeps the 0C0C worker and Privy frames together", () => {
+  assert.equal(directives["worker-src"], "'self'", "the 0C0C miner and Privy worker need workers from this origin");
+  assert.equal(directives["child-src"], "https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org");
+  assert.match(directives["frame-src"]!, /https:\/\/auth\.privy\.io/);
+  const next = readFileSync(new URL("../../next.config.ts", import.meta.url), "utf8");
+  assert.match(next, /STATIC_SCRIPT_CSP/, "worker chunks under /_next/static must be allowed to load");
+  assert.match(next, /\/_next\/static\/:path\*/);
 });

@@ -47,7 +47,7 @@ export function buildCsp({ nonce, dev = false, rpcUrls = [] }: { nonce: string; 
     `frame-src ${PRIVY} https://verify.walletconnect.com https://verify.walletconnect.org ${TURNSTILE}`,
     // Privy's sign-in frame and WalletConnect verification frames. Kept in step with frame-src.
     `child-src ${PRIVY} https://verify.walletconnect.com https://verify.walletconnect.org`,
-    // Privy's CSP guide requires workers from this origin. No other worker may start.
+    // Privy's sign-in worker and the launch review miner both run from this origin. No other worker may start.
     "worker-src 'self'",
     "manifest-src 'self'",
     "frame-ancestors 'none'",
