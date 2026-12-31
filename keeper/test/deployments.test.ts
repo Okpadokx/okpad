@@ -100,11 +100,11 @@ test("plan: migrated manifest runs V1.5 first (existing state.json) then V1.6 (o
   assert.equal(plan[0]!.env.KEEPER_START_BLOCK, String(v15.deploymentBlock));
   assert.equal(plan[0]!.env.KEEPER_STATE_PATH, "keeper-data/state.json");
   assert.equal(plan[1]!.label, "v1.6");
-  assert.equal(plan[1]!.statePath, "keeper-data/state-v1.6.json");
+  assert.equal(plan[1]!.statePath, join("keeper-data", "state-v1.6.json"));
   assert.equal(plan[1]!.env.KEEPER_FACTORY, "0x1111111111111111111111111111111111111111");
   assert.equal(plan[1]!.env.KEEPER_START_BLOCK, "80000000");
-  assert.equal(plan[1]!.env.KEEPER_STATE_PATH, "keeper-data/state-v1.6.json");
-  assert.equal(laterStatePath("keeper-data/state.json", "1.6"), "keeper-data/state-v1.6.json");
+  assert.equal(plan[1]!.env.KEEPER_STATE_PATH, join("keeper-data", "state-v1.6.json"));
+  assert.equal(laterStatePath("keeper-data/state.json", "1.6"), join("keeper-data", "state-v1.6.json"));
 });
 
 test("plan: a previousV1_5 record with the same factory as current stays a single run", () => {
@@ -140,7 +140,7 @@ test("sequential: the second deployment starts only after the first has finished
   assert.deepEqual(events, [
     "start v1.5 keeper-data/state.json base=1",
     "end v1.5",
-    "start v1.6 keeper-data/state-v1.6.json base=1",
+    `start v1.6 ${join("keeper-data", "state-v1.6.json")} base=1`,
     "end v1.6",
   ]);
   assert.equal(code, 3);
@@ -153,7 +153,7 @@ test("sequential: the second deployment starts only after the first has finished
 async function runEntrypoint(manifest: unknown, extraEnv: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "keeper-entry-"));
   mkdirSync(join(dir, "dist"));
-  symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"));
+  symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"), process.platform === "win32" ? "junction" : "dir");
   cpSync(dirname(built), join(dir, "dist"), { recursive: true });
   writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(
@@ -230,7 +230,7 @@ test("entrypoint: migrated manifest runs V1.5 then V1.6 as separate processes th
   assert.equal(lines[0].state, "keeper-data/state.json");
   assert.equal(lines[0].start, String(v15.deploymentBlock));
   assert.equal(lines[2].factory, "0x1111111111111111111111111111111111111111");
-  assert.equal(lines[2].state, "keeper-data/state-v1.6.json");
+  assert.equal(lines[2].state, join("keeper-data", "state-v1.6.json"));
   assert.ok(lines[2].t >= lines[1].t, "V1.6 must start only after V1.5 ended");
   assert.deepEqual(lines[2].args, ["run", "--once"]);
 });
@@ -239,7 +239,7 @@ test("entrypoint: a failed V1.5 run does not skip V1.6, and the job still exits 
   const { status, lines } = await runEntrypoint(migratedManifest(), { STUB_FAIL_FACTORY: v15.contracts.DirectLaunchFactory });
   assert.equal(status, 4);
   assert.equal(lines.length, 4);
-  assert.equal(lines[2].state, "keeper-data/state-v1.6.json");
+  assert.equal(lines[2].state, join("keeper-data", "state-v1.6.json"));
 });
 
 test("entrypoint: a hung V1.5 run is stopped at the time limit, V1.6 still runs, and the job reports failure once", async () => {
@@ -251,7 +251,7 @@ test("entrypoint: a hung V1.5 run is stopped at the time limit, V1.6 still runs,
   assert.notEqual(status, 0);
   assert.ok(Date.now() - t0 < 15_000);
   assert.deepEqual(lines.map((l) => l.phase), ["start", "start", "end"]);
-  assert.equal(lines[1].state, "keeper-data/state-v1.6.json");
+  assert.equal(lines[1].state, join("keeper-data", "state-v1.6.json"));
   assert.match(stderr, /v1\.5 run stopped after/);
   assert.deepEqual(pings, ["/ping/fail"]);
 });

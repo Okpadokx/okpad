@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -316,6 +317,6 @@ test("config: defaults read the repository manifest, and a bad keeper address is
   assert.equal(loadWatchConfig({}).keeper, null);
   assert.equal(loadWatchConfig({ KEEPER_WATCH_KEEPER_ADDRESS: KEEPER.toLowerCase() }).keeper, KEEPER);
   assert.throws(() => loadWatchConfig({ KEEPER_WATCH_KEEPER_ADDRESS: "nope" }), /not an address/);
-  const manifest = new URL("../../../deployments/xlayer-196.json", import.meta.url).pathname;
+  const manifest = fileURLToPath(new URL("../../../deployments/xlayer-196.json", import.meta.url));
   assert.equal(loadSuites([manifest])[0]!.label, "V" + JSON.parse(readFileSync(manifest, "utf8")).version);
 });
