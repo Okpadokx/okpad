@@ -244,6 +244,7 @@ export async function waitForRpc(url, tries = 80) {
 }
 
 export function startAnvilFork({ forkUrl, port, logFile }) {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid Anvil port");
   const anvil = findAnvil();
   const out = fs.openSync(logFile, "w");
   const child = spawn(
