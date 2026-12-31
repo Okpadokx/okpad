@@ -109,7 +109,8 @@ export function assertAddress(value: string, label: string): `0x${string}` {
 
 /** Read the pending nonce before asking the wallet to send. */
 export async function readPendingNonce(client: WalletClient, account: Address): Promise<number | undefined> {
-  const value = await client.request({ method: "eth_getTransactionCount", params: [account, "pending"] } as never);
+  const provider = client as unknown as EthereumProvider;
+  const value = await provider.request({ method: "eth_getTransactionCount", params: [account, "pending"] });
   if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) return undefined;
   const nonce = Number(value);
   return Number.isSafeInteger(nonce) && nonce >= 0 ? nonce : undefined;
