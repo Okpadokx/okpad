@@ -29,6 +29,7 @@ import {
   FOCUS_TOKEN_SEARCH_EVENT,
   TOKEN_SEARCH_SELECTOR,
 } from "@/components/SearchShortcut";
+import { tabFromSearch, tabHref, tabTitle } from "@/lib/appTab";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { ActionFeedback } from "@/components/ActionFeedback";
@@ -259,16 +260,30 @@ export default function LaunchApp({
     return () => clearInterval(id);
   }, [refresh]);
 
+  /** Opens a tab and puts it in the address, so reload, share and the back button work as on any other page. */
+  const openTab = useCallback((next: Tab) => {
+    setTab(next);
+    if (tabFromSearch(window.location.search) === next) return;
+    window.history.pushState(null, "", tabHref(next));
+    window.scrollTo({ top: 0 });
+  }, []);
+
   useEffect(() => {
-    const next = new URLSearchParams(window.location.search).get("tab");
-    if (next === "explore" || next === "launch" || next === "trade" || next === "earn" || next === "burn") {
-      setTab(next);
-    }
+    const follow = () => {
+      if (window.location.pathname === "/") setTab(tabFromSearch(window.location.search));
+    };
+    follow();
     if (new URLSearchParams(window.location.search).get("focusSearch") === "1") {
       setTab("explore");
       searchFocusPending.current = true;
     }
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
   }, []);
+
+  useEffect(() => {
+    document.title = tabTitle(tab);
+  }, [tab]);
 
   // "/" shortcut: switch to Explore if needed, then focus the feed search.
   useEffect(() => {
@@ -282,7 +297,7 @@ export default function LaunchApp({
         return;
       }
       searchFocusPending.current = true;
-      setTab("explore");
+      openTab("explore");
     };
     const onClear = () => setQuery("");
     window.addEventListener(FOCUS_TOKEN_SEARCH_EVENT, onFocus);
@@ -291,7 +306,7 @@ export default function LaunchApp({
       window.removeEventListener(FOCUS_TOKEN_SEARCH_EVENT, onFocus);
       window.removeEventListener(CLEAR_TOKEN_SEARCH_EVENT, onClear);
     };
-  }, []);
+  }, [openTab]);
 
   useEffect(() => {
     if (tab !== "explore" || !searchFocusPending.current) return;
@@ -330,15 +345,26 @@ export default function LaunchApp({
       </a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
-          <div className="flex shrink-0 items-center gap-2">
+          <a
+            href="/"
+            className="flex shrink-0 items-center gap-2 rounded font-display text-sm font-semibold tracking-tight"
+            onClick={(event) => {
+              // Opening the home page in a new tab still works the normal way.
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+              event.preventDefault();
+              openTab("explore");
+              window.scrollTo({ top: 0 });
+            }}
+          >
             <BrandMark size={28} />
-            <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
-          </div>
+            {APP_NAME}
+          </a>
           <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label="App sections">
             {TABS.map((item) => (
               <button
                 key={item.id}
-                onClick={() => setTab(item.id)}
+                onClick={() => openTab(item.id)}
+                aria-current={tab === item.id ? "page" : undefined}
                 className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-semibold text-[#C9CED6] hover:text-ink"}`}
               >
                 {item.label}
@@ -370,7 +396,8 @@ export default function LaunchApp({
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
-            onClick={() => setTab("burn")}
+            onClick={() => openTab("burn")}
+            aria-current={tab === "burn" ? "page" : undefined}
           >
             Burn
           </button>
@@ -420,16 +447,10 @@ export default function LaunchApp({
             options={feedOptions}
             setOptions={setFeedOptions}
             onRetry={() => void refresh()}
-            onLaunch={() => {
-              setTab("launch");
-              window.scrollTo({ top: 0 });
-            }}
+            onLaunch={() => openTab("launch")}
             onTrade={(addr) => {
               setSelected(addr);
-              setTab("trade");
-              if (typeof window !== "undefined") {
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }
+              openTab("trade");
             }}
           />
         )}
@@ -455,10 +476,7 @@ export default function LaunchApp({
             onSelect={setSelected}
             onDone={() => void refresh()}
             onRetry={() => void refresh()}
-            onLaunch={() => {
-              setTab("launch");
-              window.scrollTo({ top: 0 });
-            }}
+            onLaunch={() => openTab("launch")}
           />
         )}
         {tab === "earn" && (
@@ -473,10 +491,7 @@ export default function LaunchApp({
             ready={ready}
             deployed={ready ? deployed : true}
             onDone={refresh}
-            onLaunch={() => {
-              setTab("launch");
-              window.scrollTo({ top: 0 });
-            }}
+            onLaunch={() => openTab("launch")}
           />
         )}
         {tab === "burn" && (
@@ -497,7 +512,8 @@ export default function LaunchApp({
           {MOBILE_TABS.map((item) => (
             <button
               key={item.id}
-              onClick={() => setTab(item.id)}
+              onClick={() => openTab(item.id)}
+              aria-current={tab === item.id ? "page" : undefined}
               className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-[#C9CED6]"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
