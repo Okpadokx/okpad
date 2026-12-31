@@ -14,7 +14,9 @@ try {
     assert.equal(links.en, "/docs");
     assert.equal(links["zh-CN"], "/zh/docs");
     assert.equal(links["x-default"], "/docs");
-    const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+    const canonicalLink = page.locator('link[rel="canonical"]');
+    assert.equal(await canonicalLink.count(), 1);
+    const canonical = await canonicalLink.getAttribute("href");
     assert.equal(new URL(canonical, origin).pathname, path);
   }
   async function switchTo(name, target) {
