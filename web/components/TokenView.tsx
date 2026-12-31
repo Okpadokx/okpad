@@ -381,6 +381,7 @@ export function TokenView({
                   top10Pct={top10Pct}
                   paysHolders={holderDividends}
                   pool={poolReserves(token)}
+                  quoteSymbol={token.quoteSymbol}
                 />
                 <TradeFlowBar trades={recentTrades} />
                 <TokenTrades trades={recentTrades} symbol={token.symbol} explorer={chain.explorer} loading={marketLoading} />

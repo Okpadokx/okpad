@@ -21,6 +21,7 @@ export function LaunchWizard({
   account,
   okbBalance,
   usdPrices,
+  launchFee,
   pairCoins,
   deployed,
   launching,
@@ -38,6 +39,7 @@ export function LaunchWizard({
   account: `0x${string}` | null;
   okbBalance: bigint;
   usdPrices: Record<string, number>;
+  launchFee: bigint | null;
   pairCoins: ReadonlySet<string> | null;
   deployed: boolean;
   launching: boolean;
@@ -232,7 +234,7 @@ export function LaunchWizard({
           {!deployed ? <p className="mt-2 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
         </form>
       </section>
-      <TokenPreview form={form} account={account} usdPrices={usdPrices} />
+      <TokenPreview form={form} account={account} usdPrices={usdPrices} launchFee={launchFee} />
     </div>
   );
 }

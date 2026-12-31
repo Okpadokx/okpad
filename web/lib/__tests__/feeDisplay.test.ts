@@ -53,9 +53,8 @@ test("launch keeps OKPad's four steps and its own preview rows", () => {
   }
   assert.doesNotMatch(steps, /Trading/);
   const preview = read("components/launch/TokenPreview.tsx");
-  const labels = [...preview.matchAll(/^\s+\["([^"]+)", /gm)].map((m) => m[1]);
-  assert.deepEqual(labels, ["Market cap", "Pair", "Tax", "Creator fees"]);
   assert.doesNotMatch(preview, /Fee recipient/);
+  assert.doesNotMatch(preview, /\["Market cap"/);
   assert.equal(existsSync(new URL("../../components/token/TokenAbout.tsx", import.meta.url)), false);
 });
 
@@ -92,4 +91,29 @@ test("docs still explain where fees go", () => {
   const docs = read("app/docs/page.tsx");
   assert.match(docs, /id="fee-structure" title="Where fees go"/);
   assert.match(docs, /\$70 of that is for the creator, \$20 is set aside for buybacks and \$10 goes to/);
+});
+
+test("launch preview shows supply, opening market cap, launch fee and creator fee", () => {
+  const preview = read("components/launch/TokenPreview.tsx");
+  for (const label of ["Supply", "Opening market cap", "Launch fee", "Creator fee"]) {
+    assert.ok(preview.includes('["' + label + '"'), label + " missing from the preview");
+  }
+  assert.match(preview, /launchFee !== null \? formatEther\(launchFee\)/);
+  assert.doesNotMatch(preview, /70%|20%|10%|creator side gets/i);
+});
+
+test("the OKB logo renders next to the pair currency", () => {
+  assert.equal(existsSync(new URL("../../public/quotes/okb.png", import.meta.url)), true);
+  const logo = read("components/QuoteLogo.tsx");
+  assert.match(logo, /OKB: "\/quotes\/okb\.png"/);
+  assert.match(logo, /data-testid="quote-logo"/);
+  for (const file of [
+    "components/launch/PairPicker.tsx",
+    "components/launch/TokenPreview.tsx",
+    "components/token/TradePanel.tsx",
+    "components/token/TokenHero.tsx",
+    "components/token/TokenFigures.tsx",
+  ]) {
+    assert.match(read(file), /<QuoteLogo/, file + " does not show the quote logo");
+  }
 });

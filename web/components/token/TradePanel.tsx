@@ -1,5 +1,6 @@
 "use client";
 
+import { QuoteLogo } from "@/components/QuoteLogo";
 import type { RefObject } from "react";
 import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
 import { useTrade } from "@/components/token/useTrade";
@@ -150,7 +151,10 @@ export function TradePanel({
           readOnly={Boolean(stage)}
           onChange={(event) => trade.setAmount(event.target.value)}
         />
-        <span className="max-w-[40%] shrink-0 truncate pr-3 text-sm text-mute">{unit}</span>
+        <span className="flex max-w-[40%] shrink-0 items-center gap-1.5 truncate pr-3 text-sm text-mute">
+          <QuoteLogo symbol={unit} size={16} />
+          {unit}
+        </span>
       </div>
       <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Quick amounts">
         {buying && trade.native
