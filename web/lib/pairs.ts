@@ -70,3 +70,8 @@ export function pairAddressSearchStatus(query: string, visible: readonly { addre
   if (!/^0x[0-9a-f]{40}$/.test(address)) return "invalid";
   return visible.some((asset) => asset.address.toLowerCase() === address) ? "listed" : "unavailable";
 }
+
+/** The address-specific picker guidance is opt-in until the release is approved. */
+export function pairAddressSearchEnabled(value: string | undefined): boolean {
+  return value === "true";
+}
