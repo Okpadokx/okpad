@@ -63,7 +63,8 @@ type TokenViewProps = {
 /** Each token and chain gets an independent view, including its pending reads and cached data. */
 export function TokenView(props: TokenViewProps) {
   const { chainKey } = useWalletSession();
-  return <TokenViewContent key={chainKey + ":" + props.rawAddress.toLowerCase()} {...props} />;
+  // The server snapshot is always read from mainnet.
+  return <TokenViewContent key={chainKey + ":" + props.rawAddress.toLowerCase()} {...props} initialSnapshot={chainKey === "mainnet" ? props.initialSnapshot : null} />;
 }
 
 function TokenViewContent({ rawAddress, initialSnapshot = null }: TokenViewProps) {
