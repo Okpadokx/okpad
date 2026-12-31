@@ -190,12 +190,12 @@ async function runViewport(browser, viewport, label) {
     await waitReady(page);
     await assertNoOverflow(page, label + " home");
 
+    await connectWallet(page);
+    await page.getByRole("button", { name: new RegExp(account.address.slice(0, 6), "i") }).waitFor();
     await clickTab(page, "Launch");
     await page.getByTestId("launch-next").click();
     const nameInput = page.getByLabel("Name", { exact: true });
     if ((await nameInput.getAttribute("aria-invalid")) !== "true") fail(label + " missing name was accepted");
-    await connectWallet(page);
-    await page.getByRole("button", { name: new RegExp(account.address.slice(0, 6), "i") }).waitFor();
 
     await fillLaunch(page, name, symbol, "0.05");
     await assertNoOverflow(page, label + " launch review");
