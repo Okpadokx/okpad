@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { mnemonicToAccount } from "viem/accounts";
 import { bytesToHex, createPublicClient, http, parseAbi } from "viem";
 import { assertLocalFork } from "./fork-safety.mjs";
+import { LAUNCHPAD_ADDRESS } from "../lib/config.ts";
+import { QUOTE_ASSETS } from "../lib/quotes.ts";
 
 const rpc = process.env.E2E_RPC_URL || "http://127.0.0.1:8546";
 await assertLocalFork(rpc);
@@ -27,10 +29,10 @@ const abi = parseAbi([
 try {
   await client.simulateContract({
     account: account.address,
-    address: "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
+    address: LAUNCHPAD_ADDRESS,
     abi,
     functionName: "launchQuoted",
-    args: ["Fork Test", "FORK", "", "0x0000000000000000000000000000000000000000", 0, "0x" + randomBytes(32).toString("hex"), 1n, "0xe538905cf8410324e03A5A23C1c177a474D59b2b", 0, 0n],
+    args: ["Fork Test", "FORK", "", "0x0000000000000000000000000000000000000000", 0, "0x" + randomBytes(32).toString("hex"), 1n, QUOTE_ASSETS.find((asset) => asset.id === "OKB").address, 0, 0n],
     value: 60_000_000_000_000_000n,
   });
   console.log("Local fork launch simulation passed.");
