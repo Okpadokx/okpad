@@ -216,6 +216,27 @@ export function isTwoStepTarget(target) {
   return target.version === "1.6" || target.name === "HolderDividendFactory";
 }
 
+/**
+ * Validate every target before the rehearsal sends its first transaction.
+ * A pending Safe must never authorize accepting ownership from an unexpected owner.
+ */
+export function planOwnershipTransfers(rows, ownerNow, safe) {
+  return rows.map((row) => {
+    const current = sameAddr(row.owner, ownerNow);
+    const alreadySafe = sameAddr(row.owner, safe);
+    if (!current && !alreadySafe) {
+      throw new Error(`V${row.version} ${row.name} owner is ${row.owner}, expected ${ownerNow} or ${safe}`);
+    }
+    const pendingSafe = row.twoStep && sameAddr(row.pending, safe);
+    const pendingEmpty = !row.twoStep || sameAddr(row.pending, ZERO);
+    if (!pendingEmpty && !pendingSafe) {
+      throw new Error(`V${row.version} ${row.name} already has a pending owner ${row.pending}`);
+    }
+    const action = alreadySafe && pendingEmpty ? "skip" : pendingSafe ? "accept" : "transfer";
+    return { ...row, action };
+  });
+}
+
 export async function inspectAll(rpc, targets) {
   const rows = [];
   for (const t of targets) {
