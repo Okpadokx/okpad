@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { DEFAULT_FEED, matchesPair, matchesSearch, pairOptions, selectFeed, trendingTokens, type FeedToken } from "../homeFeed.ts";
+import { DEFAULT_FEED, feedTotalText, matchesPair, matchesSearch, pairOptions, selectFeed, trendingTokens, type FeedToken } from "../homeFeed.ts";
 import { identicon } from "../identicon.ts";
 import { computeTopHolders, coversBlocks } from "../marketDataParsers.ts";
 import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS } from "../quotes.ts";
@@ -166,4 +166,10 @@ test("a ticker is found the way it is shown, with a dollar sign", () => {
   for (const query of ["$okcat", " $Okcat ", "okcat", "ok c", "0xd435", ""]) assert.equal(matchesSearch(cat, query), true, query);
   for (const query of ["$cat", "dog"]) assert.equal(matchesSearch(cat, query), false, query);
   assert.equal(matchesSearch({ ...cat, symbol: "$Okcat" }, "$okcat"), true);
+});
+
+test("the count under the feed says when the list holds only some of the tokens", () => {
+  assert.equal(feedTotalText(1, null, 0), "1 token.");
+  assert.equal(feedTotalText(12, null, 2_500), "12 tokens, $2.50K traded in the last 24 hours.");
+  assert.equal(feedTotalText(500, 812, 2_500), "500 of 812 tokens are listed here, with $2.50K traded in the last 24 hours.");
 });

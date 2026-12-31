@@ -1,4 +1,6 @@
 /** Sorting, filtering and trending rules for the home page feed. */
+import { formatUsdVolume } from "./format.ts";
+import { searchText } from "./publicList.ts";
 import { pairCoinOf, QUOTE_ASSETS, quoteByAddress, type QuoteGroupId } from "./quotes.ts";
 
 export type FeedSort = "hot" | "mcap" | "volume" | "new";
@@ -52,8 +54,8 @@ export function matchesPair(quote: string, pair: PairFilter): boolean {
 
 /** True when the name, ticker or address contains the text. Tickers are shown as "$CAT", so that finds "CAT" too. */
 export function matchesSearch(token: { name: string; symbol: string; address: string }, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  return [token.name, token.symbol, "$" + token.symbol.replace(/^\$/, ""), token.address].some((text) => text.toLowerCase().includes(q));
+  const q = searchText(query);
+  return [token.name, token.symbol, "$" + token.symbol.replace(/^\$/, ""), token.address].some((text) => searchText(text).includes(q));
 }
 
 export function selectFeed<T extends FeedToken>(
@@ -89,6 +91,22 @@ export function trendingTokens<T extends FeedToken>(tokens: readonly T[], limit 
     .filter((t) => activityScore(t) > 0)
     .sort(SORTERS.hot)
     .slice(0, limit);
+}
+
+/** The list plus the rows a search found outside it. The listed row wins, because it is refreshed. */
+export function withFound<T extends { address: string }>(tokens: readonly T[], found: readonly T[]): readonly T[] {
+  if (found.length === 0) return tokens;
+  const listed = new Set(tokens.map((t) => t.address.toLowerCase()));
+  const extra = found.filter((t) => !listed.has(t.address.toLowerCase()));
+  return extra.length === 0 ? tokens : [...tokens, ...extra];
+}
+
+/** "12 tokens, $3K traded…", or "500 of 812 tokens…" when the list holds only some of them. */
+export function feedTotalText(shown: number, total: number | null, volumeUsd: number): string {
+  const some = total !== null && total > shown;
+  const count = some ? `${shown} of ${total} tokens are listed here` : `${shown} ${shown === 1 ? "token" : "tokens"}`;
+  if (!(volumeUsd > 0)) return count + ".";
+  return `${count}${some ? ", with " : ", "}${formatUsdVolume(volumeUsd)} traded in the last 24 hours.`;
 }
 
 /** Pair choices: the families, then each pair that a listed token really uses. */

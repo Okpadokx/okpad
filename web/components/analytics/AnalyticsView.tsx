@@ -1,23 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { explorerAddressUrl } from "@/lib/chains";
-import { CURRENT_SUITE, V1_5_SUITE } from "@/lib/suites";
+import { ALL_SUITES, V1_5_SUITE } from "@/lib/suites";
 import { AssetBreakdown } from "./AssetBreakdown";
 import { BuybackSection } from "./BuybackSection";
 import { DailyChart } from "./DailyChart";
 import { FeeShares } from "./FeeShares";
 import { formatCount, formatTimestamp, formatUsdMetric, hasActivity, sumUsd } from "./formatters";
-import { parseMetricsResponse, type MetricsResponse } from "./types";
+import { parseMetricsResponse, type MetricsCoverage, type MetricsResponse } from "./types";
 
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta";
 const quietButton = `h-9 rounded-lg border border-line px-3 text-sm text-ink transition-colors hover:border-white/25 disabled:opacity-50 ${focus}`;
 const textLink = `rounded underline decoration-white/20 underline-offset-4 hover:decoration-white/60 ${focus}`;
 
-/** The numbers cover one set of contracts, so the page names it. */
-const ON_V1_5 = CURRENT_SUITE.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase();
-const CONTRACTS_NAME = ON_V1_5 ? "OKPad's V1.5 contracts" : "OKPad's current contracts";
+/** The page names every set of contracts the numbers cover, oldest first. */
+const CONTRACTS = [...ALL_SUITES].reverse().map((suite) => ({
+  factory: suite.factory,
+  name: suite.factory.toLowerCase() === V1_5_SUITE.factory.toLowerCase() ? "V1.5" : "current",
+}));
+const FIRST_BLOCK = ALL_SUITES.reduce((first, suite) => (suite.deployBlock < first ? suite.deployBlock : first), ALL_SUITES[0].deployBlock);
 
 export function AnalyticsView() {
   const [data, setData] = useState<MetricsResponse | null>(null);
@@ -48,12 +51,17 @@ export function AnalyticsView() {
         <div className="min-w-0 max-w-2xl">
           <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Analytics</h1>
           <p className="mt-2 text-sm leading-relaxed text-mute" data-testid="analytics-scope">
-            Everything launched and traded on{" "}
-            <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", CURRENT_SUITE.factory)} target="_blank" rel="noopener noreferrer">
-              {CONTRACTS_NAME}
-            </a>{" "}
-            since they went live at block {Number(CURRENT_SUITE.deployBlock).toLocaleString("en-US")}. Read from X Layer. OKPad&apos;s own test tokens
-            are left out.{ON_V1_5 ? null : " Tokens from the earlier V1.5 contracts still trade and pay out, but aren't counted here."}
+            Everything launched and traded on OKPad&apos;s{" "}
+            {CONTRACTS.map(({ factory, name }, i) => (
+              <Fragment key={factory}>
+                {i > 0 ? " and " : null}
+                <a className={"text-ink " + textLink} href={explorerAddressUrl("mainnet", factory)} target="_blank" rel="noopener noreferrer">
+                  {name}
+                </a>
+              </Fragment>
+            ))}{" "}
+            contracts since they went live at block {Number(FIRST_BLOCK).toLocaleString("en-US")}. Read from X Layer. OKPad&apos;s own test tokens
+            are left out.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -95,7 +103,7 @@ function Filled({ data }: { data: MetricsResponse }) {
     <>
       {partial ? (
         <p role="status" className="mt-5 text-sm text-ink" data-testid="analytics-partial">
-          Still counting: {partial.percentScanned.toFixed(0)}% of the blocks are read, so the real totals can be higher.
+          {partialText(partial)}
         </p>
       ) : null}
       <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-6 sm:mt-8 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:items-end" data-testid="analytics-totals">
@@ -122,6 +130,16 @@ function Filled({ data }: { data: MetricsResponse }) {
   );
 }
 
+/** Says what the totals leave out. */
+export function partialText(coverage: Pick<MetricsCoverage, "missingContracts" | "unreadTokens" | "percentScanned">): string {
+  const { missingContracts, unreadTokens, percentScanned } = coverage;
+  const parts: string[] = [];
+  if (missingContracts.length > 0) parts.push(`OKPad's ${missingContracts.join(" and ")} couldn't be read just now, so their launches, trades and fees are not in these numbers.`);
+  if (unreadTokens > 0) parts.push(`${unreadTokens === 1 ? "One launch" : `${unreadTokens} launches`} couldn't be read just now and ${unreadTokens === 1 ? "is" : "are"} not in these numbers.`);
+  if (percentScanned < 100) parts.push(`Still counting: ${Math.floor(percentScanned)}% of the blocks are read, so the real totals can be higher.`);
+  return parts.join(" ") || "Some activity is not in these numbers yet.";
+}
+
 function day(value: number | null): string {
   return value === null ? "Last 24 hours: no price" : `${formatUsdMetric(value, true)} in the last 24 hours`;
 }
@@ -144,7 +162,9 @@ function Quiet({ data }: { data: MetricsResponse }) {
       <Notice title={partial ? "Nothing found so far" : "No launches or trades yet"}>
         <p>
           {partial
-            ? `OKPad is still reading old blocks (${partial.percentScanned.toFixed(0)}% done). Totals and a daily chart appear here when it finds a launch or a trade.`
+            ? partial.missingContracts.length > 0 || partial.unreadTokens > 0
+              ? partialText(partial)
+              : `OKPad is still reading old blocks (${Math.floor(partial.percentScanned)}% done). Totals and a daily chart appear here when it finds a launch or a trade.`
             : "Nobody has launched a token on these contracts yet. Totals and a daily chart appear here after the first launch."}
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
