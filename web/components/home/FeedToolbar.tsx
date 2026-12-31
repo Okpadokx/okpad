@@ -40,8 +40,8 @@ export function FeedToolbar({
   const { groups, pairs } = pairOptions(tokens);
   return (
     <div className="flex min-w-0 flex-col gap-3 border-b border-line md:flex-row md:items-end md:justify-between" data-testid="explore-toolbar">
-      <div className="order-2 flex items-end justify-between md:order-1">
-        <div className="flex shrink-0 gap-5" role="group" aria-label="Sort tokens by">
+      <div className="order-2 flex flex-wrap items-end justify-between gap-x-2 gap-y-1 md:order-1">
+        <div className="flex max-w-full shrink-0 flex-wrap gap-x-5 gap-y-1" role="group" aria-label="Sort tokens by">
           {SORTS.map((sort) => {
             const on = options.sort === sort.id;
             return (
