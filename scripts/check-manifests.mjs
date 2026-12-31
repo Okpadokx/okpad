@@ -202,6 +202,10 @@ assert.ok(keeperConfig.toLowerCase().includes(String(deploy.owner).toLowerCase()
 assert.ok(keeperConfig.toLowerCase().includes(String(deploy.deployer).toLowerCase()), "keeper/src/config.ts missing deployer");
 const moderation = readText("web/lib/moderation.ts");
 assert.ok(moderation.toLowerCase().includes(String(deploy.owner).toLowerCase()), "web/lib/moderation.ts missing current owner");
+const multisig = readText("scripts/v16/MULTISIG.md");
+assert.match(multisig, /export CURRENT_OWNER=.*\.owner/, "scripts/v16/MULTISIG.md must read CURRENT_OWNER from .owner");
+assert.doesNotMatch(multisig, /export CURRENT_OWNER=.*\.deployer/, "scripts/v16/MULTISIG.md still reads CURRENT_OWNER from .deployer");
+assert.doesNotMatch(multisig, /moving ownership from the deployer wallet/, "scripts/v16/MULTISIG.md still says ownership moves from the deployer");
 
 console.log(
   `Manifest parity check passed: 6 core contracts + treasury + owner + deploy block ${deployBlock} + ${quotesJson.quotes.length} quote pairs + ${liveTests.launches.length} live test launches verified across deployments/, sdk/, web/, and indexer/.`,

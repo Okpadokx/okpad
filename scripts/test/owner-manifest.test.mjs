@@ -40,3 +40,10 @@ test("checkOwners passes when every contract reports the manifest owner", async 
   const result = await checkOwners({ manifest, rpcUrl: "http://unused", read });
   assert.deepEqual(result.mismatches, []);
 });
+
+test("the multisig handover reads the current owner, not the deployer", () => {
+  const text = fs.readFileSync(path.join(REPO, "scripts/v16/MULTISIG.md"), "utf8");
+  assert.match(text, /export CURRENT_OWNER=.*\.owner/);
+  assert.doesNotMatch(text, /export CURRENT_OWNER=.*\.deployer/);
+  assert.doesNotMatch(text, /moving ownership from the deployer wallet/);
+});
