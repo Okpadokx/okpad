@@ -15,7 +15,7 @@
     "test": "tsc -p tsconfig.test.json && node --test .test-dist/test/*.test.js",
     "once": "npm run build --silent && node dist/cli.js run --once",
     "watch": "node dist/watch.js",
-    "daemon": "npm run build --silent && node dist/cli.js run --daemon"
+    "daemon": "npm run build --silent && node dist/deployments.js run --daemon"
   },
   "dependencies": {
     "viem": "2.35.1"

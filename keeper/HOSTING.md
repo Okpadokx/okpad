@@ -11,13 +11,18 @@ host has been paid for.
 `keeper/Dockerfile` builds the keeper and starts:
 
 ```
-node dist/cli.js run --daemon --execute
+node dist/deployments.js run --daemon --execute
 ```
 
-That loop runs one tick every `KEEPER_INTERVAL_SECONDS` (default 180). State lives in
+That is the same dual-suite runner the scheduled workflow uses. While
+`deployments/xlayer-196.json` only describes one deployment, it runs one suite. Once the
+manifest records V1.5 as `previousV1_5` and a later deployment as current, every cycle
+runs V1.5 first (state `/data/state.json`) and then the later deployment (state
+`/data/state-v<version>.json`), one after the other, each as a single tick. The loop
+repeats every `KEEPER_INTERVAL_SECONDS` (default 180). State lives in
 `/data/state.json` on a persistent volume. The container health check runs
 `node dist/cli.js health`, which fails when the last finished tick is older than
-3 intervals. `SIGTERM` stops the loop cleanly and sends a `stopped` alert.
+3 intervals. `SIGTERM` stops the loop and the running suite.
 
 Build from the repository root:
 

@@ -287,3 +287,113 @@ test("workflow: the job time limit leaves room for two runs at the default time 
   const minutes = Number(/^    timeout-minutes: (\d+)$/m.exec(workflow)![1]);
   assert.ok(minutes * 60_000 >= 2 * DEFAULT_RUN_TIMEOUT_MS + 5 * 60_000);
 });
+
+const dockerfile = readFileSync(join(keeperRoot, "Dockerfile"), "utf8");
+
+test("docker: the always-on host starts the same dual-suite runner as the scheduled workflow", () => {
+  const cmd = dockerfile.split("\n").find((l) => l.startsWith("CMD "));
+  assert.ok(cmd, "Dockerfile CMD missing");
+  assert.ok(cmd!.includes("dist/deployments.js"), "Docker host must run dist/deployments.js");
+  assert.ok(cmd!.includes("--daemon"));
+  assert.ok(!cmd!.includes("dist/cli.js"), "Docker host must not start a single-suite daemon");
+  const run = stepBlock("Run keeper (single tick)");
+  assert.ok(run.includes("node dist/deployments.js run --once --execute"));
+});
+
+async function runDaemonEntrypoint(manifest: unknown, extraEnv: Record<string, string> = {}, args: string[] = ["run", "--daemon", "--execute", "--max-duration-seconds", "2.6"]) {
+  const dir = mkdtempSync(join(tmpdir(), "keeper-daemon-"));
+  mkdirSync(join(dir, "dist"));
+  symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"));
+  cpSync(dirname(built), join(dir, "dist"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(
+    join(dir, "dist", "cli.js"),
+    [
+      'import { appendFileSync } from "node:fs";',
+      "const e = process.env;",
+      "const rec = (phase) => appendFileSync(e.STUB_LOG, JSON.stringify({ phase, t: Date.now(), pid: process.pid, args: process.argv.slice(2), factory: e.KEEPER_FACTORY ?? null, state: e.KEEPER_STATE_PATH ?? null }) + \"\\n\");",
+      'rec("start");',
+      'if (e.STUB_HANG) { process.on("SIGTERM", () => {}); setInterval(() => {}, 1000); }',
+      "else { const end = Date.now() + 80; while (Date.now() < end) {} rec(\"end\"); process.exit(0); }",
+    ].join("\n"),
+  );
+  const manifestPath = join(dir, "manifest.json");
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const log = join(dir, "log.txt");
+  const env: Record<string, string> = {
+    PATH: process.env.PATH ?? "",
+    KEEPER_DEPLOYMENT_PATH: manifestPath,
+    KEEPER_STATE_PATH: join(dir, "state.json"),
+    STUB_LOG: log,
+    KEEPER_INTERVAL_SECONDS: "1",
+    ...extraEnv,
+  };
+  const child = spawn(process.execPath, [join(dir, "dist", "deployments.js"), ...args], { env, cwd: dir, stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", (d) => (stderr += d));
+  const status = await new Promise<number | null>((done) => {
+    const guard = setTimeout(() => {
+      child.kill("SIGKILL");
+      done(null);
+    }, 20_000);
+    child.on("close", (code) => {
+      clearTimeout(guard);
+      done(code);
+    });
+  });
+  const lines = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  return { status, lines, stderr };
+}
+
+test("docker command: migrated manifest in daemon mode runs V1.5 and V1.6 as single ticks in every cycle", async () => {
+  assert.ok(existsSync(built), "compiled deployments.js missing");
+  const { status, lines } = await runDaemonEntrypoint(migratedManifest());
+  assert.equal(status, 0);
+  const starts = lines.filter((l) => l.phase === "start");
+  assert.ok(starts.length >= 4, "expected at least two cycles of two suites, got " + starts.length);
+  assert.equal(starts.length % 2, 0);
+  for (let i = 0; i < starts.length; i += 2) {
+    assert.equal(String(starts[i].state).endsWith("state.json"), true, "V1.5 first in cycle");
+    assert.equal(String(starts[i + 1].state).endsWith("state-v1.6.json"), true, "V1.6 second in cycle");
+  }
+  for (const s of starts) assert.deepEqual(s.args, ["run", "--execute", "--once"], "suites run single ticks, never their own daemon loop");
+  const phases = lines.map((l) => l.phase);
+  for (let i = 0; i < phases.length; i += 2) assert.deepEqual(phases.slice(i, i + 2), ["start", "end"]);
+});
+
+test("daemon: SIGTERM stops the orchestrator even when the running suite does not exit on SIGTERM", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "keeper-sig-"));
+  mkdirSync(join(dir, "dist"));
+  symlinkSync(join(keeperRoot, "node_modules"), join(dir, "node_modules"));
+  cpSync(dirname(built), join(dir, "dist"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+  writeFileSync(
+    join(dir, "dist", "cli.js"),
+    'process.on("SIGTERM", () => {});\nconsole.error("stub suite started");\nsetInterval(() => {}, 1000);\n',
+  );
+  const manifestPath = join(dir, "manifest.json");
+  writeFileSync(manifestPath, JSON.stringify(migratedManifest()));
+  const child = spawn(process.execPath, [join(dir, "dist", "deployments.js"), "run", "--daemon"], {
+    env: { PATH: process.env.PATH ?? "", KEEPER_DEPLOYMENT_PATH: manifestPath, KEEPER_STATE_PATH: join(dir, "state.json") },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let err = "";
+  child.stderr.on("data", (c) => (err += c));
+  await new Promise((r) => setTimeout(r, 800));
+  const t0 = Date.now();
+  child.kill("SIGTERM");
+  const code = await new Promise<number | null>((resolve) => {
+    const guard = setTimeout(() => {
+      child.kill("SIGKILL");
+      resolve(null);
+    }, 15_000);
+    child.on("exit", (c) => {
+      clearTimeout(guard);
+      resolve(c);
+    });
+  });
+  assert.match(err, /stub suite started/);
+  assert.notEqual(code, null, "orchestrator must exit after SIGTERM");
+  assert.equal(code, 0);
+  assert.ok(Date.now() - t0 < 10_000, "orchestrator should SIGKILL a suite that ignores SIGTERM");
+});
