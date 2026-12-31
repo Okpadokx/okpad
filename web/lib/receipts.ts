@@ -6,12 +6,15 @@ import { readFreshFromNow } from "./rpcRest.ts";
 export type SentTransaction = {
   from: Address;
   nonce: number;
+  /** Block observed before the wallet was opened. */
+  fromBlock?: bigint;
   to: Address;
   data: Hex;
   value: bigint;
 };
 
 const WAIT_MS = 180_000;
+const MAX_BLOCKS_PER_POLL = 16n;
 
 function sameAddress(a: string | null | undefined, b: string | null | undefined) {
   return (a || "").toLowerCase() === (b || "").toLowerCase();
@@ -51,7 +54,8 @@ async function waitWhenHashDisappears(
   let known: { from: Address; nonce: number; to: Address | null; value: bigint; input: string } | null = sent
     ? { from: sent.from, nonce: sent.nonce, to: sent.to, value: sent.value, input: sent.data }
     : null;
-  const fromBlock = await client.getBlockNumber();
+  // A replacement may already be mined before the first hash disappears.
+  let nextBlock = sent?.fromBlock;
   while (Date.now() - started < timeoutMs) {
     const direct = await receiptOrNull(client, hash);
     if (direct) return { receipt: direct, replaced: false };
@@ -66,18 +70,29 @@ async function waitWhenHashDisappears(
     }
 
     if (known) {
-      const latest = await client.getBlockNumber();
-      for (let blockNumber = fromBlock; blockNumber <= latest; blockNumber += 1n) {
-        const block = await client.getBlock({ blockNumber, includeTransactions: true });
-        const match = block.transactions.find((tx) =>
-          typeof tx !== "string" && sameAddress(tx.from, known!.from) && tx.nonce === known!.nonce && tx.hash.toLowerCase() !== hash.toLowerCase(),
-        );
-        if (match && typeof match !== "string") {
-          const receipt = await receiptOrNull(client, match.hash);
-          if (!receipt) continue;
-          const reason = replacementReason(known, match);
-          return { receipt, replaced: reason !== "repriced" };
+      try {
+        const latest = await client.getBlockNumber();
+        nextBlock ??= latest;
+        // Scan each block once, with a per-poll limit to bound RPC traffic after a long wallet prompt.
+        const lastBlock = nextBlock + MAX_BLOCKS_PER_POLL - 1n < latest
+          ? nextBlock + MAX_BLOCKS_PER_POLL - 1n
+          : latest;
+        while (nextBlock <= lastBlock) {
+          const block = await client.getBlock({ blockNumber: nextBlock, includeTransactions: true });
+          const match = block.transactions.find((tx) =>
+            typeof tx !== "string" && sameAddress(tx.from, known!.from) && tx.nonce === known!.nonce && tx.hash.toLowerCase() !== hash.toLowerCase(),
+          );
+          if (match && typeof match !== "string") {
+            const receipt = await receiptOrNull(client, match.hash);
+            // Keep this block for the next poll if the node has not indexed the receipt yet.
+            if (!receipt) break;
+            const reason = replacementReason(known, match);
+            return { receipt, replaced: reason !== "repriced" };
+          }
+          nextBlock += 1n;
         }
+      } catch {
+        // A temporarily unavailable node should not turn a pending transaction into a failed one.
       }
     }
 
