@@ -49,9 +49,12 @@ export interface ExecutorOptions {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function loadKeeperAccount(privateKey: Hex | undefined): PrivateKeyAccount | undefined {
+export function loadKeeperAccount(
+  privateKey: Hex | undefined,
+  accountFromKey: (key: Hex) => PrivateKeyAccount = privateKeyToAccount,
+): PrivateKeyAccount | undefined {
   if (!privateKey) return undefined;
-  const account = privateKeyToAccount(privateKey);
+  const account = accountFromKey(privateKey);
   const key = account.address.toLowerCase();
   if (key === DEPLOYER_ADDRESS.toLowerCase() || key === OWNER_ADDRESS.toLowerCase()) {
     throw new Error("OKPAD_KEEPER_PRIVATE_KEY belongs to the deployer or owner address; use a dedicated low-balance keeper key");

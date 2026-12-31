@@ -226,6 +226,15 @@ test("keeper refuses the deployer key", async () => {
   assert.equal(loadKeeperAccount(undefined), undefined);
 });
 
+test("keeper refuses the deployer and owner accounts", () => {
+  const key = ("0x" + "01".repeat(32)) as Hex;
+  const asAddress = (address: Address) => () => ({ address }) as ReturnType<typeof loadKeeperAccount> & { address: Address };
+  assert.throws(() => loadKeeperAccount(key, asAddress(DEPLOYER_ADDRESS)), /deployer or owner/);
+  assert.throws(() => loadKeeperAccount(key, asAddress(OWNER_ADDRESS)), /deployer or owner/);
+  const ordinary = loadKeeperAccount(key, asAddress(A(0xabc)));
+  assert.equal(ordinary?.address, A(0xabc));
+});
+
 test("keeper owner and deployer addresses match the deployment roles", () => {
   assert.equal(DEPLOYER_ADDRESS.toLowerCase(), "0xf9ca8656f11e9f867363fd42a737c6837244ba1a");
   assert.equal(OWNER_ADDRESS.toLowerCase(), "0x448311052223c8b090e9f5d0d5e33881f3ae97af");
