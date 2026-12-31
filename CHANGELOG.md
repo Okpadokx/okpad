@@ -2,6 +2,11 @@
 
 All notable changes to OKPad are documented in this file.
 
+## [Unreleased]
+
+### Web, Tools & Docs
+- **Token market reads:** a cold token page finds the launch block with the same short timestamp search as creator holdings, and later pages reuse those block times. The old search asked for about 21 blocks on every cold token.
+
 ## [1.8.0] - 2026-12-29
 
 ### OKPad V1.5 on X Layer Mainnet 196
