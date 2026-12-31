@@ -1,10 +1,11 @@
 "use client";
 
 import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
 
 import { useState } from "react";
 import { formatUsdPrice } from "@/lib/format";
-import { pairCode, pairGroups, pairName } from "@/lib/pairs";
+import { pairAddressSearchStatus, pairCode, pairGroups, pairName } from "@/lib/pairs";
 import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
 
@@ -36,10 +37,12 @@ export function PairPicker({
   pairCoins: ReadonlySet<string>;
   onChange: (id: string) => void;
 }) {
+  const { tx } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const groups = pairGroups(query, pairCoins);
   const found = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const addressStatus = pairAddressSearchStatus(query, groups.flatMap((group) => group.items));
   // A chosen pair that isn't one of the common four takes the last place, so the choice stays visible.
   const ids = COMMON.includes(value) ? COMMON : [...COMMON.slice(0, 3), value];
   const option = (asset: QuoteAsset) => (
@@ -53,8 +56,8 @@ export function PairPicker({
           <div className="border-b border-white/[0.08] p-2">
             <input
               type="search"
-              aria-label="Search pairs"
-              placeholder="Search, for example Nvidia or USDC"
+              aria-label={tx("Search pairs")}
+              placeholder={tx("Search name, ticker or paste an address")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -63,17 +66,24 @@ export function PairPicker({
               className={inputClass(false)}
             />
             <p role="status" className="sr-only">
-              {query ? found + (found === 1 ? " pair found" : " pairs found") : ""}
+              {query ? found + tx(found === 1 ? " pair found" : " pairs found") : ""}
             </p>
           </div>
+          {addressStatus ? (
+            <p role="status" className="px-3 py-2 text-sm text-mute">
+              {tx(addressStatus === "invalid" ? "Paste a complete 0x address with 40 hexadecimal characters." :
+                addressStatus === "listed" ? "Listed pair found. Select it below to continue." :
+                  "This address is unavailable as a pair. Only listed pairs can be selected.")}
+            </p>
+          ) : null}
           <div className="max-h-80 overflow-y-auto overscroll-contain p-2">
-            {groups.map((group) => (
-              <div key={group.id} role="group" aria-label={group.label} className="mb-3 last:mb-0">
-                <div className="mb-1.5 px-1 text-xs text-mute">{group.label}</div>
+            {addressStatus !== "invalid" ? groups.map((group) => (
+              <div key={group.id} role="group" aria-label={tx(group.label)} className="mb-3 last:mb-0">
+                <div className="mb-1.5 px-1 text-xs text-mute">{tx(group.label)}</div>
                 <div className="grid gap-1.5 sm:grid-cols-2">{group.items.map(option)}</div>
               </div>
-            ))}
-            {found === 0 ? <p className="px-1 py-6 text-center text-sm text-mute"><T k="launch_PairPicker.noPairMatchesThatTry" /></p> : null}
+            )) : null}
+            {found === 0 && !addressStatus ? <p className="px-1 py-6 text-center text-sm text-mute"><T k="launch_PairPicker.noPairMatchesThatTry" /></p> : null}
           </div>
         </div>
       ) : (
@@ -88,7 +98,7 @@ export function PairPicker({
           setQuery("");
         }}
       >
-        {open ? "Show fewer pairs" : "Search all " + (FIXED_QUOTE_ASSETS.length + pairCoins.size) + (pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks")}
+        {tx(open ? "Show fewer pairs" : "Search all " + (FIXED_QUOTE_ASSETS.length + pairCoins.size) + (pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks"))}
       </button>
     </ChoiceGroup>
   );
