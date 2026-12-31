@@ -25,12 +25,6 @@ test("readCreatorQuoteFees batches non-OKB quote reads into one multicall", () =
   assert.ok(!rpcSrc.includes("buybackExecutor"));
 });
 
-test("ReferralsPanel uses waitForSuccessfulReceipt instead of raw waitForTransactionReceipt", () => {
-  const src = readWeb("components/ReferralsPanel.tsx");
-  assert.ok(src.includes("waitForSuccessfulReceipt"));
-  assert.ok(!src.includes("waitForTransactionReceipt("));
-});
-
 test("ProfileView uses batched readCreatorQuoteFees and reports the result before best-effort refreshes", () => {
   const src = readWeb("components/ProfileView.tsx");
   assert.ok(src.includes("readCreatorQuoteFees"));

@@ -9,6 +9,20 @@ export function middleware(request: NextRequest) {
     dev: process.env.NODE_ENV !== "production",
     rpcUrls: [process.env.NEXT_PUBLIC_XLAYER_RPC_URL, process.env.NEXT_PUBLIC_MAINNET_RPC_URL],
   });
+  // Old links to the removed Trade tab and Referrals page.
+  const path = request.nextUrl.pathname;
+  if (path === "/referrals" || path.startsWith("/referrals/")) {
+    return NextResponse.redirect(new URL("/", request.url), 308);
+  }
+  if (path === "/trade" || path.startsWith("/trade/")) {
+    return NextResponse.redirect(new URL("/", request.url), 308);
+  }
+  if (path === "/" && request.nextUrl.searchParams.get("tab") === "trade") {
+    const token = request.nextUrl.searchParams.get("token") ?? "";
+    const target = /^0x[0-9a-fA-F]{40}$/.test(token) ? "/token/" + token : "/";
+    return NextResponse.redirect(new URL(target, request.url), 308);
+  }
+
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", csp);

@@ -9,7 +9,6 @@ import { waitForSuccessfulReceipt } from "@/lib/receipts";
 import { guarded, type LaunchIntent } from "@/lib/txGuard";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { formatEther, parseUnits, type Address, type WalletClient } from "viem";
 import { AddressLink } from "@/components/AddressLink";
@@ -97,15 +96,6 @@ import {
 } from "@/lib/rpc";
 import { assertAddress, assertSelectedChain, ensureSelectedChain, hasInjectedWallet, readChainId, walletErrorMessage, type EthereumProvider } from "@/lib/wallet";
 
-/** Each tab brings its own code, so opening Explore does not download the trade panel. */
-const TradeTab = dynamic(() => import("@/components/token/TradeTab").then((m) => m.TradeTab), {
-  loading: () => (
-    <p className="min-h-[430px] pt-6 text-sm text-mute" role="status">
-      Loading…
-    </p>
-  ),
-});
-
 const NO_CREATOR_FEES: CreatorOkbFees = { total: 0n, rows: [], failed: false };
 
 type Tab = AppTab;
@@ -113,7 +103,6 @@ type Tab = AppTab;
 const TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
-  { id: "trade", label: "Trade" },
   { id: "earn", label: "Claim" },
   { id: "burn", label: "Burn" },
 ];
@@ -121,7 +110,6 @@ const TABS: { id: Tab; label: string }[] = [
 const MOBILE_TABS: { id: Tab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
-  { id: "trade", label: "Trade" },
   { id: "earn", label: "Claim" },
 ];
 
@@ -458,7 +446,7 @@ export default function LaunchApp({
       </header>
 
       <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-4 md:pb-6">
-        {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
+        {tab === "explore" || tab === "earn" || tab === "burn" ? null : !ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
@@ -486,10 +474,8 @@ export default function LaunchApp({
             setOptions={setFeedOptions}
             onRetry={() => void refresh()}
             onLaunch={() => openTab("launch")}
-            onTrade={(addr, row) => {
-              setSelected(addr);
-              if (row) setPicked(row);
-              openTab("trade");
+            onTrade={(addr) => {
+              window.location.assign("/token/" + addr);
             }}
           />
         )}
@@ -504,23 +490,6 @@ export default function LaunchApp({
             snapshotUsdPrices={quoteUsdPrices}
             setStatus={setStatus}
             onLaunched={refresh}
-          />
-        )}
-        {tab === "trade" && (
-          <TradeTab
-            token={active}
-            tokens={tradeTokens}
-            tokenCount={listed.tokenCount}
-            chainKey={chainKey}
-            ready={ready}
-            online={telemetry.rpcOk}
-            onSelect={(address, row) => {
-              setSelected(address);
-              if (row) setPicked(row);
-            }}
-            onDone={() => void refresh()}
-            onRetry={() => void refresh()}
-            onLaunch={() => openTab("launch")}
           />
         )}
         {tab === "earn" && (
@@ -552,7 +521,7 @@ export default function LaunchApp({
       <SiteFooter padded />
 
       <nav className="fixed inset-x-0 bottom-0 z-30 glass-bar border-t md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }} aria-label="App sections">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-4">
           {MOBILE_TABS.map((item) => (
             <button
               key={item.id}

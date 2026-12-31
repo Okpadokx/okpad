@@ -1,4 +1,4 @@
-export const APP_TABS = ["explore", "launch", "trade", "earn", "burn"] as const;
+export const APP_TABS = ["explore", "launch", "earn", "burn"] as const;
 export type AppTab = (typeof APP_TABS)[number];
 
 export function isAppTab(value: unknown): value is AppTab {
@@ -36,7 +36,6 @@ export function tabHref(tab: AppTab): string {
 const TAB_TITLES: Record<AppTab, string> = {
   explore: "OKPad on X Layer",
   launch: "Launch a token | OKPad",
-  trade: "Trade | OKPad",
   earn: "Claim | OKPad",
   burn: "Buyback and burn | OKPad",
 };

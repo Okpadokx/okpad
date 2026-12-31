@@ -8,7 +8,6 @@ import { appTabHref } from "@/lib/appTab";
 const TABS: { id: AppTab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
-  { id: "trade", label: "Trade" },
   { id: "earn", label: "Claim" },
 ];
 
@@ -24,7 +23,7 @@ export function SitePhoneNav() {
       aria-label="App sections"
       data-site-phone-nav=""
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-4">
         {TABS.map((tab) => (
           <Link key={tab.id} href={appTabHref(tab.id)} className={`${item} text-mute`}>
             <TabIcon id={tab.id} active={false} />

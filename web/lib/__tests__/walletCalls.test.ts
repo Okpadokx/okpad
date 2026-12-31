@@ -20,8 +20,8 @@ test("no file on the site reaches a wallet around the guard", () => {
   assert.ok(files.length > 100 && files.some((file) => file.endsWith("/middleware.ts")), "the scan must see the whole site");
   const found = files.map((file) => findWalletCalls(readFileSync(file, "utf8"), file));
   assert.deepEqual(found.flatMap((row) => row.problems), []);
-  // 1 Burn Map tile, 1 war chests (five kinds), 3 launch, 2 trade, 2 creator fees, 2 dividends, 3 referrals. A new one needs its own rule in checkCall and a test.
-  assert.equal(found.reduce((sum, row) => sum + row.guarded, 0), 14);
+  // 1 Burn Map tile, 1 war chests (five kinds), 3 launch, 2 trade, 2 creator fees, 2 dividends. A new one needs its own rule in checkCall and a test.
+  assert.equal(found.reduce((sum, row) => sum + row.guarded, 0), 11);
 });
 
 test("inside the guard the wallet is opened in exactly two places", () => {

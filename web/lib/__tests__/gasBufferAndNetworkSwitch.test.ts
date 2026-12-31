@@ -51,7 +51,6 @@ test("all user writeContract calls pass a buffered gas limit", () => {
     "../../components/LaunchApp.tsx",
     "../creatorClaims.ts",
     "../earningsReads.ts",
-    "../../components/ReferralsPanel.tsx",
     "../dividends.ts",
   ];
   for (const file of files) {

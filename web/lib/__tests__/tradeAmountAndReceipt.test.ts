@@ -24,7 +24,7 @@ test("trade panels use parseTradeAmount for quotes, submits, and price impact", 
   const hook = readFileSync(new URL("../../components/token/useTrade.ts", import.meta.url), "utf8");
   assert.doesNotMatch(hook, /parseOkb\(|parseQuoteUnits\(/);
   // One panel for the token page and the Trade tab, so the two can't drift apart.
-  for (const file of ["components/TokenView.tsx", "components/token/TradeTab.tsx"]) {
+  for (const file of ["components/TokenView.tsx"]) {
     assert.match(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), /<TradePanel/, file);
   }
 });

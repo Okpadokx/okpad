@@ -31,6 +31,6 @@ test("/earn redirects to /claim and keeps the query string", () => {
 test("old tab=earn links and tab=claim both open the claim section", () => {
   assert.equal(appTabFromQuery("earn"), "earn");
   assert.equal(appTabFromQuery("claim"), "earn");
-  assert.equal(appTabFromQuery("trade"), "trade");
+  assert.equal(appTabFromQuery("trade"), null);
   assert.equal(appTabFromQuery("nope"), null);
 });

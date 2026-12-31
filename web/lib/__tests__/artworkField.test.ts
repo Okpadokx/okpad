@@ -102,7 +102,7 @@ test("replacing and removing the image updates the launch URL", async (t) => {
   });
   await settle();
   assert.equal(image, urlFor(PNG));
-  assert.ok(button(view.tree, "Replace"));
+  assert.ok(button(view.tree, "Change"));
   assert.ok(button(view.tree, "Remove"));
 
   (fileInput(view.tree)!.props.onChange as (event: { target: { files: File[] } }) => void)({
