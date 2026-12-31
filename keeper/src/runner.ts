@@ -1,6 +1,6 @@
 /**
  * One keeper run:
- *  1. check chain id, gas price and keeper balance (abort on cap/reserve; warn below refill level)
+ *  1. check chain id, gas price and keeper balance (abort on reserve or gas ceiling; warn below refill level; a high balance never stops the run)
  *  2. enumerate dividend tokens
  *  3. multi-address incremental log scans (Transfer + PayoutFailed) across all tokens/pools
  *     in 100-block chunks, with mid-scan checkpointing, address-list splitting, and soft time budget
@@ -214,10 +214,6 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   }
   if (!config.dryRun) {
     if (!config.privateKey) throw new Error("Live execution requires OKPAD_KEEPER_PRIVATE_KEY");
-    if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
-      report.aborted = `keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap ${formatEther(config.maxKeeperBalanceWei)} OKB; keep only gas money on the keeper`;
-      return report;
-    }
     if (keeperBalance !== null && keeperBalance < config.minKeeperBalanceWei) {
       report.aborted = `keeper balance ${formatEther(keeperBalance)} OKB below reserve ${formatEther(config.minKeeperBalanceWei)} OKB`;
       return report;
@@ -227,8 +223,13 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         `keeper balance ${formatEther(keeperBalance)} OKB below refill threshold ${formatEther(config.lowBalanceWarningWei)} OKB; refill soon`,
       );
     }
+    if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
+      warnings.push(
+        `keeper balance ${formatEther(keeperBalance)} OKB is above the optional ceiling ${formatEther(config.maxKeeperBalanceWei)} OKB; the keeper keeps running and keeps the funds`,
+      );
+    }
   } else if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
-    warnings.push(`keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap`);
+    warnings.push(`keeper balance ${formatEther(keeperBalance)} OKB exceeds the optional ceiling`);
   }
 
   const budget = new GasBudget(
@@ -250,7 +251,22 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     if (deps.persistState !== false) saveState(config.statePath, state);
   };
 
+  executor.setOnPrepared?.(({ hash, nonce, label }) => {
+    state.pendingTx = { hash, nonce: nonce.toString(), label };
+    checkpoint();
+  });
+
   let pendingTxHash: string | null = null;
+  if (!config.dryRun && state.pendingTx?.hash) {
+    const receipt = await rpc.getTransactionReceipt(state.pendingTx.hash).catch(() => null);
+    if (!receipt) {
+      pendingTxHash = state.pendingTx.hash;
+      warnings.push(`saved transaction ${state.pendingTx.hash} is still pending; not sending a replacement`);
+    } else {
+      state.pendingTx = null;
+      checkpoint();
+    }
+  }
   if (!config.dryRun && keeper) {
     const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]).catch(() => [0n, 0n] as const);
     // The run for the other deployment may have ended a moment ago, so a transaction gets a minute to land.
@@ -298,6 +314,9 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     if (outcome.status === "pending") {
       pendingTxHash = outcome.hash ?? "unknown";
       warnings.push(`tx ${pendingTxHash} still pending; halting further sends for this run to avoid nonce collision`);
+    } else if (outcome.hash && state.pendingTx?.hash === outcome.hash) {
+      state.pendingTx = null;
+      checkpoint();
     }
     targetOutcomes.push(outcome);
     return outcome;
@@ -556,6 +575,10 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         for (const asset of await adapter.rewardAssets(payoutCtx, t)) {
           const available = await adapter.availableRewards(payoutCtx, t, asset);
           tr.rewards.push({ asset, available: available.toString() });
+          if (available === 0n) {
+            tr.notes.push(`${asset}: nothing owed; skipping holder payouts`);
+            continue;
+          }
           const plan = await adapter.planPayouts(payoutCtx, t, asset, holders, available);
           tr.notes.push(...plan.notes);
           for (const call of plan.calls) {

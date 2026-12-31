@@ -286,7 +286,7 @@ test("round is not closed before the on-chain earliest close time", async () => 
   assert.ok(report.tokens[0]!.notes.some((n) => n.includes("minimum round length")));
 });
 
-test("live mode refuses a keeper balance above an explicit KEEPER_MAX_BALANCE_WEI cap and never broadcasts", async () => {
+test("live mode warns on a keeper balance above an explicit ceiling and still runs", async () => {
   const chain = new FakeChain();
   chain.keeperBalance = 10n ** 18n; // 1 OKB
   const s = setup(
@@ -295,8 +295,8 @@ test("live mode refuses a keeper balance above an explicit KEEPER_MAX_BALANCE_WE
     true,
   );
   const report = await runOnce({ ...s });
-  assert.match(report.aborted ?? "", /low-balance cap/);
-  assert.equal(chain.broadcasts, 0);
+  assert.equal(report.aborted, undefined);
+  assert.ok(report.warnings.some((w) => /above the optional ceiling/.test(w)));
 });
 
 test("live mode allows large keeper balances by default when KEEPER_MAX_BALANCE_WEI is unset", async () => {
