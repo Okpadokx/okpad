@@ -127,3 +127,26 @@ test("polling advances past scanned blocks and retries an unindexed replacement"
   assert.equal(receipt.transactionHash, NEXT);
   assert.deepEqual(blocks, [0x64n, 0x65n, 0x66n, 0x66n]);
 });
+
+test("polling advances past scanned blocks and retries an unindexed replacement", async () => {
+  const blocks: bigint[] = [];
+  let height = 0x64n;
+  let receiptReads = 0;
+  const client = {
+    pollingInterval: 1,
+    getBlockNumber: async () => height++,
+    getBlock: async ({ blockNumber }: { blockNumber: bigint }) => {
+      blocks.push(blockNumber);
+      return { transactions: blockNumber === 0x66n ? [
+        { hash: NEXT, from: ME, nonce: 5, to: ROUTER, value: 1n, input: DATA },
+      ] : [] };
+    },
+    getTransactionReceipt: async ({ hash }: { hash: Hex }) => {
+      if (hash !== NEXT || receiptReads++ === 0) throw new Error("not indexed");
+      return { transactionHash: NEXT, status: "success" };
+    },
+  };
+  const receipt = await waitForSuccessfulReceipt(client as never, SENT, "Trade", { ...hint, fromBlock: 0x64n });
+  assert.equal(receipt.transactionHash, NEXT);
+  assert.deepEqual(blocks, [0x64n, 0x65n, 0x66n, 0x66n]);
+});
