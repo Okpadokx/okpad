@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPublicClient, custom, type Hex } from "viem";
+import { pendingTradeHint, readPendingTrade, rememberPendingTrade } from "../pendingTrade.ts";
 import { waitForSuccessfulReceipt } from "../receipts.ts";
 
 const ME = "0x00000000000000000000000000000000000000c1";
@@ -126,4 +127,38 @@ test("polling advances past scanned blocks and retries an unindexed replacement"
   const receipt = await waitForSuccessfulReceipt(client as never, SENT, "Trade", { ...hint, fromBlock: 0x64n });
   assert.equal(receipt.transactionHash, NEXT);
   assert.deepEqual(blocks, [0x64n, 0x65n, 0x66n, 0x66n]);
+});
+
+test("a reload that keeps the send block finds a replacement mined before the page came back", async () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
+  };
+  rememberPendingTrade({
+    hash: SENT,
+    account: ME,
+    token: ROUTER,
+    side: "buy",
+    paid: "0.1 OKB",
+    native: true,
+    sentAt: Date.now(),
+    fromBlock: "100",
+    nonce: 5,
+    to: ROUTER,
+    data: DATA,
+    value: "1",
+  }, storage);
+  const pending = readPendingTrade(ME, ROUTER, Date.now(), storage);
+  assert.ok(pending);
+  const hintFromReload = pendingTradeHint(pending);
+  assert.equal(hintFromReload?.fromBlock, 0x64n);
+  const receipt = await waitForSuccessfulReceipt(
+    droppedClient({ to: ROUTER, value: "0x1", input: DATA }, "0x66") as never,
+    SENT,
+    "Trade",
+    hintFromReload,
+  );
+  assert.equal(receipt.transactionHash, NEXT);
 });

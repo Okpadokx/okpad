@@ -303,7 +303,7 @@ export function tradeCall(opts: TradeRoute): { call: ContractCall; spends: Addre
 }
 
 /** `detail` is what the wallet is about to be asked: what leaves, the least that comes back, which contract. */
-export type TradeStep = { stage: TradeStage; message: string; txHash?: Hex; detail?: string };
+export type TradeStep = { stage: TradeStage; message: string; txHash?: Hex; detail?: string; sent?: SentTransaction };
 
 /** Approves when needed, checks the trade against the chain, asks the wallet, and waits for X Layer to confirm. */
 export async function executeTrade(
@@ -318,7 +318,7 @@ export async function executeTrade(
 ): Promise<{ hash: Hex; receipt: TransactionReceipt }> {
   const client = getPublicClient(opts.chainKey);
   const { call: planned, spends } = tradeCall(opts);
-  const step = (stage: TradeStage, message: string, txHash?: Hex, detail?: string) => opts.onStep?.({ stage, message, txHash, detail });
+  const step = (stage: TradeStage, message: string, txHash?: Hex, detail?: string, sent?: SentTransaction) => opts.onStep?.({ stage, message, txHash, detail, sent });
   const intent: TradeIntent = {
     kind: "trade",
     side: opts.side,
@@ -383,7 +383,7 @@ export async function executeTrade(
     chain: viemChainFor(opts.chainKey),
     gas,
   });
-  step("sent", "Sent. Waiting for X Layer to confirm.", hash);
+  step("sent", "Sent. Waiting for X Layer to confirm.", hash, undefined, sent);
   const receipt = await waitForSuccessfulReceipt(client, hash, "Trade", sent);
   return { hash: receipt.transactionHash ?? hash, receipt };
 }

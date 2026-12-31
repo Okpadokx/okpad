@@ -8,7 +8,7 @@ import { erc20Abi } from "@/lib/abi";
 import { CHAINS, type ChainKey } from "@/lib/chains";
 import { isReplacedError, isRevertError, READ_TIMEOUT_MS, SENT_NOT_CONFIRMED_MESSAGE, withTimeout } from "@/lib/formErrors";
 import { formatQuote, formatTokens } from "@/lib/format";
-import { forgetPendingTrade, readPendingTrade, rememberPendingTrade, type PendingTrade } from "@/lib/pendingTrade";
+import { forgetPendingTrade, pendingTradeHint, readPendingTrade, rememberPendingTrade, type PendingTrade } from "@/lib/pendingTrade";
 import { quoteKind } from "@/lib/quotes";
 import { waitForSuccessfulReceipt } from "@/lib/receipts";
 import { getPublicClient, type TokenRow } from "@/lib/rpc";
@@ -24,6 +24,7 @@ import {
   quoteTrade,
   readHopSpotQuotePerOkb,
   readPoolSpotPrice,
+  type TradeStep,
 } from "@/lib/trade";
 import {
   balanceProblem,
@@ -254,7 +255,7 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     sent.current = pending.hash;
     setStage("sent");
     setFeedback({ tone: "info", message: `Your last ${pending.side} of ${token.symbol} was sent. Waiting for X Layer to confirm.`, txHash: pending.hash });
-    waitForSuccessfulReceipt(getPublicClient(chainKey), pending.hash, "Trade")
+    waitForSuccessfulReceipt(getPublicClient(chainKey), pending.hash, "Trade", pendingTradeHint(pending))
       .then((receipt) => {
         forgetPendingTrade(pending.hash);
         if (!live()) return;
@@ -332,12 +333,22 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     let at = "check" as TradeStage;
     let approved = false;
     let sentHash: `0x${string}` | undefined;
-    const go = (next: TradeStage, message: string, txHash?: `0x${string}`, detail?: string) => {
+    const go = (next: TradeStage, message: string, txHash?: `0x${string}`, detail?: string, hint?: TradeStep["sent"]) => {
       if (next === "approving") approved = true;
       at = next;
       if (next === "sent" && txHash) {
         sent.current = txHash;
-        rememberPendingTrade({ hash: txHash, account, token: token.address, side, paid: inText(amountIn), native, sentAt: Date.now() });
+        rememberPendingTrade({
+          hash: txHash,
+          account,
+          token: token.address,
+          side,
+          paid: inText(amountIn),
+          native,
+          sentAt: Date.now(),
+          ...(hint?.fromBlock !== undefined ? { fromBlock: hint.fromBlock.toString() } : {}),
+          ...(hint ? { nonce: hint.nonce, to: hint.to, data: hint.data, value: hint.value.toString() } : {}),
+        });
       }
       if (next === "sent") sentHash = txHash;
       if (!live()) {
@@ -407,7 +418,7 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
         slippageBps,
         symbol: token.symbol,
         quoteDecimals: token.quoteDecimals,
-        onStep: (step) => go(step.stage, step.message, step.txHash, step.detail),
+        onStep: (step) => go(step.stage, step.message, step.txHash, step.detail, step.sent),
       });
       forgetPendingTrade(sentHash);
       // A trade someone stopped waiting for still reports back, unless a newer one is running.

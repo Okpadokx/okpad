@@ -151,12 +151,16 @@ test("a trade that was still waiting when the page was reloaded keeps the button
   const row = { address: token, symbol: "FOX", pool: token, quote: "0xe538905cf8410324e03A5A23C1c177a474D59b2b", quoteSymbol: "OKB", quoteDecimals: 18, extraTaxBps: 0, poolQuoteBalance: 1n };
   const never = () => new Promise(() => {});
   let settleTrade!: { ok: (receipt: unknown) => void; fail: (error: Error) => void };
+  let waitHint: unknown;
   Object.assign(mocks, {
     "@/components/WalletSession": { useWalletSession: () => ({ account: me, authMode: "injected", detected: [], refreshBalance: async () => {} }) },
     "@/components/useSiteControl": { useSiteControl: () => ({}) },
     "@/lib/rpc": { getPublicClient: () => ({ getBalance: never, readContract: never }) },
     "@/lib/trade": { readPoolSpotPrice: never, readHopSpotQuotePerOkb: never, quoteTrade: never, parseSlippageBps: () => 100, computePriceImpactBps: () => null, computeMinAmountOut: () => 1n },
-    "@/lib/receipts": { waitForSuccessfulReceipt: () => new Promise((ok, fail) => (settleTrade = { ok, fail })) },
+    "@/lib/receipts": { waitForSuccessfulReceipt: (_client: unknown, _hash: unknown, _label: unknown, hint: unknown) => {
+      waitHint = hint;
+      return new Promise((ok, fail) => (settleTrade = { ok, fail }));
+    } },
   });
   const { useTrade } = await load("../../components/token/useTrade.ts");
   type Trade = { stage: string | null; feedback: { tone: string; message: string; txHash?: string } | null };
@@ -165,13 +169,34 @@ test("a trade that was still waiting when the page was reloaded keeps the button
     t.after(view.unmount);
     return view;
   };
-  const pending = { hash: hash as `0x${string}`, account: me.toLowerCase(), token, side: "buy" as const, paid: "0.3 OKB", native: true, sentAt: Date.now() };
+  const pending = {
+    hash: hash as `0x${string}`,
+    account: me.toLowerCase(),
+    token,
+    side: "buy" as const,
+    paid: "0.3 OKB",
+    native: true,
+    sentAt: Date.now(),
+    fromBlock: "100",
+    nonce: 5,
+    to: "0x4f0c28f5926afda16bf2506d5d9e57ea190f9bca",
+    data: "0x1234",
+    value: "1",
+  };
 
   rememberPendingTrade(pending);
   const first = open();
   assert.equal(first.tree.stage, "sent");
   assert.match(first.tree.feedback!.message, /last buy of FOX was sent/);
   assert.equal(first.tree.feedback!.txHash, hash);
+  assert.deepEqual(waitHint, {
+    from: me.toLowerCase(),
+    nonce: 5,
+    fromBlock: 100n,
+    to: pending.to,
+    data: pending.data,
+    value: 1n,
+  });
   const word = (address: string) => "0x" + address.slice(2).toLowerCase().padStart(64, "0");
   settleTrade.ok({ status: "success", transactionHash: hash, logs: [{ address: token, topics: [TRANSFER_TOPIC, word(row.quote), word(me)], data: "0x" + (5n * E).toString(16) }] });
   await settle();
