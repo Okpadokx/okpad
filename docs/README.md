@@ -12,6 +12,7 @@ Use this index to find the right document for your role.
 | [Holder Dividends](./dividends.md) | Creators and dividend token holders | Balance-time reward rounds (no staking), worked math example, and claiming |
 | [Pair Coins](./pair-coins.md) | Owner, creators and reviewers | Pairing a new coin with another OKPad coin: rules, listing steps and risks. Off until the first coin is listed |
 | [Burn Map](./burn-map.md) | Coin communities and developers | Map rules, war chests with ML-DSA-65 orders, and their limits |
+| [Buy Back and Burn](./coin-burner.md) | Creators, holders and reviewers | A coin whose creator fees buy and burn it: rules, price limits and what can go wrong. Not deployed yet |
 | [Admin Powers](./admin-powers.md) | Reviewers and operators | Every owner-only function, what the owner cannot do, and multisig migration steps |
 | [Known Risks](./risks.md) | Everyone | Current protocol limits, operational assumptions, and code-level tradeoffs |
 
