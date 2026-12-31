@@ -9,6 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(REPO, rel), "utf8");
 test("current docs name V1.6 as the live deployment", () => {
   const agents = read("AGENTS.md");
   assert.match(agents, /New launches on the live site use V1\.6/);
+  assert.match(agents, /V1\.5 stays live for tokens already launched on it/);
   assert.doesNotMatch(agents, /live site still points at V1\.5/);
 
   const security = read("SECURITY.md");
