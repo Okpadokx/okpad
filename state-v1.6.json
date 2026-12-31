@@ -4,8 +4,8 @@
   "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
   "holders": {
     "0x96ae336a6db2548d24e7855b9ce5ec0546b54a69": {
-      "lastBlock": "79963352",
-      "lastBlockHash": "0xc6b33c1e4a4280a55b662471f678fba02ed9d69d7a595bd9e5ccce8af3ef42aa",
+      "lastBlock": "79966688",
+      "lastBlockHash": "0xcc39421a54b3fce9d7057802d5b2444695b83b569e2534ca15a1575932388400",
       "balances": {
         "0x0a36e620173d339063281608528e4180f897fbf3": "999999999999999999999994810"
       },
@@ -21,16 +21,16 @@
   },
   "failedPayouts": {
     "0x8e3807d52fb066e4be7be481148c852fcfaf318e": {
-      "lastBlock": "79963352",
-      "lastBlockHash": "0xc6b33c1e4a4280a55b662471f678fba02ed9d69d7a595bd9e5ccce8af3ef42aa",
+      "lastBlock": "79966688",
+      "lastBlockHash": "0xcc39421a54b3fce9d7057802d5b2444695b83b569e2534ca15a1575932388400",
       "users": {},
       "deploymentBlock": "79880481"
     }
   },
   "tokenBackoff": {},
   "buybackBackoff": {},
-  "lastRunAt": "2026-12-31T15:53:59.466Z",
-  "runs": 14,
+  "lastRunAt": "2026-12-31T16:49:38.913Z",
+  "runs": 15,
   "alerts": {
     "consecutiveFailures": 0,
     "active": {}
