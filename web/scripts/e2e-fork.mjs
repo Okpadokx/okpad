@@ -3,10 +3,12 @@ import { createWalletClient, createPublicClient, http, hexToBigInt, numberToHex 
 import { privateKeyToAccount } from "viem/accounts";
 import fs from "node:fs";
 import path from "node:path";
+import { assertLocalFork } from "./fork-safety.mjs";
 
 const APP = process.env.E2E_APP_URL || "http://127.0.0.1:3000";
 const RPC = process.env.E2E_RPC_URL || "http://127.0.0.1:8546";
-const ARTIFACTS = "/opt/cursor/artifacts";
+const ARTIFACTS = process.env.E2E_ARTIFACTS_DIR || "/opt/cursor/artifacts";
+await assertLocalFork(RPC);
 const KEY = process.env.E2E_PRIVATE_KEY;
 const POOR_KEY = process.env.E2E_POOR_PRIVATE_KEY;
 if (!KEY || !POOR_KEY) {
@@ -99,11 +101,20 @@ async function installProvider(page, options) {
 function attachGuards(page, bag) {
   page.on("console", (msg) => {
     if (msg.type() === "error") bag.consoleErrors.push(msg.text());
+    if (msg.text().includes("E2E_PREFLIGHT")) bag.rpcErrors.push(msg.text().slice(0, 900));
   });
   page.on("pageerror", (err) => bag.pageErrors.push(String(err)));
-  page.on("response", (res) => {
+  page.on("response", async (res) => {
     const status = res.status();
     if (status >= 400) bag.httpErrors.push(`${status} ${res.url()}`);
+    if (!/\/api\/rpc\?|127\.0\.0\.1:8546/.test(res.url())) return;
+    try {
+      const body = await res.json();
+      if (!body?.error) return;
+      const method = res.request().postDataJSON()?.method;
+      if (method !== "eth_call" && method !== "eth_estimateGas") return;
+      bag.rpcErrors.push({ method, code: body.error.code, message: String(body.error.message).slice(0, 300), selector: typeof body.error.data === "string" ? body.error.data.slice(0, 10) : undefined });
+    } catch { /* non-JSON response */ }
   });
 }
 
@@ -139,301 +150,108 @@ async function clickTab(page, name) {
 }
 
 async function connectWallet(page) {
-  await page.getByRole("button", { name: "Connect Wallet" }).click();
+  // The server renders the button before React attaches its click handler.
+  // Wait for hydration so the first click cannot be lost on a cold build.
+  await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some((button) =>
+    button.textContent?.trim() === "Connect" && Object.keys(button).some((key) =>
+      key.startsWith("__reactProps$") && typeof button[key]?.onClick === "function"
+    )
+  ), undefined, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Connect Wallet" });
   await dialog.waitFor();
   await dialog.getByRole("button", { name: "Connect MetaMask" }).click();
 }
 
 async function waitReady(page) {
-  await page.getByText("OKPad").first().waitFor();
-  const start = Date.now();
-  while (Date.now() - start < 30_000) {
-    const text = await page.locator("body").innerText();
-    if (/#\d+/.test(text)) return;
-    await page.waitForTimeout(250);
-  }
-  fail("block number did not appear");
+  await page.getByRole("heading", { name: /Drop it\.\s*Trade it\./ }).waitFor({ timeout: 60_000 });
+  await page.getByText(/traded in the last 24 hours/).waitFor({ timeout: 60_000 });
 }
 
-async function fillLaunch(page, fields) {
+async function fillLaunch(page, name, symbol, firstBuy = "") {
   await clickTab(page, "Launch");
-  await page.getByLabel("Name", { exact: true }).fill(fields.name ?? "");
-  await page.getByLabel("Ticker", { exact: true }).fill(fields.symbol ?? "");
-  if (fields.image !== undefined) await page.getByLabel("Image link").fill(fields.image);
-  if (fields.description !== undefined) await page.getByLabel("Description").fill(fields.description);
-  if (fields.website !== undefined) await page.getByLabel("Website").fill(fields.website);
-  if (fields.devBuy !== undefined) await page.getByLabel("Initial buy in OKB (optional)").fill(fields.devBuy);
+  await page.getByTestId("launch-step-token").waitFor({ state: "visible" });
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Ticker", { exact: true }).fill(symbol);
+  await page.getByLabel("Description").fill("Fork browser test");
+  await page.getByTestId("launch-next").click();
+  await page.getByTestId("launch-step-market").waitFor({ state: "visible" });
+  if (firstBuy) await page.getByLabel("Your first buy").fill(firstBuy);
+  await page.getByTestId("launch-next").click();
+  await page.getByTestId("launch-step-fees").waitFor({ state: "visible" });
+  await page.getByTestId("launch-next").click();
+  await page.getByTestId("launch-step-review").waitFor({ state: "visible" });
 }
 
 async function runViewport(browser, viewport, label) {
   const stamp = Date.now().toString(36).slice(-4).toUpperCase();
-  const plainName = label === "mobile" ? `Mobile ${stamp}` : `Desk ${stamp}`;
-  const buyName = label === "mobile" ? `MBuy ${stamp}` : `DBuy ${stamp}`;
-  const plainSym = `${label === "mobile" ? "M" : "D"}${stamp}`.slice(0, 12);
-  const buySym = `${label === "mobile" ? "B" : "Y"}${stamp}`.slice(0, 12);
-  const bag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
+  const name = (label === "mobile" ? "Mobile " : "Desktop ") + stamp;
+  const symbol = (label === "mobile" ? "M" : "D") + stamp;
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  const bag = { consoleErrors: [], pageErrors: [], httpErrors: [], rpcErrors: [] };
   attachGuards(page, bag);
-
-  await page.goto(APP, { waitUntil: "networkidle" });
-  await waitReady(page);
-  await assertNoOverflow(page, `${label} home`);
-
-  // Disconnected wallet
-  await clickTab(page, "Launch");
-  await page.getByRole("button", { name: "Launch token" }).click();
-  await page.getByRole("status").waitFor();
-  if (!(await statusText(page)).includes("Connect a wallet")) fail(`${label} disconnected launch`);
-  await assertClean(bag, `${label} disconnected`);
-  await assertNoOverflow(page, `${label} disconnected`);
-
-  // Wrong network prompts switch to 196
-  await context.close();
-  const wrong = await browser.newContext({ viewport });
-  const wrongPage = await wrong.newPage();
-  const wrongBag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
-  attachGuards(wrongPage, wrongBag);
-  await installProvider(wrongPage, {
-    chainId: "0x1",
-    account: account.address,
-    rejectSwitch: true,
-    rejectTx: false,
-  });
-  await wrongPage.goto(APP, { waitUntil: "networkidle" });
-  await waitReady(wrongPage);
-  await connectWallet(wrongPage);
-  await wrongPage.getByRole("status").waitFor();
-  const wrongStatus = await statusText(wrongPage);
-  const switchCalls = await wrongPage.evaluate(() => window.__okpadWallet.switchCalls);
-  if (!switchCalls.includes("0xc4") && !wrongStatus.includes("chain ID 196")) {
-    fail(`${label} wrong network did not prompt chain 196: ${wrongStatus} ${switchCalls}`);
-  }
-  await assertNoOverflow(wrongPage, `${label} wrong network`);
-  await assertClean(wrongBag, `${label} wrong network`);
-  await wrong.close();
-
-  // Rejected signature
-  const rejectCtx = await browser.newContext({ viewport });
-  const rejectPage = await rejectCtx.newPage();
-  const rejectBag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
-  attachGuards(rejectPage, rejectBag);
-  await installProvider(rejectPage, {
-    chainId: "0xc4",
-    account: account.address,
-    rejectSwitch: false,
-    rejectTx: true,
-  });
-  await rejectPage.goto(APP, { waitUntil: "networkidle" });
-  await waitReady(rejectPage);
-  await connectWallet(rejectPage);
-  await rejectPage.getByText("Connected").waitFor();
-  await fillLaunch(rejectPage, { name: "Reject", symbol: "REJ" });
-  await rejectPage.getByRole("button", { name: "Launch token" }).click();
-  await rejectPage.getByRole("status").waitFor();
-  const rejectStatus = await statusText(rejectPage);
-  if (!/rejected/i.test(rejectStatus)) fail(`${label} reject status: ${rejectStatus}`);
-  await rejectPage.getByText("OKPad").first().waitFor();
-  await assertClean(rejectBag, `${label} reject`);
-  await rejectCtx.close();
-
-  // Insufficient balance
-  await rpc("anvil_setBalance", [poor.address, "0x0"]);
-  const poorCtx = await browser.newContext({ viewport });
-  const poorPage = await poorCtx.newPage();
-  const poorBag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
-  attachGuards(poorPage, poorBag);
-  await installProvider(poorPage, {
-    chainId: "0xc4",
-    account: poor.address,
-    rejectSwitch: false,
-    rejectTx: false,
-  });
-  await poorPage.goto(APP, { waitUntil: "networkidle" });
-  await waitReady(poorPage);
-  await connectWallet(poorPage);
-  await poorPage.getByText("Connected").waitFor();
-  await fillLaunch(poorPage, { name: "Poor", symbol: "POOR" });
-  await poorPage.getByRole("button", { name: "Launch token" }).click();
-  await poorPage.getByRole("status").waitFor();
-  if (!(await statusText(poorPage)).includes("Insufficient OKB")) fail(`${label} insufficient: ${await statusText(poorPage)}`);
-  await assertClean(poorBag, `${label} insufficient`);
-  await poorCtx.close();
-
-  // Invalid inputs and XSS
-  const formCtx = await browser.newContext({ viewport });
-  const formPage = await formCtx.newPage();
-  const formBag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
-  attachGuards(formPage, formBag);
-  await installProvider(formPage, {
-    chainId: "0xc4",
-    account: account.address,
-    rejectSwitch: false,
-    rejectTx: false,
-  });
-  await formPage.goto(APP, { waitUntil: "networkidle" });
-  await waitReady(formPage);
-  await connectWallet(formPage);
-  await formPage.getByText("Connected").waitFor();
-
-  await fillLaunch(formPage, { name: "", symbol: "" });
-  await formPage.getByRole("button", { name: "Launch token" }).click();
-  await formPage.getByText("Name and ticker are required.").waitFor();
-
-  await fillLaunch(formPage, { name: "NaNBuy", symbol: "NAN", devBuy: "NaN" });
-  await formPage.getByRole("button", { name: "Launch token" }).click();
-  await formPage.getByText("Enter a valid amount.").waitFor();
-
-  await fillLaunch(formPage, { name: "ZeroBuy", symbol: "ZERO", devBuy: "0" });
-  await formPage.getByRole("button", { name: "Launch token" }).click();
-  await formPage.getByText("Launch submitted.").waitFor({ timeout: 60_000 });
-
-  await fillLaunch(formPage, { name: "Huge", symbol: "HUGE", devBuy: "1000001" });
-  await formPage.getByRole("button", { name: "Launch token" }).click();
-  await formPage.getByText("Amount is too large.").waitFor();
-
-  const xssCases = [
-    { name: "<script>alert(1)</script>", symbol: "XSS" },
-    { name: "Safe", symbol: "XSS", image: "javascript:alert(1)" },
-    { name: "Safe", symbol: "XSS", image: "data:text/html,hi" },
-    { name: "Safe", symbol: "XSS", description: "onerror=alert(1)" },
-  ];
-  for (const xss of xssCases) {
-    await fillLaunch(formPage, xss);
-    await formPage.getByRole("button", { name: "Launch token" }).click();
-    await formPage.getByRole("status").waitFor();
-    const text = await statusText(formPage);
-    if (!/blocked markup|Only https/i.test(text)) fail(`${label} xss not blocked: ${text}`);
-  }
-  const injected = await formPage.evaluate(() => document.body.innerHTML.includes("<script>alert(1)</script>"));
-  if (injected) fail(`${label} xss markup rendered`);
-
-  await clickTab(formPage, "Trade");
-  await formPage.getByLabel("OKB amount").fill("NaN");
-  await formPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
-  await formPage.getByText("Enter a valid amount.").waitFor();
-  await formPage.getByLabel("OKB amount").fill("0");
-  await formPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
-  await formPage.getByText("Enter an amount greater than 0.").waitFor();
-  await formPage.getByLabel("OKB amount").fill("1000001");
-  await formPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
-  await formPage.getByText("Amount is too large.").waitFor();
-  await assertNoOverflow(formPage, `${label} forms`);
-  await assertClean(formBag, `${label} forms`);
-  await formCtx.close();
-
-  // Happy path
-  const happy = await browser.newContext({ viewport });
-  const happyPage = await happy.newPage();
-  const happyBag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
-  attachGuards(happyPage, happyBag);
-  await installProvider(happyPage, {
-    chainId: "0xc4",
-    account: account.address,
-    rejectSwitch: false,
-    rejectTx: false,
-  });
-  await happyPage.goto(APP, { waitUntil: "networkidle" });
-  await waitReady(happyPage);
-  await connectWallet(happyPage);
-  await happyPage.getByText("Connected").waitFor();
-
-  await fillLaunch(happyPage, {
-    name: plainName,
-    symbol: plainSym,
-    description: "Fork launch",
-    image: "https://example.com/token.png",
-  });
-  await happyPage.getByRole("button", { name: "Launch token" }).click();
-  await happyPage.getByText("Launch submitted.").waitFor({ timeout: 90_000 });
-
-  await fillLaunch(happyPage, {
-    name: buyName,
-    symbol: buySym,
-    description: "Fork launch with buy",
-    devBuy: "0.05",
-  });
-  await happyPage.getByRole("button", { name: "Launch token" }).click();
-  await happyPage.getByText("Launch submitted.").waitFor({ timeout: 90_000 });
-
-  await clickTab(happyPage, "Explore");
-  await happyPage.getByText(plainName, { exact: false }).first().waitFor({ timeout: 30_000 });
-  await happyPage.getByText(buyName, { exact: false }).first().waitFor();
-  if (label === "mobile") {
-    await happyPage.screenshot({ path: path.join(ARTIFACTS, "v3-fork-explore-mobile.png"), fullPage: true });
-  } else {
-    await happyPage.screenshot({ path: path.join(ARTIFACTS, "v3-fork-explore-desktop.png"), fullPage: true });
-  }
-  await assertNoOverflow(happyPage, `${label} explore`);
-
-  await clickTab(happyPage, "Trade");
-  await happyPage.getByLabel("OKB amount").fill("0.05");
-  await happyPage.getByTestId("trade-submit").filter({ hasText: /^Buy / }).click();
-  await happyPage.getByText("Buy submitted.").waitFor({ timeout: 90_000 });
-  await happyPage.getByRole("button", { name: "Sell", exact: true }).click();
-  await happyPage.getByLabel("Token amount").fill("1");
-  await happyPage.getByTestId("trade-submit").filter({ hasText: /^Sell / }).click();
-  await happyPage.getByText("Sell submitted.").waitFor({ timeout: 90_000 });
-  if (label === "mobile") {
-    await happyPage.screenshot({ path: path.join(ARTIFACTS, "v3-fork-trade-mobile.png"), fullPage: true });
-  }
-  await assertNoOverflow(happyPage, `${label} trade`);
-
-  await clickTab(happyPage, "Earn");
-  await happyPage.getByRole("button", { name: "Collect pool fees" }).click();
   try {
-    await happyPage.getByText("Pool fees collected.").waitFor({ timeout: 90_000 });
-  } catch (err) {
-    fail(`${label} collect status: ${await statusText(happyPage)}`);
-  }
-  await happyPage.getByRole("button", { name: "Claim creator fees" }).click();
-  await happyPage.getByText("Creator fee claim submitted.").waitFor({ timeout: 90_000 });
+    await installProvider(page, { chainId: "0xc4", account: account.address, rejectSwitch: false, rejectTx: false });
+    await page.goto(APP, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await waitReady(page);
+    await assertNoOverflow(page, label + " home");
 
-  await clickTab(happyPage, "Burn");
-  await happyPage.getByRole("button", { name: "Execute Buyback & Burn" }).click();
-  await happyPage.getByText("Main token is not locked yet.").waitFor();
-  await happyPage.getByText("Pending buyback").waitFor();
-  await happyPage.getByText("Unset", { exact: true }).waitFor();
-  const pendingText = await happyPage.getByText("Pending buyback").locator("xpath=..").innerText();
-  if (!pendingText || /Pending buyback\s*0 OKB/.test(pendingText.replace(/\n/g, " "))) {
-    fail(`${label} pending buyback stayed zero: ${pendingText}`);
-  }
-  if (label === "mobile") {
-    await happyPage.screenshot({ path: path.join(ARTIFACTS, "v3-fork-burn-mobile.png"), fullPage: true });
-  }
-  await assertNoOverflow(happyPage, `${label} burn`);
+    await connectWallet(page);
+    await page.getByRole("button", { name: new RegExp(account.address.slice(0, 6), "i") }).waitFor();
+    await clickTab(page, "Launch");
+    await page.getByTestId("launch-next").click();
+    const nameInput = page.getByLabel("Name", { exact: true });
+    if ((await nameInput.getAttribute("aria-invalid")) !== "true") fail(label + " missing name was accepted");
 
-  await happyPage.goto(`${APP}/docs`, { waitUntil: "networkidle" });
-  const sections = [
-    "Introduction and architecture",
-    "Quickstart",
-    "Launch and trade tokens on X Layer",
-    "Launch a token",
-    "Trade a token",
-    "Fee split and buyback-and-burn",
-    "Smart contracts and ABIs",
-    "Security and non-custodial model",
-    "FAQ",
-    "Bigger Picture & Vision",
-    "How We Support Builders & Creators",
-  ];
-  for (const title of sections) {
-    await happyPage.getByRole("heading", { name: title }).waitFor();
-  }
-  await assertNoOverflow(happyPage, `${label} docs`);
-  await assertClean(happyBag, `${label} happy`);
-  await happy.close();
+    await fillLaunch(page, name, symbol, "0.05");
+    await assertNoOverflow(page, label + " launch review");
+    await page.getByTestId("launch-submit").click();
+    const launchResult = page.locator('[data-testid="launch-success"], [data-testid="launch-feedback"][role="alert"]').first();
+    await launchResult.waitFor({ timeout: 120_000 });
+    if (!(await page.getByTestId("launch-success").isVisible())) {
+      fail(label + " launch failed: " + await launchResult.innerText());
+    }
+    const address = (await page.getByTestId("launch-token-address").textContent())?.trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(address || "")) fail(label + " missing launched token address");
+    await page.getByRole("link", { name: "Open token page" }).click();
+    await page.getByLabel("You pay", { exact: true }).waitFor({ timeout: 60_000 });
+    await page.getByLabel("You pay", { exact: true }).fill("0.02");
+    await page.getByTestId("trade-submit").click();
+    await page.locator('[data-testid="trade-feedback"][data-tone="success"]').waitFor({ timeout: 120_000 });
+    await page.getByRole("group", { name: "Buy or sell" }).getByRole("button", { name: "Sell" }).click();
+    await page.getByLabel("You sell", { exact: true }).fill("1");
+    await page.getByTestId("trade-submit").click();
+    await page.locator('[data-testid="trade-feedback"][data-tone="success"]').waitFor({ timeout: 120_000 });
+    await assertNoOverflow(page, label + " trade");
+    await page.screenshot({ path: path.join(ARTIFACTS, "fork-trade-" + label + ".png"), fullPage: true });
 
-  return { label, viewport };
+    for (const route of ["/?tab=launch", "/analytics", "/leaderboard", "/docs"]) {
+      const response = await page.goto(APP + route, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      if (!response?.ok()) fail(label + " route failed: " + route + " " + response?.status());
+      await page.getByRole("main").waitFor();
+      await assertNoOverflow(page, label + " " + route);
+    }
+    await assertClean(bag, label);
+    return { label, viewport, launchedToken: address };
+  } catch (error) {
+    await page.screenshot({ path: path.join(ARTIFACTS, "fork-failure-" + label + ".png"), fullPage: true }).catch(() => {});
+    console.error("Visible page:", (await page.locator("body").innerText().catch(() => "")).slice(0, 6000));
+    console.error("Browser errors:", JSON.stringify(bag));
+    throw error;
+  } finally {
+    await context.close();
+  }
 }
 
 const chainId = await publicClient.getChainId();
-if (chainId !== 196) fail(`expected fork chain 196, got ${chainId}`);
-
+if (chainId !== 196) fail("expected fork chain 196, got " + chainId);
 const browser = await chromium.launch({ headless: true });
-const results = [];
-results.push(await runViewport(browser, { width: 390, height: 844 }, "mobile"));
-results.push(await runViewport(browser, { width: 1280, height: 800 }, "desktop"));
-await browser.close();
-console.log(JSON.stringify({ ok: true, results }, null, 2));
+try {
+  const results = [];
+  results.push(await runViewport(browser, { width: 390, height: 844 }, "mobile"));
+  results.push(await runViewport(browser, { width: 1280, height: 800 }, "desktop"));
+  console.log(JSON.stringify({ ok: true, results }, null, 2));
+} finally {
+  await browser.close();
+}

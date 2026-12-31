@@ -1,0 +1,92 @@
+name: Local fork browser tests
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "web/**"
+      - "contracts/**"
+      - ".github/workflows/fork-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-fork:
+    name: Browser on local X Layer fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf
+        with:
+          version: v1.10.1
+      - name: Install web and browser dependencies
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Run browser tests on a local fork
+        shell: bash
+        working-directory: web
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_PRIVY_APP_ID: disabled
+          NEXT_PUBLIC_XLAYER_RPC_URL: http://127.0.0.1:8546
+          E2E_RPC_URL: http://127.0.0.1:8546
+          E2E_APP_URL: http://127.0.0.1:3000
+        run: |
+          set -euo pipefail
+          rpc=https://rpc.xlayer.tech
+          if ! test "$(cast chain-id --rpc-url "$rpc")" = 196; then
+            rpc=https://xlayerrpc.okx.com
+            test "$(cast chain-id --rpc-url "$rpc")" = 196
+          fi
+          export E2E_ARTIFACTS_DIR="$RUNNER_TEMP/fork-artifacts"
+          E2E_MNEMONIC="$(node --input-type=module -e 'import { english, generateMnemonic } from "viem/accounts"; process.stdout.write(generateMnemonic(english))')"
+          export E2E_MNEMONIC
+          anvil --silent --mnemonic "$E2E_MNEMONIC" --accounts 2 --balance 10 --fork-url "$rpc" --chain-id 196 --hardfork cancun --host 127.0.0.1 --port 8546 > "$RUNNER_TEMP/anvil.log" 2>&1 &
+          anvil_pid=$!
+          node scripts/instrument-fork-preflight.mjs
+          npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/next.log" 2>&1 &
+          next_pid=$!
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              tail -n 40 "$RUNNER_TEMP/next.log" || true
+            fi
+            kill "$next_pid" "$anvil_pid" 2>/dev/null || true
+            exit "$status"
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 90); do
+            if cast chain-id --rpc-url "$E2E_RPC_URL" >/dev/null 2>&1 && curl --fail --silent --max-time 10 "$E2E_APP_URL/" >/dev/null; then
+              break
+            fi
+            if ! kill -0 "$anvil_pid" 2>/dev/null || ! kill -0 "$next_pid" 2>/dev/null; then
+              echo "Local fork or web server exited unexpectedly."
+              tail -n 40 "$RUNNER_TEMP/next.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          node scripts/run-local-fork-e2e.mjs
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: local-fork-browser-evidence
+          path: ${{ runner.temp }}/fork-artifacts
+          if-no-files-found: warn
