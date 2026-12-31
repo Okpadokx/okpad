@@ -28,5 +28,7 @@ export async function readMarketFromChain(chainKey: ChainKey, token: TokenRow) {
     price: price18FromSwap(token, swap),
     okb: swap.okb,
   }));
-  return { holders, tape, points };
+  // The tape read omits timestamps. Reuse the history timestamps when available.
+  const timestamps = new Map(history.map((swap) => [swap.txHash, swap.timestamp]));
+  return { holders, tape: tape.map((swap) => ({ ...swap, timestamp: timestamps.get(swap.txHash) })), points };
 }
