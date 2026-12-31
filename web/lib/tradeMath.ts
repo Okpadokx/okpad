@@ -85,13 +85,11 @@ export function taxedHopBlockedMessage(quoteSymbol: string, extraTaxBps: number)
 const WOKB_FOR_HOPS: Address = "0xe538905cf8410324e03A5A23C1c177a474D59b2b";
 /**
  * Pools between WOKB and `quote` on the OKB multi-hop route, in WOKB -> quote order.
- * Mirrors hopPath: USDC/USDG/USDT0 use WOKB -(500)-> quote; other quotes use
+ * Mirrors hopPath: stablecoins and OKPad coins paired with OKB use WOKB -(hop.feeIn)-> quote; other quotes use
  * WOKB -(hop.feeIn)-> hop.token -(hop.feeOut)-> quote.
  */
 export function hopConversionLegs(asset: QuoteAsset | undefined): { tokenIn: Address; tokenOut: Address; fee: number }[] | null {
-  if (!asset || asset.kind === "okb") return null;
-  if (asset.kind === "usdc") return [{ tokenIn: WOKB_FOR_HOPS, tokenOut: asset.address, fee: 500 }];
-  if (!asset.hop) return null;
+  if (!asset?.hop || asset.kind === "okb") return null;
   const legs = [{ tokenIn: WOKB_FOR_HOPS, tokenOut: asset.hop.token, fee: asset.hop.feeIn }];
   if (asset.hop.token.toLowerCase() !== asset.address.toLowerCase()) {
     legs.push({ tokenIn: asset.hop.token, tokenOut: asset.address, fee: asset.hop.feeOut });

@@ -33,15 +33,28 @@ export const predictTokenAbi = [
 ] as const;
 
 /** Quote category used by partner filters and the OKPad Agent MCP server. */
-export type QuoteCategory = "native" | "stable" | "bluechip" | "xstock";
+export type QuoteCategory = "native" | "stable" | "bluechip" | "xstock" | "okpad";
 
-export const QUOTE_CATEGORIES: readonly QuoteCategory[] = ["native", "stable", "bluechip", "xstock"];
+/** "okpad" (other OKPad coins) is only listed once there is such a pair. */
+export const QUOTE_CATEGORIES: readonly QuoteCategory[] = [
+  "native",
+  "stable",
+  "bluechip",
+  "xstock",
+  ...(QUOTE_ASSETS.some((quote) => quote.kind === "coin") ? (["okpad"] as const) : []),
+];
+
+/** Tell people this before they launch or buy a coin that is paired with another OKPad coin. */
+export function pairCoinNote(symbol: string): string {
+  return `This coin is priced in ${symbol}. If ${symbol} falls, this coin's dollar value falls too.`;
+}
 
 const STABLE_SYMBOLS = new Set(["USDC", "USDG", "USDT0"]);
 const BLUECHIP_SYMBOLS = new Set(["xBTC", "xETH", "xSOL"]);
 
-/** Classifies one of the 29 verified X Layer quote assets into native / stable / bluechip / xstock. */
+/** Classifies a quote asset. Another OKPad coin is always "okpad", whatever its ticker says. */
 export function quoteCategory(quote: QuoteAsset): QuoteCategory {
+  if (quote.kind === "coin") return "okpad";
   if (quote.symbol === "OKB") return "native";
   if (STABLE_SYMBOLS.has(quote.symbol)) return "stable";
   if (BLUECHIP_SYMBOLS.has(quote.symbol)) return "bluechip";
@@ -364,6 +377,7 @@ export function createPartnerLauncher(config: PartnerConfig, options: PartnerLau
       }
 
       const notes: string[] = [];
+      if (quote.kind === "coin") notes.push(pairCoinNote(quote.symbol));
       let predictedToken: Address | null = request.predictedToken
         ? normalizeAddress(request.predictedToken, "predictedToken")
         : null;

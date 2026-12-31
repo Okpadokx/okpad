@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DEFAULT_FEED, matchesPair, pairOptions, selectFeed, trendingTokens, type FeedToken } from "../homeFeed.ts";
 import { identicon } from "../identicon.ts";
 import { computeTopHolders, coversBlocks } from "../marketDataParsers.ts";
-import { QUOTE_ASSETS } from "../quotes.ts";
+import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS } from "../quotes.ts";
 import { sparkFromCandles, sparkPath } from "../sparkline.ts";
 import { creatorFeeOnVolume, flowTradeFromSwap, summarizeFlow, type FlowTrade } from "../tradeFlow.ts";
 
@@ -66,7 +66,7 @@ test("feed filters by pair, tax, watchlist, holder payouts and search together",
 
 test("every supported pair belongs to a filter family, and only used pairs are listed one by one", () => {
   const { groups, pairs } = pairOptions([token(1, { quote: quote("USDC") })]);
-  for (const asset of QUOTE_ASSETS) {
+  for (const asset of FIXED_QUOTE_ASSETS) {
     assert.equal(groups.filter((g) => matchesPair(asset.address, g.value)).length, 1, asset.symbol);
   }
   assert.deepEqual(pairs.map((p) => p.label), ["USDC"]);

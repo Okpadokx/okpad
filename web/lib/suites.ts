@@ -67,6 +67,11 @@ export const LEGACY_SUITES: readonly ProtocolSuite[] = legacySuitesFor(CURRENT_S
 /** Current suite first, then earlier ones. */
 export const ALL_SUITES: readonly ProtocolSuite[] = [CURRENT_SUITE, ...LEGACY_SUITES];
 
+/** OKPad coins as pairs need the V1.6 contracts, which keep a pair coin's own fees apart. V1.5 never takes them. */
+export function takesPairCoins(suite: Pick<ProtocolSuite, "factory">): boolean {
+  return !sameAddress(suite.factory, V1_5_SUITE.factory);
+}
+
 export const UNKNOWN_SUITE_MESSAGE =
   "This token uses OKPad contracts this page doesn't know yet. Reload the page and try again.";
 

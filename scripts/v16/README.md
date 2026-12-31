@@ -80,6 +80,11 @@ deploy-v16.mjs build options: V16_PREBUILT_CONTRACTS=<checkout of the same commi
 worktree with existing Foundry artifacts to avoid a full via-IR rebuild; V16_FORGE_THREADS limits
 forge build threads.
 
+## pair-coin.mjs
+
+Checks an OKPad coin and lets new coins be paired with it, on V1.6 only. Read only unless `--execute` is given. Rules and
+steps: [docs/pair-coins.md](../../docs/pair-coins.md).
+
 ## MULTISIG.md
 
 Steps to move V1.6 ownership to a Safe plus TimelockController. Rehearsed on a local X Layer fork on

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { formatUsdPrice } from "@/lib/format";
 import { pairCode, pairGroups, pairName } from "@/lib/pairs";
-import { QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
+import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS, type QuoteAsset } from "@/lib/quotes";
 import { ChoiceGroup, inputClass, linkButton, tileClass } from "./fields";
 
 const COMMON = ["OKB", "USDT0", "xBTC", "xETH"];
@@ -16,16 +16,27 @@ function PairOption({ asset, selected, usd, onSelect }: { asset: QuoteAsset; sel
         <span className="block text-sm font-medium text-ink">{pairCode(asset)}</span>
         <span className="block truncate text-xs text-mute">{pairName(asset)}</span>
       </span>
-      {usd > 0 ? <span className="tabular shrink-0 text-xs text-mute">{formatUsdPrice(usd)}</span> : null}
+      {usd > 0 ? <span className="tabular shrink-0 text-xs text-mute">{(asset.kind === "coin" ? "~" : "") + formatUsdPrice(usd)}</span> : null}
     </label>
   );
 }
 
 /** Four common pairs up front, and every pair behind a search. */
-export function PairPicker({ value, usdPrices, onChange }: { value: string; usdPrices: Record<string, number>; onChange: (id: string) => void }) {
+export function PairPicker({
+  value,
+  usdPrices,
+  pairCoins,
+  onChange,
+}: {
+  value: string;
+  usdPrices: Record<string, number>;
+  /** OKPad coins that can be picked right now. */
+  pairCoins: ReadonlySet<string>;
+  onChange: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const groups = pairGroups(query);
+  const groups = pairGroups(query, pairCoins);
   const found = groups.reduce((sum, group) => sum + group.items.length, 0);
   // A chosen pair that isn't one of the common four takes the last place, so the choice stays visible.
   const ids = COMMON.includes(value) ? COMMON : [...COMMON.slice(0, 3), value];
@@ -75,7 +86,7 @@ export function PairPicker({ value, usdPrices, onChange }: { value: string; usdP
           setQuery("");
         }}
       >
-        {open ? "Show fewer pairs" : "Search all " + QUOTE_ASSETS.length + " pairs, including stocks"}
+        {open ? "Show fewer pairs" : "Search all " + (FIXED_QUOTE_ASSETS.length + pairCoins.size) + (pairCoins.size > 0 ? " pairs, including stocks and OKPad coins" : " pairs, including stocks")}
       </button>
     </ChoiceGroup>
   );

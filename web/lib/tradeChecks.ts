@@ -35,7 +35,7 @@ export function pointForComma(raw: string): string {
 }
 
 /** Turns what someone typed into an exact amount, or one sentence that says what to change. */
-export function readAmount(raw: string, side: TradeSide, inputDecimals: number, unit: string): AmountCheck {
+export function readAmount(raw: string, side: TradeSide, inputDecimals: number, unit: string, payingWithCoin = false): AmountCheck {
   if (!raw.trim()) return { ok: false, message: `Enter how much ${unit} you want to ${side === "buy" ? "spend" : "sell"}.` };
   const plain = withoutCommas(raw);
   if ("message" in plain) return { ok: false, message: plain.message };
@@ -44,7 +44,7 @@ export function readAmount(raw: string, side: TradeSide, inputDecimals: number, 
   if (/^-/.test(cleaned)) return { ok: false, message: "Enter an amount greater than 0." };
   if (!/^\d+(\.\d+)?$/.test(cleaned)) return { ok: false, message: "Use numbers only, for example 0.1." };
   try {
-    const value = parseTradeAmount(cleaned, side, inputDecimals);
+    const value = parseTradeAmount(cleaned, side, inputDecimals, payingWithCoin);
     if (value <= 0n) return { ok: false, message: "Enter an amount greater than 0." };
     return { ok: true, value, text: cleaned };
   } catch (err) {

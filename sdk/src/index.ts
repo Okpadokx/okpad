@@ -1,6 +1,7 @@
 export * from "./addresses.js";
 export * from "./suites.js";
 export * from "./quotes.js";
+export * from "./pairCoins.js";
 export * from "./abis.js";
 export * from "./math.js";
 export * from "./client.js";
