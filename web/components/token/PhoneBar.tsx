@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { TabIcon, type AppTab } from "@/components/TabIcon";
+import { appTabHref } from "@/lib/appTab";
 
 const TABS: { id: AppTab; label: string }[] = [
   { id: "explore", label: "Explore" },
   { id: "launch", label: "Launch" },
-  { id: "trade", label: "Trade" },
-  { id: "earn", label: "Earn" },
+  { id: "earn", label: "Claim" },
 ];
 
 /**
@@ -42,9 +42,9 @@ export function PhoneBar({ panelId, onTrade }: { panelId: string; onTrade: (side
           </button>
         </div>
       )}
-      <nav className="grid grid-cols-5" aria-label="App sections">
+      <nav className="grid grid-cols-4" aria-label="App sections">
         {TABS.map((tab) => (
-          <Link key={tab.id} href={"/?tab=" + tab.id} className="flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] text-mute">
+          <Link key={tab.id} href={appTabHref(tab.id)} className="flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] text-mute">
             <TabIcon id={tab.id} active={false} />
             {tab.label}
           </Link>

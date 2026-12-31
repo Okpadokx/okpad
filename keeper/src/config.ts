@@ -24,8 +24,10 @@ export const DEFAULT_ADDRESSES = {
 export const DEFAULT_START_BLOCK = 79_879_987n;
 export const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
 export const DEFAULT_QUOTER_V2 = "0xD1b797D92d87B688193A2B976eFc8D577D204343" as Address;
-/** Deployer/owner address. The keeper refuses to run with a key for this address. */
+/** Deployer address. Kept because this wallet deployed the live contracts. */
 export const DEPLOYER_ADDRESS = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A" as Address;
+/** Current owner of the ownable OKPad contracts. The keeper refuses to run with a key for this address. */
+export const OWNER_ADDRESS = "0x448311052223c8B090e9f5d0D5E33881f3AE97af" as Address;
 
 export interface KeeperAddresses {
   factory: Address;

@@ -225,15 +225,58 @@ contract V1_6HighFindingsTriageTest is RealV3Base {
         locker.executeGuardedSwap(address(1), address(2), 1, 0, 0, 0);
     }
 
+    /// Highest tick whose LaunchMath sqrt price fits in uint160 (887250). Above it getSqrtRatioAtTick reverts
+    /// BadTick even though the tick is still <= MAX_TICK, because LaunchMath's 1.00005 base overshoots.
+    function _highestPriceableTick() internal view returns (int24 t) {
+        t = 887_272;
+        while (true) {
+            try this.sqrtAt(t) returns (uint160) {
+                return t;
+            } catch {
+                --t;
+            }
+        }
+    }
+
     /// The remainder test in _sqrtFromCumulative rounds the average tick down. It is not a source of randomness.
+    /// Ticks are bounded to the ones LaunchMath can price: the old upper bound 887271 let in 887251..887271,
+    /// where getSqrtRatioAtTick reverts BadTick.
     function testFuzz_AverageTick_roundsDown(int24 tick, uint32 window, uint32 extra) public {
-        tick = int24(bound(tick, -887_272, 887_271));
+        tick = int24(bound(tick, -887_272, _highestPriceableTick()));
         window = uint32(bound(window, 1, 7_200));
         extra = uint32(bound(extra, 0, window - 1));
         int56 delta = int56(tick) * int56(uint56(window)) + int56(uint56(extra));
         uint160 want = LaunchMath.getSqrtRatioAtTick(tick);
         assertEq(new FeeRouterMath().avg(delta, window), want);
         assertEq(new LpLockerMath().avg(delta, window), want);
+    }
+
+    /// Regression for the CI counterexample args [887251, 0, 0]
+    /// (seed 0xe94ebf03be2c77c0c02fdc7beb54ae12e25f217c3e709aa08ca1b83dce5f30e8).
+    /// 887251 is the first tick LaunchMath cannot price, and the old fuzz bound admitted it.
+    function test_AverageTick_roundsDown_counterexample887251() public {
+        int24 top = _highestPriceableTick();
+        assertEq(top, 887_250);
+        assertGt(this.sqrtAt(top), 0);
+        vm.expectRevert(LaunchMath.BadTick.selector);
+        this.sqrtAt(887_251);
+        assertGt(this.sqrtAt(-887_272), 0);
+
+        // The raw counterexample inputs, replayed through the fuzz test, must now pass.
+        testFuzz_AverageTick_roundsDown(887_251, 0, 0);
+        // Every tick the fuzz test can pick is priceable, including both ends of its range.
+        testFuzz_AverageTick_roundsDown(top, 0, 0);
+        testFuzz_AverageTick_roundsDown(-887_272, 0, 0);
+        FeeRouterMath fr = new FeeRouterMath();
+        LpLockerMath ll = new LpLockerMath();
+        for (int24 t = 887_251; t <= 887_271; t++) {
+            vm.expectRevert(LaunchMath.BadTick.selector);
+            fr.avg(int56(t), 1);
+            vm.expectRevert(LaunchMath.BadTick.selector);
+            ll.avg(int56(t), 1);
+        }
+        assertEq(fr.avg(int56(top), 1), this.sqrtAt(top));
+        assertEq(ll.avg(int56(top), 1), this.sqrtAt(top));
     }
 
     function sqrtAt(int24 tick) external pure returns (uint160) {

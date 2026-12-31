@@ -267,7 +267,7 @@ jobs:
           if-no-files-found: warn
 
   burn-map-preflight:
-    name: Burn Map Live Preflight
+    name: Burn Map Live Check
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -288,11 +288,16 @@ jobs:
           # Read-only calls. No private key.
           node scripts/burn-map/check-verifier.mjs --rpc https://rpc.xlayer.tech
           node scripts/burn-map/check-verifier.mjs --rpc https://xlayerrpc.okx.com
-      - name: Simulate the Burn Map deployment without sending it
+      - name: Check the deployed Burn Map against this source
         run: |
           set -euo pipefail
           npm --prefix web ci --ignore-scripts --no-audit --no-fund
-          node scripts/burn-map/deploy-burn-map.mjs --commit "$(git rev-parse HEAD)"
+          node scripts/burn-map/live-check.mjs --deployment deployments/xlayer-196-burn-map.json --out "$RUNNER_TEMP/burn-map.json"
+      - name: Compare the pinned code hashes with both nodes
+        run: |
+          set -euo pipefail
+          node scripts/pin-code-hashes.mjs --rpc https://rpc.xlayer.tech --rpc https://xlayerrpc.okx.com --write
+          git diff --exit-code web/lib/codeHashes.ts
 
   risk-map:
     name: Risk-to-Test Map

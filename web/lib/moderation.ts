@@ -22,8 +22,8 @@ import {
   type ReportOutcome,
 } from "./reportPolicy.ts";
 
-/** Deployer / owner wallet allowed to hide and unhide tokens. */
-export const MODERATION_OWNER: Address = "0xf9CA8656f11e9F867363fD42A737C6837244bA1A";
+/** Owner wallet allowed to hide and unhide tokens. */
+export const MODERATION_OWNER: Address = "0x448311052223c8B090e9f5d0D5E33881f3AE97af";
 export const MODERATION_DOMAIN = "okpad.family";
 export const MODERATION_REPLAY_WINDOW_MS = 5 * 60 * 1000;
 export const MAX_REPORTS_STORED = 1000;

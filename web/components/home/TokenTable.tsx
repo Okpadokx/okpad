@@ -60,7 +60,7 @@ export function TokenTable({
                         {token.name} <span className="font-normal text-mute">{token.symbol}</span>
                       </Link>
                       <div className="mt-0.5 truncate text-xs text-mute">
-                        {token.quoteSymbol} pair{token.extraTaxBps > 0 ? `, ${token.extraTaxBps / 100}% tax` : ""}, <TokenAge createdAt={token.createdAt} />
+                        <TokenAge createdAt={token.createdAt} />
                       </div>
                     </div>
                   </div>

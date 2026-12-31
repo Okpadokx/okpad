@@ -1,6 +1,6 @@
 # Moving OKPad ownership to a Safe multisig + timelock (X Layer, chain 196)
 
-These are the steps for moving ownership from the deployer wallet to a Safe multisig that acts
+These are the steps for moving ownership from the current owner wallet to a Safe multisig that acts
 through an OpenZeppelin TimelockController. Sections 0 to 5 are for V1.6.
 **V1.5, which still serves the tokens launched on it, is different: read [V1.5](#v15) before moving it.** **Nothing here has been run on live X Layer.** The steps were rehearsed on a local X Layer fork on Dec 29, 2026 against V1.6 commit 7e06746 (see the rehearsal note at the end).
 Every transaction below is for the owner to send. This file only prepares the steps.
@@ -45,7 +45,7 @@ Run everything from the repository folder in `bash`, with [Foundry](https://getf
     export LP_LOCKER=$(jq -r .contracts.LpLocker "$DEPLOY_JSON")
     export TOKEN_DEPLOYER=$(jq -r .contracts.LaunchpadTokenDeployer "$DEPLOY_JSON")
     export DIV_FACTORY=$(jq -r .contracts.HolderDividendFactory "$DEPLOY_JSON")
-    export CURRENT_OWNER=<deployer address, from .deployer in the deployment file>
+    export CURRENT_OWNER=<owner address, from .owner in the deployment file>
     export SAFE=<Safe address, filled in after step 1>
     export TIMELOCK=<TimelockController address, filled in after step 2>
 

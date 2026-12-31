@@ -21,26 +21,36 @@ export function LaunchWizard({
   account,
   okbBalance,
   usdPrices,
+  launchFee,
   pairCoins,
   deployed,
   launching,
   pendingHash,
   customSalt,
+  userPickedSalt = false,
+  okAddressMining = false,
+  okAddressFallback = false,
   onCustomSalt,
   onSubmit,
+  onConnect,
 }: {
   launch: LaunchFormState;
   chainKey: ChainKey;
   account: `0x${string}` | null;
   okbBalance: bigint;
   usdPrices: Record<string, number>;
+  launchFee: bigint | null;
   pairCoins: ReadonlySet<string> | null;
   deployed: boolean;
   launching: boolean;
   pendingHash: string | null;
   customSalt: `0x${string}` | "";
+  userPickedSalt?: boolean;
+  okAddressMining?: boolean;
+  okAddressFallback?: boolean;
   onCustomSalt: (salt: `0x${string}` | "") => void;
   onSubmit: () => void;
+  onConnect: () => void;
 }) {
   const { form, step, note } = launch;
   const current = stepIndex(step);
@@ -54,9 +64,9 @@ export function LaunchWizard({
     saltMadeFor.current = saltInputs;
     if (customSalt) {
       onCustomSalt("");
-      setCustomSaltCleared(true);
+      if (userPickedSalt) setCustomSaltCleared(true);
     }
-  }, [saltInputs, customSalt, onCustomSalt]);
+  }, [saltInputs, customSalt, onCustomSalt, userPickedSalt]);
 
   if (launch.launched) {
     return (
@@ -71,6 +81,24 @@ export function LaunchWizard({
     );
   }
 
+  // Ask for a wallet before the form. Filling it first only fails at the last step.
+  if (!account) {
+    return (
+      <section className="max-w-xl pb-8" data-testid="launch-connect">
+        <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
+        <p className="mt-2 text-sm leading-relaxed text-mute">Connect a wallet to launch your token. Nothing is sent until you press Launch token.</p>
+        <button
+          type="button"
+          data-testid="launch-connect-button"
+          onClick={onConnect}
+          className="mt-5 rounded-lg bg-cta px-4 py-2.5 text-sm font-semibold text-cta-ink transition-colors hover:bg-cta-hover"
+        >
+          Connect wallet
+        </button>
+      </section>
+    );
+  }
+
   const panels = {
     token: <StepToken launch={launch} />,
     market: <StepMarket launch={launch} usdPrices={usdPrices} pairCoins={pairCoins} account={account} okbBalance={okbBalance} />,
@@ -79,7 +107,7 @@ export function LaunchWizard({
         launch={launch}
         chainKey={chainKey}
         account={account}
-        customSalt={customSalt}
+        customSalt={userPickedSalt ? customSalt : ""}
         onCustomSalt={(salt) => {
           setCustomSaltCleared(false);
           onCustomSalt(salt);
@@ -87,14 +115,26 @@ export function LaunchWizard({
         customSaltCleared={customSaltCleared}
       />
     ),
-    review: <StepReview launch={launch} chainKey={chainKey} account={account} usdPrices={usdPrices} hasCustomAddress={customSalt !== ""} />,
+    review: (
+      <StepReview
+        launch={launch}
+        chainKey={chainKey}
+        account={account}
+        usdPrices={usdPrices}
+        hasCustomAddress={userPickedSalt}
+        customSalt={customSalt}
+        userPicked={userPickedSalt}
+        okAddressMining={okAddressMining}
+        okAddressFallback={okAddressFallback}
+      />
+    ),
   };
   const submitLabel = pendingHash ? "Check my earlier launch" : account ? "Launch token" : "Connect wallet to launch";
   const busyLabel = pendingHash ? "Waiting for X Layer…" : "Launching…";
 
   return (
     <div className="grid gap-6 pb-8 md:grid-cols-[minmax(0,1fr)_17rem] lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-8">
-      <section className="min-w-0 rounded-2xl border border-line bg-card p-4 sm:p-6">
+      <section className="min-w-0 rounded-2xl border border-line bg-card p-4 max-md:pb-24 sm:p-6">
         <h1 className="font-display text-xl font-semibold tracking-tight text-white sm:text-2xl">Launch a token</h1>
         <p className="mt-1 text-sm text-mute">1 billion supply, liquidity locked for good, {LAUNCH_FEE_OKB} OKB to launch.</p>
 
@@ -150,7 +190,11 @@ export function LaunchWizard({
             </div>
           ))}
 
-          <div className="mt-7 flex items-center gap-2 border-t border-white/[0.08] pt-4">
+          {/* Phone: keep Continue above the bottom tab bar on the first screen. */}
+          <div
+            data-testid="launch-actions"
+            className="mt-7 flex items-center gap-2 border-t border-white/[0.08] pt-4 max-md:fixed max-md:inset-x-3 max-md:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] max-md:z-20 max-md:mt-0 max-md:border-line max-md:bg-card max-md:px-3 max-md:py-3"
+          >
             {current > 0 ? (
               <button type="button" className={quietButton + " px-5 py-2.5"} disabled={launching} onClick={launch.back}>
                 Back
@@ -190,7 +234,7 @@ export function LaunchWizard({
           {!deployed ? <p className="mt-2 text-sm text-mute">Launching is paused until the network is ready.</p> : null}
         </form>
       </section>
-      <TokenPreview form={form} account={account} usdPrices={usdPrices} />
+      <TokenPreview form={form} account={account} usdPrices={usdPrices} launchFee={launchFee} />
     </div>
   );
 }

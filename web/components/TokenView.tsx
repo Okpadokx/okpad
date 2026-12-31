@@ -381,6 +381,7 @@ export function TokenView({
                   top10Pct={top10Pct}
                   paysHolders={holderDividends}
                   pool={poolReserves(token)}
+                  quoteSymbol={token.quoteSymbol}
                 />
                 <TradeFlowBar trades={recentTrades} />
                 <TokenTrades trades={recentTrades} symbol={token.symbol} explorer={chain.explorer} loading={marketLoading} />
@@ -445,9 +446,6 @@ export function TokenView({
                       Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
                     </p>
                   ) : null}
-                  <p className="mt-2 text-[13px] text-mute" data-testid="not-a-review-note">
-                    Not a review of this token.
-                  </p>
                 </section>
                 <TokenComments tokenAddress={token.address} />
                 <Link href="/" className="text-sm text-cobalt hover:underline">

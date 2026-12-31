@@ -139,7 +139,7 @@ test("metadata over the contract's 2,048 bytes is caught before launch", () => {
   // 500 characters is allowed, but these take 4 bytes each.
   const wide = "\u{1F680}".repeat(250);
   assert.equal(validateLaunchForm(form({ description: wide })).description, undefined);
-  assert.match(validateLaunchForm(form({ description: wide, website: "https://example.com/" + "a".repeat(1100) })).description ?? "", /Shorten/);
+  assert.match(validateLaunchForm(form({ description: wide, image: "https://example.com/" + "a".repeat(1100) })).description ?? "", /Shorten/);
 });
 
 test("a description may contain words like prescription, but not markup", () => {

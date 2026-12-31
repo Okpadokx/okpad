@@ -10,9 +10,9 @@ import { LinkFields } from "./LinkFields";
 import type { LaunchFormState } from "./useLaunchForm";
 
 const TARGETS: { id: FeeTarget; title: string; text: string }[] = [
-  { id: "self", title: "My wallet", text: "Fees build up for the wallet you launch with. Claim them on the Earn tab." },
-  { id: "other", title: "Another wallet", text: "A team, treasury or friend earns and claims them instead." },
-  { id: "holders", title: "Token holders", text: "Everyone holding the token gets paid automatically, in rounds. No staking." },
+  { id: "self", title: "My wallet", text: "" },
+  { id: "other", title: "Another wallet", text: "" },
+  { id: "holders", title: "Token holders", text: "" },
 ];
 
 export function StepFees({
@@ -35,13 +35,13 @@ export function StepFees({
 
   return (
     <div className="grid gap-7">
-      <ChoiceGroup legend="Who earns the creator fees?" hint="Every trade pays a 1% pool fee, and the creator side gets 70% of it. You can't change who earns it after launch.">
+      <ChoiceGroup legend="Who earns the creator fees?">
         <div className="grid gap-2">
           {targets.map((item) => (
             <label key={item.id} className={tileClass(form.feeTarget === item.id) + " px-3.5 py-3"}>
               <input type="radio" name="launch-fee-target" className="sr-only" checked={form.feeTarget === item.id} onChange={() => update({ feeTarget: item.id })} />
               <span className="block text-sm font-medium text-ink">{item.title}</span>
-              <span className="mt-0.5 block text-sm leading-snug text-mute">{item.text}</span>
+              {item.text ? <span className="mt-0.5 block text-sm leading-snug text-mute">{item.text}</span> : null}
             </label>
           ))}
         </div>
@@ -69,12 +69,6 @@ export function StepFees({
 
       <ChoiceGroup
         legend="Extra tax on trades"
-        hint={
-          <>
-            Added on top of the 1% pool fee and split the same way. Fixed forever at launch.{" "}
-            <span data-testid="tax-scope-note">Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.</span>
-          </>
-        }
       >
         <div className="grid grid-cols-6 gap-1.5">
           {TAX_PRESETS.map((item) => (
@@ -86,7 +80,7 @@ export function StepFees({
         </div>
       </ChoiceGroup>
 
-      <ChoiceGroup legend="Links" hint="All optional, but they can't be added or changed later.">
+      <ChoiceGroup legend="Links">
         <LinkFields values={form} errors={errors} onChange={update} onBlur={check} />
       </ChoiceGroup>
 

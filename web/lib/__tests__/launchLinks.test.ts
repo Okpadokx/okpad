@@ -76,6 +76,17 @@ test("Website accepts a bare domain and stores https", () => {
   }
 });
 
+test("social links reject javascript URLs and values over the length cap", () => {
+  const long = "https://example.com/" + "a".repeat(200);
+  assert.equal(tryNormalizeXLink("javascript:alert(1)"), null);
+  assert.equal(tryNormalizeTelegramLink("javascript:alert(1)"), null);
+  assert.equal(tryNormalizeWebsite("javascript:alert(1)"), null);
+  assert.equal(tryNormalizeWebsite(long), null);
+  assert.equal(tryNormalizeXLink("https://x.com/" + "a".repeat(200)), null);
+  assert.ok(validateLaunchForm(form({ website: long })).website);
+  assert.equal(validateLaunchForm(form({ twitter: "@okpad", telegram: "t.me/okpad", website: "example.com" })).twitter, undefined);
+});
+
 test("encodeMetadata stores normalized links", () => {
   const encoded = JSON.parse(encodeMetadata({ description: "", image: "", twitter: "@okpad", telegram: "t.me/okpad", website: "example.com" }));
   assert.deepEqual(encoded, { description: "", image: "", twitter: "https://x.com/okpad", telegram: "https://t.me/okpad", website: "https://example.com" });
@@ -87,6 +98,10 @@ test("existing tokens keep their images, including https and ipfs", () => {
   assert.equal(resolveImageUrl(meta.image), "https://ipfs.io/ipfs/bafybeigdyrzt");
   assert.equal(resolveImageUrl("https://example.com/old.png"), "https://example.com/old.png");
   assert.equal(resolveImageUrl("https://okpad.family/i/abc123def456"), "/i/abc123def456");
+  assert.equal(
+    resolveImageUrl("https://okpad.family/token-images/" + "ab".repeat(32) + ".png"),
+    "/token-images/" + "ab".repeat(32) + ".png",
+  );
   assert.equal(meta.twitter, "https://twitter.com/old");
 });
 

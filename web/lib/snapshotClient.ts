@@ -104,7 +104,8 @@ export async function searchTokenList(query: string): Promise<{ rows: TokenRow[]
 export async function fetchWalletSnapshot(chainKey: ChainKey, wallet: string): Promise<ClientSnapshot> {
   const snapshot = await fetchLaunchSnapshot(chainKey);
   if (snapshot.tokenCount === null || chainKey !== "mainnet") return snapshot;
-  const own = (await readSearch(new URLSearchParams({ wallet }).toString())).tokens ?? [];
+  // The public list stays usable when the optional wallet search fails.
+  const own = (await readSearch(new URLSearchParams({ wallet }).toString()).catch(() => null))?.tokens ?? [];
   const listed = new Set(snapshot.tokens.map((t) => t.address.toLowerCase()));
   return { ...snapshot, tokens: [...snapshot.tokens, ...own.filter((t) => !listed.has(t.address.toLowerCase())).map(tokenFromJson)] };
 }

@@ -81,7 +81,7 @@ export function HomeView({
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5 sm:gap-6">
-      <HomeIntro chainKey={chainKey} launchFee={launchFee} onLaunch={showsSteps ? null : onLaunch} />
+      <HomeIntro onLaunch={showsSteps ? null : onLaunch} />
       {tokens.length > 0 ? (
         <>
           <TrendingRow tokens={trending} sparks={sparks} />
@@ -118,12 +118,11 @@ export function HomeView({
             )}
             <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
               {feedTotalText(tokens.length, tokenCount, volume)} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
-              Anyone can launch a token here. OKPad does not review them.
+
             </p>
           </section>
           <div className="grid min-w-0 gap-6 pt-2">
             <LatestTrades trades={tape} tokens={tokens} explorer={explorer} />
-            <LaunchSteps empty={false} launchFee={launchFee} onLaunch={onLaunch} />
           </div>
         </>
       ) : !ready ? (

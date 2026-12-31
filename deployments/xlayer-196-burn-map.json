@@ -1,0 +1,24 @@
+{
+  "chainId": 196,
+  "commit": "b4f5a7d2d5e934240975e72efd1091120b1a2fbd",
+  "deployedAt": "2026-12-31T07:35:16.263Z",
+  "deployBlock": 79933466,
+  "contracts": {
+    "BurnMap": "0x049b910DB77F70699cD5Ee253db8e0bFF7b31470",
+    "BurnMapCommand": "0x3FC0cdE5A34159E0bC19F0f085a23B78C6685469"
+  },
+  "deployments": {
+    "BurnMap": {
+      "address": "0x049b910DB77F70699cD5Ee253db8e0bFF7b31470",
+      "txHash": "0x768c7d3d7714e49cf05a89fe8eab46047f1ab545ab279f42bf55272c53b9013b",
+      "blockNumber": 79933466,
+      "gasUsed": 1408504
+    },
+    "BurnMapCommand": {
+      "address": "0x3FC0cdE5A34159E0bC19F0f085a23B78C6685469",
+      "txHash": "0x4ce9161f40daa2cabe53f8be2937fd0bca5ac819ebfc927d9412f7f7eebda8be",
+      "blockNumber": 79933468,
+      "gasUsed": 1010194
+    }
+  }
+}

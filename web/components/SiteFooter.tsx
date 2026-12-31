@@ -15,7 +15,6 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
       { label: "Launch a token", href: "/?tab=launch" },
       { label: "Analytics", href: "/analytics" },
       { label: "Leaderboard", href: "/leaderboard" },
-      { label: "Referrals (not active yet)", href: "/referrals" },
     ],
   },
   {

@@ -5,17 +5,16 @@ import test from "node:test";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-test("phone Earn and Trade lift the footer social buttons above the tab bar", () => {
+test("phone Claim lifts the footer social buttons above the tab bar", () => {
   const app = read("components/LaunchApp.tsx");
   const footer = read("components/SiteFooter.tsx");
 
-  // Earn and Trade share the home app footer. The old phone gap under main
-  // (pb-24) plus footer mt-12 left the 430×932 Earn buttons 4.375px under the
-  // tab bar, and the Trade buttons 25.25px under it, so a tap hit Explore.
+  // Claim uses the home app footer. The old phone gap under main (pb-24) plus
+  // footer mt-12 left the 390×844 Claim buttons under the tab bar, so a
+  // lower-edge tap hit Explore.
   assert.match(app, /tab === "earn"/);
-  assert.match(app, /tab === "trade"/);
-  assert.match(app, /<TradeTab/);
   assert.match(app, /<EarnView/);
+  assert.match(read("app/claim/page.tsx"), /initialTab="earn"/);
   assert.match(app, /<main id="main" className="[^"]*\bpb-0\b[^"]*\bmd:pb-6\b/);
   assert.doesNotMatch(app, /<main id="main" className="[^"]*\bpb-24\b/);
   assert.match(app, /<SiteFooter padded \/>/);

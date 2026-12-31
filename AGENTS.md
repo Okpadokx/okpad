@@ -1,6 +1,6 @@
 # Agent guide for OKPad
 
-OKPad is a token launchpad on X Layer (chain 196). The V1.6 core contracts are deployed on mainnet and final (`deployments/xlayer-196-v1-6.json`). The live site still points at V1.5 until a separate approval.
+OKPad is a token launchpad on X Layer (chain 196). The V1.6 core contracts are deployed on mainnet and final (`deployments/xlayer-196-v1-6.json`). New launches on the live site use V1.6.
 
 ## Workflow
 - Base new work on `claude/release-next` (release work) or `develop` (everything else). One feature or fix per branch, one small PR per branch.
@@ -13,7 +13,7 @@ OKPad is a token launchpad on X Layer (chain 196). The V1.6 core contracts are d
 ## Build and test
 - All: `npm test` (runs `make test`: contracts, SDK, manifests).
 - Contracts: `make test-contracts` (Foundry; `forge test`).
-- Web: `cd web && npm ci && npm run lint && npm run build`; ABI check `npm run check:abi`.
+- Web: `cd web && npm ci && npm run typecheck && npm run build`; ABI check `npm run check:abi`.
 - SDK / MCP / CLI / keeper: `cd <pkg> && npm ci && npm run typecheck && npm test`.
 - Docs and addresses: `npm run verify:docs`, `npm run verify:manifests`.
 - Add a regression test for every bug fix; it must fail without the fix.

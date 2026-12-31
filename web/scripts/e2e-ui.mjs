@@ -344,7 +344,7 @@ async function runViewport(browser, viewport, label) {
     await bottom.getByRole("button", { name: "Explore", exact: true }).waitFor();
     await bottom.getByRole("button", { name: "Launch", exact: true }).waitFor();
     await bottom.getByRole("button", { name: "Trade", exact: true }).waitFor();
-    await bottom.getByRole("button", { name: "Earn", exact: true }).waitFor();
+    await bottom.getByRole("button", { name: "Claim", exact: true }).waitFor();
     await bottom.getByRole("link", { name: "Profile" }).waitFor();
     if ((await bottom.getByRole("button", { name: "Burn", exact: true }).count()) > 0) fail("mobile bottom nav still has Burn");
     await page.getByLabel("Quick links").getByRole("button", { name: "Burn", exact: true }).waitFor();
@@ -500,7 +500,7 @@ async function runViewport(browser, viewport, label) {
     await page.screenshot({ path: path.join(ARTIFACTS, "dark-trade-mobile.png"), fullPage: true });
   }
 
-  await clickTab(page, "Earn");
+  await clickTab(page, "Claim");
   await page.getByRole("button", { name: "Collect pool fees" }).waitFor();
   await page.getByRole("button", { name: "Claim creator fees" }).waitFor();
   await page.getByRole("button", { name: "Claim creator fees" }).click();

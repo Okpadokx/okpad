@@ -116,14 +116,27 @@ export function parsePriceRoute(route: string | undefined): { stableAddress: Add
   return { stableAddress: stable.address, stableDecimals: stable.decimals, fee };
 }
 
+/** Split a positive finite number's decimal text into an integer and a power of ten. */
+function decimalParts(value: number): { digits: bigint; exponent: number } {
+  const [mantissa = "", exponent = "0"] = value.toString().toLowerCase().split("e");
+  const [whole = "", fraction = ""] = mantissa.split(".");
+  const digits = (whole + fraction).replace(/^0+/, "") || "0";
+  return { digits: BigInt(digits), exponent: Number(exponent) - fraction.length };
+}
+
 /** Convert a USD amount to smallest units of a token with `decimals` at `usdPrice`. */
 export function usdToSmallestUnit(usd: number, usdPrice: number, decimals: number): bigint {
   if (!Number.isFinite(usd) || !Number.isFinite(usdPrice) || usd <= 0 || usdPrice <= 0) return 0n;
-  const units = usd / usdPrice;
-  // Use 1e9 fixed-point precision to avoid float overflow for 18-decimal tokens.
-  const scaled = BigInt(Math.max(1, Math.round(units * 1e9)));
-  const factor = 10n ** BigInt(decimals);
-  return (scaled * factor) / 1_000_000_000n || 1n;
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) throw new RangeError("Invalid token decimals");
+  const amount = decimalParts(usd);
+  const price = decimalParts(usdPrice);
+  if (price.digits === 0n) return 0n;
+  const exponent = amount.exponent - price.exponent + decimals;
+  const numerator = amount.digits * 10n ** BigInt(Math.max(exponent, 0));
+  const denominator = price.digits * 10n ** BigInt(Math.max(-exponent, 0));
+  // Round half up so the stored threshold is not short of the requested USD amount.
+  const rounded = (numerator * 2n + denominator) / (denominator * 2n);
+  return rounded || 1n;
 }
 
 /**

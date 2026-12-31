@@ -9,7 +9,7 @@ export async function readTokenFromChain(chainKey: ChainKey, address: string): P
   if (isHiddenExploreToken(address)) return { found: null, deployed: state.deployed, impersonation: false };
   const priced = await attachUsdPrices(chainKey, state.tokens);
   const found = priced.find((row) => row.address.toLowerCase() === address.toLowerCase()) ?? null;
-  if (!found && state.incompleteSuites?.length) throw new Error("Token list is incomplete right now.");
+  if (!found && (state.catchingUp || state.incompleteSuites?.length)) throw new Error("Token list is incomplete right now.");
   // Tokens that impersonate OKPad show the unofficial-token notice instead of the trading view.
   const impersonation = found !== null && isImpersonationToken(found);
   return { found: impersonation ? null : found, deployed: state.deployed, impersonation };

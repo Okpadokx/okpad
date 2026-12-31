@@ -183,6 +183,30 @@ for (const name of ["DirectLaunchFactory", "FeeRouter", "LpLocker", "TaxRouter",
 }
 assert.equal(indexerSuite.match(/deployBlock: (\d[\d_]*)n/)?.[1]?.replace(/_/g, ""), String(v15.deploymentBlock), "indexer.V1_5_INDEXER_SUITE.deployBlock");
 
+// Current owner must agree across the live manifests, the V1.6 ownership snapshot, and the docs that name the owner.
+const v16 = readJson("deployments/xlayer-196-v1-6.json");
+assert.match(deploy.owner, /^0x[0-9a-fA-F]{40}$/, "deployments/xlayer-196.json owner");
+eqAddr(v16.owner, deploy.owner, "xlayer-196-v1-6.owner");
+eqAddr(v16.deployer, deploy.deployer, "xlayer-196-v1-6.deployer");
+assert.notEqual(String(deploy.owner).toLowerCase(), String(deploy.deployer).toLowerCase(), "owner must be distinct from deployer after the ownership move");
+for (const [name, row] of Object.entries(v16.v16Checks?.ownership ?? {})) {
+  eqAddr(row.owner, deploy.owner, `v16Checks.ownership.${name}.owner`);
+}
+for (const doc of ["docs/admin-powers.md", "docs/contracts.md", "docs/risks.md", "docs/security/threat-model.md"]) {
+  const text = readText(doc);
+  assert.ok(text.toLowerCase().includes(String(deploy.owner).toLowerCase()), `${doc} missing current owner ${deploy.owner}`);
+  assert.ok(!text.toLowerCase().includes(String(deploy.deployer).toLowerCase()), `${doc} still names the deployer as owner`);
+}
+const keeperConfig = readText("keeper/src/config.ts");
+assert.ok(keeperConfig.toLowerCase().includes(String(deploy.owner).toLowerCase()), "keeper/src/config.ts missing current owner");
+assert.ok(keeperConfig.toLowerCase().includes(String(deploy.deployer).toLowerCase()), "keeper/src/config.ts missing deployer");
+const moderation = readText("web/lib/moderation.ts");
+assert.ok(moderation.toLowerCase().includes(String(deploy.owner).toLowerCase()), "web/lib/moderation.ts missing current owner");
+const multisig = readText("scripts/v16/MULTISIG.md");
+assert.match(multisig, /export CURRENT_OWNER=.*\.owner/, "scripts/v16/MULTISIG.md must read CURRENT_OWNER from .owner");
+assert.doesNotMatch(multisig, /export CURRENT_OWNER=.*\.deployer/, "scripts/v16/MULTISIG.md still reads CURRENT_OWNER from .deployer");
+assert.doesNotMatch(multisig, /moving ownership from the deployer wallet/, "scripts/v16/MULTISIG.md still says ownership moves from the deployer");
+
 console.log(
-  `Manifest parity check passed: 6 core contracts + treasury + deploy block ${deployBlock} + ${quotesJson.quotes.length} quote pairs + ${liveTests.launches.length} live test launches verified across deployments/, sdk/, web/, and indexer/.`,
+  `Manifest parity check passed: 6 core contracts + treasury + owner + deploy block ${deployBlock} + ${quotesJson.quotes.length} quote pairs + ${liveTests.launches.length} live test launches verified across deployments/, sdk/, web/, and indexer/.`,
 );

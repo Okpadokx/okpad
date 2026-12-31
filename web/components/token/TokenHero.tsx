@@ -1,3 +1,4 @@
+import { QuoteLogo } from "@/components/QuoteLogo";
 import { AddressLink } from "@/components/AddressLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import { OutsideLink } from "@/components/OutsideLink";
@@ -93,7 +94,10 @@ export function TokenHero({
             <span>
               Launched <TokenAge createdAt={token.createdAt} />
             </span>
-            <span>{token.quoteSymbol} pair</span>
+            <span className="inline-flex items-center gap-1.5">
+              <QuoteLogo symbol={token.quoteSymbol} size={14} />
+              {token.quoteSymbol} pair
+            </span>
           </p>
         </div>
         <div className="col-span-2 min-w-0 sm:col-span-1">{actions}</div>

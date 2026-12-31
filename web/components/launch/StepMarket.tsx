@@ -61,7 +61,7 @@ export function StepMarket({
         ) : null}
       </div>
 
-      <ChoiceGroup legend="Starting market cap" hint="The value of all 1 billion tokens at the opening price. A higher start means each buyer gets fewer tokens.">
+      <ChoiceGroup legend="Starting market cap">
         <div className="grid grid-cols-3 gap-2">
           {quote.presets.map((item) => {
             const label = startingMcLabel(quote, item.amount, usd);
@@ -83,25 +83,7 @@ export function StepMarket({
         optional
         error={errors.devBuy}
         aside={account && quote.kind === "okb" ? "You have " + formatOkb(okbBalance) + " OKB" : null}
-        hint={
-          short ? (
-            "That plus the launch fee is more OKB than this wallet holds."
-          ) : share > 0 ? (
-            <>
-              Gets you {formatShare(share)} of the supply. It happens inside the launch, before anyone else can buy.
-            </>
-          ) : quote.kind === "coin" ? (
-            <>
-              Paid in {quote.symbol} from your wallet. Don&apos;t have any?{" "}
-              <Link className="text-cobalt hover:underline" href={`/token/${quote.address}`} target="_blank">
-                Get {quote.symbol} first
-              </Link>
-              . Leave it blank to skip.
-            </>
-          ) : (
-            "Buy some of your own token inside the launch, before anyone else can. Leave it blank to skip."
-          )
-        }
+        hint={short ? "That plus the launch fee is more OKB than this wallet holds." : null}
       >
         {(props) => (
           <div>

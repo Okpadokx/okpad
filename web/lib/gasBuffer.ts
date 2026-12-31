@@ -4,6 +4,7 @@ import type { Abi, Account, Address, PublicClient } from "viem";
 export const FEE_GAS_BUFFER_BPS = 3000n;
 
 export function withGasBuffer(estimate: bigint, bufferBps: bigint = FEE_GAS_BUFFER_BPS): bigint {
+  if (estimate < 0n || bufferBps < 0n) throw new RangeError("Gas estimates and buffers must be non-negative.");
   return (estimate * (10_000n + bufferBps) + 9_999n) / 10_000n;
 }
 

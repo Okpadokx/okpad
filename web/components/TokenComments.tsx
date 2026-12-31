@@ -2,7 +2,7 @@
 
 import { plainActionError } from "@/lib/formErrors";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Address } from "viem";
 import { useWalletSession } from "@/components/WalletSession";
@@ -38,27 +38,38 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const loadComments = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/comments?token=${encodeURIComponent(tokenAddress)}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error("Comments unavailable");
-      const data = (await res.json()) as { comments?: TokenComment[]; permanent?: boolean };
-      setComments(Array.isArray(data.comments) ? data.comments : []);
-      setPermanent(data.permanent !== false);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [tokenAddress]);
-
   useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timer = setTimeout(() => controller.abort(), 8_000);
     setLoading(true);
-    void loadComments();
-  }, [loadComments]);
+    setComments([]);
+    setFailed(false);
+    setPermanent(true);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/comments?token=${encodeURIComponent(tokenAddress)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error("Comments unavailable");
+        const data = (await res.json()) as { comments?: TokenComment[]; permanent?: boolean };
+        if (!active) return;
+        setComments(Array.isArray(data.comments) ? data.comments : []);
+        setPermanent(data.permanent !== false);
+      } catch {
+        if (active) setFailed(true);
+      } finally {
+        clearTimeout(timer);
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [tokenAddress]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

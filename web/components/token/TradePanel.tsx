@@ -1,5 +1,6 @@
 "use client";
 
+import { QuoteLogo } from "@/components/QuoteLogo";
 import type { RefObject } from "react";
 import { TradeFeedbackBanner } from "@/components/TradeFeedbackBanner";
 import { useTrade } from "@/components/token/useTrade";
@@ -8,6 +9,7 @@ import { pairCoinOf } from "@/lib/quotes";
 import type { TokenRow } from "@/lib/rpc";
 import { HIGH_PRICE_IMPACT_BPS, MAX_SLIPPAGE_PCT, MIN_SLIPPAGE_PCT, taxedHopBlockedMessage } from "@/lib/trade";
 import { floorUnits, type TradeSide, type TradeStage } from "@/lib/tradeChecks";
+import { walletNetworkState } from "@/lib/walletNetwork";
 
 const OKB_AMOUNTS = ["0.1", "0.5", "1", "5"];
 const PARTS = [25, 50, 75, 100];
@@ -42,7 +44,7 @@ export function TradePanel({
   const { session, stage, hopDisabledForTax, payWithOkb, slippage, slippageBps, unit } = trade;
   const buying = side === "buy";
   const connected = Boolean(session.account);
-  const wrongNetwork = connected && session.walletChainId !== null && session.walletChainId !== CHAINS[chainKey].id;
+  const network = walletNetworkState(connected, session.walletChainId, CHAINS[chainKey].id);
   const impact = trade.priceImpactBps;
   const slippageInvalid = slippageBps === null;
   const name = (buying ? "Buy " : "Sell ") + token.symbol;
@@ -50,11 +52,13 @@ export function TradePanel({
     ? busyLabel(stage)
     : session.loginPending
       ? "Opening sign-in…"
-      : !connected
+      : network === "disconnected"
         ? "Connect wallet to " + side
-        : wrongNetwork
-          ? "Switch network and " + side
-          : name;
+        : network === "unknown"
+          ? "Check wallet network"
+          : network === "wrong"
+            ? "Switch network and " + side
+            : name;
 
   function pickSide(next: TradeSide) {
     if (stage) return;
@@ -147,7 +151,10 @@ export function TradePanel({
           readOnly={Boolean(stage)}
           onChange={(event) => trade.setAmount(event.target.value)}
         />
-        <span className="max-w-[40%] shrink-0 truncate pr-3 text-sm text-mute">{unit}</span>
+        <span className="flex max-w-[40%] shrink-0 items-center gap-1.5 truncate pr-3 text-sm text-mute">
+          <QuoteLogo symbol={unit} size={16} />
+          {unit}
+        </span>
       </div>
       <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Quick amounts">
         {buying && trade.native
@@ -185,12 +192,6 @@ export function TradePanel({
         <div className="flex items-baseline justify-between gap-3">
           <dt className="text-mute">Price impact</dt>
           <dd className="tabular text-ink">{impact !== null ? (impact / 100).toFixed(2) + "%" : "-"}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3">
-          <dt className="text-mute">Fees included</dt>
-          <dd className="tabular text-ink">
-            {payWithOkb && pairCoinOf(token) ? "1% in each of 2 pools" : "1% pool fee"}{token.extraTaxBps > 0 ? ` and ${token.extraTaxBps / 100}% token tax` : ""}
-          </dd>
         </div>
       </dl>
       {trade.quoteError ? (

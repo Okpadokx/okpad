@@ -24,8 +24,8 @@ async function signed(account: typeof stranger, action: "hide" | "unhide" | "lis
   return { action, tokenAddress: action === "list" ? undefined : TOKEN, timestamp, nonce, signature };
 }
 
-test("owner address constant is the deployer wallet", () => {
-  assert.equal(MODERATION_OWNER.toLowerCase(), "0xf9ca8656f11e9f867363fd42a737c6837244ba1a");
+test("owner address constant is the current owner wallet", () => {
+  assert.equal(MODERATION_OWNER.toLowerCase(), "0x448311052223c8b090e9f5d0d5e33881f3ae97af");
 });
 
 test("a signature from any wallet other than the owner is rejected", async () => {

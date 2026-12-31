@@ -9,7 +9,7 @@
  * This only affects the Top Traders list. Aggregate volume, fees and revenue are computed
  * elsewhere and keep counting every trade.
  */
-import { isHiddenExploreToken } from "./config.ts";
+import { isHiddenExploreToken, isTestLaunchToken } from "./config.ts";
 import { isImpersonationToken, type ImpersonationCandidate } from "./impersonation.ts";
 import { ALL_SUITES } from "./suites.ts";
 
@@ -60,7 +60,7 @@ export function rankTopTraders(
 ): TopTraderRow[] {
   const excluded = new Set<string>();
   for (const token of tokens) {
-    if (isImpersonationToken(token) || isHiddenExploreToken(token.address)) excluded.add(token.address.toLowerCase());
+    if (isImpersonationToken(token) || isHiddenExploreToken(token.address) || isTestLaunchToken(token)) excluded.add(token.address.toLowerCase());
   }
   const totals = new Map<string, bigint>();
   for (const swap of swaps) {

@@ -14,6 +14,9 @@ export const PRIVY_APP_ID = (process.env.NEXT_PUBLIC_PRIVY_APP_ID === "disabled"
 /** The /build page, the links to it and its launch form links. Off unless a build turns it on. */
 export const BUILD_PAGE_ENABLED = process.env.NEXT_PUBLIC_BUILD_PAGE !== "off";
 
+/** Mine a 0C0C token address on the launch review step. Off unless a build turns it on. */
+export const OK_ADDRESS_ENABLED = process.env.NEXT_PUBLIC_OK_ADDRESS === "on";
+
 export const POOL_FEE = 10_000;
 export const CREATOR_BPS = 7000;
 export const TREASURY_BPS = 1000;
@@ -150,6 +153,23 @@ export function isHiddenExploreToken(address: string | null | undefined): boolea
 type ListableToken = ImpersonationCandidate;
 
 /**
+ * Test launches kept off every public list, the same way impersonation tokens are:
+ * hidden from Explore, search, trade pickers, tapes, profiles and the map, while their
+ * volume, fees and launch count stay in the aggregate stats.
+ *
+ * A token is a test launch when its name is "OKPad Test" or starts with "Smoke "
+ * (the live smoke script names tokens "Smoke <stamp>"), or its ticker is OKTEST.
+ */
+export function isTestLaunchToken(token: { address?: string | null; name?: string | null; symbol?: string | null } | string | null | undefined): boolean {
+  if (!token || typeof token === "string") return false;
+  const name = (token.name ?? "").trim().toLowerCase();
+  const symbol = (token.symbol ?? "").trim().toUpperCase();
+  if (name === "okpad test" || name.startsWith("smoke ")) return true;
+  if (symbol === "OKTEST") return true;
+  return false;
+}
+
+/**
  * True when a token is kept out of public lists: an internal verification token
  * (HIDDEN_EXPLORE_TOKENS) or a token that impersonates OKPad (see lib/impersonation.ts).
  * Pass the token row when available so the impersonation rule can read its name, ticker and links;
@@ -158,7 +178,7 @@ type ListableToken = ImpersonationCandidate;
 export function isHiddenFromPublicLists(token: ListableToken | string | null | undefined): boolean {
   if (!token) return false;
   if (typeof token === "string") return isHiddenExploreToken(token) || isImpersonationToken({ address: token });
-  return isHiddenExploreToken(token.address) || isImpersonationToken(token);
+  return isHiddenExploreToken(token.address) || isImpersonationToken(token) || isTestLaunchToken(token);
 }
 
 /**
@@ -184,7 +204,7 @@ export function visibleExploreTape<T extends { token: string }>(
   tokens: readonly ListableToken[] = [],
 ): T[] {
   const impersonating = new Set(
-    tokens.filter((token) => isImpersonationToken(token)).map((token) => token.address.toLowerCase()),
+    tokens.filter((token) => isImpersonationToken(token) || isTestLaunchToken(token)).map((token) => token.address.toLowerCase()),
   );
   return tape.filter(
     (item) => !isHiddenFromPublicLists(item.token) && !impersonating.has(item.token.toLowerCase()),

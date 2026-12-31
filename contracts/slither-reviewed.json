@@ -72,6 +72,18 @@
       "file": "src/addons/BurnMap.sol",
       "function": "_buyAndBurn",
       "reason": "Internal, and its only caller is nonReentrant. The differences measure what the pool received and what the burn address gained. Only WOKB and coins launched by the listed factories reach it, and neither calls a trader on transfer."
+    },
+    {
+      "check": "arbitrary-send-eth",
+      "file": "src/addons/CoinBurner.sol",
+      "function": "_collect",
+      "reason": "The value call is IWOKB(wokb).deposit(), which wraps this contract's own OKB at the immutable wokb address read from the launch factory in the constructor. No caller chooses the recipient."
+    },
+    {
+      "check": "weak-prng",
+      "file": "src/addons/CoinBurner.sol",
+      "function": "_average",
+      "reason": "The remainder rounds an average tick toward negative infinity, as in the Uniswap oracle library. Nothing random is derived from it."
     }
   ]
 }

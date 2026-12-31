@@ -53,8 +53,8 @@ export function feeGrowthInside(
 
 /** Convert a token amount to quote at sqrtPriceX96. */
 export function tokenToQuote(amount: bigint, sqrtPriceX96: bigint, tokenIsToken0: boolean): bigint {
+  if (amount <= 0n || sqrtPriceX96 <= 0n) return 0n;
   const p = sqrtPriceX96 * sqrtPriceX96; // price of token0 in token1, Q192
-  if (amount === 0n) return 0n;
   return tokenIsToken0 ? (amount * p) >> 192n : (amount << 192n) / p;
 }
 

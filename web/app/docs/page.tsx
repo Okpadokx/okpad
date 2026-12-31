@@ -260,11 +260,11 @@ export default function DocsPage() {
               </P>
               <P>
                 For example, $10,000 of trading makes $100 in pool fees. $70 of that is for the creator, $20 is set aside for buybacks and $10 goes to
-                OKPad.
+                the OKPad treasury.
               </P>
               <Sub title="Getting paid">
                 <p>
-                  Fees build up in the pool until someone collects them. On the Earn tab, press Collect pool fees, then Claim creator fees. Each one
+                  Fees build up in the pool until someone collects them. On the Claim tab, press Collect pool fees, then Claim creator fees. Each one
                   is a transaction. OKB pairs pay in OKB. Other pairs pay in the coin the token is paired with.
                 </p>
                 <p>
@@ -276,7 +276,7 @@ export default function DocsPage() {
 
             <SectionCard id="token-tax" title="The optional tax">
               <P>
-                A creator can add a tax of 1% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is split the
+                A creator can add a tax of 0% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is split the
                 same way ({pct(CREATOR_BPS)} to the creator side), and can&apos;t be raised, lowered or removed later.
               </P>
               <P>
@@ -411,7 +411,11 @@ export default function DocsPage() {
                       ? "Meant for buying back and burning an official OKPad token. There isn't one yet, so this share waits in the FeeRouter contract and no buyback can run."
                       : "Buys OKPad's official token and sends it to an address nobody controls. Anyone can trigger a buyback.",
                   },
-                  { term: pct(TREASURY_BPS) + " OKPad", children: "To OKPad's treasury wallet, along with the launch fee." },
+                  {
+                    term: pct(TREASURY_BPS) + " OKPad treasury",
+                    children:
+                      "To the OKPad treasury wallet, along with the launch fee. The treasury supports builders who launch on OKPad, including grants and boosts for promising projects, covers running costs such as servers, RPC, audits and keeper gas, and is used to grow the launchpad.",
+                  },
                 ]}
               />
               {mainTokenUnset(MAIN_TOKEN_ADDRESS) ? (

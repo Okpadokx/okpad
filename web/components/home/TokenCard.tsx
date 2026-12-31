@@ -3,7 +3,7 @@ import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
-import { aboutUsd, formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
+import { aboutUsd, formatQuote, formatRelativeTime, formatUsdCompact, timestampIso } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
@@ -15,11 +15,11 @@ export function marketCapText(token: TokenRow): string {
 }
 
 export function TokenAge({ createdAt }: { createdAt: bigint }) {
-  const seconds = Number(createdAt);
-  if (!(seconds > 0)) return null;
+  const dateTime = timestampIso(createdAt);
+  if (!dateTime) return null;
   return (
-    <time dateTime={new Date(seconds * 1000).toISOString()} suppressHydrationWarning>
-      {formatRelativeTime(seconds)}
+    <time dateTime={dateTime} suppressHydrationWarning>
+      {formatRelativeTime(Number(createdAt))}
     </time>
   );
 }
@@ -59,10 +59,7 @@ export function TokenCard({
             <PriceChange value={token.priceChange24hPct} className="text-xs font-semibold" />
           </span>
           {spark ? <Sparkline values={spark} className="mt-2 h-5 w-full sm:h-6" /> : null}
-          <span className="mt-auto flex flex-wrap justify-between gap-x-2 border-t border-white/[0.06] pt-2 text-[11px] text-mute">
-            <span>
-              {token.quoteSymbol} pair{token.extraTaxBps > 0 ? ` · ${token.extraTaxBps / 100}% tax` : ""}
-            </span>
+          <span className="mt-auto flex justify-end border-t border-white/[0.06] pt-2 text-[11px] text-mute">
             <TokenAge createdAt={token.createdAt} />
           </span>
         </span>

@@ -3,7 +3,7 @@
 | Script | What it does | Sends transactions |
 | --- | --- | --- |
 | `check-verifier.mjs` | Asks the ML-DSA-65 precompile about real signatures and compares the answers | Never |
-| `deploy-burn-map.mjs` | Simulates the deployment of BurnMap and BurnMapCommand | Only with `--broadcast`, and on a public RPC also `--allow-live` |
+| `deploy-burn-map.mjs` | Simulates the deployment of BurnMap and BurnMapCommand, or of CoinBurnerFactory with `--contracts coin-burner` | Only with `--broadcast`, and on a public RPC also `--allow-live` |
 | `live-check.mjs` | Checks a deployment from two RPCs and writes a JSON report. Anyone can run it | Only a small tile purchase, and only with `--take-tile`, `--coin`, `--max-spend-okb` and `--allow-live` |
 | `make-order-fixtures.mjs` | Writes the signed test orders for the contract tests | Never |
 

@@ -41,7 +41,7 @@ cd ../cli && npm ci && npm run typecheck && npm test
 cd ../mcp && npm ci && npm run typecheck && npm test
 cd ../indexer && npm ci && npm run typecheck && npm test
 cd ../keeper && npm ci && npm run typecheck && npm test
-cd ../web && npm ci && node --test test/*.test.mjs lib/__tests__/*.test.ts && npm run build
+cd ../web && npm ci && npm run typecheck && node --test test/*.test.mjs lib/__tests__/*.test.ts && npm run build
 ```
 
 ## Mainnet V1.6 Deployment Gas (Recorded On-Chain)

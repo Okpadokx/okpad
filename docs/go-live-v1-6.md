@@ -125,7 +125,7 @@ while read -r Q DEC P0 P1 P2 <&3; do
 done 3< /tmp/okpad-quotes.tsv
 ```
 
-Before the switch (or after the revert), the V1.5 factory is `.contracts.DirectLaunchFactory` in `deployments/xlayer-196.json`. Always print `$FACTORY` and compare it with the explorer before signing.
+After the V1.6 switch, the V1.5 factory is `.previousV1_5.contracts.DirectLaunchFactory` in `deployments/xlayer-196.json`. Always print `$FACTORY` and compare it with the explorer before signing.
 
 Check the result. Every line must show the value you set:
 

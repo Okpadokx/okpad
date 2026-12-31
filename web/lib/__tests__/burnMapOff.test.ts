@@ -1,4 +1,4 @@
-/** Without an address in lib/burnMapConfig.ts the Burn Map and its war chests do not exist, and the guard sends nothing to them. */
+/** A production build knows only the live Burn Map contracts, and the guard sends nothing to any other address. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
@@ -16,14 +16,13 @@ const { CURRENT_SUITE } = await import("../suites.ts");
 const { CHAINS } = await import("../chains.ts");
 import type { GuardIntent, TxRequest } from "../txGuard.ts";
 
-test("a production build ignores the development switches", () => {
-  if (config.BURN_MAP_ADDRESS) return;
-  assert.deepEqual([config.BURN_MAP_ADDRESS, config.BURN_MAP_COMMAND_ADDRESS, config.BURN_MAP_EXAMPLE, config.BURN_MAP_ENABLED, config.WAR_CHESTS_ENABLED], [null, null, false, false, false]);
-  assert.ok(!pinnedContracts().some((row) => row.name.startsWith("BurnMap")));
+test("a production build uses the recorded contracts and ignores the development switches", () => {
+  const { contracts } = JSON.parse(readFileSync(new URL("../../../deployments/xlayer-196-burn-map.json", import.meta.url), "utf8"));
+  assert.deepEqual([config.BURN_MAP_ADDRESS, config.BURN_MAP_COMMAND_ADDRESS, config.BURN_MAP_EXAMPLE, config.BURN_MAP_ENABLED, config.WAR_CHESTS_ENABLED], [contracts.BurnMap, contracts.BurnMapCommand, false, true, true]);
+  assert.deepEqual(pinnedContracts().filter((row) => row.name.startsWith("BurnMap")).map((row) => row.address), [contracts.BurnMap, contracts.BurnMapCommand]);
 });
 
-test("without an address every Burn Map request is refused, whatever it is aimed at", () => {
-  if (config.BURN_MAP_ADDRESS) return;
+test("every Burn Map request to another address is refused", () => {
   const coin = LOCAL as Address;
   const me = "0x00000000000000000000000000000000000000c1" as Address;
   const key = `0x${"a1".repeat(1_952)}` as Hex;

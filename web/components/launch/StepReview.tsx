@@ -12,6 +12,7 @@ import { startingMcLabel } from "@/lib/prices";
 import { pairCoinWarning } from "@/lib/quotes";
 import { readTelemetry } from "@/lib/rpc";
 import { linkButton } from "./fields";
+import { OkAddressReview } from "./OkAddressReview";
 import type { LaunchFormState } from "./useLaunchForm";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -47,12 +48,20 @@ export function StepReview({
   account,
   usdPrices,
   hasCustomAddress,
+  customSalt = "",
+  userPicked = false,
+  okAddressMining = false,
+  okAddressFallback = false,
 }: {
   launch: LaunchFormState;
   chainKey: ChainKey;
   account: string | null;
   usdPrices: Record<string, number>;
   hasCustomAddress: boolean;
+  customSalt?: string;
+  userPicked?: boolean;
+  okAddressMining?: boolean;
+  okAddressFallback?: boolean;
 }) {
   const { form, goTo } = launch;
   const active = launch.step === "review";
@@ -122,6 +131,17 @@ export function StepReview({
           <Row label="Artwork">{form.image ? "Added" : "None. A badge with your ticker is shown."}</Row>
           <Row label="Description">{form.description.trim() || "None"}</Row>
         </dl>
+        <OkAddressReview
+          chainKey={chainKey}
+          account={account}
+          name={form.name}
+          symbol={form.symbol}
+          customSalt={customSalt}
+          userPicked={userPicked}
+          mining={okAddressMining}
+          fallback={okAddressFallback}
+          active={active}
+        />
       </Section>
 
       <Section title="Market" onEdit={edit("market")}>

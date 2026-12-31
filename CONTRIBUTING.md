@@ -23,7 +23,7 @@ feature/* (or fix/*, docs/*, chore/*) ──▶ develop ──▶ main (tagged r
 - Open pull requests targeting `develop`. Automated Dependabot pull requests also target `develop` (see [`.github/dependabot.yml`](./.github/dependabot.yml)).
 - Publish one release per real milestone (contract deployment or major app/SDK change). Each release note lists what changed, live contract addresses, breaking changes, and known issues.
 - Leave old releases and git history intact. Never backdate releases.
-- `main` is protected against force-pushes and deletions and requires the 4 `CI` status checks below to pass.
+- `main` is protected against force-pushes and deletions and requires the `CI` status checks below to pass, plus **Independent review** on pull requests to `main`.
 
 ## Required CI Checks
 
@@ -35,6 +35,12 @@ Every pull request runs the GitHub Actions workflows in [`.github/workflows/`](.
 2. `SDK (@okpad/sdk)` (includes `@okpad/mcp`)
 3. `Web (Next.js)`
 4. `Manifest & ABI Integrity`
+
+The `Web (Next.js)` job typechecks the app, runs the web unit tests, checks ABIs, and builds.
+
+**`Production gate`** ([`production-gate.yml`](./.github/workflows/production-gate.yml)), for pull requests to `main`:
+
+1. `Independent review` — GitHub Actions runs the verification checks and posts one evidence review as `github-actions[bot]`. The writing account cannot satisfy this check.
 
 **`Security`** ([`security.yml`](./.github/workflows/security.yml)):
 
@@ -76,7 +82,7 @@ Then run the checks for the areas you touch:
   ```
 - **Web App (`web/`):**
   ```bash
-  cd web && npm ci && node scripts/check-abi.mjs && npm run build
+  cd web && npm ci && npm run typecheck && node scripts/check-abi.mjs && npm run build
   ```
 - **Manifest & Address Parity:**
   ```bash
