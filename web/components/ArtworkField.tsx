@@ -62,7 +62,6 @@ export function ArtworkField({
 }) {
   const [mode, setMode] = useState<Mode>("checking");
   const [configured, setConfigured] = useState(true);
-  const [configError, setConfigError] = useState("");
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -79,7 +78,6 @@ export function ArtworkField({
         if (data?.picker) {
           setMode("picker");
           setConfigured(data.configured !== false);
-          setConfigError(data.error || "");
           return;
         }
         return fetch("/api/artwork", { cache: "no-store" })
@@ -117,7 +115,7 @@ export function ArtworkField({
       return;
     }
     if (!configured) {
-      setLocalError(configError || "TOKEN_IMAGE_READ_WRITE_TOKEN is not set.");
+      setLocalError("Image uploads aren't available right now. You can launch without an image.");
       return;
     }
     setBusyState(true);
