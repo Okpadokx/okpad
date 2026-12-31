@@ -106,7 +106,7 @@ export function onchainSwapToMarketTrade(token: TokenRow, swap: TradeTapeItem): 
   const tokenAmount = Number(swap.tokens) / 10 ** tokenDecimals;
   const quoteUsd = token.quoteUsd > 0 ? token.quoteUsd : 0;
   const volumeUsd = quoteUsd > 0 && Number.isFinite(quoteAmount) ? quoteAmount * quoteUsd : 0;
-  const priceQuote = Number(priceFromSwap(token, swap)) / 10 ** quoteDecimals;
+  const priceQuote = Number(priceFromSwap(token, swap)) / 1e18;
   const priceUsd =
     quoteUsd > 0 && Number.isFinite(priceQuote) && priceQuote > 0
       ? priceQuote * quoteUsd

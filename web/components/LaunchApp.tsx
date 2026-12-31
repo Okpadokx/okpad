@@ -76,6 +76,8 @@ import {
 } from "@/lib/trade";
 import { encodeMetadata, parseMetadata, sanitizeLaunchText, sanitizeText, sanitizeUrl } from "@/lib/metadata";
 import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { tapeFromJson, type ActivityTapeItem, type PublicActivity } from "@/lib/activityCodec";
+import type { TokenMarketPayload } from "@/lib/marketData";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, feeRouterAbi, launchpadAbi, lpLockerAbi } from "@/lib/abi";
 import {
@@ -87,9 +89,7 @@ import {
   readHolders,
   protocolStatsFrom,
   readLaunchpadState,
-  readSwapHistory,
   readTelemetry,
-  readTradeTape,
   type ProtocolStats,
   type BurnTapeItem,
   type FeeRouterState,
@@ -224,14 +224,16 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
 
       void Promise.all([
         readBurnTape(chainKey).catch(() => []),
-        readTradeTape(chainKey, state.tokens).catch(() => []),
-        readSwapHistory(chainKey, state.tokens).catch(() => []),
+        fetch(`/api/activity?chain=${chainKey}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .catch(() => null) as Promise<PublicActivity | null>,
         tel.gasPrice === null ? readTelemetry(chainKey).catch(() => tel) : Promise.resolve(tel),
-      ]).then(([burnLogs, trades, history, nextTel]) => {
+      ]).then(([burnLogs, activity, nextTel]) => {
         setBurns(burnLogs);
+        const trades = (activity?.tape ?? []).map((item: ActivityTapeItem) => tapeFromJson(item));
         setTape(trades);
-        setSwaps(history);
-        setStats(protocolStatsFrom(state.tokens, state.feeRouter, history));
+        setSwaps(trades);
+        setStats(protocolStatsFrom(state.tokens, state.feeRouter, trades));
         setTelemetry(nextTel);
       });
     } finally {
@@ -346,7 +348,7 @@ export default function LaunchApp({ initialSnapshot = null }: { initialSnapshot?
   const exploreStats = useMemo(
     () => ({
       ...stats,
-      tokensLaunched: aggregateExploreTokens(tokens).length,
+      tokensLaunched: visibleExploreTokens(tokens).length,
       // Volume counts impersonation tokens too, even though they are hidden from the list.
       volume24hUsdTotal: aggregateExploreTokens(tokens).reduce((sum, t) => sum + (Number(t.volume24hUsd) || 0), 0),
     }),
@@ -931,7 +933,7 @@ function ExploreView({
                         label="Price"
                         value={formatUsdPrice(token.priceUsd)}
                         pill={token.priceChange24hPct !== null ? <ChangePill value={token.priceChange24hPct} /> : undefined}
-                        hint={token.priceChange24hPct !== null ? undefined : `${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
+                        hint={token.priceChange24hPct !== null ? undefined : `${formatQuote(token.price, 18, 8)} ${token.quoteSymbol}`}
                       />
                       <Stat
                         variant="metric"
@@ -986,7 +988,7 @@ function ExploreView({
                       {item.kind === "buy" ? "Buy" : "Sell"}
                     </span>
                     <span className={`tabular text-sm font-semibold ${item.kind === "buy" ? "text-[#00E38A]" : "text-rose-400"}`}>
-                      {formatOkb(item.okb)} OKB
+                      {item.volumeUsd && item.volumeUsd > 0 ? formatUsdVolume(item.volumeUsd) : `${formatOkb(item.okb)} OKB`}
                     </span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
@@ -1168,7 +1170,14 @@ function LaunchView({
       return;
     }
 
-    // 1. Check the form itself first, before any wallet step.
+    // 1. Disconnected visitors are asked to connect before field errors.
+    if (!walletClient || !account || !provider) {
+      setNote({ tone: "error", message: "Connect a wallet to launch your token." });
+      session.openLogin();
+      return;
+    }
+
+    // 2. Check the form itself, before any chain step.
     const errors = validateLaunchForm(currentForm());
     const firstBad = firstLaunchErrorField(errors);
     if (firstBad) {
@@ -1183,14 +1192,9 @@ function LaunchView({
     }
     setFieldErrors({});
 
-    // 2. Wallet and network checks, reported right under the button.
+    // 3. Network checks, reported right under the button.
     if (!deployed) {
       setNote({ tone: "error", message: "Launching is paused until the network is ready. Try again in a moment." });
-      return;
-    }
-    if (!walletClient || !account || !provider) {
-      setNote({ tone: "error", message: "Connect a wallet to launch your token." });
-      session.openLogin();
       return;
     }
 
@@ -1680,6 +1684,7 @@ function TradeView({
   const [poolSpot, setPoolSpot] = useState<{ sqrtPriceX96: bigint; tokenIsToken0: boolean } | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0n);
   const [holders, setHolders] = useState<{ address: Address; balance: bigint }[]>([]);
+  const [market, setMarket] = useState<TokenMarketPayload | null>(null);
   const [payWithOkb, setPayWithOkb] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<TradeFeedback | null>(null);
@@ -1750,18 +1755,32 @@ function TradeView({
   useEffect(() => {
     if (!token) {
       setHolders([]);
+      setMarket(null);
       setTokenBalance(0n);
       return;
     }
-    readHolders(chainKey, token.address).then(setHolders).catch(() => setHolders([]));
+    setMarket(null);
+    readHolders(chainKey, token.address, [token.pool, token.creator, token.feeRecipient]).then(setHolders).catch(() => setHolders([]));
+    let cancelled = false;
+    fetch(`/api/token/${token.address}/market?chain=${chainKey}&timeframe=5m`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: TokenMarketPayload | null) => {
+        if (!cancelled && payload) setMarket(payload);
+      })
+      .catch(() => {
+        if (!cancelled) setMarket(null);
+      });
     if (!account) {
       setTokenBalance(0n);
-      return;
+    } else {
+      getPublicClient(chainKey)
+        .readContract({ address: token.address, abi: erc20Abi, functionName: "balanceOf", args: [account] })
+        .then((bal) => setTokenBalance(bal as bigint))
+        .catch(() => setTokenBalance(0n));
     }
-    getPublicClient(chainKey)
-      .readContract({ address: token.address, abi: erc20Abi, functionName: "balanceOf", args: [account] })
-      .then((bal) => setTokenBalance(bal as bigint))
-      .catch(() => setTokenBalance(0n));
+    return () => {
+      cancelled = true;
+    };
   }, [chainKey, token, account]);
 
   useEffect(() => {
@@ -1994,7 +2013,7 @@ function TradeView({
               <Stat
                 label="Price"
                 value={formatUsdPrice(token.priceUsd)}
-                hint={`${formatQuote(token.price, token.quoteDecimals, 8)} ${token.quoteSymbol}`}
+                hint={`${formatQuote(token.price, 18, 8)} ${token.quoteSymbol}`}
               />
             </div>
           </>
@@ -2188,7 +2207,16 @@ function TradeView({
       </section>
       <aside className="rounded border border-line bg-card p-3">
         <h2 className="mb-2 text-sm font-semibold">Holders</h2>
-        {holders.length === 0 ? (
+        {(market?.holders.length ?? 0) > 0 ? (
+          <ul className="space-y-1 text-sm">
+            {market!.holders.slice(0, 10).map((h) => (
+              <li key={h.address} className="flex justify-between gap-2">
+                <AddressLink address={h.address} />
+                <span className="tabular">{h.pct.toFixed(2)}%</span>
+              </li>
+            ))}
+          </ul>
+        ) : holders.length === 0 ? (
           <p className="text-sm text-mute">No holders yet.</p>
         ) : (
           <ul className="space-y-1 text-sm">
@@ -2201,13 +2229,25 @@ function TradeView({
           </ul>
         )}
         <h2 className="mb-2 mt-4 text-sm font-semibold">Recent trades</h2>
-        {tape.length === 0 ? (
-          <p className="text-sm text-mute">No trades yet.</p>
-        ) : (
-          tape.slice(0, 8).map((item) => (
+        {(market?.trades.length ?? 0) > 0 ? (
+          market!.trades.slice(0, 8).map((item) => (
             <div key={`${item.txHash}-${item.kind}`} className="text-sm">
               <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
-                {item.kind} {formatOkb(item.okb)} OKB
+                {item.kind} {formatUsdVolume(item.volumeUsd)}
+              </div>
+              <AddressLink address={item.trader} />
+            </div>
+          ))
+        ) : tape.filter((item) => !token || item.token.toLowerCase() === token.address.toLowerCase()).length === 0 ? (
+          <p className="text-sm text-mute">No trades yet.</p>
+        ) : (
+          tape
+            .filter((item) => !token || item.token.toLowerCase() === token.address.toLowerCase())
+            .slice(0, 8)
+            .map((item) => (
+            <div key={`${item.txHash}-${item.kind}`} className="text-sm">
+              <div className={`tabular ${item.kind === "buy" ? "text-emerald" : "text-sell"}`}>
+                {item.kind} {item.volumeUsd && item.volumeUsd > 0 ? formatUsdVolume(item.volumeUsd) : `${formatOkb(item.okb)} OKB`}
               </div>
               <AddressLink address={item.trader} />
             </div>
