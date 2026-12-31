@@ -177,31 +177,47 @@ async function recoverPendingTx(
 ): Promise<"confirmed" | "cleared" | "pending"> {
   const receipt = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
   if (receipt) return "confirmed";
+  if (!keeper) return "pending";
+
+  const savedNonce = BigInt(pending.nonce);
+  let latest: bigint;
+  let sent: bigint;
+  try {
+    [latest, sent] = await Promise.all([
+      rpc.getTransactionCount(keeper, "latest"),
+      rpc.getTransactionCount(keeper, "pending"),
+    ]);
+  } catch {
+    return "pending";
+  }
+  // A replacement already used this nonce. The old hash will never get a receipt.
+  if (latest > savedNonce) return "cleared";
 
   const raw = pending.raw && /^0x[0-9a-fA-F]+$/.test(pending.raw) && keccak256(pending.raw as Hex).toLowerCase() === pending.hash.toLowerCase()
     ? (pending.raw as Hex)
     : null;
+  const seen = await rpc.getTransaction(pending.hash).catch(() => null);
+  // A replacement is already in the mempool. Wait for that nonce; do not rebroadcast the old bytes.
+  if (!seen && sent > latest) return "pending";
+
   if (raw) {
     await rpc.sendRawTransaction(raw).catch(() => undefined);
     const until = Date.now() + Math.min(txTimeoutMs, 60_000);
     while (Date.now() < until) {
       const mined = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
       if (mined) return "confirmed";
+      const nonceNow = await rpc.getTransactionCount(keeper, "latest").catch(() => null);
+      if (nonceNow !== null && nonceNow > savedNonce) return "cleared";
       await new Promise((r) => setTimeout(r, Math.min(2_000, txTimeoutMs)));
     }
     const late = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
-    return late ? "confirmed" : "pending";
+    if (late) return "confirmed";
+    const nonceLate = await rpc.getTransactionCount(keeper, "latest").catch(() => null);
+    if (nonceLate !== null && nonceLate > savedNonce) return "cleared";
+    return "pending";
   }
 
-  const seen = await rpc.getTransaction(pending.hash).catch(() => null);
   if (seen) return "pending";
-  if (!keeper) return "pending";
-  const savedNonce = BigInt(pending.nonce);
-  const [latest, sent] = await Promise.all([
-    rpc.getTransactionCount(keeper, "latest"),
-    rpc.getTransactionCount(keeper, "pending"),
-  ]).catch(() => [null, null] as const);
-  if (latest === null || sent === null) return "pending";
   // The nonce is still unused and the node has no record of the hash, so the signed bytes never left this process.
   if (latest <= savedNonce && sent <= savedNonce) return "cleared";
   return "pending";
@@ -304,7 +320,7 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   if (!config.dryRun && state.pendingTx?.hash) {
     const recovered = await recoverPendingTx(rpc, state.pendingTx, keeper, config.txTimeoutMs);
     if (recovered === "cleared") {
-      warnings.push(`saved transaction ${state.pendingTx.hash} was never broadcast and was not found; clearing it`);
+      warnings.push(`saved transaction ${state.pendingTx.hash} is no longer pending; clearing it`);
       state.pendingTx = null;
       checkpoint();
     } else if (recovered === "confirmed") {
@@ -316,17 +332,22 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     }
   }
   if (!config.dryRun && keeper) {
-    const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]).catch(() => [0n, 0n] as const);
-    // The run for the other deployment may have ended a moment ago, so a transaction gets a minute to land.
-    const until = Date.now() + Math.min(config.txTimeoutMs, 60_000);
-    let [mined, sent] = await counts();
-    while (sent > mined && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, Math.min(3_000, config.txTimeoutMs)));
-      [mined, sent] = await counts();
-    }
-    if (sent > mined) {
-      pendingTxHash = `nonce ${mined}`;
-      errors.push(`an earlier transaction (nonce ${mined}) is still not confirmed, so nothing can be sent. If this stays, replace it from the keeper wallet with a higher gas price`);
+    try {
+      const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]);
+      // The run for the other deployment may have ended a moment ago, so a transaction gets a minute to land.
+      const until = Date.now() + Math.min(config.txTimeoutMs, 60_000);
+      let [mined, sent] = await counts();
+      while (sent > mined && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, Math.min(3_000, config.txTimeoutMs)));
+        [mined, sent] = await counts();
+      }
+      if (sent > mined) {
+        pendingTxHash = pendingTxHash ?? `nonce ${mined}`;
+        errors.push(`an earlier transaction (nonce ${mined}) is still not confirmed, so nothing can be sent. If this stays, replace it from the keeper wallet with a higher gas price`);
+      }
+    } catch (error) {
+      pendingTxHash = pendingTxHash ?? "nonce unknown";
+      errors.push(`could not read keeper nonce: ${errMsg(error)}`);
     }
   }
   let anyFeeCollectionConfirmed = false;

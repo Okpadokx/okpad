@@ -30,6 +30,7 @@ class Chain {
   owed = 0n;
   launches = 0;
   delayMs = 0;
+  nonceFailsLeft = 0;
   waiting: string[] = [];
   receipts = new Set<string>();
   firstScanned = Infinity;
@@ -63,7 +64,12 @@ class Chain {
       case "eth_getBalance": return hex(10n ** 16n);
       case "eth_getCode": return "0x01";
       case "eth_estimateGas": return hex(100_000);
-      case "eth_getTransactionCount": return hex(this.mined + (params[1] === "pending" ? this.waiting.length : 0));
+      case "eth_getTransactionCount":
+        if (this.nonceFailsLeft > 0) {
+          this.nonceFailsLeft -= 1;
+          throw new Error("nonce rpc down");
+        }
+        return hex(this.mined + (params[1] === "pending" ? this.waiting.length : 0));
       case "eth_getBlockByNumber": return Number(params[0]) > this.nodeHead ? null : { hash: "0xhash" + params[0], timestamp: hex(3_000_000_000) };
       case "eth_getLogs": {
         const [from, to] = [Number(params[0].fromBlock), Number(params[0].toBlock)];
@@ -76,6 +82,8 @@ class Chain {
       case "eth_sendRawTransaction": {
         const hash = keccak256(params[0]);
         if (this.receipts.has(hash) || this.waiting.includes(hash)) return hash; // the bot sends the same bytes again while it waits
+        const nonce = parseTransaction(params[0]).nonce ?? 0;
+        if (nonce < this.mined) throw new Error("nonce too low");
         if (this.mining) {
           this.mined += 1;
           this.receipts.add(hash);
@@ -137,8 +145,8 @@ function setup(chain: Chain, env: Record<string, string> = {}) {
       const { method, params } = JSON.parse(String(init.body));
       try {
         return Response.json({ result: await chain.handle(method, params) });
-      } catch {
-        return Response.json({ error: { code: 3, message: "execution reverted" } });
+      } catch (e: any) {
+        return Response.json({ error: { code: 3, message: e instanceof Error ? e.message : "execution reverted" } });
       }
     },
   });
@@ -274,6 +282,81 @@ test("a saved hash that was never broadcast is rebroadcast as the same payment",
   assert.ok(sent.every((item) => item === raw || parseTransaction(item as Hex).nonce !== 5), "nonce 5 must not be signed again");
   assert.equal(loadState(k.statePath, 196, FACTORY).pendingTx ?? null, null);
   assert.equal(reportHasFailure(report), false);
+});
+
+test("a replacement is followed instead of waiting on the old saved hash", async () => {
+  const chain = new Chain();
+  chain.treasury = 10n ** 16n;
+  const k = setup(chain);
+  const account = privateKeyToAccount(KEY);
+  const raw = await account.signTransaction({
+    chainId: 196,
+    type: "legacy",
+    to: POOL,
+    data: "0x",
+    nonce: 5,
+    gas: 100_000n,
+    gasPrice: 20_000_000n,
+    value: 0n,
+  });
+  const hash = keccak256(raw);
+  writeFileSync(k.statePath, JSON.stringify({
+    version: 1,
+    chainId: 196,
+    factory: FACTORY,
+    holders: {},
+    pendingTx: { hash, nonce: "5", label: "claimTreasuryFees", raw },
+    lastRunAt: null,
+    runs: 1,
+  }));
+  chain.mined = 6; // the replacement already landed; the old hash has no receipt
+  const sent: string[] = [];
+  const handle = chain.handle.bind(chain);
+  chain.handle = async (method, params) => {
+    if (method === "eth_sendRawTransaction") sent.push(params[0]);
+    return handle(method, params);
+  };
+  const report = await k.run();
+  assert.ok(!sent.includes(raw), "must not rebroadcast the replaced bytes");
+  assert.ok(sent.every((item) => parseTransaction(item as Hex).nonce !== 5), "must not sign nonce 5 again");
+  assert.equal(loadState(k.statePath, 196, FACTORY).pendingTx ?? null, null);
+  assert.ok(!report.warnings.some((w) => /still pending/.test(w)), report.warnings.join(" | "));
+  assert.ok(chain.receipts.size >= 1, "later sends must resume after the replacement");
+});
+
+test("a failed nonce read sends nothing and keeps a saved pending hash", async () => {
+  const chain = new Chain();
+  chain.treasury = 10n ** 16n;
+  chain.mining = false;
+  const k = setup(chain);
+  await k.run();
+  const saved = loadState(k.statePath, 196, FACTORY).pendingTx;
+  assert.ok(saved?.hash);
+  const before = chain.receipts.size + chain.waiting.length;
+  chain.nonceFailsLeft = 8;
+  const second = await k.run();
+  assert.equal(chain.receipts.size + chain.waiting.length, before, "must not broadcast after a failed nonce read");
+  assert.equal(loadState(k.statePath, 196, FACTORY).pendingTx?.hash, saved!.hash);
+  assert.equal(reportHasFailure(second), true);
+  assert.match(second.errors.join() + second.warnings.join(), /nonce|pending/);
+});
+
+test("a failed nonce read does not treat the mempool as clear", async () => {
+  const chain = new Chain();
+  chain.treasury = 10n ** 16n;
+  chain.mining = false;
+  const k = setup(chain);
+  await k.run();
+  assert.equal(chain.waiting.length, 1);
+  const state = loadState(k.statePath, 196, FACTORY);
+  state.pendingTx = null;
+  writeFileSync(k.statePath, JSON.stringify(state));
+  const before = chain.waiting.length;
+  chain.nonceFailsLeft = 8;
+  const second = await k.run();
+  assert.equal(chain.waiting.length, before, "must not queue another tx when the nonce read failed");
+  assert.equal(reportHasFailure(second), true);
+  assert.match(second.errors.join(), /nonce/);
 });
 
 test("a hash with no raw bytes that was never broadcast does not stall later sends", async () => {
