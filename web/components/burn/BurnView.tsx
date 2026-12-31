@@ -4,7 +4,7 @@ import { AddressLink } from "@/components/AddressLink";
 import { ghostButton, pageTitle, sectionTitle } from "@/components/earn/styles";
 import { BURN_MAP_ENABLED } from "@/lib/burnMapConfig";
 import { explorerAddressUrl, CHAINS, type ChainKey } from "@/lib/chains";
-import { BUYBACK_BPS, CREATOR_BPS, FEE_ROUTER_ADDRESS, POOL_FEE, TREASURY_BPS } from "@/lib/config";
+import { BUYBACK_BPS, FEE_ROUTER_ADDRESS } from "@/lib/config";
 import { buybackStage } from "@/lib/earnings";
 import { formatOkb, formatTokens, formatUsdVolume, quoteUnits, shortAddr } from "@/lib/format";
 import type { BurnTapeItem, FeeRouterState } from "@/lib/rpc";
@@ -74,20 +74,6 @@ export function BurnView({
         {ready && stage === "unknown" ? <p className="mt-4 text-sm text-mute" role="status"><T k="burn_BurnView.theFeeContractCouldNot" /></p> : null}
       </section>
 
-      <section aria-labelledby="burn-split">
-        <h2 id="burn-split" className={sectionTitle}>Where a {POOL_FEE / 10_000}% trading fee goes</h2>
-        <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-sm" aria-hidden="true">
-          <span className="bg-white/25" style={{ width: CREATOR_BPS / 100 + "%" }} />
-          <span className="bg-emerald" style={{ width: BUYBACK_BPS / 100 + "%" }} />
-          <span className="flex-1 bg-white/10" />
-        </div>
-        <dl className="mt-3 grid grid-cols-[70fr_20fr_10fr] gap-0.5 text-[13px] max-sm:grid-cols-3">
-          <Share term="Token creator" bps={CREATOR_BPS} />
-          <Share term="Buyback" bps={BUYBACK_BPS} />
-          <Share term="OKPad" bps={TREASURY_BPS} />
-        </dl>
-      </section>
-
       {burns.length > 0 ? (
         <section aria-labelledby="burn-latest">
           <h2 id="burn-latest" className={sectionTitle}><T k="burn_BurnView.latestBurns" /></h2>
@@ -125,11 +111,3 @@ export function BurnView({
   );
 }
 
-function Share({ term, bps }: { term: string; bps: number }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-mute">{term}</dt>
-      <dd className="tabular font-semibold text-ink">{bps / 100}%</dd>
-    </div>
-  );
-}
