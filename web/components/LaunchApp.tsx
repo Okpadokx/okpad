@@ -33,6 +33,7 @@ import {
 import { tabFromSearch, tabHref, tabTitle } from "@/lib/appTab";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
+import { WrongNetworkNotice } from "@/components/WrongNetworkNotice";
 import { ActionFeedback } from "@/components/ActionFeedback";
 import { useSiteControl } from "@/components/useSiteControl";
 import { useWalletSession } from "@/components/WalletSession";
@@ -366,7 +367,7 @@ export default function LaunchApp({
   const active = tradeToken;
   const rawStatus = status || session.status;
   // "Connected 0x…" is redundant with the wallet button, so it never gets a banner.
-  const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) ? "" : rawStatus;
+  const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) || rawStatus === "This wallet is not on X Layer." ? "" : rawStatus;
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
@@ -422,6 +423,9 @@ export default function LaunchApp({
           </div>
         </div>
         <CommandJump trigger={false} />
+        {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
+          <WrongNetworkNotice onSwitch={() => void session.switchMainnet()} />
+        ) : null}
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs font-semibold text-[#C9CED6] sm:px-3 lg:hidden" aria-label="Quick links">
           <button
             type="button"
@@ -448,14 +452,6 @@ export default function LaunchApp({
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
           <p className="mb-2 text-xs text-mute">Awaiting deployment. Counters stay at 0.</p>
-        ) : null}
-        {session.account && session.walletChainId !== null && session.walletChainId !== 196 ? (
-          <p className="mb-3 flex flex-wrap items-center gap-2 rounded border border-line bg-card px-3 py-2 text-sm text-sell" role="status">
-            Switch back to X Layer 196.
-            <button className="rounded border border-line px-2 py-0.5 text-xs text-ink" onClick={() => session.switchMainnet()}>
-              Switch to 196
-            </button>
-          </p>
         ) : null}
         {bannerStatus ? (
           <p className="mb-3 rounded border border-line bg-card px-3 py-2 text-sm text-ink" role="status">

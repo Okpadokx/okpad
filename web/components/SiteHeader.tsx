@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { APP_NAME } from "@/lib/config";
 import { useWalletSession } from "@/components/WalletSession";
 import { WalletControls } from "@/components/WalletControls";
+import { WrongNetworkNotice } from "@/components/WrongNetworkNotice";
 import { CommandJump } from "@/components/CommandJump";
 import { ProfileButton } from "@/components/ProfileButton";
 import { BrandMark } from "@/components/BrandMark";
@@ -96,14 +97,7 @@ export function SiteHeader({
           </div>
         </div>
         <CommandJump trigger={false} />
-        {wrongNetwork ? (
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-3 pb-2 text-xs text-sell sm:px-4" role="status">
-            Switch back to X Layer 196.
-            <button className={`rounded border border-line px-2 py-0.5 text-xs text-ink ${focus}`} onClick={() => wallet.switchMainnet()}>
-              Switch to 196
-            </button>
-          </div>
-        ) : null}
+        {wrongNetwork ? <WrongNetworkNotice onSwitch={() => void wallet.switchMainnet()} /> : null}
         <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 px-2 pb-1.5 text-xs sm:px-3 lg:hidden" aria-label="Quick links">
           <Link href="/?tab=burn" className={`rounded px-2 py-1.5 font-semibold text-[#C9CED6] hover:text-ink md:hidden ${focus}`}>
             Burn

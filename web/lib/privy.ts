@@ -1,15 +1,19 @@
 import { defineChain } from "viem";
+import { addEthereumChainParams, CHAINS } from "./chains";
 import { PRIVY_APP_ID } from "./config";
 
 export { PRIVY_APP_ID };
 
+const mainnet = CHAINS.mainnet;
+const addMainnet = addEthereumChainParams("mainnet");
+
 export const xlayerMainnet = defineChain({
-  id: 196,
-  name: "X Layer",
-  nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
-  rpcUrls: { default: { http: ["https://rpc.xlayer.tech"] } },
+  id: mainnet.id,
+  name: addMainnet.chainName,
+  nativeCurrency: addMainnet.nativeCurrency,
+  rpcUrls: { default: { http: addMainnet.rpcUrls } },
   blockExplorers: {
-    default: { name: "OKX Explorer", url: "https://www.okx.com/web3/explorer/xlayer" },
+    default: { name: "OKLink", url: addMainnet.blockExplorerUrls[0]! },
   },
 });
 

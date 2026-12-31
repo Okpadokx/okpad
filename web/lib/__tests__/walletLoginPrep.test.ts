@@ -48,8 +48,20 @@ test("login prep connects a wallet on another network and adds X Layer before Pr
   await prepareInjectedLogin("mainnet");
   assert.deepEqual(
     provider.calls.map((call) => call.method),
-    ["eth_accounts", "eth_requestAccounts", "eth_chainId", "wallet_switchEthereumChain", "wallet_addEthereumChain", "eth_chainId", "eth_chainId"],
+    ["eth_accounts", "eth_requestAccounts", "eth_chainId", "wallet_switchEthereumChain", "wallet_addEthereumChain", "eth_chainId", "eth_chainId", "eth_chainId"],
   );
+  const added = provider.calls.find((call) => call.method === "wallet_addEthereumChain")?.params?.[0] as {
+    chainId?: string;
+    chainName?: string;
+    rpcUrls?: string[];
+    nativeCurrency?: { symbol?: string };
+    blockExplorerUrls?: string[];
+  };
+  assert.equal(added?.chainId, "0xc4");
+  assert.equal(added?.chainName, "X Layer");
+  assert.deepEqual(added?.rpcUrls, ["https://rpc.xlayer.tech"]);
+  assert.equal(added?.nativeCurrency?.symbol, "OKB");
+  assert.deepEqual(added?.blockExplorerUrls, ["https://www.oklink.com/xlayer"]);
 });
 
 test("login prep leaves a wallet that is already on X Layer alone", async () => {

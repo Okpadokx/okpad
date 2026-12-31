@@ -1,4 +1,4 @@
-import { CHAINS, type ChainKey } from "./chains";
+import { addEthereumChainParams, CHAINS, type ChainKey } from "./chains";
 import { isAddress } from "viem";
 import { REPLACED_CODE, REPLACED_MESSAGE } from "./formErrors";
 import { cleanDisplayText } from "./tokenText";
@@ -345,28 +345,40 @@ export function listenForEip6963(onChange: (rows: DetectedProvider[]) => void): 
   return () => window.removeEventListener("eip6963:announceProvider", onAnnounce);
 }
 
+function errorCode(err: unknown): number | undefined {
+  if (typeof err !== "object" || !err || !("code" in err)) return undefined;
+  const code = Number((err as { code?: unknown }).code);
+  return Number.isFinite(code) ? code : undefined;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err ?? "");
+}
+
+/** MetaMask uses 4902. Some wallets only say the chain is unknown. */
+export function isUnknownChainError(err: unknown): boolean {
+  const code = errorCode(err);
+  if (code === 4902) return true;
+  return /unrecognized chain|unknown chain|addethereumchain|4902/i.test(errorMessage(err));
+}
+
 export async function switchOrAddChain(provider: EthereumProvider, chainKey: ChainKey) {
   const chain = CHAINS[chainKey];
-  try {
-    await provider.request({
+  const switchToChain = () =>
+    provider.request({
       method: "wallet_switchEthereumChain",
       params: [{ chainId: chain.hexId }],
     });
+  try {
+    await switchToChain();
   } catch (err) {
-    const code = (err as { code?: number }).code;
-    if (code !== 4902) throw err;
+    if (!isUnknownChainError(err)) throw err;
     await provider.request({
       method: "wallet_addEthereumChain",
-      params: [
-        {
-          chainId: chain.hexId,
-          chainName: chain.name,
-          nativeCurrency: chain.nativeCurrency,
-          rpcUrls: [chain.rpcUrl, chain.fallbackRpcUrl].filter(Boolean),
-          blockExplorerUrls: [chain.explorer],
-        },
-      ],
+      params: [addEthereumChainParams(chainKey)],
     });
+    // Adding a chain does not always move the wallet onto it.
+    if ((await readChainId(provider)) !== chain.id) await switchToChain();
   }
   await assertSelectedChain(provider, chainKey);
 }
