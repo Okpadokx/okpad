@@ -86,6 +86,8 @@ export type DividendPoolSummary = {
   decimals: number;
   /** Amount actually paid to holders, or null if the read failed. */
   paid: bigint | null;
+  /** Wallet claimable amount, or null if the read failed. */
+  claimable: bigint | null;
 };
 
 export type DividendRead = {
@@ -138,7 +140,7 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
     const native = asset.toLowerCase() === ZERO_ADDRESS;
     const quote = native ? undefined : (quoteByAddress(asset) ?? quoteByAddress(token.quote));
     const meta = { symbol: native ? "OKB" : (quote?.symbol ?? token.quoteSymbol), decimals: native ? 18 : (quote?.decimals ?? token.quoteDecimals) };
-    summaries.push({ token, pool, ...meta, paid: typeof paid === "bigint" ? paid : null });
+    summaries.push({ token, pool, ...meta, paid: typeof paid === "bigint" ? paid : null, claimable: typeof amount === "bigint" ? amount : null });
     if (typeof paid !== "bigint" || typeof amount !== "bigint" || typeof balance !== "bigint") {
       failed = true;
       return;
