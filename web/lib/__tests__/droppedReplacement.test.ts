@@ -11,7 +11,7 @@ const NEXT = `0x${"b".repeat(64)}` as Hex;
 const DATA = "0x1234" as Hex;
 const zero = `0x${"0".repeat(64)}`;
 
-function droppedClient(next: { to: string; value: string; input: string }) {
+function droppedClient(next: { to: string; value: string; input: string }, latest = "0x65") {
   const mined = {
     hash: NEXT,
     from: ME,
@@ -34,12 +34,12 @@ function droppedClient(next: { to: string; value: string; input: string }) {
     pollingInterval: 5,
     transport: custom({
       request: async ({ method, params }: { method: string; params?: unknown[] }) => {
-        if (method === "eth_blockNumber") return "0x65";
+        if (method === "eth_blockNumber") return latest;
         if (method === "eth_chainId") return "0xc4";
         // The first hash is gone, the way a local fork answers after a replacement.
         if (method === "eth_getTransactionByHash") return null;
         if (method === "eth_getBlockByNumber") {
-          return { number: "0x65", hash: zero, timestamp: "0x1", transactions: params?.[1] ? [mined] : [NEXT] };
+          return { number: params?.[0], hash: zero, timestamp: "0x1", transactions: params?.[0] === "0x65" ? (params?.[1] ? [mined] : [NEXT]) : [] };
         }
         if (method === "eth_getTransactionReceipt") {
           if (params?.[0] !== NEXT) return null;
@@ -79,6 +79,28 @@ test("a sped-up trade still confirms when the node drops the first hash", async 
 test("a different replacement is not treated as the original trade when the first hash is gone", async () => {
   await assert.rejects(
     () => waitForSuccessfulReceipt(droppedClient({ to: ME, value: "0x0", input: "0x" }) as never, SENT, "Trade", hint),
+    /TX_REPLACED/,
+  );
+});
+
+test("a replacement mined before the first receipt poll is found", async () => {
+  const receipt = await waitForSuccessfulReceipt(
+    droppedClient({ to: ROUTER, value: "0x1", input: DATA }, "0x66") as never,
+    SENT,
+    "Trade",
+    { ...hint, fromBlock: 0x64n },
+  );
+  assert.equal(receipt.transactionHash, NEXT);
+});
+
+test("a cancellation mined before the first receipt poll is rejected", async () => {
+  await assert.rejects(
+    () => waitForSuccessfulReceipt(
+      droppedClient({ to: ME, value: "0x0", input: "0x" }, "0x66") as never,
+      SENT,
+      "Trade",
+      { ...hint, fromBlock: 0x64n },
+    ),
     /TX_REPLACED/,
   );
 });
