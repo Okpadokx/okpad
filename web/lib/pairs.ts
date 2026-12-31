@@ -62,3 +62,11 @@ export function pairGroups(query = "", usable: ReadonlySet<string> = NO_COINS): 
     items: QUOTE_ASSETS.filter((asset) => has(asset) && matches(asset) && (asset.kind !== "coin" || usable.has(asset.id))),
   })).filter((group) => group.items.length > 0);
 }
+
+/** Address searches only select entries already present in the visible pair list. */
+export function pairAddressSearchStatus(query: string, visible: readonly { address: string }[]): "invalid" | "listed" | "unavailable" | null {
+  const address = query.trim().toLowerCase();
+  if (!address.startsWith("0x")) return null;
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return "invalid";
+  return visible.some((asset) => asset.address.toLowerCase() === address) ? "listed" : "unavailable";
+}
