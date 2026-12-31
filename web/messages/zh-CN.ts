@@ -1840,7 +1840,7 @@ export const zhCN: Messages = {
     line22: "集成指南",
     line23: "了解网站 API。如果发现错误，请",
     line24: "私下报告",
-    line25: " OKPad|开发 | OKPad",
+    line25: "开发 | OKPad",
     line26: "总供应量为 10 亿，流动性永久锁定，发行需支付 {v0} OKB 和网络费。每笔交易收取 {v1}% 的池手续费。",
     line27: "有 {v0} 种代币可用作交易对，包括其他稳定币和代币化股票。",
     line28: "在 GitHub 上查看 {v0}",
