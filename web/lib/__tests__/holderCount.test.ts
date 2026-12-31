@@ -8,6 +8,7 @@ import { elements, render } from "./helpers/reactStub.ts";
 
 register("../../scripts/react-test-loader.mjs", { parentURL: import.meta.url, data: { mocks: {} } });
 const { readTokenHoldersFull } = await import("../marketData.ts");
+const { DEAD_ADDRESS, shownHolderCount } = await import("../marketDataParsers.ts");
 const { CURRENT_SUITE } = await import("../suites.ts");
 const { TokenFigures } = await import("../../components/token/TokenFigures.tsx" as string);
 
@@ -46,4 +47,30 @@ test("a missing part of the supply leaves the count open", async () => {
   const none = await holders(0x400, { pool: SUPPLY - 6n });
   assert.deepEqual([none.holderCount, none.holderCountComplete], [0, false]);
   assert.equal(shown(null, false).value, "Unknown");
+});
+
+test("a partial scan that found the pool shows 0+, and a missing read stays Unknown", async () => {
+  const none = await holders(0x500, { pool: SUPPLY - 6n });
+  assert.equal(none.holderCount, 0);
+  assert.equal(none.holderCountComplete, false);
+  assert.ok(none.holders.length > 0);
+  assert.equal(shownHolderCount(none), 0);
+  assert.equal(shown(shownHolderCount(none), none.holderCountComplete).value, "0+");
+  const poolAndBurn = await holders(0x600, { pool: SUPPLY - 12n, [DEAD_ADDRESS.toLowerCase()]: 6n });
+  assert.equal(poolAndBurn.holderCount, 0);
+  assert.ok(poolAndBurn.holders.some((row) => row.label === "Burn"));
+  assert.equal(shownHolderCount(poolAndBurn), 0);
+  assert.equal(shown(shownHolderCount(poolAndBurn), poolAndBurn.holderCountComplete).value, "0+");
+  const lockerOnly = await holders(0x700, { [CURRENT_SUITE.lpLocker.toLowerCase()]: SUPPLY - 6n });
+  assert.ok(lockerOnly.holders.some((row) => row.label === "LP Locker"));
+  assert.equal(lockerOnly.holderCount, 0);
+  assert.equal(shownHolderCount(lockerOnly), 0);
+  assert.equal(shown(shownHolderCount(lockerOnly), lockerOnly.holderCountComplete).value, "0+");
+  assert.equal(shownHolderCount({ holderCount: 0, holderCountComplete: true, holders: [] }), 0);
+  assert.equal(shown(0, true).value, "0");
+  assert.equal(shownHolderCount({ holderCount: 0, holderCountComplete: false, holders: [] }), null);
+  assert.equal(shownHolderCount(null), null);
+  assert.equal(shown(null, false).value, "Unknown");
+  const view = (await import("node:fs")).readFileSync(new URL("../../components/TokenView.tsx", import.meta.url), "utf8");
+  assert.match(view, /holderCount=\{shownHolderCount\(market\)\}/);
 });

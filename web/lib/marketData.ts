@@ -551,8 +551,8 @@ export async function readTokenHoldersFull(
         feeRecipient: token.feeRecipient,
         lpLocker: marketSuite(token).lpLocker,
       });
-      // Zero holders is only believed when every token is accounted for, never from a scan that found nothing.
-      return { ...summary, holderCountComplete: coversSupply(balances, token.totalSupply) || (complete && summary.holderCount > 0) };
+      // A finished scan, or balances that add up to the supply, can report zero holders. A partial scan stays open.
+      return { ...summary, holderCountComplete: coversSupply(balances, token.totalSupply) || complete };
     },
     { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false },
   );
