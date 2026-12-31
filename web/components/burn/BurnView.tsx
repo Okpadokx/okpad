@@ -1,4 +1,4 @@
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 import Link from "@/components/LocaleLink";
 import { AddressLink } from "@/components/AddressLink";
 import { ghostButton, pageTitle, sectionTitle } from "@/components/earn/styles";
@@ -42,31 +42,22 @@ export function BurnView({
         <h1 className={pageTitle}><T k="burn_BurnView.buybackAndBurn" /></h1>
         <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-mute" data-testid="burn-explainer">
           {stage === "running" ? (
-            <>
-              {share} of every trading fee on OKPad is used to automatically buy back and burn the official token,{" "}
-              <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" />. Burned tokens are destroyed, so there are fewer left.
-            </>
+            <T k="releaseUi.burnRunning" vars={{ share }} parts={{ token: <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" /> }} />
           ) : stage === "chosen" ? (
-            <>
-              The official token is <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" />. Once it is locked in the contract,
-              the {share} of trading fees saved here will automatically buy back and burn it.
-            </>
+            <T k="releaseUi.burnChosen" vars={{ share }} parts={{ token: <AddressLink address={feeRouter!.mainToken} className="tabular text-ink hover:underline" /> }} />
           ) : stage === "unknown" ? (
-            <>{share} of every trading fee is set aside to automatically buy back and burn the official OKPad token.</>
+            <T k="releaseUi.burnUnknown" vars={{ share }} />
           ) : (
-            <>
-              The official OKPad token is not out yet. Until it is, {share} of every trading fee is saved in the fee contract. Once it launches, that money will
-              automatically buy back and burn the token, so there are fewer left.
-            </>
+            <T k="releaseUi.burnWaiting" vars={{ share }} />
           )}
         </p>
         {figures.length > 0 ? (
           <dl className="mt-7 flex flex-wrap gap-x-12 gap-y-5" data-testid="burn-figures">
             {figures.map((f) => (
               <div key={f.term} className="min-w-0">
-                <dt className="text-[13px] text-mute">{f.term}</dt>
+                <dt className="text-[13px] text-mute"><Tx text={f.term} /></dt>
                 <dd className="tabular mt-0.5 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[36px]">{f.value}</dd>
-                {f.note ? <dd className="mt-0.5 text-[13px] text-mute">{f.note}</dd> : null}
+                {f.note ? <dd className="mt-0.5 text-[13px] text-mute"><Tx text={f.note} /></dd> : null}
               </div>
             ))}
           </dl>
@@ -81,7 +72,7 @@ export function BurnView({
             {burns.map((b) => (
               <li key={b.txHash} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
                 <span className="text-mute">
-                  <span className="tabular font-semibold text-ink">{formatTokens(b.tokensBurned, 0)}</span> tokens burned for{" "}
+                  <span className="tabular font-semibold text-ink">{formatTokens(b.tokensBurned, 0)}</span>{" "}<Tx text="tokens burned for" />{" "}
                   <span className="tabular text-ink">{formatOkb(b.okbSpent)} OKB</span>
                 </span>
                 <a className="tabular text-[13px] text-mute hover:text-ink hover:underline" href={`${CHAINS[chainKey].explorer}/tx/${b.txHash}`} target="_blank" rel="noopener noreferrer">
@@ -95,9 +86,9 @@ export function BurnView({
 
       {BURN_MAP_ENABLED ? (
         <p className="text-[15px] text-mute">
-          Every coin can be burned too.{" "}
+          <Tx text="Every coin can be burned too." />{" "}
           <Link href="/map" className="text-ink underline underline-offset-4">
-            See the Burn Map
+            <Tx text="See the Burn Map" />
           </Link>
         </p>
       ) : null}
