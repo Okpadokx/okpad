@@ -103,9 +103,17 @@ function attachGuards(page, bag) {
     if (msg.type() === "error") bag.consoleErrors.push(msg.text());
   });
   page.on("pageerror", (err) => bag.pageErrors.push(String(err)));
-  page.on("response", (res) => {
+  page.on("response", async (res) => {
     const status = res.status();
     if (status >= 400) bag.httpErrors.push(`${status} ${res.url()}`);
+    if (!/\/api\/rpc\?|127\.0\.0\.1:8546/.test(res.url())) return;
+    try {
+      const body = await res.json();
+      if (!body?.error) return;
+      const method = res.request().postDataJSON()?.method;
+      if (method !== "eth_call" && method !== "eth_estimateGas") return;
+      bag.rpcErrors.push({ method, code: body.error.code, message: String(body.error.message).slice(0, 300), selector: typeof body.error.data === "string" ? body.error.data.slice(0, 10) : undefined });
+    } catch { /* non-JSON response */ }
   });
 }
 
@@ -173,7 +181,7 @@ async function runViewport(browser, viewport, label) {
   const symbol = (label === "mobile" ? "M" : "D") + stamp;
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
-  const bag = { consoleErrors: [], pageErrors: [], httpErrors: [] };
+  const bag = { consoleErrors: [], pageErrors: [], httpErrors: [], rpcErrors: [] };
   attachGuards(page, bag);
   try {
     await installProvider(page, { chainId: "0xc4", account: account.address, rejectSwitch: false, rejectTx: false });
