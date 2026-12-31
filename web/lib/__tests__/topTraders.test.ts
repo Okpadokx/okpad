@@ -86,7 +86,7 @@ test("Top Traders reset does not change aggregate inputs: impersonation tokens s
   );
   const view = readFileSync(new URL("../../components/leaderboard/LeaderboardView.tsx", import.meta.url), "utf8");
   assert.match(view, /setTokens\(visibleExploreTokens\(state\.tokens\)\)/);
-  assert.match(view, /trade\.timestamp >= TOP_TRADERS_SINCE/);
+  assert.match(view, /since: TOP_TRADERS_SINCE/);
   assert.match(view, /TOP_TRADERS_EXCLUDED_WALLETS/);
 });
 

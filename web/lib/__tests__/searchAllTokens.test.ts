@@ -22,7 +22,7 @@ const { DEFAULT_FEED } = await import("../homeFeed.ts");
 
 const address = (n: number) => ("0x" + n.toString(16).padStart(40, "0")) as `0x${string}`;
 const row = (n: number, over: object = {}) => ({
-  address: address(n), pool: address(n + 100_000), name: "Coin " + n, symbol: "C" + n, metadataURI: "", creator: address(9), feeRecipient: address(9), factory: "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
+  address: address(n), pool: address(n + 100_000), name: "Coin " + n, symbol: "C" + n, metadataURI: "", creator: address(9), feeRecipient: address(9), factory: "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
   createdAt: String(n), positionId: "1", lpNftTokenId: "1", startingMcOkb: "0", startingMc: "100", totalSupply: "1", price: "1", marketCap: "100", volumeOkb: "0", liquidity: "0", poolQuoteBalance: "0",
   quote: "0xe538905cf8410324e03A5A23C1c177a474D59b2b", quoteSymbol: "OKB", quoteDecimals: 18, tokenDecimals: 18, extraTaxBps: 0, tokenIsToken0: true,
   quoteUsd: "50", priceUsd: "1", marketCapUsd: String(1000 + n), volume24hUsd: "0", priceChange24hPct: null, txns24h: { buys: 0, sells: 0 }, ...over,
