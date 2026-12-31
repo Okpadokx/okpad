@@ -276,7 +276,7 @@ export default function DocsPage() {
 
             <SectionCard id="token-tax" title="The optional tax">
               <P>
-                A creator can add a tax of 1% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is split the
+                A creator can add a tax of 0% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is split the
                 same way ({pct(CREATOR_BPS)} to the creator side), and can&apos;t be raised, lowered or removed later.
               </P>
               <P>
