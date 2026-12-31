@@ -6,6 +6,8 @@ import { readFreshFromNow } from "./rpcRest.ts";
 export type SentTransaction = {
   from: Address;
   nonce: number;
+  /** Block observed before the wallet was opened. */
+  fromBlock?: bigint;
   to: Address;
   data: Hex;
   value: bigint;
@@ -51,7 +53,8 @@ async function waitWhenHashDisappears(
   let known: { from: Address; nonce: number; to: Address | null; value: bigint; input: string } | null = sent
     ? { from: sent.from, nonce: sent.nonce, to: sent.to, value: sent.value, input: sent.data }
     : null;
-  const fromBlock = await client.getBlockNumber();
+  // A replacement may already be mined before the first hash disappears.
+  const fromBlock = sent?.fromBlock ?? await client.getBlockNumber();
   while (Date.now() - started < timeoutMs) {
     const direct = await receiptOrNull(client, hash);
     if (direct) return { receipt: direct, replaced: false };
