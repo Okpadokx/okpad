@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
-import test from "node:test";
+import test, { mock } from "node:test";
 import { BlobNotFoundError } from "@vercel/blob";
 import sharp from "sharp";
 
@@ -9,6 +10,9 @@ import { encodeMetadata } from "../metadata.ts";
 import { validateLaunchForm, type LaunchFormInput } from "../formErrors.ts";
 import { normalizeFetchableImageUrl } from "../imageHash.ts";
 import {
+  TOKEN_IMAGE_BURST_LIMIT,
+  TOKEN_IMAGE_BURST_NAME,
+  TOKEN_IMAGE_BURST_WINDOW_MS,
   TOKEN_IMAGE_MAX_BYTES,
   TOKEN_IMAGE_MISSING_TOKEN,
   isTokenImageBlobUrl,
@@ -16,6 +20,7 @@ import {
   tokenImageFileProblem,
   tokenImagePath,
 } from "../tokenImage.ts";
+import { SharedRateLimiter } from "../sharedRateLimit.ts";
 import {
   TokenImageError,
   hashTokenImage,
@@ -33,6 +38,14 @@ import {
 
 async function sample(format: "png" | "jpeg" | "webp" | "gif", size = 64, shade = 120): Promise<Buffer> {
   return sharp({ create: { width: size, height: size, channels: 3, background: { r: shade, g: 180, b: 120 } } }).toFormat(format).toBuffer();
+}
+
+async function animatedGif(frames: number, size: number): Promise<Buffer> {
+  const images: Buffer[] = [];
+  for (let i = 0; i < frames; i++) {
+    images.push(await sharp({ create: { width: size, height: size, channels: 3, background: { r: (i * 17) % 255, g: (i * 9) % 255, b: 80 } } }).png().toBuffer());
+  }
+  return sharp(images, { join: { animated: true } }).gif({ delay: Array(frames).fill(80), loop: 0 }).toBuffer();
 }
 
 const PNG = Uint8Array.from([
@@ -171,6 +184,24 @@ test("a picture over the pixel cap is rejected and a normal picture is re-encode
   const processed = await processTokenImage(await sample("jpeg", 80));
   assert.equal(processed.type, "image/webp");
   assert.equal((await sharp(processed.data).metadata()).format, "webp");
+});
+
+test("an animated GIF counts each frame once against the pixel cap", async () => {
+  const gif = await animatedGif(20, 512);
+  const meta = await sharp(gif, { animated: true }).metadata();
+  assert.equal(meta.pages, 20);
+  assert.equal(meta.pageHeight, 512);
+  assert.equal(meta.height, 20 * 512);
+  assert.ok((meta.width ?? 0) * (meta.height ?? 0) * (meta.pages ?? 1) > 40_000_000, "the old stacked-height multiply would reject this GIF");
+  assert.ok((meta.width ?? 0) * (meta.pageHeight ?? 0) * (meta.pages ?? 1) < 40_000_000);
+  const processed = await processTokenImage(gif);
+  assert.equal(processed.type, "image/gif");
+  assert.equal((await sharp(processed.data, { animated: true }).metadata()).pages, 20);
+
+  const huge = await animatedGif(8, 2500);
+  const hugeMeta = await sharp(huge, { animated: true }).metadata();
+  assert.ok((hugeMeta.width ?? 0) * (hugeMeta.pageHeight ?? hugeMeta.height ?? 0) * (hugeMeta.pages ?? 1) > 40_000_000);
+  await assert.rejects(processTokenImage(huge), (err: unknown) => err instanceof TokenImageError && err.status === 413);
 });
 
 test("the confirm route is gone", async () => {
@@ -315,4 +346,26 @@ test("a burst of uploads from one address is asked to slow down", async (t) => {
   }
   assert.equal(last.status, 429);
   assert.equal(((await last.json()) as { error?: string }).error, "Slow down, try again in a few seconds.");
+});
+
+test("the upload burst limit is shared across server instances", async () => {
+  const route = readFileSync(new URL("../../app/api/token-images/route.ts", import.meta.url), "utf8");
+  assert.match(route, /new SharedRateLimiter\(TOKEN_IMAGE_BURST_NAME, TOKEN_IMAGE_BURST_LIMIT, TOKEN_IMAGE_BURST_WINDOW_MS\)/);
+  assert.doesNotMatch(route, /SlidingWindowIpRateLimiter/);
+
+  const kv = { url: "https://kv.test", token: "t" };
+  let count = 0;
+  const fetchMock = mock.method(globalThis, "fetch", async () => Response.json({ result: (count += 1) }));
+  try {
+    const a = new SharedRateLimiter(TOKEN_IMAGE_BURST_NAME, TOKEN_IMAGE_BURST_LIMIT, TOKEN_IMAGE_BURST_WINDOW_MS, 10, () => kv);
+    const b = new SharedRateLimiter(TOKEN_IMAGE_BURST_NAME, TOKEN_IMAGE_BURST_LIMIT, TOKEN_IMAGE_BURST_WINDOW_MS, 10, () => kv);
+    for (let i = 0; i < TOKEN_IMAGE_BURST_LIMIT; i++) {
+      const limiter = i % 2 === 0 ? a : b;
+      assert.equal(await limiter.allow("203.0.113.90"), true, "upload " + (i + 1));
+    }
+    assert.equal(await a.allow("203.0.113.90"), false);
+    assert.equal(await b.allow("203.0.113.90"), false);
+  } finally {
+    fetchMock.mock.restore();
+  }
 });
