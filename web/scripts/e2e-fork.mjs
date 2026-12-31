@@ -186,7 +186,7 @@ async function runViewport(browser, viewport, label) {
   attachGuards(page, bag);
   try {
     await installProvider(page, { chainId: "0xc4", account: account.address, rejectSwitch: false, rejectTx: false });
-    await page.goto(APP, { waitUntil: "networkidle" });
+    await page.goto(APP, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await waitReady(page);
     await assertNoOverflow(page, label + " home");
 
