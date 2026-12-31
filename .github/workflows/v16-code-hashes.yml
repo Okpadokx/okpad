@@ -37,6 +37,7 @@ jobs:
           test -n "$rpc"
           block="$(timeout 60s cast block-number --rpc-url "$rpc")"
           [[ "$block" =~ ^[0-9]+$ ]]
+          echo "Read-only X Layer chain 196, block $block, RPC $rpc"
           manifest=deployments/xlayer-196-v1-6.json
           test "$(jq '.chainId' "$manifest")" = 196
           test "$(jq '.contracts | length' "$manifest")" = 7
