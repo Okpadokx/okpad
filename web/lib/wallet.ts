@@ -1,5 +1,5 @@
 import { CHAINS, type ChainKey } from "./chains";
-import { isAddress } from "viem";
+import { isAddress, type Address, type WalletClient } from "viem";
 import { REPLACED_CODE, REPLACED_MESSAGE } from "./formErrors";
 import { cleanDisplayText } from "./tokenText";
 
@@ -105,6 +105,14 @@ export function getInjectedProvider(): EthereumProvider | null {
 export function assertAddress(value: string, label: string): `0x${string}` {
   if (!isAddress(value)) throw new Error(`${label} is not a valid address.`);
   return value;
+}
+
+/** Read the pending nonce before asking the wallet to send. */
+export async function readPendingNonce(client: WalletClient, account: Address): Promise<number | undefined> {
+  const value = await client.request({ method: "eth_getTransactionCount", params: [account, "pending"] } as never);
+  if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) return undefined;
+  const nonce = Number(value);
+  return Number.isSafeInteger(nonce) && nonce >= 0 ? nonce : undefined;
 }
 
 export async function readChainId(provider: EthereumProvider): Promise<number> {
