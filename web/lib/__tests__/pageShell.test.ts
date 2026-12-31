@@ -24,3 +24,10 @@ test("short pages push the footer to the bottom of the window", () => {
     if (/<main\b/.test(text) && file !== "app/moderate/page.tsx") assert.match(text, /<main id="main" className="[^"]*\bw-full\b[^"]*\bflex-1\b/, file);
   }
 });
+
+test("the sitemap lists every page that the footer links to", () => {
+  const sitemap = readFileSync(new URL("app/sitemap.ts", root), "utf8");
+  const linked = [...source.get("components/SiteFooter.tsx")!.matchAll(/href: "(\/[a-z]+)"/g)].map((m) => m[1]!);
+  assert.ok(linked.length >= 6);
+  for (const path of linked) assert.ok(sitemap.includes(`"${path}"`), path);
+});
