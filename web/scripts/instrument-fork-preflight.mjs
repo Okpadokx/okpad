@@ -35,6 +35,7 @@ writeFileSync(path, source.replace(anchor, diagnostic + anchor));
    ["../lib/snapshotCache.ts", "const FIRST_READ_MS = 9_000;", "const FIRST_READ_MS = 90_000;"],
    ["../lib/snapshotCache.ts", "const REFRESH_READ_MS = 3_000;", "const REFRESH_READ_MS = 60_000;"],
    ["../lib/snapshotClient.ts", "AbortSignal.timeout(4_500)", "AbortSignal.timeout(90_000)"],
+   ["../lib/formErrors.ts", "export const READ_TIMEOUT_MS = 20_000;", "export const READ_TIMEOUT_MS = 90_000;"],
  ]) {
    const file = new URL(relative, import.meta.url);
    const contents = readFileSync(file, "utf8");
