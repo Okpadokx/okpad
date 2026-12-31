@@ -255,7 +255,7 @@ async function main() {
 
   // ---------- the site today ----------
   const page = fs.readFileSync(path.join(NEXT, "web/components/LaunchApp.tsx"), "utf8").replace(/\s+/g, " ");
-  const callInPage = 'const launchArgs = [ cleanName, cleanSymbol, metadataURI, recipient, preset, salt, buyAmount > 0n ? 1n : 0n, quoteAsset.address, taxBps, quoteAsset.kind === "okb" ? 0n : buyAmount, ] as const;';
+  const callInPage = 'const launchArgs = [ cleanName, cleanSymbol, metadataURI, recipient, preset, salt, quoteAsset.kind === "coin" ? launchMinTokens(buyAmount, quoteAsset.presets[preset]?.amount ?? 0n) : buyAmount > 0n ? 1n : 0n, quoteAsset.address, taxBps, quoteAsset.kind === "okb" ? 0n : buyAmount, ] as const;';
   record("Launch call matches the page", page.includes(callInPage) && page.includes('functionName: "launchQuoted"'), "site.mjs builds the same launchQuoted arguments as LaunchApp.tsx");
   const specs = (v) => [
     { name: `Plain ${v}`, symbol: `PLN${v}`, quoteId: "OKB", devBuy: "0.5", taxBps: 0 },

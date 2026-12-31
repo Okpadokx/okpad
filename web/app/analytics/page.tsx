@@ -4,7 +4,7 @@ import { AnalyticsView } from "@/components/analytics/AnalyticsView";
 
 export default function AnalyticsPage() {
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <SiteHeader title="Analytics" />
       <AnalyticsView />
       <SiteFooter />

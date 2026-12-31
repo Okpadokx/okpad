@@ -15,7 +15,7 @@ import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi } from "..
 export const MULTICALL3 = "0xca11bde05977b3631167028862be2a173976ca11";
 const WOKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as Address;
 
-export type FakeToken = { address: Address; pool: Address; creator: Address; symbol: string; createdAt: bigint; quote?: Address; quoteDecimals?: number; sqrtPriceX96?: bigint; tokenIsToken0?: boolean };
+export type FakeToken = { address: Address; pool: Address; creator: Address; symbol: string; createdAt: bigint; quote?: Address; quoteDecimals?: number; sqrtPriceX96?: bigint; tokenIsToken0?: boolean; /** Lowercase wallet to balance. Without it every wallet holds the whole supply. */ balances?: Record<string, bigint> };
 export type FakeSuite = {
   factory: Address;
   feeRouter: Address;
@@ -127,7 +127,7 @@ export class FakeChain {
       }
       for (const token of suite.tokens) {
         if (token.address.toLowerCase() === target) {
-          return { abi: erc20Abi as Abi, handle: (name) => (name === "decimals" ? 18 : 10n ** 27n) };
+          return { abi: erc20Abi as Abi, handle: (name, args) => (name === "decimals" ? 18 : name === "balanceOf" && token.balances ? token.balances[String(args[0]).toLowerCase()] ?? 0n : 10n ** 27n) };
         }
         if (token.pool.toLowerCase() === target) {
           return {

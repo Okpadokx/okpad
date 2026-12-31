@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
 import { revealField, type ActionNote } from "@/components/ActionFeedback";
 import { countLaunchErrors, firstLaunchErrorField, validateLaunchForm, type LaunchField, type LaunchFieldErrors } from "@/lib/formErrors";
+import { BUILD_PAGE_ENABLED } from "@/lib/config";
 import {
   EMPTY_LAUNCH_FORM,
   LAUNCH_STEPS,
@@ -18,6 +19,7 @@ import {
   type LaunchForm,
   type LaunchStepId,
 } from "@/lib/launchForm";
+import { applyLaunchSetup, setupFromSearch, withoutSetup, type LaunchSetupId } from "@/lib/launchSetup";
 
 export const LAUNCH_FIELD_IDS: Record<LaunchField, string> = {
   image: "launch-image",
@@ -48,6 +50,8 @@ export function useLaunchForm() {
   const [errors, setErrors] = useState<LaunchFieldErrors>({});
   const [note, setNote] = useState<ActionNote>(null);
   const [restored, setRestored] = useState(false);
+  /** The /build example whose settings were just filled in. */
+  const [setup, setSetup] = useState<LaunchSetupId | null>(null);
   const [launched, setLaunched] = useState<LaunchedToken | null>(null);
   /** True while an image is uploading. It can finish on a later step, so launching waits for it. */
   const [imageUploading, setImageUploading] = useState(false);
@@ -60,7 +64,15 @@ export function useLaunchForm() {
 
   useEffect(() => {
     const draft = readLaunchDraft();
-    if (draft) {
+    const picked = BUILD_PAGE_ENABLED ? setupFromSearch(window.location.search) : null;
+    if (picked) {
+      const next = applyLaunchSetup(draft?.form ?? EMPTY_LAUNCH_FORM, picked);
+      setForm(next);
+      setSetup(picked);
+      // Saved before the address changes, so nothing is lost if the form is opened again.
+      writeLaunchDraft({ form: next, step: "token" });
+      window.history.replaceState(window.history.state, "", withoutSetup(window.location.href));
+    } else if (draft) {
       setForm(draft.form);
       setStep(draft.step);
       setRestored(true);
@@ -163,6 +175,7 @@ export function useLaunchForm() {
     setErrors({});
     setNote(null);
     setRestored(false);
+    setSetup(null);
     setLaunched(null);
     focusNext.current = "heading";
     setStep("token");
@@ -189,6 +202,7 @@ export function useLaunchForm() {
     errors,
     note,
     restored: restored && !isEmptyForm(form),
+    setup,
     launched,
     imageUploading,
     setImageUploading,

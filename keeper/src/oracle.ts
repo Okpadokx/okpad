@@ -64,6 +64,9 @@ export const HIDDEN_TEST_TOKENS: ReadonlySet<string> = new Set([
   "0x2f3707deff5dda67120a92b8c55be04aea97f42a", // TSTF
   "0x8041fa07a8aa5f2d8f45daacf7bad5c31c812f6a", // TSTG
   "0xbcf3d8dbdaa5088778a7b6a80babdece3b34395a", // TSTH
+  "0x4d8224ac4d138f11b22c8fce2672e59a1981a924", // V16USD (V1.6 live E2E erc20_usdc_quote)
+  "0x96ae336a6db2548d24e7855b9ce5ec0546b54a69", // V16DIV (V1.6 live E2E holder_dividend_auto_okb)
+  "0xd365f16cc68c2c877399b7efaf37bcc92a887e75", // V16TAX (V1.6 live E2E taxed_okb)
 ]);
 
 export function isHiddenTestToken(token: string, extra: readonly string[] = []): boolean {

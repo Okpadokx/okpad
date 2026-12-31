@@ -1,7 +1,7 @@
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
 import { CREATOR_BPS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
-import { QUOTE_ASSETS } from "@/lib/quotes";
+import { FIXED_QUOTE_ASSETS } from "@/lib/quotes";
 
 /** Short plain-English header above the feed: what the site is, the facts that matter, and a prominent launch button. */
 export function HomeIntro({
@@ -57,7 +57,7 @@ export function HomeIntro({
           <div>
             <dt className="sr-only">Pairs</dt>
             <dd>
-              <strong className="font-semibold text-ink">{QUOTE_ASSETS.length}</strong> pairs
+              <strong className="font-semibold text-ink">{FIXED_QUOTE_ASSETS.length}</strong> pairs
             </dd>
           </div>
           {launchFee !== null ? (

@@ -1580,9 +1580,13 @@ async function main() {
   }
 
   // ---------- sweep leftovers back ----------
+  // A sweep revert must not skip the final net-spend assertion. Record the failure,
+  // finish accounting from the balances that remain, and fail the run.
+  let sweepError = null;
   if (!opt["skip-sweep"]) {
     log("--- Sweeping leftovers back to deployer ---");
     R.sweep = { steps: [] };
+    try {
     // sell any launched tokens still held
     for (const L of R.launches) {
       const b = await erc20(L.token, USER);
@@ -1641,6 +1645,13 @@ async function main() {
         save();
       }
     }
+    } catch (e) {
+      sweepError = e;
+      R.sweep = R.sweep || { steps: [] };
+      R.sweep.error = redact(e?.message || String(e));
+      check("leftover sweep completed", false, { reason: R.sweep.error });
+      save();
+    }
   }
 
   // ---------- final accounting ----------
@@ -1675,6 +1686,15 @@ async function main() {
     netSpentOkb: formatEther(net),
     treasury,
     result: failures === 0 ? "PASS" : "FAIL",
+  };
+  R.spendCheck = {
+    method: "wallet balance delta after leftover sweep",
+    netSpentWei: net.toString(),
+    netSpentOkb: formatEther(net),
+    budgetOkb: formatEther(MAX_NET),
+    underBudget: net < MAX_NET,
+    sweepCompleted: !sweepError,
+    result: failures === 0 && net < MAX_NET ? "PASS" : "FAIL",
   };
   R.finishedAt = new Date().toISOString();
   save();

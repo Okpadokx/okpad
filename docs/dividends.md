@@ -31,8 +31,8 @@ If **Carol** buys `9,000,000` tokens 1 second before the round closes, her balan
 
 ## Known Edge Case: Late Buyers and Released Parked Fees
 
-Balance-time resets at the start of each new round. If a large batch of token-side fees was parked in `LpLocker` (for example because the pool TWAP was temporarily unavailable) and is swapped and synced into a **freshly started** round, a buyer who holds tokens from the beginning of that new round receives a share proportional to their balance-time in the new round, not the older round when those fees were originally generated. See [Known Risks](./risks.md) for details.
+Balance-time resets at the start of each new round. If a large batch of token-side fees was parked in `LpLocker` (for example because the pool TWAP was temporarily unavailable) and is swapped and synced into a **freshly started** round, a buyer who holds tokens from the beginning of that new round receives a share proportional to their balance-time in the new round, not the older round when those fees were originally generated. V1.6 limits this: the holders' share of parked fees is released gradually over 24 hours (`PARKED_STREAM_DURATION`). On V1.5 it arrives at once. See [Known Risks](./risks.md) for details.
 
 ## Legacy V1.4 Note
 
-Superseded V1.4 dividend pools required explicit `stake()` and `unstake()`. V1.5 removed staking completely.
+Superseded V1.4 dividend pools required explicit `stake()` and `unstake()`. V1.5 removed staking completely, and V1.6 has none either.

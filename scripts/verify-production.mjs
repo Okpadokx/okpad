@@ -24,7 +24,7 @@
 
 const DEFAULT_URL = "https://okpad.family";
 const TOKEN = "0x43D04e777669482C51401BF3305a585F4839e4a0";
-const FACTORY = "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529";
+const FACTORY = "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe";
 const SEL_ALLOWED_QUOTE_COUNT = "0x5a78a4ff";
 const EXPECTED_QUOTES = 29;
 // Internal pre-launch verification tokens are hidden from the public site (see
@@ -52,6 +52,9 @@ const HIDDEN_TEST_TOKENS = new Set(
     "0x2f3707deff5dda67120a92b8c55be04aea97f42a", // TSTF (V1.5 live site test "Test F")
     "0x8041fa07a8aa5f2d8f45daacf7bad5c31c812f6a", // TSTG (V1.5 live site test "Test G")
     "0xbcf3d8dbdaa5088778a7b6a80babdece3b34395a", // TSTH (V1.5 live site test "Test H")
+    "0x4d8224ac4d138f11b22c8fce2672e59a1981a924", // V16USD (V1.6 live E2E erc20_usdc_quote)
+    "0x96ae336a6db2548d24e7855b9ce5ec0546b54a69", // V16DIV (V1.6 live E2E holder_dividend_auto_okb)
+    "0xd365f16cc68c2c877399b7efaf37bcc92a887e75", // V16TAX (V1.6 live E2E taxed_okb)
   ].map((a) => a.toLowerCase()),
 );
 const IMPERSONATION_TOKENS = new Set(["0xa8bf4f24a2462eea648c24f2dd6c371585bb0000"]);

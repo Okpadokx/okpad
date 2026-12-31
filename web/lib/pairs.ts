@@ -36,15 +36,21 @@ export function pairName(asset: QuoteAsset): string {
   return COIN_NAMES[asset.id] ?? asset.name;
 }
 
+const NO_COINS: ReadonlySet<string> = new Set();
+
 const GROUPS: { id: string; label: string; has: (asset: QuoteAsset) => boolean }[] = [
   { id: "crypto", label: "Crypto", has: (a) => a.group === "blue" },
   { id: "stables", label: "Stablecoins", has: (a) => a.group === "stables" },
+  { id: "coins", label: "OKPad coins", has: (a) => a.group === "coins" },
   { id: "funds", label: "Index funds", has: (a) => a.group === "equities" && FUNDS.has(a.ticker ?? "") },
   { id: "stocks", label: "Stocks", has: (a) => a.group === "equities" && !FUNDS.has(a.ticker ?? "") },
 ];
 
-/** Pairs that match the search, in groups. Empty groups are left out. */
-export function pairGroups(query = ""): PairGroup[] {
+/**
+ * Pairs that match the search, in groups. Empty groups are left out. OKPad coins are only offered when their id is in
+ * `usable` (lib/pairCoinStatus.ts), so the group does not exist until one was checked on chain.
+ */
+export function pairGroups(query = "", usable: ReadonlySet<string> = NO_COINS): PairGroup[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (asset: QuoteAsset) => {
     const haystack = [asset.symbol, asset.name, asset.ticker ?? "", pairName(asset), asset.address].join(" ").toLowerCase();
@@ -53,6 +59,6 @@ export function pairGroups(query = ""): PairGroup[] {
   return GROUPS.map(({ id, label, has }) => ({
     id,
     label,
-    items: QUOTE_ASSETS.filter((asset) => has(asset) && matches(asset)),
+    items: QUOTE_ASSETS.filter((asset) => has(asset) && matches(asset) && (asset.kind !== "coin" || usable.has(asset.id))),
   })).filter((group) => group.items.length > 0);
 }

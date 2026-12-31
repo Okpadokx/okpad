@@ -28,14 +28,14 @@ A creator can set an immutable `extraTaxBps` between `0` and `500` (0% to 5%) at
 - `TaxRouter` collects the tax on `buyWithOkb`, `buyWithQuote`, and `sellForQuote` and routes it into `FeeRouter` with the same 70/10/20 split ([test](../contracts/test/OKPadTaxRouter.t.sol)).
 - **Direct Uniswap swaps skip the tax.** Because `LaunchpadToken` is a standard ERC-20 without transfer-fee logic, anyone who swaps directly against the Uniswap V3 pool bypasses `TaxRouter` and pays only the 1% Uniswap pool fee.
 
-## Automatic Buyback and Burn (V1.5)
+## Automatic Buyback and Burn
 
-V1.5 removed the V1.4 `buybackExecutor` role and manual `executeBuybackAndBurn*` functions. Buybacks are now permissionless and TWAP-guarded in [`FeeRouter.sol`](../contracts/src/FeeRouter.sol):
+Buybacks are permissionless and TWAP-guarded in [`FeeRouter.sol`](../contracts/src/FeeRouter.sol):
 
-1. **Main token lock:** Until the owner calls one-shot `setAndLockMainToken(address)`, `pokeBuyback()` and `convertQuoteToBuyback(address)` revert with `MainTokenNotLocked()`. On live V1.5 mainnet, `mainToken` is currently unset.
+1. **Main token lock:** Until the owner calls one-shot `setAndLockMainToken(address)`, `pokeBuyback()` and `convertQuoteToBuyback(address)` revert with `MainTokenNotLocked()`. `mainToken` is currently unset on V1.6 and V1.5. Each version has its own `FeeRouter`, its own reserve and its own main-token setting.
 2. **Quote conversion:** Anyone can call `convertQuoteToBuyback(address quote)` to convert a paced clip of `pendingBuybackQuote[quote]` to WOKB over the locked 1-hop or 2-hop Uniswap V3 route.
 3. **Buyback and burn:** Anyone can call `pokeBuyback()` to swap a paced clip of `pendingBuybackOKB` into the locked `mainToken` and transfer the bought tokens to `0x000000000000000000000000000000000000dEaD`. Buybacks do not reduce `totalSupply`.
-4. **Price protection:** Both functions compare the spot price against the more conservative of a long TWAP (up to `buybackTwapWindow`) and a 3-minute short TWAP, enforce a `sqrtPriceLimitX96` partial-fill limit, and revert with `PriceOutOfRange()` if the pool price is manipulated against the buyer ([test](../contracts/test/AutoBuyback.t.sol)).
+4. **Price protection:** Both functions compare the spot price against the most conservative of a long TWAP (up to `buybackTwapWindow`) and three slices of the last 3 minutes (V1.5: one 3-minute TWAP), enforce a `sqrtPriceLimitX96` partial-fill limit, and revert with `PriceOutOfRange()` if the pool price is manipulated against the buyer ([test](../contracts/test/AutoBuyback.t.sol)).
 5. **Caller reward:** Callers receive a bounded OKB gas incentive (`buybackCallerRewardOkb`, capped by `buybackCallerRewardMaxBps`).
 
 Live mainnet verification of `convertQuoteToBuyback` and `pokeBuyback` on a standalone V1.5 test deployment is recorded in [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md#5-live-automatic-buyback-verification) (including burn transaction [`0x6e6340e9...54a3a`](https://www.oklink.com/xlayer/tx/0x6e6340e9e8c9d6978bd6996d6f4c9b055bb7aa587b13fe9e5554b21e55354a3a)).

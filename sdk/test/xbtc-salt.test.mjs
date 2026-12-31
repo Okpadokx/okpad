@@ -13,7 +13,7 @@ import {
 } from "../dist/index.js";
 
 // Live X Layer mainnet DirectLaunchFactory (V1.3) and the CREATE2 vector from vanity.test.mjs.
-const factory = "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529";
+const factory = "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe";
 const creator = "0x1111111111111111111111111111111111111111";
 const below = (a) => BigInt(a.toLowerCase()) < BigInt(XBTC_QUOTE_ADDRESS.toLowerCase());
 

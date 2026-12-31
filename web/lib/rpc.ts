@@ -14,7 +14,7 @@ import { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, poolAbi, quoterAbi
 import { noteOfficialToken } from "./impersonation";
 import { quoteByAddress , QUOTE_ASSETS} from "./quotes";
 import { ownRpcRules } from "./rpcRest";
-import { ALL_SUITES, CURRENT_SUITE, LEGACY_SUITES, type ProtocolSuite } from "./suites";
+import { ALL_SUITES, CURRENT_SUITE, LEGACY_SUITES, takesPairCoins, type ProtocolSuite } from "./suites";
 
 export type Telemetry = {
   chainId: number | null;
@@ -47,6 +47,8 @@ export type TokenRow = {
   tokenDecimals: number;
   totalSupply: bigint;
   price: bigint;
+  /** Extra decimal places carried by `price` beyond quoteDecimals. Absent on snapshots saved before this scale existed. Market cap stays in raw quote units. */
+  pricePrecision?: number;
   marketCap: bigint;
   volumeOkb: bigint;
   liquidity: bigint;
@@ -413,12 +415,19 @@ export function priceFromSqrt(
   const q192 = 2n ** 192n;
   const priceX192 = sqrtPriceX96 * sqrtPriceX96;
   // Uniswap V3 slot0 stores token1/token0 in raw units.
-  // Return quote smallest-units per 1 whole token. Human quote price is
-  // result / 10^quoteDecimals, which applies 10^(tokenDecimals - quoteDecimals).
-  const tokenScale = 10n ** BigInt(tokenDecimals);
+  // Return quote smallest-units per 1 whole token, times 10^(18-quoteDecimals), so a
+  // USDC or BTC pair keeps a price below one raw quote unit. Human quote price is
+  // result / 10^18. Rows saved before this scale omit pricePrecision and stay in raw units.
+  const extra = 18 - quoteDecimals;
+  const tokenScale = 10n ** BigInt(tokenDecimals + extra);
   if (tokenIsToken0) return (priceX192 * tokenScale) / q192;
   if (priceX192 === 0n) return 0n;
   return (q192 * tokenScale) / priceX192;
+}
+
+/** Extra decimal places stored on a freshly read `price`. 0 when the quote already has 18 decimals. */
+export function pricePrecisionFor(quoteDecimals: number): number {
+  return quoteDecimals >= 0 && quoteDecimals < 18 ? 18 - quoteDecimals : 0;
 }
 
 /**
@@ -700,11 +709,13 @@ async function readMarkets(client: PublicClient, launchpad: Address, infos: Disc
         readable(row) ? (decodeFunctionResult({ abi: erc20Abi, functionName: "balanceOf", data: row.returnData }) as bigint) : undefined;
       const base = baseRow(address, info, launchpad);
       const price = priceFromSqrt(slot0[0], info.tokenIsToken0, tokenDecimals, base.quoteDecimals);
+      const pricePrecision = pricePrecisionFor(base.quoteDecimals);
       const row: TokenRow = {
         ...base,
         tokenDecimals,
         totalSupply,
         price,
+        ...(pricePrecision > 0 ? { pricePrecision } : {}),
         marketCap: marketCapFromSqrt(slot0[0], info.tokenIsToken0, totalSupply),
         liquidity: readable(liquidityRow)
           ? (decodeFunctionResult({ abi: poolLiquidityAbi, functionName: "liquidity", data: liquidityRow.returnData }) as bigint)
@@ -944,7 +955,8 @@ export function price18FromSwap(token: TokenRow, swap: TradeTapeItem): bigint {
   const quoteDecimals = token.quoteDecimals ?? 18;
   const extra = Math.max(0, 18 - quoteDecimals);
   if (swap.sqrtPriceX96 && swap.sqrtPriceX96 > 0n) {
-    return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, (token.tokenDecimals ?? 18) + extra, quoteDecimals);
+    // priceFromSqrt already stores 18-decimal quote units.
+    return priceFromSqrt(swap.sqrtPriceX96, token.tokenIsToken0, token.tokenDecimals ?? 18, quoteDecimals);
   }
   if (swap.tokens === 0n) return 0n;
   return (swap.okb * 10n ** BigInt((token.tokenDecimals ?? 18) + extra)) / swap.tokens;
@@ -1156,11 +1168,11 @@ export type CreatorQuoteFeesResult = {
 
 const creatorQuoteFeesInflight = new Map<string, Promise<CreatorQuoteFeesResult>>();
 
-function nonOkbQuoteAssets(): { address: Address; symbol: string; decimals: number }[] {
+function nonOkbQuoteAssets(suite: ProtocolSuite): { address: Address; symbol: string; decimals: number }[] {
   const seen = new Set<string>();
   const list: { address: Address; symbol: string; decimals: number }[] = [];
   for (const q of QUOTE_ASSETS) {
-    if (q.kind === "okb") continue;
+    if (q.kind === "okb" || (q.kind === "coin" && !takesPairCoins(suite))) continue;
     const key = q.address.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1185,7 +1197,7 @@ export async function readCreatorQuoteFees(
   if (existing) return existing;
 
   const job = (async (): Promise<CreatorQuoteFeesResult> => {
-    const quotes = ALL_SUITES.flatMap((suite) => nonOkbQuoteAssets().map((quote) => ({ suite, ...quote })));
+    const quotes = ALL_SUITES.flatMap((suite) => nonOkbQuoteAssets(suite).map((quote) => ({ suite, ...quote })));
     if (quotes.length === 0) return { rows: [], failed: false };
     const client = getPublicClient(chainKey);
     try {

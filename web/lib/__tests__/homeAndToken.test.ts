@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { DEFAULT_FEED, matchesPair, pairOptions, selectFeed, trendingTokens, type FeedToken } from "../homeFeed.ts";
+import { DEFAULT_FEED, feedTotalText, matchesPair, matchesSearch, pairOptions, selectFeed, trendingTokens, type FeedToken } from "../homeFeed.ts";
 import { identicon } from "../identicon.ts";
 import { computeTopHolders, coversBlocks } from "../marketDataParsers.ts";
-import { QUOTE_ASSETS } from "../quotes.ts";
+import { FIXED_QUOTE_ASSETS, QUOTE_ASSETS } from "../quotes.ts";
 import { sparkFromCandles, sparkPath } from "../sparkline.ts";
 import { creatorFeeOnVolume, flowTradeFromSwap, summarizeFlow, type FlowTrade } from "../tradeFlow.ts";
 
@@ -66,7 +66,7 @@ test("feed filters by pair, tax, watchlist, holder payouts and search together",
 
 test("every supported pair belongs to a filter family, and only used pairs are listed one by one", () => {
   const { groups, pairs } = pairOptions([token(1, { quote: quote("USDC") })]);
-  for (const asset of QUOTE_ASSETS) {
+  for (const asset of FIXED_QUOTE_ASSETS) {
     assert.equal(groups.filter((g) => matchesPair(asset.address, g.value)).length, 1, asset.symbol);
   }
   assert.deepEqual(pairs.map((p) => p.label), ["USDC"]);
@@ -159,4 +159,17 @@ test("home and token pages keep their trust notes and avoid claims OKPad cannot 
     assert.doesNotMatch(source.replace(/safe-area-inset|motion-safe/g, ""), /\b(safe|audited|verified)\b/i);
     assert.doesNotMatch(source, /gradient|rounded-full/);
   }
+});
+
+test("a ticker is found the way it is shown, with a dollar sign", () => {
+  const cat = { name: "Ok cat", symbol: "Okcat", address: "0xD435e90B35F2fBc04bf3b075830Ed6A2530C4a03" };
+  for (const query of ["$okcat", " $Okcat ", "okcat", "ok c", "0xd435", ""]) assert.equal(matchesSearch(cat, query), true, query);
+  for (const query of ["$cat", "dog"]) assert.equal(matchesSearch(cat, query), false, query);
+  assert.equal(matchesSearch({ ...cat, symbol: "$Okcat" }, "$okcat"), true);
+});
+
+test("the count under the feed says when the list holds only some of the tokens", () => {
+  assert.equal(feedTotalText(1, null, 0), "1 token.");
+  assert.equal(feedTotalText(12, null, 2_500), "12 tokens, $2.50K traded in the last 24 hours.");
+  assert.equal(feedTotalText(500, 812, 2_500), "500 of 812 tokens are listed here, with $2.50K traded in the last 24 hours.");
 });

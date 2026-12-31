@@ -37,13 +37,13 @@ Exit codes: `0` success, `1` usage or RPC error, `2` validation failed (invalid 
 
 ## Examples
 
-Outputs below were captured from live X Layer Mainnet on Dec 29, 2026 against the deployed V1.5 contracts. Block numbers and balances change over time.
+The outputs below show the format. The contract addresses are the current V1.6 ones. Tokens, blocks and amounts come from a run on Dec 29, 2026, before V1.6, so yours will differ.
 
 ### `okpad tokens --limit 3`
 
 ```text
 OKPad launched tokens — X Layer Mainnet (chain 196), block 79795517
-DirectLaunchFactory 0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529: tokenCount=1, showing 1 (newest first)
+DirectLaunchFactory 0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe: tokenCount=1, showing 1 (newest first)
 
 #  Symbol  Token                                       Quote  Tax bps  LP locked  Dividends  Created (UTC)
 -  ------  ------------------------------------------  -----  -------  ---------  ---------  --------------------
@@ -56,7 +56,7 @@ DirectLaunchFactory 0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529: tokenCount=1, sh
 {
   "ok": true,
   "chainId": 196,
-  "factory": "0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529",
+  "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
   "allowedQuoteCount": "29",
   "enabledCount": 29,
   "quotes": [
@@ -76,11 +76,11 @@ DirectLaunchFactory 0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529: tokenCount=1, sh
 
 ```text
 OKPad FeeRouter — X Layer Mainnet (chain 196), block 79795519
-FeeRouter              0x029e47A8358A689a7935A9C4aD0Ecf54a5b0076a
+FeeRouter              0x8F8C14014d215aD892454F93cfbb925073b1B8cF
 Split                  creator 7000 bps (70%) / treasury 1000 bps (10%) / buyback 2000 bps (20%) of 10000
 Platform treasury      0x3679a78B588e75877017875Da74ea62ea966239A
-Locker                 0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060
-TaxRouter              0xA4e37dB99444ddA262E6F3cEB5a075B3ac1BD621
+Locker                 0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64
+TaxRouter              0x060AC19C5F88f92Ecd58ffB8Ba542e329F8d9E8D
 Wiring locked          yes (tax router locked: yes)
 Total fees collected   0.001049 OKB (1049999999999999 wei)
 Creator accrued        0.000735 OKB
@@ -110,7 +110,7 @@ Created           2026-12-29T16:19:19Z (1798561159)
 Metadata URI      (none)
 Pool              0xd09DD4B15445e0feCae3b0E912352Db09a499a94 (token is token0)
 LP NFT id         99915
-LP locked         yes (LpLocker 0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060 holds position 99915; NFT owner 0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060)
+LP locked         yes (LpLocker 0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64 holds position 99915; NFT owner 0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64)
 Quote             OKB 0xe538905cf8410324e03A5A23C1c177a474D59b2b (18 decimals)
 Extra tax         0 bps (0%) on buys and sells
 Starting MC       32 OKB
@@ -162,7 +162,7 @@ okpad launch --dry-run --name "My Token" --symbol MTK \
 
 ```text
 OKPad launch dry-run (unsigned — nothing was signed or broadcast)
-Target         0xCF454931D8f6BF6Cc13dBfFf85FF1Fc320319529 (DirectLaunchFactory)
+Target         0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe (DirectLaunchFactory)
 Chain          X Layer Mainnet (196)
 Value          10000000000000000 wei (0.01 OKB)
 Function       launchQuoted
@@ -175,7 +175,7 @@ Salt           0x010101010101010101010101010101010101010101010101010101010101010
 Calldata       0xf6be8246...
 ```
 
-To route the creator share to holders, add `--holder-dividends`. The CLI sets `feeRecipient` to the `HolderDividendFactory` (read from `DirectLaunchFactory.dividendFactory()` when it connects to the chain), and the V1.5 factory deploys and attaches the token's `HolderDividendPool` in the launch transaction. Adding `--creator <address>` also predicts the token address and its dividend pool for display. Running `okpad launch` without `--dry-run` is refused, and private-key flags are rejected.
+To route the creator share to holders, add `--holder-dividends`. The CLI sets `feeRecipient` to the `HolderDividendFactory` (read from `DirectLaunchFactory.dividendFactory()` when it connects to the chain), and the factory deploys and attaches the token's `HolderDividendPool` in the launch transaction. Adding `--creator <address>` also predicts the token address and its dividend pool for display. Running `okpad launch` without `--dry-run` is refused, and private-key flags are rejected.
 
 Other launch options: `--metadata-uri <uri>`, `--preset <0|1|2>`, `--quote <symbol|address>`, `--extra-tax-bps <n>` (0–500), `--fee-recipient <address>`, `--min-tokens-out <wei>`, `--initial-okb-buy-wei <wei>` (OKB only), and `--quote-buy-amount <units>` (initial buy pulled from the creator). Add `--check-live` to verify that the quote is enabled and to read the live launch fee.
 

@@ -9,6 +9,7 @@ import { LAUNCH_GAS_CAP } from "@/lib/gasBuffer";
 import { firstBuyShare, formatShare, launchCost, quoteFor, type LaunchStepId } from "@/lib/launchForm";
 import { pairCode } from "@/lib/pairs";
 import { startingMcLabel } from "@/lib/prices";
+import { pairCoinWarning } from "@/lib/quotes";
 import { readTelemetry } from "@/lib/rpc";
 import { linkButton } from "./fields";
 import type { LaunchFormState } from "./useLaunchForm";
@@ -130,6 +131,7 @@ export function StepReview({
             <span className="tabular">{startingMcLabel(quote, preset.amount, usdPrices[quote.id] ?? 0)}</span>
           </Row>
         </dl>
+        {quote.kind === "coin" ? <p className="mt-2 text-sm text-ink">{pairCoinWarning(quote.symbol)}</p> : null}
       </Section>
 
       <Section title="Fees and links" onEdit={edit("fees")}>

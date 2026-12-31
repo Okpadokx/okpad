@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getAddress } from "viem";
 import { TokenView } from "@/components/TokenView";
 import { APP_NAME, APP_X_HANDLE } from "@/lib/config";
-import { formatUsdCompact, formatUsdPrice, pillAddr } from "@/lib/format";
+import { aboutUsd, formatUsdCompact, formatUsdPrice, pillAddr } from "@/lib/format";
 import { findToken } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
 import { addressFromPath } from "@/lib/tokenLookup";
@@ -22,6 +22,8 @@ type TokenMeta = {
   symbol: string;
   priceUsd: number;
   marketCapUsd: number;
+  /** "~" when the dollar amounts are estimates. */
+  about: string;
 };
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -34,15 +36,19 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
-async function loadTokenMeta(address: string): Promise<TokenMeta | null> {
-  const snapshot = (await withTimeout(lookUp(address), METADATA_TIMEOUT_MS))?.snapshot;
-  if (!snapshot?.token) return null;
+/** "absent" and "fake" are certain answers. Null means X Layer could not say in time. */
+async function loadTokenMeta(address: string): Promise<TokenMeta | "absent" | "fake" | null> {
+  const found = await withTimeout(lookUp(address), METADATA_TIMEOUT_MS);
+  const snapshot = found?.snapshot;
+  if (snapshot?.impersonation) return "fake";
+  if (!snapshot?.token) return found?.check === "unknown" ? "absent" : null;
   const token = tokenFromJson(snapshot.token);
   return {
     name: token.name?.trim() || token.symbol,
     symbol: token.symbol.replace(/^\$/u, ""),
     priceUsd: Number(token.priceUsd),
     marketCapUsd: Number(token.marketCapUsd),
+    about: aboutUsd(token),
   };
 }
 
@@ -59,6 +65,20 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   const raw = getAddress(wanted);
   const url = `/token/${raw}`;
   const meta = await loadTokenMeta(raw);
+  // A shared link must never read "Trade this on OKPad" for something that can't be traded here.
+  if (meta === "absent") return { title: `Token not found | ${APP_NAME}` };
+  if (meta === "fake") {
+    const title = `Unofficial token | ${APP_NAME}`;
+    const description = `A token that pretends to be from ${APP_NAME}. It is hidden from lists and can't be traded here.`;
+    return {
+      title,
+      description,
+      alternates: { canonical: url },
+      robots: { index: false },
+      openGraph: { title, description, url, siteName: APP_NAME, type: "website" },
+      twitter: { card: "summary_large_image", title, description, site: APP_X_HANDLE },
+    };
+  }
 
   let title: string;
   let description: string;
@@ -67,10 +87,10 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
     title = `${meta.name} (${symbol}) · Trade on ${APP_NAME}`;
     const parts: string[] = [];
     if (Number.isFinite(meta.priceUsd) && meta.priceUsd > 0) {
-      parts.push(`Live price ${cleanNumber(formatUsdPrice(meta.priceUsd))}`);
+      parts.push(`Live price ${meta.about}${cleanNumber(formatUsdPrice(meta.priceUsd))}`);
     }
     if (Number.isFinite(meta.marketCapUsd) && meta.marketCapUsd > 0) {
-      parts.push(`Market cap ${cleanNumber(formatUsdCompact(meta.marketCapUsd))}`);
+      parts.push(`Market cap ${meta.about}${cleanNumber(formatUsdCompact(meta.marketCapUsd))}`);
     }
     parts.push(`Trade ${symbol} on ${APP_NAME}.`);
     description = parts.join(" · ");

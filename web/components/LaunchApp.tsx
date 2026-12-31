@@ -21,13 +21,16 @@ import { HomeView } from "@/components/home/HomeView";
 import { BurnView } from "@/components/burn/BurnView";
 import { EarnView } from "@/components/earn/EarnView";
 import { LaunchWizard } from "@/components/launch/LaunchWizard";
+import { useConnectFirst } from "@/components/launch/useConnectFirst";
 import { useLaunchForm } from "@/components/launch/useLaunchForm";
+import { usePairCoins } from "@/components/launch/usePairCoins";
 import { CommandJump } from "@/components/CommandJump";
 import {
   CLEAR_TOKEN_SEARCH_EVENT,
   FOCUS_TOKEN_SEARCH_EVENT,
   TOKEN_SEARCH_SELECTOR,
 } from "@/components/SearchShortcut";
+import { tabFromSearch, tabHref, tabTitle } from "@/lib/appTab";
 import { ProfileButton } from "@/components/ProfileButton";
 import { WalletControls } from "@/components/WalletControls";
 import { ActionFeedback } from "@/components/ActionFeedback";
@@ -64,9 +67,11 @@ import { CHAINS, DEFAULT_CHAIN, viemChainFor, type ChainKey } from "@/lib/chains
 import { formatGas, formatOkb, formatQuote, formatTokens, formatUsdCompact, formatUsdPrice, parseOkb, parseTradeAmount,
   parseQuoteUnits, shortAddr } from "@/lib/format";
 import { quoteByAddress, quoteKind } from "@/lib/quotes";
+import { launchMinTokens } from "@/lib/launchMath";
+import { pairCoinUnavailable, readUsablePairCoins } from "@/lib/pairCoinStatus";
 import { attachUsdPrices, fallbackUsdPrices, readQuoteUsdPrices } from "@/lib/prices";
 import { encodeMetadata, parseMetadata, sanitizeLaunchText } from "@/lib/metadata";
-import { fetchLaunchSnapshot } from "@/lib/snapshotClient";
+import { fetchLaunchSnapshot, fetchTokenSnapshot } from "@/lib/snapshotClient";
 import { feeFromJson, quoteUsdPricesFromJson, tokenFromJson, type LaunchSnapshot } from "@/lib/snapshotCodec";
 import { erc20Abi, launchpadAbi } from "@/lib/abi";
 import {
@@ -170,6 +175,11 @@ export default function LaunchApp({
     rpcOk: boot?.chainId != null,
   });
   const [tokens, setTokens] = useState<TokenRow[]>(boot?.tokens ?? []);
+  /** What the list leaves out: how many tokens exist in all, and whether some contracts could not be read. */
+  const [listed, setListed] = useState<{ tokenCount: number | null; incomplete: boolean }>({
+    tokenCount: initialSnapshot?.tokenCount ?? null,
+    incomplete: Boolean(initialSnapshot?.incompleteSuites?.length),
+  });
   const [feeRouter, setFeeRouter] = useState<FeeRouterState | null>(boot?.feeRouter ?? null);
   const [deployed, setDeployed] = useState(boot?.deployed ?? false);
   const [ready, setReady] = useState(Boolean(boot));
@@ -180,6 +190,8 @@ export default function LaunchApp({
   // Null until the factory's launch fee was read, so the page never shows an assumed one.
   const [launchFee, setLaunchFee] = useState<bigint | null>(boot?.launchFee ?? null);
   const [selected, setSelected] = useState<Address | null>(boot?.tokens[0]?.address ?? null);
+  /** Last known row of the selected token, for when the list leaves it out. */
+  const [picked, setPicked] = useState<TokenRow | null>(null);
   const [status, setStatus] = useState("");
   const [creatorClaim, setCreatorClaim] = useState<CreatorOkbFees>(NO_CREATOR_FEES);
   const [quoteUsdPrices, setQuoteUsdPrices] = useState<Record<string, number>>(boot?.quoteUsdPrices ?? {});
@@ -198,6 +210,7 @@ export default function LaunchApp({
       try {
         const snapshot = await fetchLaunchSnapshot(chainKey);
         state = snapshot;
+        setListed({ tokenCount: snapshot.tokenCount, incomplete: snapshot.incomplete });
         nextQuoteUsdPrices = mergeUsdPrices(snapshot.quoteUsdPrices, pricesFromTokens(snapshot.tokens));
         tel = {
           chainId: snapshot.chainId,
@@ -220,6 +233,7 @@ export default function LaunchApp({
         );
         const priced = await attachUsdPrices(chainKey, visibleFallback);
         state = { ...fallbackState, tokens: priced };
+        setListed({ tokenCount: null, incomplete: Boolean(fallbackState.incompleteSuites?.length) });
         nextQuoteUsdPrices = pricesFromTokens(priced);
       }
       setTelemetry(tel);
@@ -256,16 +270,30 @@ export default function LaunchApp({
     return () => clearInterval(id);
   }, [refresh]);
 
+  /** Opens a tab and puts it in the address, so reload, share and the back button work as on any other page. */
+  const openTab = useCallback((next: Tab) => {
+    setTab(next);
+    if (tabFromSearch(window.location.search) === next) return;
+    window.history.pushState(null, "", tabHref(next));
+    window.scrollTo({ top: 0 });
+  }, []);
+
   useEffect(() => {
-    const next = new URLSearchParams(window.location.search).get("tab");
-    if (next === "explore" || next === "launch" || next === "trade" || next === "earn" || next === "burn") {
-      setTab(next);
-    }
+    const follow = () => {
+      if (window.location.pathname === "/") setTab(tabFromSearch(window.location.search));
+    };
+    follow();
     if (new URLSearchParams(window.location.search).get("focusSearch") === "1") {
       setTab("explore");
       searchFocusPending.current = true;
     }
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
   }, []);
+
+  useEffect(() => {
+    document.title = tabTitle(tab);
+  }, [tab]);
 
   // "/" shortcut: switch to Explore if needed, then focus the feed search.
   useEffect(() => {
@@ -279,7 +307,7 @@ export default function LaunchApp({
         return;
       }
       searchFocusPending.current = true;
-      setTab("explore");
+      openTab("explore");
     };
     const onClear = () => setQuery("");
     window.addEventListener(FOCUS_TOKEN_SEARCH_EVENT, onFocus);
@@ -288,7 +316,7 @@ export default function LaunchApp({
       window.removeEventListener(FOCUS_TOKEN_SEARCH_EVENT, onFocus);
       window.removeEventListener(CLEAR_TOKEN_SEARCH_EVENT, onClear);
     };
-  }, []);
+  }, [openTab]);
 
   useEffect(() => {
     if (tab !== "explore" || !searchFocusPending.current) return;
@@ -309,33 +337,64 @@ export default function LaunchApp({
     readCreatorFees(chainKey, account).then(setCreatorClaim).catch(() => setCreatorClaim({ ...NO_CREATOR_FEES, failed: true }));
   }, [account, chainKey, feeRouter]);
 
+  // With very many launches the list holds only some tokens. The selected one is then read on its own.
+  useEffect(() => {
+    if (!selected) return;
+    const listedRow = tokens.find((token) => token.address.toLowerCase() === selected.toLowerCase());
+    // Missing from a complete list means it was taken off the site's lists.
+    if (listedRow || listed.tokenCount === null) {
+      setPicked(listedRow ?? null);
+      return;
+    }
+    let cancelled = false;
+    fetchTokenSnapshot(chainKey, selected)
+      .then((answer) => {
+        if (!cancelled && answer.token) setPicked(answer.token);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tokens, selected, chainKey, listed.tokenCount]);
+
   // Internal pre-launch verification tokens stay out of the Explore feed (see HIDDEN_EXPLORE_TOKENS).
   const exploreTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
   const exploreTape = useMemo(() => visibleExploreTape(tape, tokens), [tape, tokens]);
   // The same verification tokens stay out of the Trade picker, its default selection and its recent trades.
   const tradeTokens = useMemo(() => visibleExploreTokens(tokens), [tokens]);
-  const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected), [tokens, selected]);
+  const tradeToken = useMemo(() => defaultPublicTradeToken(tokens, selected, picked), [tokens, selected, picked]);
   const active = tradeToken;
   const rawStatus = status || session.status;
   // "Connected 0x…" is redundant with the wallet button, so it never gets a banner.
   const bannerStatus = /^Connected\b/i.test(rawStatus.trim()) ? "" : rawStatus;
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
       <a href="#main" className="skip-link">
         Skip to the page
       </a>
       <header className="sticky top-0 z-30 glass-bar border-b">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:px-4">
-          <div className="flex shrink-0 items-center gap-2">
+          <a
+            href="/"
+            className="flex shrink-0 items-center gap-2 rounded font-display text-sm font-semibold tracking-tight"
+            onClick={(event) => {
+              // Opening the home page in a new tab still works the normal way.
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+              event.preventDefault();
+              openTab("explore");
+              window.scrollTo({ top: 0 });
+            }}
+          >
             <BrandMark size={28} />
-            <div className="font-display text-sm font-semibold tracking-tight">{APP_NAME}</div>
-          </div>
+            {APP_NAME}
+          </a>
           <nav className="hidden min-w-0 items-center gap-0.5 md:order-last md:flex md:w-full xl:order-none xl:w-auto" aria-label="App sections">
             {TABS.map((item) => (
               <button
                 key={item.id}
-                onClick={() => setTab(item.id)}
+                onClick={() => openTab(item.id)}
+                aria-current={tab === item.id ? "page" : undefined}
                 className={`px-2.5 py-1.5 text-sm transition-colors md:px-3 ${tab === item.id ? "font-display font-bold text-ink underline decoration-chrome decoration-2 underline-offset-[10px]" : "font-semibold text-[#C9CED6] hover:text-ink"}`}
               >
                 {item.label}
@@ -367,7 +426,8 @@ export default function LaunchApp({
           <button
             type="button"
             className={`rounded px-2 py-1.5 md:hidden ${tab === "burn" ? "text-ink" : "hover:text-ink"}`}
-            onClick={() => setTab("burn")}
+            onClick={() => openTab("burn")}
+            aria-current={tab === "burn" ? "page" : undefined}
           >
             Burn
           </button>
@@ -383,7 +443,7 @@ export default function LaunchApp({
         </div>
       </header>
 
-      <main id="main" className="mx-auto min-w-0 max-w-6xl px-3 pb-24 pt-3 sm:px-4 md:pb-6">
+      <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-4 md:pb-6">
         {tab === "explore" || tab === "earn" || tab === "burn" || tab === "trade" ? null : !ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
@@ -408,6 +468,8 @@ export default function LaunchApp({
             chainKey={chainKey}
             explorer={chain.explorer}
             tokens={exploreTokens}
+            tokenCount={listed.tokenCount}
+            incomplete={listed.incomplete}
             tape={exploreTape}
             ready={ready}
             online={telemetry.rpcOk}
@@ -417,16 +479,11 @@ export default function LaunchApp({
             options={feedOptions}
             setOptions={setFeedOptions}
             onRetry={() => void refresh()}
-            onLaunch={() => {
-              setTab("launch");
-              window.scrollTo({ top: 0 });
-            }}
-            onTrade={(addr) => {
+            onLaunch={() => openTab("launch")}
+            onTrade={(addr, row) => {
               setSelected(addr);
-              setTab("trade");
-              if (typeof window !== "undefined") {
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }
+              if (row) setPicked(row);
+              openTab("trade");
             }}
           />
         )}
@@ -446,16 +503,17 @@ export default function LaunchApp({
           <TradeTab
             token={active}
             tokens={tradeTokens}
+            tokenCount={listed.tokenCount}
             chainKey={chainKey}
             ready={ready}
             online={telemetry.rpcOk}
-            onSelect={setSelected}
+            onSelect={(address, row) => {
+              setSelected(address);
+              if (row) setPicked(row);
+            }}
             onDone={() => void refresh()}
             onRetry={() => void refresh()}
-            onLaunch={() => {
-              setTab("launch");
-              window.scrollTo({ top: 0 });
-            }}
+            onLaunch={() => openTab("launch")}
           />
         )}
         {tab === "earn" && (
@@ -470,10 +528,7 @@ export default function LaunchApp({
             ready={ready}
             deployed={ready ? deployed : true}
             onDone={refresh}
-            onLaunch={() => {
-              setTab("launch");
-              window.scrollTo({ top: 0 });
-            }}
+            onLaunch={() => openTab("launch")}
           />
         )}
         {tab === "burn" && (
@@ -494,7 +549,8 @@ export default function LaunchApp({
           {MOBILE_TABS.map((item) => (
             <button
               key={item.id}
-              onClick={() => setTab(item.id)}
+              onClick={() => openTab(item.id)}
+              aria-current={tab === item.id ? "page" : undefined}
               className={`flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-semibold ${tab === item.id ? "text-ink" : "text-[#C9CED6]"}`}
             >
               <TabIcon id={item.id} active={tab === item.id} />
@@ -560,6 +616,8 @@ function LaunchView({
   const [launchSalt, setLaunchSalt] = useState<`0x${string}` | "">("");
   const [usdPrices, setUsdPrices] = useState<Record<string, number>>(() => mergeUsdPrices(fallbackUsdPrices(), snapshotUsdPrices));
   const session = useWalletSession();
+  const connectFirst = useConnectFirst({ connected: Boolean(walletClient && account && provider), openLogin: session.openLogin, setNote });
+  const pairCoins = usePairCoins(chainKey);
   const [launching, setLaunching] = useState(false);
   /** A launch that was broadcast but not confirmed yet. While set, Launch only re-checks it and never sends another. */
   const [pendingLaunch, setPendingLaunchState] = useState<PendingLaunch | null>(null);
@@ -668,8 +726,7 @@ function LaunchView({
       return;
     }
     if (!walletClient || !account || !provider) {
-      setNote({ tone: "error", message: "Connect a wallet to launch your token." });
-      session.openLogin();
+      connectFirst();
       return;
     }
 
@@ -686,6 +743,9 @@ function LaunchView({
           throw new Error("Switch your wallet to X Layer (chain 196) and try again.");
         }
         throw err;
+      }
+      if (quoteAsset.kind === "coin" && !(await withTimeout(readUsablePairCoins(chainKey), READ_TIMEOUT_MS)).has(quoteAsset.id)) {
+        throw new Error(pairCoinUnavailable(quoteAsset.symbol));
       }
       const cleanName = sanitizeLaunchText(name, 32);
       const cleanSymbol = sanitizeLaunchText(symbol, 12);
@@ -714,6 +774,7 @@ function LaunchView({
         buyAmount,
         feeRecipient: recipient as Address,
         extraTaxBps: taxBps,
+        preset,
       };
       const asking = (message: string) => (detail: string) => setNote({ tone: "info", message, detail });
       const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);
@@ -793,7 +854,7 @@ function LaunchView({
         recipient,
         preset,
         salt,
-        buyAmount > 0n ? 1n : 0n,
+        quoteAsset.kind === "coin" ? launchMinTokens(buyAmount, quoteAsset.presets[preset]?.amount ?? 0n) : buyAmount > 0n ? 1n : 0n,
         quoteAsset.address,
         taxBps,
         quoteAsset.kind === "okb" ? 0n : buyAmount,
@@ -884,6 +945,7 @@ function LaunchView({
       account={account}
       okbBalance={session.balance}
       usdPrices={usdPrices}
+      pairCoins={pairCoins}
       deployed={deployed}
       launching={launching}
       pendingHash={pendingLaunch?.hash ?? null}

@@ -11,6 +11,7 @@ import {
   DEFAULT_TIMEFRAME,
   computeTopHolders,
   coversBlocks,
+  coversSupply,
   DEAD_ADDRESS,
   mergeTrades,
   parseMultiPoolsResponse,
@@ -550,7 +551,8 @@ export async function readTokenHoldersFull(
         feeRecipient: token.feeRecipient,
         lpLocker: marketSuite(token).lpLocker,
       });
-      return { ...summary, holderCountComplete: complete && summary.holderCount > 0 };
+      // Zero holders is only believed when every token is accounted for, never from a scan that found nothing.
+      return { ...summary, holderCountComplete: coversSupply(balances, token.totalSupply) || (complete && summary.holderCount > 0) };
     },
     { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false },
   );

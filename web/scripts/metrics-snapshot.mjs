@@ -9,7 +9,8 @@
  * Usage (from web/):
  *   node --experimental-strip-types scripts/metrics-snapshot.mjs --in <previous.json> --out <next.json>
  *
- * If the chain scan cannot make progress, the previous snapshot is left untouched, so a
+ * The file holds one history per set of contracts, so V1.5 activity stays counted after the site moves
+ * on to newer contracts. If a scan cannot make progress, the previous history of those contracts is kept, so a
  * transient RPC failure never replaces good history with partial history.
  */
 import fs from "node:fs";
@@ -33,100 +34,105 @@ const { MetricsRpcClient, metricsRpcUrlsFor } = await import("../lib/metrics/rpc
 const {
   MemoryMetricsCheckpointStore,
   deserializeCheckpoint,
-  serializeCheckpoint,
+  serializeCheckpoints,
   setMetricsCheckpointStoreForTest,
 } = await import("../lib/metrics/checkpointStore.ts");
-const { DEPLOY_BLOCK } = await import("../lib/config.ts");
+const { ALL_SUITES } = await import("../lib/suites.ts");
 
 const chainKey = "mainnet";
-const scopeKey = metricsScopeKey(chainKey);
 const store = new MemoryMetricsCheckpointStore();
 setMetricsCheckpointStoreForTest(store);
 
-let previous = null;
-if (fs.existsSync(inPath)) {
-  previous = deserializeCheckpoint(fs.readFileSync(inPath, "utf8"), scopeKey);
+const inFile = fs.existsSync(inPath) ? fs.readFileSync(inPath, "utf8") : null;
+const client = new MetricsRpcClient({ urls: metricsRpcUrlsFor(chainKey) });
+const span = (cp) => (cp && cp.oldestScanned <= cp.newestScanned ? cp.newestScanned - cp.oldestScanned : -1n);
+
+/** Scans one set of contracts further. Returns its previous history when nothing better came out. */
+async function advance(suite) {
+  const scopeKey = metricsScopeKey(chainKey, suite);
+  const previous = inFile ? deserializeCheckpoint(inFile, scopeKey) : null;
   if (previous) {
     await store.save(previous);
-    console.log("Loaded previous snapshot: blocks " + previous.oldestScanned + "-" + previous.newestScanned + ", complete=" + previous.completeHistory);
+    console.log(suite.label + ": loaded blocks " + previous.oldestScanned + "-" + previous.newestScanned + ", complete=" + previous.completeHistory);
   } else {
-    console.log("Previous snapshot missing or for a different deployment scope; rebuilding from the deploy block.");
+    console.log(suite.label + ": no previous history; building from the deploy block.");
   }
+  let state;
+  try {
+    state = await readOnChainProtocolState(client, chainKey, { includeHiddenTokens: true, suite });
+    await syncProtocolEvents(client, chainKey, state, Math.floor(budgetMs / ALL_SUITES.length), { concurrency: 4, suite });
+  } catch (error) {
+    // With one set of contracts there is nothing else to save, so the job fails as it always did.
+    if (ALL_SUITES.length === 1) throw error;
+    console.log(suite.label + ": could not be read; keeping the previous history. " + (error instanceof Error ? error.message : error));
+    return { suite, checkpoint: previous, failed: true };
+  }
+  const next = await store.load(scopeKey);
+  if (!next || (previous && span(next) < span(previous))) {
+    console.log(suite.label + ": no progress; keeping the previous history.");
+    return { suite, checkpoint: previous };
+  }
+  return { suite, checkpoint: compact(next, state.latestTimestamp) };
 }
 
-const client = new MetricsRpcClient({ urls: metricsRpcUrlsFor(chainKey) });
-const state = await readOnChainProtocolState(client, chainKey, { includeHiddenTokens: true });
-await syncProtocolEvents(client, chainKey, state, budgetMs, {
-  includeHiddenTokens: true,
-  concurrency: 4,
-});
-const next = await store.load(scopeKey);
+/** Rolls raw swaps older than the retention window into per-day, per-token totals. */
+function compact(next, latestTimestamp) {
+  const cutoff = latestTimestamp - RAW_SWAP_RETENTION_SEC;
+  const rollups = new Map();
+  for (const r of next.swapRollups ?? []) {
+    rollups.set(r.date + "|" + r.token.toLowerCase() + "|" + r.quote.toLowerCase(), { ...r });
+  }
+  const swaps = [];
+  for (const [uid, swap] of next.swaps) {
+    if (!(swap.timestamp > 0 && swap.timestamp < cutoff)) {
+      swaps.push([uid, swap]);
+      continue;
+    }
+    const date = new Date(swap.timestamp * 1000).toISOString().slice(0, 10);
+    const key = date + "|" + swap.token.toLowerCase() + "|" + swap.quote.toLowerCase();
+    const row = rollups.get(key) ?? { date, token: swap.token.toLowerCase(), quote: swap.quote.toLowerCase(), quoteVolume: 0n, trades: 0 };
+    row.quoteVolume += swap.quoteVolume;
+    row.trades += 1;
+    rollups.set(key, row);
+  }
+  return {
+    ...next,
+    swaps,
+    // Dividend events are not used by the metrics aggregation (pool totals are read on-chain).
+    dividendEvents: [],
+    swapRollups: [...rollups.values()].sort((a, b) =>
+      a.date === b.date ? (a.token + a.quote).localeCompare(b.token + b.quote) : a.date.localeCompare(b.date),
+    ),
+    savedAtMs: Date.now(),
+  };
+}
 
-if (!next) {
+const results = [];
+for (const suite of ALL_SUITES) results.push(await advance(suite));
+if (results.every((row) => row.failed)) throw new Error("None of the contracts could be read");
+const checkpoints = results.flatMap((row) => (row.checkpoint ? [row.checkpoint] : []));
+if (checkpoints.length === 0) {
   console.log("No checkpoint produced; nothing to write.");
   process.exit(0);
 }
 
-const span = (cp) => (cp && cp.oldestScanned <= cp.newestScanned ? cp.newestScanned - cp.oldestScanned : -1n);
-if (previous && span(next) < span(previous)) {
-  console.log("New scan covers fewer blocks than the previous snapshot; keeping the previous snapshot.");
-  process.exit(0);
-}
-
-// Compact: roll raw swaps older than the retention window into per-day, per-token totals.
-const cutoff = state.latestTimestamp - RAW_SWAP_RETENTION_SEC;
-const rollups = new Map();
-for (const r of next.swapRollups ?? []) {
-  rollups.set(r.date + "|" + r.token.toLowerCase() + "|" + r.quote.toLowerCase(), { ...r });
-}
-const keptSwaps = [];
-let rolled = 0;
-for (const [uid, swap] of next.swaps) {
-  if (swap.timestamp > 0 && swap.timestamp < cutoff) {
-    const date = new Date(swap.timestamp * 1000).toISOString().slice(0, 10);
-    const key = date + "|" + swap.token.toLowerCase() + "|" + swap.quote.toLowerCase();
-    const row = rollups.get(key) ?? {
-      date,
-      token: swap.token.toLowerCase(),
-      quote: swap.quote.toLowerCase(),
-      quoteVolume: 0n,
-      trades: 0,
-    };
-    row.quoteVolume += swap.quoteVolume;
-    row.trades += 1;
-    rollups.set(key, row);
-    rolled++;
-  } else {
-    keptSwaps.push([uid, swap]);
-  }
-}
-
-const compact = {
-  ...next,
-  swaps: keptSwaps,
-  // Dividend events are not used by the metrics aggregation (pool totals are read on-chain).
-  dividendEvents: [],
-  swapRollups: [...rollups.values()].sort((a, b) =>
-    a.date === b.date ? (a.token + a.quote).localeCompare(b.token + b.quote) : a.date.localeCompare(b.date),
-  ),
-  savedAtMs: Date.now(),
-};
-
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
-const serialized = serializeCheckpoint(compact);
+const serialized = serializeCheckpoints(checkpoints);
 fs.writeFileSync(outPath, serialized + "\n");
-console.log(
-  JSON.stringify({
-    deployBlock: DEPLOY_BLOCK.toString(),
-    scannedFrom: compact.oldestScanned.toString(),
-    scannedTo: compact.newestScanned.toString(),
-    latestBlock: state.latestBlock.toString(),
-    completeHistory: compact.completeHistory,
-    feeEvents: compact.feeRouted.length,
-    rawSwaps: keptSwaps.length,
-    rolledSwaps: rolled,
-    rollupRows: compact.swapRollups.length,
-    buybacks: compact.buybacks.length,
-    bytes: serialized.length + 1,
-  }),
-);
+for (const { suite, checkpoint } of results) {
+  if (!checkpoint) continue;
+  console.log(
+    JSON.stringify({
+      contracts: suite.label,
+      deployBlock: suite.deployBlock.toString(),
+      scannedFrom: checkpoint.oldestScanned.toString(),
+      scannedTo: checkpoint.newestScanned.toString(),
+      completeHistory: checkpoint.completeHistory,
+      feeEvents: checkpoint.feeRouted.length,
+      rawSwaps: checkpoint.swaps.length,
+      rollupRows: checkpoint.swapRollups.length,
+      buybacks: checkpoint.buybacks.length,
+    }),
+  );
+}
+console.log("Wrote " + (serialized.length + 1) + " bytes.");

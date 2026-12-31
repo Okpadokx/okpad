@@ -10,6 +10,8 @@ Use this index to find the right document for your role.
 | [Contracts](./contracts.md) | Developers and reviewers | Live X Layer Mainnet (196) addresses, contract roles, and immutability |
 | [Fees and Buybacks](./fees-and-buybacks.md) | Creators and token holders | Launch fee, 70/10/20 split, optional 0-5% tax, and automatic buyback-and-burn |
 | [Holder Dividends](./dividends.md) | Creators and dividend token holders | Balance-time reward rounds (no staking), worked math example, and claiming |
+| [Pair Coins](./pair-coins.md) | Owner, creators and reviewers | Pairing a new coin with another OKPad coin: rules, listing steps and risks. Off until the first coin is listed |
+| [Burn Map](./burn-map.md) | Coin communities and developers | Map rules, war chests with ML-DSA-65 orders, and their limits (not deployed yet) |
 | [Admin Powers](./admin-powers.md) | Reviewers and operators | Every owner-only function, what the owner cannot do, and multisig migration steps |
 | [Known Risks](./risks.md) | Everyone | Current protocol limits, operational assumptions, and code-level tradeoffs |
 
@@ -22,7 +24,7 @@ Use this index to find the right document for your role.
 | [Deploy and Release](./deploy.md) | Maintainers | Mainnet deployment steps, Sourcify verification, and release policy |
 | [V1.6 Go-Live and Rollback](./go-live-v1-6.md) | Owner and maintainers | Ordered go-live checklist, rollback runbook, and which steps only the owner can do |
 | [Testing and Benchmarks](./testing.md) | Contributors and reviewers | Running tests, real test counts, and measured gas baselines |
-| [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md) | Reviewers | Recorded V1.5 deployment, end-to-end launch checks, and live buyback transactions |
+| [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md) | Reviewers | Recorded V1.5 deployment, end-to-end launch checks, and live buyback transactions. V1.5 tokens still trade on these contracts |
 
 ## Security
 

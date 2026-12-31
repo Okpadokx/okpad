@@ -49,7 +49,7 @@ export type TokenHolder = {
 
 export const ZERO_ADDR = "0x0000000000000000000000000000000000000000" as const;
 export const DEAD_ADDRESS = "0x000000000000000000000000000000000000dEaD" as const;
-export const DEFAULT_LP_LOCKER = "0x07FB4Ce7d8C3Cc34c3B048D4122E86a173f8D060" as const;
+export const DEFAULT_LP_LOCKER = "0x25bFb725DfF3C0c0FF0c4E0153d7694368bc4d64" as const;
 
 export function parseTimeframe(raw?: string | null): Timeframe {
   const normalized = typeof raw === "string" ? raw.trim().toLowerCase() : "";
@@ -219,21 +219,26 @@ export function parseTradesResponse(
   return out.sort((a, b) => (b.timestamp - a.timestamp) || (b.blockNumber - a.blockNumber));
 }
 
+/** Trades from both sources, newest first. One transaction can hold several swaps, and each one counts. */
 export function mergeTrades(gtTrades: MarketTrade[], onchainTrades: MarketTrade[]): MarketTrade[] {
-  const byKey = new Map<string, MarketTrade>();
-  for (const item of gtTrades) {
-    byKey.set(item.txHash.toLowerCase(), item);
-  }
-  for (const item of onchainTrades) {
-    const key = item.txHash.toLowerCase();
-    const existing = byKey.get(key);
-    if (!existing) {
-      byKey.set(key, item);
-    } else if (existing.timestamp === 0 && item.timestamp > 0) {
-      byKey.set(key, { ...existing, timestamp: item.timestamp });
+  const byTx = (trades: MarketTrade[]) => {
+    const groups = new Map<string, MarketTrade[]>();
+    for (const item of trades) {
+      const key = item.txHash.toLowerCase();
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    return groups;
+  };
+  const merged = byTx(gtTrades);
+  for (const [key, found] of byTx(onchainTrades)) {
+    const known = merged.get(key);
+    // The side that saw more swaps of a transaction has the complete set.
+    if (!known || found.length > known.length) merged.set(key, found);
+    else if (known.some((t) => t.timestamp === 0) && found[0]!.timestamp > 0) {
+      merged.set(key, known.map((t) => (t.timestamp === 0 ? { ...t, timestamp: found[0]!.timestamp } : t)));
     }
   }
-  return [...byKey.values()].sort((a, b) => (b.timestamp - a.timestamp) || (b.blockNumber - a.blockNumber));
+  return [...merged.values()].flat().sort((a, b) => b.timestamp - a.timestamp || b.blockNumber - a.blockNumber);
 }
 
 /**
@@ -373,6 +378,14 @@ export function computeTopHolders(
     top10Pct: Math.min(100, Math.round(top10Bps) / 100),
     holderCount: realHolders.length,
   };
+}
+
+/**
+ * True when the balances found add up to the whole supply. Then nobody else can hold the token, however
+ * little of its transfer history was read.
+ */
+export function coversSupply(balances: readonly { balance: bigint }[], totalSupply: bigint): boolean {
+  return totalSupply > 0n && balances.reduce((sum, row) => sum + row.balance, 0n) >= totalSupply;
 }
 
 /** True when the scanned block ranges leave no gap between two blocks. */

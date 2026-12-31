@@ -11,6 +11,7 @@
     "test:e2e": "node scripts/e2e-fork.mjs"
   },
   "dependencies": {
+    "@noble/post-quantum": "0.4.1",
     "@privy-io/react-auth": "3.54.0",
     "@solana-program/system": "0.16.0",
     "@solana-program/token": "0.16.1",

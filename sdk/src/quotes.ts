@@ -1,6 +1,9 @@
 import { XLAYER_MAINNET_ADDRESSES, type Address } from "./addresses.js";
+import { PAIR_COINS, type PairCoin } from "./pairCoins.js";
+import { V1_5_SUITE } from "./suites.js";
 
-export type QuoteKind = "okb" | "usdc" | "stock";
+/** "coin" is another OKPad coin (pairCoins.ts). */
+export type QuoteKind = "okb" | "usdc" | "stock" | "coin";
 
 export interface QuotePreset {
   readonly id: 0 | 1 | 2;
@@ -57,8 +60,30 @@ function stock(
   };
 }
 
-/** All 29 live-verified X Layer Mainnet (196) quote assets configured on DirectLaunchFactory. */
-export const QUOTE_ASSETS: readonly QuoteAsset[] = [
+/** A pair coin as a quote asset: 18 decimals, traded in a 1% pool with OKB or a stablecoin. */
+export function pairCoinQuote(coin: PairCoin): QuoteAsset {
+  const base = FIXED_QUOTE_ASSETS.find((quote) => quote.symbol === coin.base)!.address;
+  const [a, b, c] = coin.presets.map((amount) => BigInt(amount)) as [bigint, bigint, bigint];
+  const label = (amount: bigint) => `${formatStock(amount)} ${coin.symbol}`;
+  return {
+    id: "coin-" + coin.address.toLowerCase(),
+    symbol: coin.symbol,
+    name: coin.name,
+    address: coin.address,
+    decimals: 18,
+    kind: "coin",
+    hop: coin.base === "OKB" ? { token: coin.address, feeIn: 10_000, feeOut: 0 } : { token: base, feeIn: 500, feeOut: 10_000 },
+    presets: [{ id: 0, label: label(a), amount: a }, { id: 1, label: label(b), amount: b }, { id: 2, label: label(c), amount: c }],
+  };
+}
+
+/** Pair coins need the V1.6 contracts, so none are offered while the SDK launches on V1.5. */
+export function takesPairCoins(factory: string = XLAYER_MAINNET_ADDRESSES.DirectLaunchFactory): boolean {
+  return factory.toLowerCase() !== V1_5_SUITE.factory.toLowerCase();
+}
+
+/** The 29 live-verified X Layer Mainnet (196) quote assets configured on DirectLaunchFactory. */
+const FIXED_QUOTE_ASSETS: readonly QuoteAsset[] = [
   {
     id: "OKB",
     symbol: "OKB",
@@ -182,6 +207,9 @@ export const QUOTE_ASSETS: readonly QuoteAsset[] = [
   stock("wTTWOx", "TTWO", "0xC30A91A854cFff001656cEA8F76005009bf62546", 14293385629664254903n, { token: USDG, feeIn: 500, feeOut: 500 }),
   stock("wBABAx", "BABA", "0x74dbAec9d7e382F7f761AB4fAd49cE1eBb2bad7b", 35944650205658342555n, { token: USDG, feeIn: 500, feeOut: 500 }),
 ];
+
+/** The 29 fixed quote assets, then any OKPad coins turned on as pairs. */
+export const QUOTE_ASSETS: readonly QuoteAsset[] = [...FIXED_QUOTE_ASSETS, ...(takesPairCoins() ? PAIR_COINS.map(pairCoinQuote) : [])];
 
 export const TAX_PRESETS = [
   { bps: 0, label: "0%" },

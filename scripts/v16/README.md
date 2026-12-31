@@ -50,6 +50,9 @@ Fixes and additions:
   creator authorization for swapPendingTokenFees on dividend tokens. On a local fork with
   --allow-time-travel it also parks fees on a fresh dividend token and has the creator clear them
   in two chunks.
+- Final net-spend assertion still runs if the leftover sweep stops. The recorded step-10 window
+  can be rebuilt with `node scripts/v16/v16-spend-check.mjs --fixture scripts/test/fixtures/v16-step10-spend.json`.
+  Add `--rpc https://rpc.xlayer.tech` to re-read balances and receipts. The check is read-only.
 
 viem is loaded from V16_VIEM_DIR, or from sdk/node_modules, web/node_modules, or the V1.5 e2e
 vendor folder. Keys come from DEPLOYER_PRIVATE_KEY, USER_PRIVATE_KEY / --user-key-file, and
@@ -79,6 +82,11 @@ Parked-fee checks and the new behaviour in commit c77c1cc (7e06746):
 deploy-v16.mjs build options: V16_PREBUILT_CONTRACTS=<checkout of the same commit> seeds the temporary
 worktree with existing Foundry artifacts to avoid a full via-IR rebuild; V16_FORGE_THREADS limits
 forge build threads.
+
+## pair-coin.mjs
+
+Checks an OKPad coin and lets new coins be paired with it, on V1.6 only. Read only unless `--execute` is given. Rules and
+steps: [docs/pair-coins.md](../../docs/pair-coins.md).
 
 ## MULTISIG.md
 
