@@ -136,7 +136,9 @@ test("a late wallet answer can finish login without a second connect request", a
   await assert.rejects(wallet.request({ method: "eth_requestAccounts" }), /timed out/);
   assert.equal(wallet.calls.filter((call) => call.method === "eth_accounts").length, 1);
   const retry = wallet.request({ method: "eth_requestAccounts" });
-  release?.(["0x1111111111111111111111111111111111111111"]);
+  const finish = release as ((accounts: string[]) => void) | null;
+  if (!finish) throw new Error("wallet did not start eth_accounts");
+  finish(["0x1111111111111111111111111111111111111111"]);
   assert.deepEqual(await retry, ["0x1111111111111111111111111111111111111111"]);
   assert.equal(wallet.calls.filter((call) => call.method === "eth_accounts").length, 1);
   stop();

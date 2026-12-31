@@ -32,20 +32,19 @@ From then on, an approval by your account is an approval by you. Never connect a
 
 ## 3. Protect main
 
-Do step 2 first. GitHub does not let you approve your own pull request, so if an agent opens them from your account, these rules stop every merge.
+Do step 2 first. A merge to `main` is what puts the website live. The gate is automatic: tests, the web build, and an independent review of the current commit. Do not put a manual approval back in this rule unless you want every merge to wait for you.
 
 Open the repository, then **Settings > Branches** and edit the rule for `main`.
 
 1. Tick **Require a pull request before merging**.
-2. Tick **Require approvals**, with 1 approval.
-3. Tick **Dismiss stale pull request approvals when new commits are pushed**.
-4. Tick **Require review from Code Owners**.
-5. Tick **Require approval of the most recent reviewable push**. The person who pushed last then cannot be the one who approves.
-6. Tick **Require status checks to pass** and **Require branches to be up to date**. Keep the four checks already there and add **Keeper (@okpad/keeper)** and **Address sign-off**. The second one can be picked after it has run once, on the first pull request after this page reached `main`.
-7. Do not add the check that starts with **OWNER, READ BEFORE MERGING**. It turns red on purpose, to make you look.
-8. Tick **Do not allow bypassing the above settings**. Without it, an administrator can merge past every rule.
-9. Leave **Allow force pushes** and **Allow deletions** off.
-10. Add a second rule for `develop` with the same ticks, apart from the approval if that slows work down too much. First merge `main` into `develop`, so it has the same checks.
+2. Leave **Require approvals** off. The required check **Independent review** is the review step. GitHub Actions runs the verification checks and posts one evidence review as `github-actions[bot]`. No extra secret is required.
+3. Tick **Require status checks to pass** and **Require branches to be up to date**. Keep **Contracts (Foundry)**, **SDK (@okpad/sdk)**, **Web (Next.js)** and **Manifest & ABI Integrity**. Add **Keeper (@okpad/keeper)**, **Address sign-off** and **Independent review**. A new check can be picked after it has run once.
+4. Do not add the check that starts with **OWNER, READ BEFORE MERGING**. It turns red on purpose, to make you look.
+5. Tick **Do not allow bypassing the above settings**. Without it, an administrator can merge past every rule. The current rule is enforced for non-administrators only.
+6. Leave **Allow force pushes** and **Allow deletions** off.
+7. Add a second rule for `develop` with the same ticks. First merge `main` into `develop`, so it has the same checks.
+
+Until those boxes are ticked, write down that they are still off. This repository's automation cannot change branch protection.
 
 Before you approve, read the red **OWNER, READ BEFORE MERGING** check. Open it and read the list. If an address changed, open the new address on the explorer and compare every character with what you expect.
 
@@ -67,7 +66,7 @@ Open **Settings > Actions > General**. Do part 2 only when the workflows with pi
 1. Under **Actions permissions**, choose **Allow Okpadokx, and select non-Okpadokx, actions**. Tick **Allow actions created by GitHub** and add `foundry-rs/foundry-toolchain@*`.
 2. Tick **Require actions to be pinned to a full-length commit SHA**.
 3. Under **Approval for running fork pull request workflows**, choose **Require approval for all external contributors**.
-4. Under **Workflow permissions**, choose **Read repository contents and packages permissions**.
+4. Under **Workflow permissions**, choose **Read repository contents and packages permissions**. The Production gate workflow asks for `pull-requests: write` so it can post one evidence review. If **Independent review** fails and says to change Workflow permissions, choose **Read and write permissions**. No extra secret is required.
 5. Untick **Allow GitHub Actions to create and approve pull requests**.
 6. In the **Actions** tab, open **V1.6 fork suites (throwaway)**, then the three dots, then **Disable workflow**. Delete the branch `ci/v1.6-fork-run` and other branches that are finished.
 
@@ -86,8 +85,8 @@ A Vercel login can replace the website without touching GitHub.
 
 1. In **Account Settings > Authentication**, add a passkey and turn on two-factor authentication. Sign in with your own account, not one an agent uses.
 2. In the team's **Settings > Members**, remove everyone who does not need access. In **Account Settings > Tokens**, delete tokens you do not know.
-3. In the project's **Settings > Git**, check that the **Production Branch** is `main` and keep **Git Fork Protection** on.
-4. In **Settings > Environments > Production**, turn off **Auto-assign Custom Production Domains**. A merge then builds the site but does not show it until you press **Promote**. This gives you a last look.
+3. In the project's **Settings > Git**, check that the **Production Branch** is `main` and keep **Git Fork Protection** on. Preview deployments for pull requests can stay on.
+4. Leave production deploys coming from `main` only. After branch protection is on, a merge to `main` already means the required checks passed. Do not add a second manual promote step unless a deploy is going wrong.
 5. In **Settings > Deployment Protection**, protect preview deployments with **Vercel Authentication**.
 6. In **Settings > Environment Variables**, mark secrets as **Sensitive** and limit them to **Production**, so a preview build of a pull request cannot read them.
 7. In **Settings > Build and Deployment**, set the **Install Command** to `npm ci --ignore-scripts`.
@@ -126,6 +125,7 @@ Fake launch posts from a stolen account are one of the most common ways holders 
 
 | Check | What it stops |
 | --- | --- |
+| **Independent review** | A pull request to `main` whose current commit has no evidence review from the Actions reviewer. |
 | **Address sign-off** | An address in the site, SDK, keeper or deployment files that is not in [`.github/signed-off-addresses.json`](../../.github/signed-off-addresses.json). It runs from `main`, so a pull request cannot switch it off. |
 | **OWNER, READ BEFORE MERGING** | Nothing. It tells you that addresses, security headers, workflows, dependencies or transaction code change. |
 | **Manifest & ABI Integrity** | The same address check on the branch, new install scripts, packages from outside npm, lockfile changes that do not match, workflows with new rights, and committed keys. |

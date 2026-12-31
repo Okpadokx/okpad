@@ -212,7 +212,8 @@ test("an animated GIF counts each frame once against the pixel cap", async () =>
 });
 
 test("the confirm route is gone", async () => {
-  await assert.rejects(import("../../app/api/token-images/confirm/route.ts"));
+  const gone = "../../app/api/token-images/confirm/route.ts";
+  await assert.rejects(import(gone));
 });
 
 test("the upload routes report a missing Blob token and keep the picker off by default", async (t) => {

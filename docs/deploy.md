@@ -36,6 +36,10 @@ npm run verify:manifests
 
 5. Run live mainnet verification (`npm run verify:mainnet`) and record transaction hashes in a verification doc (example: [V1.5 Mainnet Verification](./v1-5-mainnet-verification.md)).
 
+## Website deploys
+
+The live site is built from `main`. A pull request can get a preview deployment. Production follows `main` after the required checks pass: contract tests, the other package tests, the web typecheck and build, and an independent review of that commit. Contract deploys to X Layer stay a manual owner step. CI never broadcasts them.
+
 ## Release Policy
 
 - Publish **one GitHub Release per real milestone** (contract deployment or major app/SDK milestone).
