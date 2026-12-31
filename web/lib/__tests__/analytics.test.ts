@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseMetricsResponse } from "../../components/analytics/types.ts";
 import {
   computeDailyRevenue,
@@ -149,4 +150,11 @@ test("sortAssetsByFees orders by USD fees descending with null USD last", () => 
     { symbol: "OKB", address: "0x3", fees: "180", treasury: "18", buybackReserve: "36", feesUsd: 9000 },
   ]);
   assert.deepEqual(sorted.map((a) => a.symbol), ["OKB", "USDT", "NEW"]);
+});
+
+test("analytics and leaderboard keep the footer below the fold while data loads", () => {
+  const analytics = readFileSync(new URL("../../components/analytics/AnalyticsView.tsx", import.meta.url), "utf8");
+  const leaderboard = readFileSync(new URL("../../components/leaderboard/LeaderboardView.tsx", import.meta.url), "utf8");
+  assert.match(analytics, /min-h-\[calc\(100vh-8rem\)\]/);
+  assert.match(leaderboard, /min-h-\[calc\(100vh-8rem\)\]/);
 });

@@ -85,7 +85,7 @@ export function LeaderboardView() {
   const creators = useMemo(() => rankCreators(tokens ?? [], paysHolders), [tokens, paysHolders]);
 
   return (
-    <main className="mx-auto max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
+    <main className="mx-auto min-h-[calc(100vh-8rem)] max-w-6xl px-3 pb-10 pt-6 sm:px-4 sm:pt-8">
       <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[28px]">Leaderboard</h1>
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mute">
         The busiest tokens, creators and traders on OKPad over the last 24 hours. A high rank means a lot of activity, not that a token is safe.
