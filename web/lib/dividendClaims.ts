@@ -23,7 +23,7 @@ export function singleDividendClaim(key: string, run: () => Promise<void>): Prom
   const normalized = key.toLowerCase();
   const pending = inFlightClaims.get(normalized);
   if (pending) return pending;
-  const task = Promise.resolve().then(run).finally(() => {
+  const task: Promise<void> = Promise.resolve().then(run).finally(() => {
     if (inFlightClaims.get(normalized) === task) inFlightClaims.delete(normalized);
   });
   inFlightClaims.set(normalized, task);
