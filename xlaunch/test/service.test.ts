@@ -96,8 +96,9 @@ test("a signed message links a wallet to the pending claim", async () => {
     wallet: null,
     paidWei: "0",
   });
-  const signature = await account.signMessage({ message: claimMessage("u2", account.address) });
-  const linked = await linkWallet(store, { xUserId: "u2", wallet: account.address, signature });
+  const issuedAt = Date.now();
+  const signature = await account.signMessage({ message: claimMessage("u2", account.address, issuedAt) });
+  const linked = await linkWallet(store, { xUserId: "u2", wallet: account.address, signature, issuedAt });
   assert.equal(linked.ok, true);
   assert.equal(store.claims[0]?.wallet?.toLowerCase(), account.address.toLowerCase());
 });
