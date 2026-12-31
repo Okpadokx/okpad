@@ -1893,6 +1893,7 @@ export const en = {
     line77: " (opens in a new tab)",
   },
   examplesCurrent: {
+    marketServiceUnavailable: "Market service unavailable. Showing recent on-chain trades.",
     line0: "Community coin",
     line1: "Holder payouts",
     line2: "Stablecoin pair",

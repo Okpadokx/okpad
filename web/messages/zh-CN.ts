@@ -1895,6 +1895,7 @@ export const zhCN: Messages = {
     line77: "（在新标签页中打开）",
   },
   examplesCurrent: {
+    marketServiceUnavailable: "市场服务暂不可用。正在显示最近的链上交易。",
     line0: "社区代币",
     line1: "持有者奖励",
     line2: "稳定币交易对",
