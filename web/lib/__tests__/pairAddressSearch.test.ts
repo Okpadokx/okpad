@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pairAddressSearchStatus, pairGroups } from "../pairs.ts";
+import { pairAddressSearchEnabled, pairAddressSearchStatus, pairGroups } from "../pairs.ts";
 import { QUOTE_ASSETS } from "../quotes.ts";
 
 const okb = QUOTE_ASSETS.find((asset) => asset.id === "OKB")!;
@@ -25,4 +25,11 @@ test("an address omitted by the pair availability check remains unavailable", ()
   const query = okb.address;
   assert.equal(pairAddressSearchStatus(query, []), "unavailable");
   assert.equal(pairAddressSearchStatus(query, [{ address: okb.address }]), "listed");
+});
+
+test("address-specific picker guidance requires explicit enablement", () => {
+  for (const value of [undefined, "", "false", "TRUE", "1"]) {
+    assert.equal(pairAddressSearchEnabled(value), false);
+  }
+  assert.equal(pairAddressSearchEnabled("true"), true);
 });
