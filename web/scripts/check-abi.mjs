@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -9,7 +10,7 @@ const transpiled = ts.transpileModule(abiSource, {
 }).outputText;
 const tmp = path.join(root, "scripts/.abi-check-tmp.mjs");
 fs.writeFileSync(tmp, transpiled);
-const frontend = await import(`${tmp}?t=${Date.now()}`);
+const frontend = await import(`${pathToFileURL(tmp).href}?t=${Date.now()}`);
 fs.unlinkSync(tmp);
 
 const contracts = {
