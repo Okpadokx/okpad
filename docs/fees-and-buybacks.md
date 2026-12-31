@@ -18,7 +18,7 @@ creatorShare  = feeAmount - treasuryShare - buybackShare; // 70% (+ up to 2 wei 
 
 - **Standard launch:** 70% accrues to the creator's `feeRecipient` claimable balance in `FeeRouter`.
 - **Holder Dividends launch:** 70% accrues to the token's `HolderDividendPool` (0% to the creator wallet).
-- **Platform Treasury:** 10% accrues to `platformTreasury`.
+- **OKPad treasury:** 10% of collected pool fees, plus each launch fee, goes to `platformTreasury`. The treasury supports builders who launch on OKPad, including grants and boosts for promising projects, covers running costs such as servers, RPC, audits and keeper gas, and is used to grow the launchpad.
 - **Buyback Reserve:** 20% accrues to `pendingBuybackOKB` (for OKB fees) or `pendingBuybackQuote[quote]` (for non-OKB quote fees).
 
 ## Optional Token Tax (0% to 5%)

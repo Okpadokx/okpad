@@ -13,10 +13,19 @@ import {
   formatTokenAmount,
   formatUsdDelta,
   formatUsdMetric,
+  treasuryReceivedUsd,
   getDailyMetricValue,
   shortenHash,
   sortAssetsByFees,
 } from "../../components/analytics/formatters.ts";
+
+test("treasury received total is the pool share plus launch fees", () => {
+  assert.equal(treasuryReceivedUsd(1.13489, 3.670252), 1.13489 + 3.670252);
+  assert.equal(formatUsdMetric(treasuryReceivedUsd(1.13489, 3.670252)), "$4.81");
+  assert.equal(treasuryReceivedUsd(1.13, null), 1.13);
+  assert.equal(treasuryReceivedUsd(null, 3.67), 3.67);
+  assert.equal(treasuryReceivedUsd(null, null), null);
+});
 
 test("parseMetricsResponse parses a complete metrics payload and sorts daily ascending", () => {
   const parsed = parseMetricsResponse({
