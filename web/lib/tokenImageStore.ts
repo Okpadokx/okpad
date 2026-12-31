@@ -86,14 +86,13 @@ export function memoryTokenImageStore(origin = "https://example.public.blob.verc
   };
 }
 
-/** True for the Vercel Blob miss. The SDK message is "The requested blob does not exist", and error.name stays "Error". */
+/** True for the Vercel Blob miss. Detected by class or constructor name, not by message text. error.name stays "Error". */
 export function isMissingBlob(err: unknown): boolean {
   if (err instanceof BlobNotFoundError) return true;
   if (!err || typeof err !== "object") return false;
   const name = "name" in err ? String((err as { name?: unknown }).name ?? "") : "";
-  const ctor = "constructor" in err && (err as { constructor?: { name?: string } }).constructor?.name;
-  const message = err instanceof Error ? err.message : "";
-  return name === "BlobNotFoundError" || ctor === "BlobNotFoundError" || /does not exist/i.test(message);
+  const ctor = (err as { constructor?: { name?: string } }).constructor?.name;
+  return name === "BlobNotFoundError" || ctor === "BlobNotFoundError";
 }
 
 function blobStore(token: string): TokenImageStore {

@@ -142,6 +142,10 @@ test("BlobNotFoundError is a miss even though its message does not say not found
   assert.equal(/not found/i.test(err.name + " " + err.message), false);
   assert.equal(isMissingBlob(err), true);
   assert.equal(isMissingBlob(new Error("network down")), false);
+  assert.equal(isMissingBlob(new Error("The requested blob does not exist")), false);
+  const named = new Error("other");
+  named.name = "BlobNotFoundError";
+  assert.equal(isMissingBlob(named), true);
 
   const store = memoryTokenImageStore();
   const head = store.head.bind(store);
