@@ -55,14 +55,15 @@ jobs:
             test "$(cast chain-id --rpc-url "$rpc")" = 196
           fi
           export E2E_ARTIFACTS_DIR="$RUNNER_TEMP/fork-artifacts"
-          anvil --fork-url "$rpc" --chain-id 196 --hardfork cancun --host 127.0.0.1 --port 8546 > "$RUNNER_TEMP/anvil.log" 2>&1 &
+          E2E_MNEMONIC="$(node --input-type=module -e 'import { english, generateMnemonic } from "viem/accounts"; process.stdout.write(generateMnemonic(english))')"
+          export E2E_MNEMONIC
+          anvil --silent --mnemonic "$E2E_MNEMONIC" --accounts 2 --balance 10 --fork-url "$rpc" --chain-id 196 --hardfork cancun --host 127.0.0.1 --port 8546 > "$RUNNER_TEMP/anvil.log" 2>&1 &
           anvil_pid=$!
           npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/next.log" 2>&1 &
           next_pid=$!
           cleanup() {
             status=$?
             if [ "$status" -ne 0 ]; then
-              grep -iE 'error|warn|failed|timeout' "$RUNNER_TEMP/anvil.log" | tail -n 30 || true
               tail -n 40 "$RUNNER_TEMP/next.log" || true
             fi
             kill "$next_pid" "$anvil_pid" 2>/dev/null || true
@@ -74,7 +75,8 @@ jobs:
               break
             fi
             if ! kill -0 "$anvil_pid" 2>/dev/null || ! kill -0 "$next_pid" 2>/dev/null; then
-              cat "$RUNNER_TEMP/anvil.log" "$RUNNER_TEMP/next.log"
+              echo "Local fork or web server exited unexpectedly."
+              tail -n 40 "$RUNNER_TEMP/next.log"
               exit 1
             fi
             sleep 2
