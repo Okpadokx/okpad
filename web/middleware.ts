@@ -72,6 +72,9 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // Chinese page prefetches also need the locale headers.
+    "/zh",
+    "/zh/:path*",
     {
       // Pages only. next.config.ts covers the API, images and built files, which never hold a page.
       source: "/((?!api/|_next/static|_next/image|i/|(?:site-version|favicon\\.ico|icon\\.svg|apple-icon\\.png|og\\.jpg|okpad-logo\\.svg|robots\\.txt|llms\\.txt|sitemap\\.xml)$).*)",
