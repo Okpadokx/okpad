@@ -368,7 +368,7 @@ export async function executeTrade(
   );
   if (okb !== null && gas !== undefined && okb < (call.value ?? 0n) + gas * gasPrice) throw new Error(NO_GAS_MESSAGE);
 
-  const sent = await sentTrade(opts.walletClient, opts.account, call);
+  const sent = await sentTrade(client, opts.account, call);
   const hash = await guarded(
     {
       walletClient: opts.walletClient,
@@ -390,14 +390,12 @@ export async function executeTrade(
 
 /** Nonce and calldata of the call about to be sent, so a speed-up can be matched if the first hash disappears. */
 async function sentTrade(
-  walletClient: WalletClient,
+  client: PublicClient,
   account: Address,
   call: { address: Address; abi: Abi; functionName: string; args: readonly unknown[]; value?: bigint },
 ): Promise<SentTransaction | undefined> {
   try {
-    // Ask the wallet, not OKPad's RPC proxy, which does not serve eth_getTransactionCount.
-    const nonceHex = await walletClient.request({ method: "eth_getTransactionCount", params: [account, "pending"] } as never);
-    const nonce = Number(nonceHex);
+    const nonce = await client.getTransactionCount({ address: account, blockTag: "pending" });
     if (!Number.isInteger(nonce) || nonce < 0) return undefined;
     return {
       from: account,
@@ -444,7 +442,7 @@ async function ensureAllowance(
   const approve = async (value: bigint, ask: string, label: string) => {
     const request = { account: opts.account, address: token, abi: erc20Abi, functionName: "approve", args: [spender, value] } as const;
     const gas = await withTimeout(bufferedContractGas(client, request), READ_TIMEOUT_MS);
-    const sent = await sentTrade(opts.walletClient, opts.account, request);
+    const sent = await sentTrade(client, opts.account, request);
     const hash = await guarded(
       { walletClient: opts.walletClient, account: opts.account, saleClient: client, onConfirm: (summary) => opts.onStep("approve", ask, undefined, summary) },
       // The amount and target are what is checked here; the price is read again before the trade itself.

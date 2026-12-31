@@ -33,6 +33,7 @@ const ALLOWED_METHODS = new Set([
   "eth_getBlockByHash",
   "eth_getTransactionReceipt",
   "eth_getTransactionByHash",
+  "eth_getTransactionCount",
   "eth_estimateGas",
   "eth_feeHistory",
   "eth_maxPriorityFeePerGas",
