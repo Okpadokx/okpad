@@ -1,3 +1,4 @@
+import { localizedPath } from "@/lib/i18n/server";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -63,7 +64,7 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   // The page itself answers with a 404 for these.
   if (!wanted) return { title: `Token not found | ${APP_NAME}` };
   const raw = getAddress(wanted);
-  const url = `/token/${raw}`;
+  const url = await localizedPath(`/token/${raw}`);
   const meta = await loadTokenMeta(raw);
   // A shared link must never read "Trade this on OKPad" for something that can't be traded here.
   if (meta === "absent") return { title: `Token not found | ${APP_NAME}` };

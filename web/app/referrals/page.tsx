@@ -1,3 +1,4 @@
+import { localizedPath } from "@/lib/i18n/server";
 import { T } from "@/components/T";
 import type { Metadata } from "next";
 import { APP_NAME } from "@/lib/config";
@@ -5,10 +6,11 @@ import { ReferralsPanel } from "@/components/ReferralsPanel";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  return {
   title: `Referrals | ${APP_NAME}`,
   description: "Referrals on OKPad are coming soon and not active yet.",
-  alternates: { canonical: "/referrals" },
+  alternates: { canonical: await localizedPath("/referrals") },
   openGraph: {
     title: `Referrals | ${APP_NAME}`,
     description: "Referrals on OKPad are coming soon and not active yet.",
@@ -23,7 +25,8 @@ export const metadata: Metadata = {
     description: "Referrals on OKPad are coming soon and not active yet.",
     images: ["/og.jpg?v=151"],
   },
-};
+  };
+}
 
 export default function ReferralsPage() {
   return (
