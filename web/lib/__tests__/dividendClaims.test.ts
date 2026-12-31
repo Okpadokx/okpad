@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dividendWalletAmounts, planDividendClaims } from "../dividendClaims.ts";
+import { dividendWalletAmounts, planDividendClaims, singleDividendClaim } from "../dividendClaims.ts";
 
 test("claim plan excludes empty balances and deduplicates pools case-insensitively", () => {
   const rows = [
@@ -21,4 +21,21 @@ test("a failed balance read does not hide a positive claim", () => {
   assert.equal(dividendWalletAmounts(null, 10n), null);
   assert.equal(dividendWalletAmounts(0n, null), null);
   assert.deepEqual(dividendWalletAmounts(0n, 10n), { amount: 0n, balance: 10n });
+});
+
+test("concurrent claims for the same pool share one submission and release on failure", async () => {
+  let calls = 0;
+  let reject!: (error: Error) => void;
+  const first = singleDividendClaim("196:wallet:0xAB", () => {
+    calls++;
+    return new Promise<void>((_, fail) => { reject = fail; });
+  });
+  const second = singleDividendClaim("196:wallet:0xab", async () => { calls++; });
+  assert.equal(first, second);
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  reject(new Error("Rejected"));
+  await assert.rejects(first, /Rejected/);
+  await singleDividendClaim("196:wallet:0xab", async () => { calls++; });
+  assert.equal(calls, 2);
 });
