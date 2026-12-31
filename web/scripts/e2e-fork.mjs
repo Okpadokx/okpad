@@ -7,7 +7,7 @@ import { assertLocalFork } from "./fork-safety.mjs";
 
 const APP = process.env.E2E_APP_URL || "http://127.0.0.1:3000";
 const RPC = process.env.E2E_RPC_URL || "http://127.0.0.1:8546";
-const ARTIFACTS = "/opt/cursor/artifacts";
+const ARTIFACTS = process.env.E2E_ARTIFACTS_DIR || "/opt/cursor/artifacts";
 await assertLocalFork(RPC);
 const KEY = process.env.E2E_PRIVATE_KEY;
 const POOR_KEY = process.env.E2E_POOR_PRIVATE_KEY;
