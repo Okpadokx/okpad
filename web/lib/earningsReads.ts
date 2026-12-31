@@ -153,15 +153,15 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
 /** Sends a holder's own dividends to their wallet. Same checks as Claim now on the token page. */
 export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClient: WalletClient; account: Address; pool: Address; onConfirm?: (summary: string) => void }): Promise<void> {
   return singleDividendClaim(`${ctx.chainKey}:${ctx.account}:${ctx.pool}`, async () => {
-  const client = getPublicClient(ctx.chainKey);
-  const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
-  await preflightContract(client, request);
-  const gas = await bufferedContractGas(client, request);
-  const hash = await guarded({ walletClient: ctx.walletClient, account: ctx.account, onConfirm: ctx.onConfirm }, { kind: "claim-dividends" }).writeContract({
-    ...request,
-    chain: viemChainFor(ctx.chainKey),
-    gas,
-  });
-  await waitForSuccessfulReceipt(client, hash, "Claim");
+    const client = getPublicClient(ctx.chainKey);
+    const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
+    await preflightContract(client, request);
+    const gas = await bufferedContractGas(client, request);
+    const hash = await guarded({ walletClient: ctx.walletClient, account: ctx.account, onConfirm: ctx.onConfirm }, { kind: "claim-dividends" }).writeContract({
+      ...request,
+      chain: viemChainFor(ctx.chainKey),
+      gas,
+    });
+    await waitForSuccessfulReceipt(client, hash, "Claim");
   });
 }
