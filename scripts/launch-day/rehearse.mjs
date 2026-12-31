@@ -72,6 +72,7 @@ const LOG = path.join(WORK, "anvil.log");
 
 if (!isLocalRpc(LOCAL)) {
   console.error("Refusing to run: local RPC is not loopback.");
+  fs.rmSync(WORK, { recursive: true, force: true });
   process.exit(2);
 }
 
@@ -245,8 +246,17 @@ let anvil;
 const stop = () => {
   if (anvil && anvil.exitCode === null) anvil.kill("SIGKILL");
 };
-process.on("exit", stop);
-for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(130));
+const cleanup = () => {
+  stop();
+  fs.rmSync(WORK, { recursive: true, force: true });
+};
+process.on("exit", cleanup);
+for (const s of ["SIGINT", "SIGTERM"]) {
+  process.on(s, () => {
+    cleanup();
+    process.exit(130);
+  });
+}
 
 try {
   console.log(`Starting anvil fork of ${FORK_URL} on ${LOCAL}`);
@@ -450,14 +460,14 @@ try {
   if (OUT) fs.writeFileSync(OUT, JSON.stringify(summary, null, 2));
   if (failed.length) {
     console.error(`\nrehearsal failed (${failed.length})`);
-    process.exit(1);
+    process.exitCode = 1;
+  } else {
+    console.log("\nrehearsal passed");
   }
-  console.log("\nrehearsal passed");
 } catch (e) {
   console.error(e.stack || e.message || e);
   if (fs.existsSync(LOG)) console.error(fs.readFileSync(LOG, "utf8").slice(-2000));
-  process.exit(1);
+  process.exitCode = 1;
 } finally {
-  stop();
-  fs.rmSync(WORK, { recursive: true, force: true });
+  cleanup();
 }

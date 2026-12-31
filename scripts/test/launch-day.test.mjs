@@ -189,6 +189,24 @@ test("rehearsal signs with a keystore account and does not pass a raw key", () =
   assert.match(src, /a launch buy must set a nonzero minTokensOut/);
 });
 
+test("a failed rehearsal deletes its temporary keystore directory", async () => {
+  const before = new Set(fs.readdirSync("/tmp").filter((name) => name.startsWith("okpad-launch-day-")));
+  const r = await runNode([
+    path.join(root, "scripts/launch-day/rehearse.mjs"),
+    "--fork-url",
+    "http://127.0.0.1:1",
+    "--port",
+    "18562",
+  ]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const leftover = fs.readdirSync("/tmp").filter((name) => name.startsWith("okpad-launch-day-") && !before.has(name));
+  assert.deepEqual(leftover, [], "failed rehearsal left " + leftover.join(", "));
+  const src = fs.readFileSync(path.join(root, "scripts/launch-day/rehearse.mjs"), "utf8");
+  assert.equal(src.includes("process.exit(1)"), false);
+  assert.match(src, /process\.exitCode = 1/);
+  assert.match(src, /finally \{\n  cleanup\(\);/);
+});
+
 test("verify-main-token fails when pokeBuyback hits HTTP 503", async () => {
   const mock = await startMockRpc({ pokeStatus: 503 });
   try {
