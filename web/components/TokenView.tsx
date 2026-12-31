@@ -379,7 +379,7 @@ export function TokenView({
                   volume24hUsd={volume24hUsd}
                   txns24h={txns24h}
                   partial24h={partial24h}
-                  holderCount={market && market.holderCount > 0 ? market.holderCount : null}
+                  holderCount={market && (market.holderCount > 0 || market.holderCountComplete) ? market.holderCount : null}
                   holderCountComplete={market?.holderCountComplete ?? false}
                   top10Pct={top10Pct}
                   paysHolders={holderDividends}

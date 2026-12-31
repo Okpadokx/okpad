@@ -375,6 +375,14 @@ export function computeTopHolders(
   };
 }
 
+/**
+ * True when the balances found add up to the whole supply. Then nobody else can hold the token, however
+ * little of its transfer history was read.
+ */
+export function coversSupply(balances: readonly { balance: bigint }[], totalSupply: bigint): boolean {
+  return totalSupply > 0n && balances.reduce((sum, row) => sum + row.balance, 0n) >= totalSupply;
+}
+
 /** True when the scanned block ranges leave no gap between two blocks. */
 export function coversBlocks(ranges: readonly { from: bigint; to: bigint }[], from: bigint, to: bigint): boolean {
   let next = from;
