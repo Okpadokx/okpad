@@ -1,3 +1,5 @@
+import type { SentTransaction } from "./receipts.ts";
+
 /**
  * The last trade this browser sent that X Layer had not confirmed yet. Reloading the page must not lose it:
  * an empty form with a ready Buy button invites someone to pay twice.
@@ -12,6 +14,13 @@ export type PendingTrade = {
   /** OKB itself moved, not the pair coin. */
   native: boolean;
   sentAt: number;
+  /** Block observed before the wallet was opened. Stored as a decimal string. */
+  fromBlock?: string;
+  nonce?: number;
+  to?: string;
+  data?: string;
+  /** Call value in wei, as a decimal string. */
+  value?: string;
 };
 
 const KEY = "okpad.trade.pending.v1";
@@ -35,6 +44,11 @@ export function readPendingTrade(account: string, token: string, now = Date.now(
     if (typeof row.account !== "string" || typeof row.token !== "string" || typeof row.sentAt !== "number" || typeof row.paid !== "string" || typeof row.native !== "boolean") return null;
     if (row.side !== "buy" && row.side !== "sell") return null;
     if (now - row.sentAt > KEEP_MS || row.account.toLowerCase() !== account.toLowerCase() || row.token.toLowerCase() !== token.toLowerCase()) return null;
+    if (row.fromBlock !== undefined && (typeof row.fromBlock !== "string" || !/^[0-9]+$/.test(row.fromBlock))) return null;
+    if (row.nonce !== undefined && (!Number.isSafeInteger(row.nonce) || row.nonce < 0)) return null;
+    if (row.to !== undefined && (typeof row.to !== "string" || !/^0x[0-9a-f]{40}$/i.test(row.to))) return null;
+    if (row.data !== undefined && (typeof row.data !== "string" || !/^0x[0-9a-f]*$/i.test(row.data))) return null;
+    if (row.value !== undefined && (typeof row.value !== "string" || !/^[0-9]+$/.test(row.value))) return null;
     return row as PendingTrade;
   } catch {
     return null;
@@ -46,6 +60,23 @@ export function rememberPendingTrade(trade: PendingTrade, storage = browserStora
     storage?.setItem(KEY, JSON.stringify(trade));
   } catch {
     /* The page still waits for it while it is open. */
+  }
+}
+
+/** The send hint saved with a pending trade, so a reload can scan from the block before the wallet send. */
+export function pendingTradeHint(trade: PendingTrade): SentTransaction | undefined {
+  if (trade.fromBlock === undefined || trade.nonce === undefined || !trade.to || trade.data === undefined || trade.value === undefined) return undefined;
+  try {
+    return {
+      from: trade.account as `0x${string}`,
+      nonce: trade.nonce,
+      fromBlock: BigInt(trade.fromBlock),
+      to: trade.to as `0x${string}`,
+      data: trade.data as `0x${string}`,
+      value: BigInt(trade.value),
+    };
+  } catch {
+    return undefined;
   }
 }
 
