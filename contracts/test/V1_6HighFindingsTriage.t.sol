@@ -225,15 +225,53 @@ contract V1_6HighFindingsTriageTest is RealV3Base {
         locker.executeGuardedSwap(address(1), address(2), 1, 0, 0, 0);
     }
 
+    /// Highest tick whose LaunchMath sqrt price still fits in uint160. Same BadTick limit as getSqrtRatioAtTick.
+    function _maxValidSqrtTick() internal view returns (int24 lo) {
+        lo = 0;
+        int24 hi = type(int24).max;
+        while (lo < hi) {
+            int24 mid = int24(int256(lo) + (int256(hi) - int256(lo) + 1) / 2);
+            try this.sqrtAt(mid) returns (uint160) {
+                lo = mid;
+            } catch {
+                hi = mid - 1;
+            }
+        }
+    }
+
+    /// Lowest tick LaunchMath.getSqrtRatioAtTick accepts.
+    function _minValidSqrtTick() internal view returns (int24 hi) {
+        int24 lo = type(int24).min;
+        hi = 0;
+        while (lo < hi) {
+            int24 mid = int24(int256(lo) + (int256(hi) - int256(lo)) / 2);
+            try this.sqrtAt(mid) returns (uint160) {
+                hi = mid;
+            } catch {
+                lo = mid + 1;
+            }
+        }
+    }
+
     /// The remainder test in _sqrtFromCumulative rounds the average tick down. It is not a source of randomness.
     function testFuzz_AverageTick_roundsDown(int24 tick, uint32 window, uint32 extra) public {
-        tick = int24(bound(tick, -887_272, 887_271));
+        tick = int24(bound(tick, _minValidSqrtTick(), _maxValidSqrtTick()));
         window = uint32(bound(window, 1, 7_200));
         extra = uint32(bound(extra, 0, window - 1));
         int56 delta = int56(tick) * int56(uint56(window)) + int56(uint56(extra));
         uint160 want = LaunchMath.getSqrtRatioAtTick(tick);
         assertEq(new FeeRouterMath().avg(delta, window), want);
         assertEq(new LpLockerMath().avg(delta, window), want);
+    }
+
+    /// CI seed 0x74b67b997028f40c0c7f7fb5bd96d7b597ca112a3d2c1a490f21f2ad1277ee4f on PR 224
+    /// produced raw tick -887273. bound wrapped that value onto 887271, whose price does not fit in uint160.
+    function test_AverageTick_roundsDown_ciSeed() public {
+        testFuzz_AverageTick_roundsDown(-887_273, 0, 0);
+        int24 maxTick = _maxValidSqrtTick();
+        assertGt(this.sqrtAt(maxTick), 0);
+        vm.expectRevert(LaunchMath.BadTick.selector);
+        this.sqrtAt(maxTick + 1);
     }
 
     function sqrtAt(int24 tick) external pure returns (uint160) {
