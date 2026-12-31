@@ -3,7 +3,7 @@ import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
-import { formatQuote, formatRelativeTime, formatUsdCompact } from "@/lib/format";
+import { formatQuote, formatRelativeTime, formatUsdCompact, timestampIso } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
 
@@ -15,10 +15,11 @@ export function marketCapText(token: TokenRow): string {
 }
 
 export function TokenAge({ createdAt }: { createdAt: bigint }) {
+  const dateTime = timestampIso(createdAt);
+  if (!dateTime) return null;
   const seconds = Number(createdAt);
-  if (!(seconds > 0)) return null;
   return (
-    <time dateTime={new Date(seconds * 1000).toISOString()} suppressHydrationWarning>
+    <time dateTime={dateTime} suppressHydrationWarning>
       {formatRelativeTime(seconds)}
     </time>
   );
