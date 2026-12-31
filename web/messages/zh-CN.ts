@@ -1767,4 +1767,10 @@ export const zhCN: Messages = {
     stoppedByThePersonTrading: "交易已被停止",
   },
 
+  launch_PairPickerSearch: {
+    searchNameTickerOrPaste: "搜索名称、代币简称或粘贴地址",
+    pasteCompleteAddress: "请粘贴以 0x 开头、包含 40 个十六进制字符的完整地址。",
+    listedPairFound: "已找到列出的交易对。请选择下方交易对继续。",
+    addressUnavailable: "此地址无法用作交易对。只能选择已列出的交易对。",
+  },
 };

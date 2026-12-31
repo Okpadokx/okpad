@@ -1765,6 +1765,12 @@ export const en = {
     thereIsntEnoughOkbAndPairCoin: "There isn't enough OKB and pair coin on the way for that amount. {v0} Use a smaller amount, or trade in the pair coin instead of OKB.",
     stoppedByThePersonTrading: "Stopped by the person trading",
   },
+  launch_PairPickerSearch: {
+    searchNameTickerOrPaste: "Search name, ticker or paste an address",
+    pasteCompleteAddress: "Paste a complete 0x address with 40 hexadecimal characters.",
+    listedPairFound: "Listed pair found. Select it below to continue.",
+    addressUnavailable: "This address is unavailable as a pair. Only listed pairs can be selected.",
+  },
 } as const;
 
 type Widen<T> = T extends string ? string : { [K in keyof T]: Widen<T[K]> };
