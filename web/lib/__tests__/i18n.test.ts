@@ -94,6 +94,10 @@ const KNOWN_ENGLISH_UI: { key: string; english: string }[] = [
   { key: "lang.toEn", english: "Switch to English" },
   { key: "WalletControls.copyAddress", english: "Copy address" },
   { key: "home_TokenTable.n24hVolume", english: "24h volume" },
+  { key: "runtime.foundSoFar", english: "Found so far" },
+  { key: "runtime.commentsCouldNotBeLoaded", english: "Comments couldn't be loaded right now. Reload the page to try again." },
+  { key: "runtime.theLaunchWasCancelledOrReplaced", english: "The launch was cancelled or replaced in your wallet, so no token was created. You can try again." },
+  { key: "runtime.writeTheInitialBuyWithoutAComma", english: "Write the initial buy without a comma, for example 1000 or 0.5." },
 ];
 
 function hasHan(text: string): boolean {
@@ -140,6 +144,8 @@ test("known English UI strings are not left as raw copy in page components", () 
     "% tax",
     "OKB plus gas.",
     "% token tax",
+    "Comments couldn't be loaded right now.",
+    "OKPad can't store comments for good yet",
   ];
   const files = [
     "components/ArtworkField.tsx",
@@ -149,6 +155,8 @@ test("known English UI strings are not left as raw copy in page components", () 
     "components/home/LaunchSteps.tsx",
     "components/home/Sparkline.tsx",
     "components/token/TradePanel.tsx",
+    "components/token/TokenFigures.tsx",
+    "components/TokenComments.tsx",
     "app/privacy/page.tsx",
     "app/terms/page.tsx",
   ];

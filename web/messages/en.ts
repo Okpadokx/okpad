@@ -1753,6 +1753,17 @@ export const en = {
     pctTax: "{v0}% tax",
     pctTaxDot: " · {v0}% tax",
     pctTaxComma: ", {v0}% tax",
+    foundSoFar: "Found so far",
+    commentsCouldNotBeLoaded: "Comments couldn't be loaded right now. Reload the page to try again.",
+    okpadCanTStoreComments: "OKPad can't store comments for good yet, so a comment can disappear after a while.",
+    commentsUnavailable: "Comments unavailable",
+    theLaunchWasCancelledOrReplaced: "The launch was cancelled or replaced in your wallet, so no token was created. You can try again.",
+    nothingWasChangedWalletNotConnected: "Nothing was changed, because your wallet isn't connected. Reconnect it and try again.",
+    nothingWasChangedMessageNotSigned: "Nothing was changed, because the message wasn't signed in your wallet.",
+    theTransactionWasCancelledSoItDidnt: "The transaction was cancelled or replaced in your wallet, so it didn't go through. You can try again.",
+    writeTheInitialBuyWithoutAComma: "Write the initial buy without a comma, for example 1000 or 0.5.",
+    thereIsntEnoughOkbAndPairCoin: "There isn't enough OKB and pair coin on the way for that amount. {v0} Use a smaller amount, or trade in the pair coin instead of OKB.",
+    stoppedByThePersonTrading: "Stopped by the person trading",
   },
 } as const;
 

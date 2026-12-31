@@ -1754,6 +1754,17 @@ export const zhCN: Messages = {
     pctTax: "{v0}% 税",
     pctTaxDot: " · {v0}% 税",
     pctTaxComma: "，{v0}% 税",
+    foundSoFar: "目前已找到的",
+    commentsCouldNotBeLoaded: "现在无法加载评论。请刷新页面后再试。",
+    okpadCanTStoreComments: "OKPad 还不能永久保存评论，评论过一段时间可能会消失。",
+    commentsUnavailable: "评论暂时不可用",
+    theLaunchWasCancelledOrReplaced: "发币交易在你的钱包中被取消或替换了，没有创建代币。你可以重试。",
+    nothingWasChangedWalletNotConnected: "没有做任何更改，因为钱包未连接。请重新连接后再试。",
+    nothingWasChangedMessageNotSigned: "没有做任何更改，因为消息没有在钱包中签名。",
+    theTransactionWasCancelledSoItDidnt: "这笔交易在你的钱包中被取消或替换了，没有成交。你可以重试。",
+    writeTheInitialBuyWithoutAComma: "首次买入请不要写逗号，例如 1000 或 0.5。",
+    thereIsntEnoughOkbAndPairCoin: "这一路上的 OKB 和交易对币不够完成这个数量。{v0}请减少数量，或改用交易对币而不是 OKB。",
+    stoppedByThePersonTrading: "交易已被停止",
   },
 
 };

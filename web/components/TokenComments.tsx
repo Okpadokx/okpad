@@ -170,7 +170,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
         </div>
         {permanent ? null : (
           <p className="text-xs text-mute" data-testid="comments-not-permanent">
-            OKPad can&apos;t store comments for good yet, so a comment can disappear after a while.
+            <T k="runtime.okpadCanTStoreComments" />
           </p>
         )}
         {error ? <p className="text-xs text-sell" role="alert">{tx(error)}</p> : null}
@@ -179,7 +179,7 @@ export function TokenComments({ tokenAddress }: { tokenAddress: Address }) {
       {loading ? (
         <p className="text-sm text-mute"><T k="TokenComments.loadingComments" /></p>
       ) : failed && comments.length === 0 ? (
-        <p className="text-sm text-mute">Comments couldn&apos;t be loaded right now. Reload the page to try again.</p>
+        <p className="text-sm text-mute"><T k="runtime.commentsCouldNotBeLoaded" /></p>
       ) : comments.length === 0 ? (
         <p className="text-sm text-mute"><T k="TokenComments.noCommentsYetConnectYour" /></p>
       ) : (
