@@ -21,6 +21,7 @@ import { HomeView } from "@/components/home/HomeView";
 import { BurnView } from "@/components/burn/BurnView";
 import { EarnView } from "@/components/earn/EarnView";
 import { LaunchWizard } from "@/components/launch/LaunchWizard";
+import { useConnectFirst } from "@/components/launch/useConnectFirst";
 import { useLaunchForm } from "@/components/launch/useLaunchForm";
 import { usePairCoins } from "@/components/launch/usePairCoins";
 import { CommandJump } from "@/components/CommandJump";
@@ -599,6 +600,7 @@ function LaunchView({
   const [launchSalt, setLaunchSalt] = useState<`0x${string}` | "">("");
   const [usdPrices, setUsdPrices] = useState<Record<string, number>>(() => mergeUsdPrices(fallbackUsdPrices(), snapshotUsdPrices));
   const session = useWalletSession();
+  const connectFirst = useConnectFirst({ connected: Boolean(walletClient && account && provider), openLogin: session.openLogin, setNote });
   const pairCoins = usePairCoins(chainKey);
   const [launching, setLaunching] = useState(false);
   /** A launch that was broadcast but not confirmed yet. While set, Launch only re-checks it and never sends another. */
@@ -708,8 +710,7 @@ function LaunchView({
       return;
     }
     if (!walletClient || !account || !provider) {
-      setNote({ tone: "error", message: "Connect a wallet to launch your token." });
-      session.openLogin();
+      connectFirst();
       return;
     }
 
