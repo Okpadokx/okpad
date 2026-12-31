@@ -255,15 +255,20 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
     setStage("sent");
     const sameToken = pending.token.toLowerCase() === token.address.toLowerCase();
     setFeedback({ tone: "info", message: sameToken ? `Your last ${pending.side} of ${token.symbol} was sent. Waiting for X Layer to confirm.` : "An earlier trade was sent. Waiting for X Layer to confirm.", txHash: pending.hash });
+    let resolved = false;
     waitForSuccessfulReceipt(getPublicClient(chainKey), pending.hash, "Trade")
       .then((receipt) => {
+        resolved = true;
         forgetPendingTrade(pending.hash, account, chainKey);
         if (!live()) return;
         setFeedback({ tone: "success", message: sameToken ? doneMessage(receipt.logs, pending, account) : "Your earlier trade was confirmed.", txHash: receipt.transactionHash });
         onDone?.();
       })
       .catch((err) => {
-        if (isRevertError(err) || isReplacedError(err)) forgetPendingTrade(pending.hash, account, chainKey);
+        if (isRevertError(err) || isReplacedError(err)) {
+          resolved = true;
+          forgetPendingTrade(pending.hash, account, chainKey);
+        }
         if (live()) setFeedback({ tone: "error", message: tradeErrorMessage(err, { side: pending.side, symbol: token.symbol, payout: moneySymbol, stage: "sent" }), txHash: pending.hash });
       })
       .finally(() => {
@@ -271,6 +276,8 @@ export function useTrade({ token, chainKey, side, onDone }: { token: TokenRow; c
         busy.current = false;
         setStage(null);
         setTick((n) => n + 1);
+        const next = resolved ? readWalletPendingTrade(account, chainKey) : null;
+        if (next && next.hash.toLowerCase() !== pending.hash.toLowerCase()) setPendingCheck((n) => n + 1);
       });
     return () => {
       // Another wallet or token is on screen now, so this one no longer holds the button.
