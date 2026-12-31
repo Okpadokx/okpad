@@ -74,7 +74,6 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
     return {
       title,
       description,
-      alternates: { canonical: url },
       robots: { index: false },
       openGraph: { title, description, url, siteName: APP_NAME, type: "website" },
       twitter: { card: "summary_large_image", title, description, site: APP_X_HANDLE },
@@ -104,7 +103,6 @@ export async function generateMetadata({ params }: { params: Promise<{ address: 
   return {
     title,
     description,
-    alternates: { canonical: url },
     openGraph: {
       title,
       description,

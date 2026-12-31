@@ -1,4 +1,4 @@
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 import Link from "@/components/LocaleLink";
 import { BUILD_PAGE_ENABLED } from "@/lib/config";
 import { formatOkb } from "@/lib/format";

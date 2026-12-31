@@ -1,7 +1,8 @@
 import { translateText } from "@/lib/i18n/messages";
-import { localizedPath, requestLocale } from "@/lib/i18n/server";
+import { requestLocale } from "@/lib/i18n/server";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { CHINESE_SITE_ENABLED } from "@/lib/features";
 import { Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import { AppProviders } from "@/components/AppProviders";
 import { APP_NAME, APP_SITE_URL } from "@/lib/config";
@@ -32,7 +33,6 @@ export async function generateMetadata(): Promise<Metadata> {
   metadataBase: new URL(APP_SITE_URL),
   title: translateText(locale, `${APP_NAME} on X Layer`),
   description: translateText(locale, defaultDescription),
-  alternates: { canonical: await localizedPath("/") },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
@@ -91,8 +91,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               '(function(){try{var p=location.pathname.replace(/^\\/zh(?=\\/|$)/,"")||"/";var m=p.match(/^\\/token\\/(0x[a-fA-F0-9]{40})$/);if(m){window.__okpadTokenSnapshot=fetch("/api/token/"+m[1]+"?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("token");return r.json();});window.__okpadTokenSnapshot.catch(function(){});}else{window.__okpadLaunchSnapshot=fetch("/api/snapshot?chain=mainnet",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("snapshot");return r.json();});window.__okpadLaunchSnapshot.catch(function(){});}}catch(e){}})();',
           }}
         />
+        <link rel="canonical" href={new URL(localizeHref(basePath, locale), site).href} />
         <link rel="alternate" hrefLang="en" href={enUrl} />
-        <link rel="alternate" hrefLang="zh-CN" href={zhUrl} />
+        {CHINESE_SITE_ENABLED ? <link rel="alternate" hrefLang="zh-CN" href={zhUrl} /> : null}
         <link rel="alternate" hrefLang="x-default" href={enUrl} />
         <LocaleProvider initialLocale={locale}>
           <AppProviders>{children}</AppProviders>

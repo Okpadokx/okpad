@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { CHINESE_SITE_ENABLED } from "@/lib/features";
 import { rememberLocale, useLocale } from "@/components/LocaleProvider";
 import { switchLocaleHref, type Locale } from "@/lib/i18n/locale";
 
@@ -38,6 +39,8 @@ export function LanguageSwitch({ className = "" }: { className?: string }) {
         {label}
       </a>
     );
+
+  if (!CHINESE_SITE_ENABLED) return null;
 
   return (
     <nav aria-label={t("lang.switchLabel")} className={`flex shrink-0 items-center gap-1.5 text-xs ${className}`} data-testid="language-switch">

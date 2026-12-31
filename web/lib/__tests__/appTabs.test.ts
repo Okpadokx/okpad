@@ -16,7 +16,7 @@ test("every tab has its own address and title, and the address opens the same ta
 test("switching tabs goes through the address, and the back button is followed", () => {
   // setTab may only be called by openTab and by the code that reads the address.
   assert.equal(app.match(/\bsetTab\(/g)?.length, 3);
-  assert.match(app, /history\.pushState\(null, "", (?:localizeHref\()?tabHref\(next\)/);
+  assert.match(app, /history\.pushState\(null, "", localizeHref\(tabHref\(next\), localeFromPathname\(window\.location\.pathname\)\)\)/);
   assert.match(app, /addEventListener\("popstate", follow\)/);
   assert.equal(app.match(/aria-current=\{tab ===/g)?.length, 3);
 });

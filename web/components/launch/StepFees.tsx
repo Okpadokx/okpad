@@ -8,7 +8,7 @@ import { TAX_PRESETS } from "@/lib/quotes";
 import { ChoiceGroup, Field, inputClass, tileClass } from "./fields";
 import { LinkFields } from "./LinkFields";
 import type { LaunchFormState } from "./useLaunchForm";
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 import { en } from "@/messages/en";
 import { useLocale } from "@/components/LocaleProvider";
 
@@ -39,7 +39,7 @@ export function StepFees({
 
   return (
     <div className="grid gap-7">
-      <ChoiceGroup legend={tx(en.launch_StepFees.whoEarnsTheCreatorFees)} hint={tx(en.launch_StepFees.everyTradePaysA1)}>
+      <ChoiceGroup legend={tx(en.launch_StepFees.whoEarnsTheCreatorFees)} hint={tx("You can't change who earns these fees after launch.")}>
         <div className="grid gap-2">
           {targets.map((item) => (
             <label key={item.id} className={tileClass(form.feeTarget === item.id) + " px-3.5 py-3"}>
@@ -74,7 +74,7 @@ export function StepFees({
       <ChoiceGroup
         legend={tx(en.launch_StepFees.extraTaxOnTrades)}
         hint={
-          <><T k="launch_StepFees.addedOnTopOfThe" parts={{ t0: <span data-testid="tax-scope-note">Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.</span> }} /></>
+          <><Tx text="Optional extra tax, fixed at launch." />{" "}<span data-testid="tax-scope-note"><Tx text="Tax only applies to trades made through OKPad. Direct Uniswap trades skip it." /></span></>
         }
       >
         <div className="grid grid-cols-6 gap-1.5">

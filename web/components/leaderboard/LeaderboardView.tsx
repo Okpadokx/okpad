@@ -11,7 +11,7 @@ import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { useWalletSession } from "@/components/WalletSession";
 import { CHAINS } from "@/lib/chains";
-import { CREATOR_BPS, POOL_FEE, visibleExploreTokens } from "@/lib/config";
+import { visibleExploreTokens } from "@/lib/config";
 import { formatUsdVolume, pillAddr, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
 import { busiestTokens, creatorEarned, rankCreators, rankTokens, readTraderBoard, type BoardSort, type BoardTrade, type TraderBoard } from "@/lib/leaderboard";
@@ -43,7 +43,6 @@ const NOT_PEOPLE = new Set(
 
 export function LeaderboardView() {
   const { chainKey } = useWalletSession();
-  const { t } = useLocale();
   const [tokens, setTokens] = useState<TokenRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   /** True when one set of OKPad contracts could not be read, so the ranking misses its tokens. */
@@ -149,15 +148,15 @@ export function LeaderboardView() {
                 <T k="leaderboard_LeaderboardView.showMore" vars={{ v0: Math.min(PAGE, ranked.length - shown) }} />
               </button>
             ) : null}
-            <p className="mt-3 text-xs leading-relaxed text-mute"><T k="leaderboard_LeaderboardView.creatorEarnedIsAnEstimate" vars={{ v0: t("runtime.ofThePoolFee", { v0: CREATOR_BPS / 100, v1: POOL_FEE / 10_000 }) }} /></p>
+            <p className="mt-3 text-xs leading-relaxed text-mute"><Tx text="Creator earnings are estimated from the last 24 hours of volume." /></p>
           </section>
 
           <div className="mt-10 grid gap-x-10 gap-y-10 lg:grid-cols-2">
             <PeopleBoard
               id="top-creators"
-              title={<T k="leaderboard_LeaderboardView.topCreators" />}
-              note={<T k="runtime.byOnTheirTokensEstimatedFrom" vars={{ v0: t("runtime.ofThePoolFee", { v0: CREATOR_BPS / 100, v1: POOL_FEE / 10_000 }) }} />}
-              empty={<T k="leaderboard_LeaderboardView.noCreatorsYet" />}
+              title="Top creators"
+              note="Estimated from trading volume on their tokens."
+              empty="No creators yet."
               rows={creators.map((c) => ({
                 address: c.address,
                 detail: c.tokens === 1 ? "1 token" : `${c.tokens} tokens`,
@@ -263,7 +262,7 @@ function PeopleBoard({ id, title, note, empty, rows, problem = null, onRetry }: 
   return (
     <section aria-labelledby={id} className="min-w-0">
       <h2 id={id} className="font-display text-lg font-semibold text-ink">{title}</h2>
-      <p className="mt-1 text-[13px] leading-relaxed text-mute">{note}</p>
+      <p className="mt-1 text-[13px] leading-relaxed text-mute">{typeof note === "string" ? <Tx text={note} /> : note}</p>
       {rows === null ? (
         <p role="status" className="mt-4 text-sm text-mute"><T k="leaderboard_LeaderboardView.loadingTrades" /></p>
       ) : rows.length === 0 ? (

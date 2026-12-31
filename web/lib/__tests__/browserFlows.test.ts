@@ -137,7 +137,15 @@ test("the day's totals never say nothing was traded above a list of today's trad
   assert.equal(seenIn24h([at(200_000, "buy", 10), at(199_000, "sell", 0)], 200_100).usd, null);
   const { TokenFigures } = await load("../../components/token/TokenFigures.tsx");
   const tree = (TokenFigures as (p: object) => unknown)({ volume24hUsd: 15, txns24h: { buys: 1, sells: 1 }, partial24h: true, holderCount: 2, holderCountComplete: true, top10Pct: "1", paysHolders: false, pool: null });
-  const values = elements(tree).map((node) => node.props.value).filter(Boolean);
+  // The volume is a translated text node followed by the partial-data marker.
+  const valueText = (value: unknown): string => {
+    if (Array.isArray(value)) return value.map(valueText).join("");
+    if (typeof value === "string" || typeof value === "number") return String(value);
+    if (!value || typeof value !== "object" || !("props" in value)) return "";
+    const props = (value as { props: { text?: string; children?: unknown } }).props;
+    return props.text ?? valueText(props.children);
+  };
+  const values = elements(tree).map((node) => node.props.value).filter(Boolean).map(valueText);
   assert.deepEqual(values.slice(0, 2), ["$15.00+", "2+"]);
 });
 
@@ -146,7 +154,7 @@ test("a trade that was still waiting when the page was reloaded keeps the button
   const me = "0x00000000000000000000000000000000000000C1";
   const hash = "0x" + "ab".repeat(32);
   Object.assign(globalThis, { window: { localStorage }, document: { visibilityState: "visible" } });
-  const { rememberPendingTrade, readPendingTrade } = await import("../pendingTrade.ts");
+  const { forgetPendingTrade, rememberPendingTrade, readWalletPendingTrade } = await import("../pendingTrade.ts");
   const { TRANSFER_TOPIC } = await import("../tradeReceipt.ts");
   const row = { address: token, symbol: "FOX", pool: token, quote: "0xe538905cf8410324e03A5A23C1c177a474D59b2b", quoteSymbol: "OKB", quoteDecimals: 18, extraTaxBps: 0, poolQuoteBalance: 1n };
   const never = () => new Promise(() => {});
@@ -165,7 +173,7 @@ test("a trade that was still waiting when the page was reloaded keeps the button
     t.after(view.unmount);
     return view;
   };
-  const pending = { hash: hash as `0x${string}`, account: me.toLowerCase(), token, side: "buy" as const, paid: "0.3 OKB", native: true, sentAt: Date.now() };
+  const pending = { hash: hash as `0x${string}`, account: me.toLowerCase(), chainKey: "mainnet" as const, token, side: "buy" as const, paid: "0.3 OKB", native: true, sentAt: Date.now() };
 
   rememberPendingTrade(pending);
   const first = open();
@@ -177,23 +185,26 @@ test("a trade that was still waiting when the page was reloaded keeps the button
   await settle();
   assert.equal(first.tree.stage, null);
   assert.match(first.tree.feedback!.message, /You received 5(\.0+)? FOX for 0\.3 OKB/);
-  assert.equal(readPendingTrade(me, token), null);
+  assert.equal(readWalletPendingTrade(me, "mainnet"), null);
 
   rememberPendingTrade(pending);
   const second = open();
   settleTrade.fail(new Error("Trade failed on X Layer (transaction reverted)."));
   await settle();
   assert.match(second.tree.feedback!.message, /failed on X Layer/);
-  assert.equal(readPendingTrade(me, token), null);
+  assert.equal(readWalletPendingTrade(me, "mainnet"), null);
 
   rememberPendingTrade(pending);
   const third = open();
   settleTrade.fail(new Error("Timed out"));
   await settle();
   assert.match(third.tree.feedback!.message, /hasn't confirmed it yet/);
-  assert.ok(readPendingTrade(me, token), "still unknown, so the next visit asks again");
-  assert.equal(readPendingTrade("0x00000000000000000000000000000000000000C2", token), null, "another wallet");
-  assert.equal(readPendingTrade(me, token, Date.now() + 31 * 60_000), null, "old");
+  assert.ok(readWalletPendingTrade(me, "mainnet"), "still unknown, so the next visit asks again");
+  assert.equal(readWalletPendingTrade("0x00000000000000000000000000000000000000C2", "mainnet"), null, "another wallet");
+  assert.equal(readWalletPendingTrade(me, "testnet"), null, "another chain");
+  forgetPendingTrade(hash, me, "mainnet");
+  rememberPendingTrade({ ...pending, sentAt: Date.now() - 31 * 60_000 });
+  assert.ok(readWalletPendingTrade(me, "mainnet"), "an unresolved broadcast does not expire");
 });
 
 test("a launch sped up in the wallet links to the transaction that was confirmed", () => {

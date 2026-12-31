@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
 import { usePathname } from "next/navigation";
+import { CHINESE_SITE_ENABLED } from "@/lib/features";
 import {
   LOCALE_COOKIE,
   LOCALE_STORAGE_KEY,
@@ -41,10 +42,11 @@ export function LocaleProvider({ initialLocale, children }: { initialLocale: Loc
   // The address decides the language. On the server, the /zh rewrite makes usePathname() return the
   // path without /zh, so the language the server already worked out (initialLocale) is used there.
   // In the browser the address still starts with /zh.
-  const locale = typeof window === "undefined" ? initialLocale : pathname ? localeFromPathname(pathname) : initialLocale;
+  const locale = !CHINESE_SITE_ENABLED ? "en" : typeof window === "undefined" ? initialLocale : pathname ? localeFromPathname(pathname) : initialLocale;
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    if (!CHINESE_SITE_ENABLED) return;
     // A /zh address is itself a choice of Chinese, so remember it.
     if (locale === "zh-CN") {
       rememberLocale("zh-CN");

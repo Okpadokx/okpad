@@ -4,6 +4,7 @@ import { erc20Abi, holderDividendFactoryAbi, holderDividendPoolAbi, lpLockerAbi,
 import { viemChainFor, type ChainKey } from "./chains";
 import { NONFUNGIBLE_POSITION_MANAGER_ADDRESS, ZERO_ADDRESS } from "./config";
 import { creatorShareOf, dividendPoolFor } from "./earnings";
+import { dividendWalletAmounts, singleDividendClaim } from "./dividendClaims";
 import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { quoteByAddress } from "./quotes";
@@ -76,12 +77,26 @@ export type DividendRow = {
   decimals: number;
   /** What the wallet can claim now. pendingRewards() already includes payouts that could not be delivered. */
   amount: bigint;
-  balance: bigint;
+  balance: bigint | null;
+};
+
+export type DividendPoolSummary = {
+  token: TokenRow;
+  pool: Address;
+  symbol: string;
+  decimals: number;
+  /** Amount actually paid to holders, or null if the read failed. */
+  paid: bigint | null;
+  /** Wallet claimable amount, or null if the read failed. */
+  claimable: bigint | null;
 };
 
 export type DividendRead = {
+  account?: Address;
+  chainKey?: ChainKey;
   /** Tokens whose fees go to holders and that this wallet holds or can still claim from. */
   rows: DividendRow[];
+  pools?: DividendPoolSummary[];
   /** Lower-case addresses of every token that pays its holders. */
   paying: Set<string>;
   failed: boolean;
@@ -101,53 +116,54 @@ export async function readWalletDividends(chainKey: ChainKey, tokens: readonly T
   const found = await readAll(chainKey, [
     ...tokens.map((t, i) => ({ target: factories[i], abi: holderDividendFactoryAbi as Abi, functionName: "poolOf", args: [t.address] })),
   ]);
+  let failed = found.some((value) => typeof value !== "string");
   const pools = tokens.flatMap((token, i) => {
     const pool = dividendPoolFor(token, found[i] as string | null);
     return pool ? [{ token, pool }] : [];
   });
-  const FIELDS = 3;
+  const totalClaimedAbi = [{ type: "function", name: "totalClaimed", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }] as const;
+  const FIELDS = 4;
   const values = await readAll(
     chainKey,
     pools.flatMap(({ token, pool }): Call[] => [
       { target: pool, abi: holderDividendPoolAbi as Abi, functionName: "pendingRewards", args: [account] },
       { target: pool, abi: holderDividendPoolAbi as Abi, functionName: "rewardAsset" },
       { target: token.address, abi: erc20Abi as Abi, functionName: "balanceOf", args: [account] },
+      { target: pool, abi: totalClaimedAbi, functionName: "totalClaimed" },
     ]),
   );
-  let failed = false;
   const rows: DividendRow[] = [];
+  const summaries: DividendPoolSummary[] = [];
   pools.forEach(({ token, pool }, i) => {
-    const [amount, asset, balance] = values.slice(i * FIELDS, i * FIELDS + FIELDS);
-    if (typeof amount !== "bigint" || typeof asset !== "string" || typeof balance !== "bigint") {
+    const [amount, asset, balance, paid] = values.slice(i * FIELDS, i * FIELDS + FIELDS);
+    if (typeof asset !== "string") {
       failed = true;
       return;
     }
-    if (amount === 0n && balance === 0n) return;
     const native = asset.toLowerCase() === ZERO_ADDRESS;
     const quote = native ? undefined : (quoteByAddress(asset) ?? quoteByAddress(token.quote));
-    rows.push({
-      token,
-      pool,
-      symbol: native ? "OKB" : (quote?.symbol ?? token.quoteSymbol),
-      decimals: native ? 18 : (quote?.decimals ?? token.quoteDecimals),
-      amount,
-      balance,
-    });
+    const meta = { symbol: native ? "OKB" : (quote?.symbol ?? token.quoteSymbol), decimals: native ? 18 : (quote?.decimals ?? token.quoteDecimals) };
+    summaries.push({ token, pool, ...meta, paid: typeof paid === "bigint" ? paid : null, claimable: typeof amount === "bigint" ? amount : null });
+    if (typeof paid !== "bigint" || typeof amount !== "bigint" || typeof balance !== "bigint") failed = true;
+    const walletAmounts = dividendWalletAmounts(amount, balance);
+    if (walletAmounts) rows.push({ token, pool, ...meta, ...walletAmounts });
   });
   rows.sort((a, b) => Number(b.amount > 0n) - Number(a.amount > 0n));
-  return { rows, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
+  return { account, chainKey, rows, pools: summaries, paying: new Set(pools.map((p) => p.token.address.toLowerCase())), failed };
 }
 
 /** Sends a holder's own dividends to their wallet. Same checks as Claim now on the token page. */
 export async function claimWalletDividends(ctx: { chainKey: ChainKey; walletClient: WalletClient; account: Address; pool: Address; onConfirm?: (summary: string) => void }): Promise<void> {
-  const client = getPublicClient(ctx.chainKey);
-  const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
-  await preflightContract(client, request);
-  const gas = await bufferedContractGas(client, request);
-  const hash = await guarded({ walletClient: ctx.walletClient, account: ctx.account, onConfirm: ctx.onConfirm }, { kind: "claim-dividends" }).writeContract({
-    ...request,
-    chain: viemChainFor(ctx.chainKey),
-    gas,
+  return singleDividendClaim(`${ctx.chainKey}:${ctx.account}:${ctx.pool}`, async () => {
+    const client = getPublicClient(ctx.chainKey);
+    const request = { account: ctx.account, address: ctx.pool, abi: holderDividendPoolAbi, functionName: "claim" } as const;
+    await preflightContract(client, request);
+    const gas = await bufferedContractGas(client, request);
+    const hash = await guarded({ walletClient: ctx.walletClient, account: ctx.account, onConfirm: ctx.onConfirm }, { kind: "claim-dividends" }).writeContract({
+      ...request,
+      chain: viemChainFor(ctx.chainKey),
+      gas,
+    });
+    await waitForSuccessfulReceipt(client, hash, "Claim");
   });
-  await waitForSuccessfulReceipt(client, hash, "Claim");
 }

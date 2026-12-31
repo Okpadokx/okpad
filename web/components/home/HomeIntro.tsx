@@ -1,6 +1,6 @@
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 import { explorerAddressUrl, type ChainKey } from "@/lib/chains";
-import { CREATOR_BPS, LP_LOCKER_ADDRESS, POOL_FEE } from "@/lib/config";
+import { LP_LOCKER_ADDRESS } from "@/lib/config";
 import { formatOkb } from "@/lib/format";
 import { FIXED_QUOTE_ASSETS } from "@/lib/quotes";
 
@@ -43,7 +43,7 @@ export function HomeIntro({
           <div>
             <dt className="sr-only"><T k="home_HomeIntro.creatorsEarn" /></dt>
             <dd>
-              <T k="home_HomeIntro.ofFeeToCreators" vars={{ v0: CREATOR_BPS / 100, v1: POOL_FEE / 10_000 }} parts={{ t0: <strong className="font-semibold text-ink" /> }} />
+              <strong className="font-semibold text-ink"><Tx text="Creator fees on trades" /></strong>
             </dd>
           </div>
           <div>

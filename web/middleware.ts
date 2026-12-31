@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp } from "@/lib/csp";
+import { CHINESE_SITE_ENABLED } from "@/lib/features";
 import {
   LOCALE_COOKIE,
   LOCALE_HEADER,
@@ -33,9 +34,18 @@ export function middleware(request: NextRequest) {
   const locale = localeFromPathname(pathname);
   const saved = request.cookies.get(LOCALE_COOKIE)?.value;
 
+  if (!CHINESE_SITE_ENABLED && locale === "zh-CN") {
+    const url = request.nextUrl.clone();
+    url.pathname = stripLocalePrefix(pathname);
+    const redirect = NextResponse.redirect(url, 307);
+    redirect.headers.set("Content-Security-Policy", csp);
+    redirect.headers.set("Cache-Control", "no-store");
+    return redirect;
+  }
+
   // A visitor who chose Chinese and opens an English address goes to the same page in Chinese.
   // Only the saved choice counts: never the IP address, never Accept-Language.
-  if (locale === "en" && saved === "zh-CN" && isPageVisit(request)) {
+  if (CHINESE_SITE_ENABLED && locale === "en" && saved === "zh-CN" && isPageVisit(request)) {
     const url = request.nextUrl.clone();
     url.pathname = pathname === "/" ? ZH_PREFIX : ZH_PREFIX + pathname;
     const redirect = NextResponse.redirect(url, 307);
@@ -51,15 +61,8 @@ export function middleware(request: NextRequest) {
   headers.set(LOCALE_HEADER, locale);
   headers.set(PATH_HEADER, pathname);
 
-  let response: NextResponse;
-  if (locale === "zh-CN") {
-    // /zh/docs is served by the same page as /docs, rendered in Chinese.
-    const url = request.nextUrl.clone();
-    url.pathname = stripLocalePrefix(pathname);
-    response = NextResponse.rewrite(url, { request: { headers } });
-  } else {
-    response = NextResponse.next({ request: { headers } });
-  }
+  // Pass the language headers through before the configured route rewrite.
+  const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
   if (locale === "zh-CN" && saved !== "zh-CN") {
     response.cookies.set(LOCALE_COOKIE, "zh-CN", { path: "/", maxAge: COOKIE_MAX_AGE, sameSite: "lax" });
@@ -69,6 +72,9 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // Chinese page prefetches also need the locale headers.
+    "/zh",
+    "/zh/:path*",
     {
       // Pages only. next.config.ts covers the API, images and built files, which never hold a page.
       source: "/((?!api/|_next/static|_next/image|i/|(?:site-version|favicon\\.ico|icon\\.svg|apple-icon\\.png|og\\.jpg|okpad-logo\\.svg|robots\\.txt|llms\\.txt|sitemap\\.xml)$).*)",

@@ -1,6 +1,6 @@
 "use client";
 
-import { T } from "@/components/T";
+import { T, Tx } from "@/components/T";
 import { useLocale } from "@/components/LocaleProvider";
 import { CREATOR_BPS, POOL_FEE } from "@/lib/config";
 import { formatUsdVolume, volumeText } from "@/lib/format";
@@ -42,7 +42,7 @@ export function TokenFigures({
       <Figure
         term={paysHolders ? t("token_TokenFigures.feesForHolders24h") : t("leaderboard_LeaderboardView.creatorEarned24h")}
         value={volume24hUsd > 0 || trades === 0 ? "~" + formatUsdVolume(creatorFeeOnVolume(volume24hUsd, POOL_FEE, CREATOR_BPS)) : t("token_TokenFigures.unknown")}
-        note={t("runtime.ofThePoolFeeEstimatedFrom", { v0: CREATOR_BPS / 100, v1: POOL_FEE / 10_000 })}
+        note="Estimated from trading volume"
       />
       {pool ? (
         <div className="col-span-full border-t border-white/[0.06] pt-4" data-testid="pool-reserves">
@@ -57,12 +57,12 @@ export function TokenFigures({
   );
 }
 
-function Figure({ term, value, note }: { term: string; value: string; note?: string }) {
+function Figure({ term, value, note }: { term: string; value: React.ReactNode; note?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-[13px] text-mute">{term}</dt>
       <dd className="tabular mt-0.5 truncate text-lg font-semibold text-ink">{value}</dd>
-      {note ? <dd className="mt-0.5 text-xs leading-snug text-mute">{note}</dd> : null}
+      {note ? <dd className="mt-0.5 text-xs leading-snug text-mute"><Tx text={note} /></dd> : null}
     </div>
   );
 }

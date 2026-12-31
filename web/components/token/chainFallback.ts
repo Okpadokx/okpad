@@ -1,7 +1,7 @@
 import { isHiddenExploreToken, isImpersonationToken } from "@/lib/config";
 import type { ChainKey } from "@/lib/chains";
 import { attachUsdPrices } from "@/lib/prices";
-import { price18FromSwap, readHolders, readLaunchpadState, readSwapHistory, readTradeTape, type TokenRow } from "@/lib/rpc";
+import { price18FromSwap, readHolders, readLaunchpadState, readSwapHistory, type TokenRow } from "@/lib/rpc";
 
 /** Reads a token straight from X Layer when OKPad's own API can't answer. */
 export async function readTokenFromChain(chainKey: ChainKey, address: string): Promise<{ found: TokenRow | null; deployed: boolean; impersonation: boolean }> {
@@ -16,10 +16,9 @@ export async function readTokenFromChain(chainKey: ChainKey, address: string): P
 }
 
 export async function readMarketFromChain(chainKey: ChainKey, token: TokenRow) {
-  const [holders, tape, history] = await Promise.all([
-    readHolders(chainKey, token.address).catch(() => []),
-    readTradeTape(chainKey, [token]).catch(() => []),
-    readSwapHistory(chainKey, [token]).catch(() => []),
+  const [holders, history] = await Promise.all([
+    readHolders(chainKey, token.address).catch(() => null),
+    readSwapHistory(chainKey, [token], true),
   ]);
   const points = history.map((swap) => ({
     token: token.address,
@@ -28,5 +27,6 @@ export async function readMarketFromChain(chainKey: ChainKey, token: TokenRow) {
     price: price18FromSwap(token, swap),
     okb: swap.okb,
   }));
-  return { holders, tape, points };
+  // History includes timestamps and is ordered from oldest to newest.
+  return { holders, tape: [...history].reverse().slice(0, 20), points };
 }
