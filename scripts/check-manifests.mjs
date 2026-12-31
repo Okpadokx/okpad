@@ -192,7 +192,7 @@ assert.notEqual(String(deploy.owner).toLowerCase(), String(deploy.deployer).toLo
 for (const [name, row] of Object.entries(v16.v16Checks?.ownership ?? {})) {
   eqAddr(row.owner, deploy.owner, `v16Checks.ownership.${name}.owner`);
 }
-for (const doc of ["docs/admin-powers.md", "docs/contracts.md", "docs/risks.md", "docs/security/threat-model.md"]) {
+for (const doc of ["docs/admin-powers.md", "docs/contracts.md", "docs/risks.md", "docs/security/threat-model.md", "docs/security/internal-reviews.md"]) {
   const text = readText(doc);
   assert.ok(text.toLowerCase().includes(String(deploy.owner).toLowerCase()), `${doc} missing current owner ${deploy.owner}`);
   assert.ok(!text.toLowerCase().includes(String(deploy.deployer).toLowerCase()), `${doc} still names the deployer as owner`);
