@@ -2,13 +2,18 @@
 /**
  * Fork rehearsal of launch-day steps 1, 2 and 5.
  *
- * Starts anvil as a fork of X Layer, impersonates the owner, and never talks to
- * mainnet with a write. Never reads XLAYER_OWNER_PRIVATE_KEY.
+ * Starts anvil as a fork of X Layer and never talks to mainnet with a write.
+ * The live owner key is not available here, so the fork hands ownership to a
+ * throwaway Foundry keystore account (`okpad-owner`) and that account signs
+ * the launch and the lock. The keystore and its password file stay in a temp
+ * directory outside the repo and are deleted when the run ends.
+ * Never reads XLAYER_OWNER_PRIVATE_KEY. Never prints a private key.
  *
  *   node scripts/launch-day/rehearse.mjs
  *   node scripts/launch-day/rehearse.mjs --fork-url https://rpc.xlayer.tech --port 18547
  */
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -80,8 +85,8 @@ function fail(step, evidence) {
   throw new Error(`${step}: ${evidence}`);
 }
 
-function cast(args) {
-  const r = spawnSync("cast", args, { encoding: "utf8" });
+function cast(args, extraEnv = {}) {
+  const r = spawnSync("cast", args, { encoding: "utf8", env: { ...process.env, ...extraEnv } });
   if (r.status !== 0) {
     const err = new Error((r.stderr || r.stdout || "cast failed").trim());
     err.stdout = r.stdout;
@@ -89,6 +94,50 @@ function cast(args) {
     throw err;
   }
   return (r.stdout || "").trim();
+}
+
+const KEYSTORE_HOME = path.join(WORK, "foundry-home");
+const PASSWORD_FILE = path.join(WORK, "keystore-password");
+
+function randomKey() {
+  return "0x" + crypto.randomBytes(32).toString("hex");
+}
+
+function importAccount(name) {
+  const key = randomKey();
+  const password = fs.readFileSync(PASSWORD_FILE, "utf8").trim();
+  cast(
+    ["wallet", "import", name, "--private-key", key, "--keystore-dir", path.join(KEYSTORE_HOME, ".foundry", "keystores")],
+    { HOME: KEYSTORE_HOME, CAST_UNSAFE_PASSWORD: password },
+  );
+  const address = cast(["wallet", "address", "--account", name, "--password-file", PASSWORD_FILE], { HOME: KEYSTORE_HOME });
+  return address;
+}
+
+function sendWithAccount(account, to, sig, args, valueWei = 0n) {
+  if (!isLocalRpc(LOCAL)) throw new Error("write blocked: RPC is not local");
+  const castArgs = [
+    "send",
+    to,
+    sig,
+    ...args,
+    "--rpc-url",
+    LOCAL,
+    "--account",
+    account,
+    "--password-file",
+    PASSWORD_FILE,
+    "--json",
+  ];
+  if (valueWei > 0n) castArgs.push("--value", valueWei.toString());
+  const out = cast(castArgs, { HOME: KEYSTORE_HOME });
+  const parsed = JSON.parse(out);
+  const hash = parsed.transactionHash || parsed.transaction_hash;
+  if (!hash) throw new Error(`cast send returned no hash for ${sig}`);
+  if (parsed.status && parsed.status !== "0x1" && parsed.status !== 1 && parsed.status !== "1") {
+    throw new Error(`tx ${hash} failed`);
+  }
+  return parsed;
 }
 
 function encodeLaunch(name, symbol, metadata, recipient, preset, salt, minOut) {
@@ -149,10 +198,21 @@ function tokenFromReceipt(receipt) {
   return decodeAddr(log.topics[1]);
 }
 
-async function launchToken({ from, name, symbol, salt, buyWei }) {
+async function launchToken({ from, name, symbol, salt, buyWei, account }) {
   const fee = decodeUint(await ethCall(LOCAL, CONTRACTS.DirectLaunchFactory, SEL.launchFeeOKB));
+  const value = fee + buyWei;
+  if (account) {
+    const receipt = sendWithAccount(
+      account,
+      CONTRACTS.DirectLaunchFactory,
+      "launch(string,string,string,address,uint8,bytes32,uint256)",
+      [name, symbol, "ipfs://okpad-launch-day-rehearsal", from, "0", salt, "0"],
+      value,
+    );
+    return { token: tokenFromReceipt(receipt), receipt, fee };
+  }
   const data = encodeLaunch(name, symbol, "ipfs://okpad-launch-day-rehearsal", from, 0, salt, 0);
-  const receipt = await sendLocal(from, CONTRACTS.DirectLaunchFactory, data, fee + buyWei);
+  const receipt = await sendLocal(from, CONTRACTS.DirectLaunchFactory, data, value);
   return { token: tokenFromReceipt(receipt), receipt, fee };
 }
 
@@ -193,15 +253,44 @@ try {
     fail("precondition", "main token is already set on this fork; rehearsal needs an unset lock");
   }
 
+  fs.mkdirSync(path.join(KEYSTORE_HOME, ".foundry", "keystores"), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(PASSWORD_FILE, crypto.randomBytes(24).toString("hex") + "\n", { mode: 0o600 });
+  const keystoreOwner = importAccount("okpad-owner");
+  const keystoreDeployer = importAccount("okpad-deployer");
+  record("keystore okpad-owner imported", Boolean(keystoreOwner) && !sameAddr(keystoreOwner, OWNER), keystoreOwner);
+  record("keystore okpad-deployer imported", Boolean(keystoreDeployer) && !sameAddr(keystoreDeployer, keystoreOwner), keystoreDeployer);
+
+  await rpc(LOCAL, "anvil_setBalance", [keystoreOwner, "0x" + (50n * 10n ** 18n).toString(16)]);
+  await rpc(LOCAL, "anvil_setBalance", [keystoreDeployer, "0x" + (1n * 10n ** 18n).toString(16)]);
+
+  // Fork-only fallback: the live owner key is not loaded. Impersonate the live
+  // owner just long enough to hand factory and FeeRouter ownership to the
+  // keystore account, then sign every owner write with --account okpad-owner.
   await rpc(LOCAL, "anvil_impersonateAccount", [OWNER]);
-  await rpc(LOCAL, "anvil_setBalance", [OWNER, "0x" + (50n * 10n ** 18n).toString(16)]);
+  await rpc(LOCAL, "anvil_setBalance", [OWNER, "0x" + (1n * 10n ** 18n).toString(16)]);
+  const transferData = encodeAddressCall(SEL.transferOwnership || "0xf2fde38b", keystoreOwner);
+  await sendLocal(OWNER, CONTRACTS.DirectLaunchFactory, transferData);
+  await sendLocal(OWNER, CONTRACTS.FeeRouter, transferData);
+  await rpc(LOCAL, "anvil_stopImpersonatingAccount", [OWNER]);
+  sendWithAccount("okpad-owner", CONTRACTS.DirectLaunchFactory, "acceptOwnership()", []);
+  sendWithAccount("okpad-owner", CONTRACTS.FeeRouter, "acceptOwnership()", []);
+  const handed = await readLaunchState(LOCAL);
+  record(
+    "fork owner is keystore okpad-owner",
+    sameAddr(handed.owner, keystoreOwner) && sameAddr(handed.factoryOwner, keystoreOwner),
+    `feeRouter=${handed.owner} factory=${handed.factoryOwner}`,
+  );
+  if (!sameAddr(handed.owner, keystoreOwner) || !sameAddr(handed.factoryOwner, keystoreOwner)) {
+    fail("ownership handoff", "keystore account did not become the fork owner");
+  }
+
   const trader = "0x00000000000000000000000000000000000000b7";
   const stranger = "0x00000000000000000000000000000000000000a1";
   await rpc(LOCAL, "anvil_impersonateAccount", [trader]);
   await rpc(LOCAL, "anvil_impersonateAccount", [stranger]);
   await rpc(LOCAL, "anvil_setBalance", [trader, "0x" + (20n * 10n ** 18n).toString(16)]);
   await rpc(LOCAL, "anvil_setBalance", [stranger, "0x" + (1n * 10n ** 18n).toString(16)]);
-  record("impersonate owner", true, OWNER);
+  record("signing account", true, `okpad-owner ${keystoreOwner}`);
 
   const stamp = Date.now().toString(16).padStart(16, "0");
   const mainSalt = "0x" + stamp + "b7".repeat(24);
@@ -209,13 +298,14 @@ try {
 
   console.log("\nStep 1: launch the main token through DirectLaunchFactory");
   const main = await launchToken({
-    from: OWNER,
+    from: keystoreOwner,
+    account: "okpad-owner",
     name: "OKPad",
     symbol: "OKPAD",
     salt: mainSalt,
     buyWei: 5n * 10n ** 16n, // 0.05 OKB initial buy
   });
-  record("main token launched", Boolean(main.token) && !sameAddr(main.token, ZERO), main.token);
+  record("main token launched", Boolean(main.token) && !sameAddr(main.token, ZERO), `${main.token} tx=${main.receipt.transactionHash}`);
 
   const other = await launchToken({
     from: trader,
@@ -236,14 +326,14 @@ try {
     wrong.reverted ? `selector ${wrong.selector}` : "call succeeded",
   );
 
-  const dry = await ethCallResult(LOCAL, CONTRACTS.FeeRouter, lockData, OWNER);
+  const dry = await ethCallResult(LOCAL, CONTRACTS.FeeRouter, lockData, keystoreOwner);
   record("owner eth_call dry-run", dry.ok, dry.ok ? "setAndLockMainToken would succeed" : dry.error?.message);
   if (!dry.ok) fail("dry-run", dry.error?.message || "owner dry-run reverted");
 
   const stillUnset = await readLaunchState(LOCAL);
   record("dry-run did not write", sameAddr(stillUnset.mainToken, ZERO) && !stillUnset.mainTokenLocked, stillUnset.mainToken);
 
-  const lockReceipt = await sendLocal(OWNER, CONTRACTS.FeeRouter, lockData);
+  const lockReceipt = sendWithAccount("okpad-owner", CONTRACTS.FeeRouter, "setAndLockMainToken(address)", [main.token]);
   const lockedLog = (lockReceipt.logs || []).some(
     (l) => sameAddr(l.address, CONTRACTS.FeeRouter) && (l.topics?.[0] || "").toLowerCase() === TOPIC.mainTokenLocked,
   );
@@ -254,7 +344,7 @@ try {
     `${afterLock.mainToken} locked=${afterLock.mainTokenLocked} tx=${lockReceipt.transactionHash}`,
   );
 
-  const second = await sendLocalExpectRevert(OWNER, CONTRACTS.FeeRouter, lockData);
+  const second = await sendLocalExpectRevert(keystoreOwner, CONTRACTS.FeeRouter, lockData);
   record(
     "second lock reverts",
     second.reverted && second.selector === ERR.MainTokenAlreadyLocked,
@@ -280,7 +370,7 @@ try {
   console.log("\nStep 5: read-only verify");
   const verify = spawnSync(
     process.execPath,
-    [path.join(REPO_ROOT, "scripts/launch-day/verify-main-token.mjs"), "--rpc", LOCAL, "--token", main.token],
+    [path.join(REPO_ROOT, "scripts/launch-day/verify-main-token.mjs"), "--rpc", LOCAL, "--token", main.token, "--owner", keystoreOwner],
     { encoding: "utf8" },
   );
   process.stdout.write(verify.stdout || "");
@@ -315,8 +405,13 @@ try {
     ok: failed.length === 0,
     forkUrl: FORK_URL,
     localRpc: LOCAL,
-    owner: OWNER,
+    liveOwner: OWNER,
+    signingAccount: "okpad-owner",
+    signingAddress: keystoreOwner,
+    deployerAccount: "okpad-deployer",
+    deployerAddress: keystoreDeployer,
     mainToken: main.token,
+    launchTx: main.receipt.transactionHash,
     otherToken: other.token,
     lockTx: lockReceipt.transactionHash,
     pendingBuybackBefore: pendingBefore.toString(),
@@ -337,4 +432,5 @@ try {
   process.exit(1);
 } finally {
   stop();
+  fs.rmSync(WORK, { recursive: true, force: true });
 }

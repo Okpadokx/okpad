@@ -11,7 +11,7 @@ This page is a runbook. It does not send a transaction, change Vercel, or redepl
 - `FeeRouter.setAndLockMainToken(address)` can be called **once**. After it succeeds, `mainToken` and `mainTokenLocked` stay as they are. There is no unlock, replace, or admin override.
 - If the wrong address is locked, buybacks buy and burn that token forever. The site can be pointed at the same wrong address, but the chain cannot be corrected.
 - Dry-run the lock with `eth_call` **before** sending it. A dry-run that reverts is a stop. A dry-run that succeeds still needs a second person to read the token address out loud against the launch receipt.
-- The live owner is `0x448311052223c8B090e9f5d0D5E33881f3AE97af`. On launch day that wallet signs with the key in `XLAYER_OWNER_PRIVATE_KEY`. Never print the key. Never paste it into a ticket or a chat.
+- The live owner is `0x448311052223c8B090e9f5d0D5E33881f3AE97af`. On launch day that wallet signs from a Foundry encrypted keystore named `okpad-owner`. Import the key once. Signing commands use the keystore account. Never print a key. Never paste a key or a keystore password into a ticket or a chat.
 
 Contracts:
 
@@ -26,7 +26,7 @@ The main token must be a V1.6 launch quoted in WOKB. `setAndLockMainToken` rever
 
 ## Rehearse first (fork only)
 
-Needs Foundry (`anvil`, `cast`) and Node 20+. This starts a local fork of `https://rpc.xlayer.tech`, impersonates the owner, and writes only to `127.0.0.1`. It never reads `XLAYER_OWNER_PRIVATE_KEY`.
+Needs Foundry (`anvil`, `cast`) and Node 20+. This starts a local fork of `https://rpc.xlayer.tech` and writes only to `127.0.0.1`. The live owner key is not loaded. The rehearsal imports throwaway keystores `okpad-owner` and `okpad-deployer` into a temp directory outside the repo, hands fork ownership to `okpad-owner`, and signs the launch and the lock with `--account okpad-owner`. The temp keystore is deleted when the run ends.
 
 ```bash
 node scripts/launch-day/verify-main-token.mjs --rpc https://rpc.xlayer.tech --expect-unset
@@ -36,7 +36,7 @@ node scripts/launch-day/rehearse.mjs
 Expected:
 
 - The verifier prints `PASS` for chain id 196, the owner, `mainToken` unset, unlocked, and `pokeBuyback` reverting `MainTokenNotLocked`. It ends with `verify-main-token passed`.
-- The rehearsal prints `PASS` for: main token launched, wrong caller reverts, owner `eth_call` dry-run, dry-run did not write, owner locked main token, second lock reverts, other-coin trade sends buyback share toward the main token, and `verify-main-token` on the fork. It ends with `rehearsal passed`.
+- The rehearsal prints `PASS` for: keystore accounts imported, fork owner is the keystore account, main token launched, wrong caller reverts, owner `eth_call` dry-run, dry-run did not write, owner locked main token, second lock reverts, other-coin trade sends buyback share toward the main token, and `verify-main-token` on the fork. It ends with `rehearsal passed`.
 
 If the live verifier fails because `mainToken` is already set, stop. Do not launch another official token.
 
@@ -50,6 +50,20 @@ export FACTORY=0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe
 export FEE_ROUTER=0x8F8C14014d215aD892454F93cfbb925073b1B8cF
 export OWNER=0x448311052223c8B090e9f5d0D5E33881f3AE97af
 ```
+
+Import the signing keys once, on the owner machine. The prompt asks for the private key and then a keystore password. Neither is shown. The encrypted files land in `~/.foundry/keystores/`, outside this repo.
+
+```bash
+cast wallet import okpad-owner --interactive
+cast wallet import okpad-deployer --interactive
+cast wallet address --account okpad-owner
+```
+
+Expected: `cast wallet address --account okpad-owner` prints `$OWNER`. If it prints a different address, stop. Do not send.
+
+Later `cast send` lines use `--account okpad-owner`. Foundry asks for the keystore password. For an unattended terminal, put the password in a file outside the repo, mode `600`, and add `--password-file /path/outside/the/repo/keystore-password`. Never commit that file. Never put the password on the command line.
+
+Fallback, only if the keystore cannot be unlocked on launch day: sign with a hardware wallet (`--ledger` or `--trezor`) whose address is `$OWNER`. Do not fall back to `--private-key`.
 
 ### 0. Confirm the chain is still unset
 
@@ -84,7 +98,7 @@ If the dry-run reverts, stop and fix the inputs. Then send:
 cast send "$FACTORY" "launch(string,string,string,address,uint8,bytes32,uint256)" \
   "OKPad" "OKPAD" "ipfs://<metadata>" "$OWNER" 0 "$SALT" 0 \
   --value 0.01ether --rpc-url "$RPC_URL" \
-  --private-key "$XLAYER_OWNER_PRIVATE_KEY"
+  --account okpad-owner
 ```
 
 Read the token address from the `TokenLaunched` log, or:
@@ -120,7 +134,7 @@ Read `$TOKEN` again against the launch receipt. Then send, once:
 
 ```bash
 cast send "$FEE_ROUTER" "setAndLockMainToken(address)" "$TOKEN" \
-  --rpc-url "$RPC_URL" --private-key "$XLAYER_OWNER_PRIVATE_KEY"
+  --rpc-url "$RPC_URL" --account okpad-owner
 ```
 
 ```bash

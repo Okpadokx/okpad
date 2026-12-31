@@ -4,7 +4,7 @@ Fork rehearsal and a read-only checker for the official OKPad token. Nothing her
 
 | Script | Purpose |
 | --- | --- |
-| `rehearse.mjs` | Anvil fork of X Layer. Impersonates the owner. Launches a main token, dry-runs and locks `setAndLockMainToken`, checks a wrong caller and a second lock revert, trades another coin, then runs the verifier. |
+| `rehearse.mjs` | Anvil fork of X Layer. Imports throwaway keystores `okpad-owner` and `okpad-deployer` outside the repo, hands fork ownership to `okpad-owner`, then launches a main token and locks `setAndLockMainToken` with that account. Checks a wrong caller and a second lock revert, trades another coin, then runs the verifier. |
 | `verify-main-token.mjs` | Read-only. Checks chain 196, FeeRouter main token and lock, WOKB quote, buyback path, and optionally the site. |
 
 ```bash

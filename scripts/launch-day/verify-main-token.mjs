@@ -7,6 +7,7 @@
  *
  *   node scripts/launch-day/verify-main-token.mjs --rpc https://rpc.xlayer.tech --expect-unset
  *   node scripts/launch-day/verify-main-token.mjs --rpc https://rpc.xlayer.tech --token 0x... --site https://okpad.family
+ *   node scripts/launch-day/verify-main-token.mjs --rpc http://127.0.0.1:18547 --token 0x... --owner 0x...
  */
 import {
   CHAIN_ID,
@@ -38,11 +39,12 @@ if (hasFlag(argv, "--help") || hasFlag(argv, "-h")) {
   console.log(`Read-only main-token check. Sends no transactions.
 
 Usage:
-  node scripts/launch-day/verify-main-token.mjs [--rpc URL] [--token ADDR] [--site URL] [--expect-unset] [--json]
+  node scripts/launch-day/verify-main-token.mjs [--rpc URL] [--token ADDR] [--site URL] [--owner ADDR] [--expect-unset] [--json]
 
   --rpc URL         Chain RPC. Default: ${DEFAULT_RPC}
   --token ADDR      Expected main token. Required unless --expect-unset.
   --site URL        Also check the site HTML and /api/snapshot. Default: skip site.
+  --owner ADDR      Expected owner. Default: the live owner. Fork rehearsals pass the keystore address.
   --expect-unset    Pass when mainToken is still the zero address and unlocked.
   --json            Print a JSON report.
 `);
@@ -55,6 +57,11 @@ const siteArg = option(argv, "--site", "");
 const expectUnset = hasFlag(argv, "--expect-unset");
 const asJson = hasFlag(argv, "--json");
 const siteUrl = siteArg === true ? DEFAULT_SITE : siteArg;
+const ownerArg = option(argv, "--owner", OWNER);
+if (!isAddress(ownerArg)) {
+  console.error("--owner must be an address.");
+  process.exit(2);
+}
 
 const checks = [];
 function record(name, ok, detail) {
@@ -77,8 +84,8 @@ if (!expectUnset && !isAddress(tokenArg)) {
 try {
   const state = await readLaunchState(rpcUrl);
   record("chain id", state.chainId === CHAIN_ID, `got ${state.chainId}, expected ${CHAIN_ID}`);
-  record("FeeRouter owner", sameAddr(state.owner, OWNER), state.owner);
-  record("factory owner", sameAddr(state.factoryOwner, OWNER), state.factoryOwner);
+  record("FeeRouter owner", sameAddr(state.owner, ownerArg), state.owner);
+  record("factory owner", sameAddr(state.factoryOwner, ownerArg), state.factoryOwner);
   record("wiring locked", state.wiringLocked === true, String(state.wiringLocked));
   record("factory WOKB", sameAddr(state.wokb, WOKB), state.wokb);
 

@@ -61,7 +61,12 @@ test("docs stress the one-shot dry run", () => {
   assert.match(docs, /Dry-run/);
   assert.match(docs, /cannot be undone/);
   assert.match(docs, /NEXT_PUBLIC_MAIN_TOKEN_ADDRESS/);
-  assert.match(docs, /XLAYER_OWNER_PRIVATE_KEY/);
+  assert.match(docs, /cast wallet import okpad-owner --interactive/);
+  assert.match(docs, /--account okpad-owner/);
+  assert.match(docs, /cast wallet import okpad-deployer --interactive/);
+  assert.equal(docs.split("\n").some((line) => line.includes("cast send") && line.includes("--private-key")), false);
+  assert.equal(docs.includes('--private-key "$'), false);
+  assert.equal(docs.includes("XLAYER_OWNER_PRIVATE_KEY"), false);
   assert.equal(docs.includes(OWNER), true);
   assert.equal(docs.includes(CONTRACTS.FeeRouter), true);
   assert.equal(docs.includes(CONTRACTS.DirectLaunchFactory), true);
@@ -141,6 +146,16 @@ function runNode(args) {
     child.on("close", (status) => resolve({ status, stdout, stderr }));
   });
 }
+
+test("rehearsal signs with a keystore account and does not pass a raw key", () => {
+  const src = fs.readFileSync(path.join(root, "scripts/launch-day/rehearse.mjs"), "utf8");
+  assert.match(src, /--account/);
+  assert.match(src, /okpad-owner/);
+  assert.match(src, /okpad-deployer/);
+  assert.match(src, /--password-file/);
+  assert.equal(src.includes("XLAYER_OWNER_PRIVATE_KEY"), true);
+  assert.match(src, /Never reads\s+XLAYER_OWNER_PRIVATE_KEY/);
+});
 
 test("verify-main-token fails when pokeBuyback hits HTTP 503", async () => {
   const mock = await startMockRpc({ pokeStatus: 503 });
