@@ -269,13 +269,36 @@ export function ArtworkField({
     );
   }
 
+  if (mode === "checking") {
+    return (
+      <div className="text-sm">
+        <div className="mb-1.5 text-sm font-medium text-ink">
+          Token image <span className="font-normal text-mute"> (optional)</span>
+        </div>
+        <div aria-busy="true" className="flex w-full items-center gap-3 rounded-lg border border-dashed border-white/[0.12] px-3 py-4 text-left text-mute" data-testid="image-upload-checking">
+          Checking image uploads…
+        </div>
+      </div>
+    );
+  }
+
   if (mode === "unavailable") {
     return (
       <div className="text-sm">
         <div className="mb-1.5 text-sm font-medium text-ink">
           Token image <span className="font-normal text-mute"> (optional)</span>
         </div>
-        <p role="alert" className="rounded-lg border border-sell/40 px-3 py-3 text-sm text-sell" data-testid="image-upload-unavailable">
+        {value ? (
+          <div className="flex items-center gap-3 rounded-lg border border-white/[0.12] px-3 py-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={preview || value} alt="Token image preview" className="h-16 w-16 shrink-0 rounded-lg border border-white/[0.12] object-cover" />
+            <p className="min-w-0 flex-1 text-sm text-ink">Image added</p>
+            <button type="button" onClick={remove} className="text-sm text-mute underline decoration-white/25 underline-offset-4 transition-colors hover:text-ink">
+              Remove
+            </button>
+          </div>
+        ) : null}
+        <p role="alert" className="mt-1.5 rounded-lg border border-sell/40 px-3 py-3 text-sm text-sell" data-testid="image-upload-unavailable">
           Image uploads aren&apos;t available right now. You can launch without an image.
         </p>
       </div>
