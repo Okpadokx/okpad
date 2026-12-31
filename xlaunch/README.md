@@ -13,7 +13,8 @@ No contract change is required for a first version:
 1. The launcher wallet is the creator and the `feeRecipient`.
 2. Creator fees accrue to that wallet as a pending claim for the X user.
 3. The X user links a wallet on okpad.family by signing an `OKPad X launch claim` message that names okpad.family and the time.
-4. After the signature checks out, the launcher wallet claims the fees and sends them to the linked wallet.
+4. The claim API saves that link. It reports success only after the save. If storage is missing, it returns an error and no wallet is linked.
+5. After the link is saved, the launcher wallet claims the fees and sends them to the linked wallet.
 
 Until the wallet is linked, the share sits with the launcher wallet. That wallet must be treated as custody. A later add-on contract could hold the fees instead. This PR does not add that contract.
 

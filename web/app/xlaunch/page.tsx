@@ -27,7 +27,7 @@ export default function XLaunchClaimPage() {
       body: JSON.stringify({ xUserId: xUserId.trim(), wallet: session.account, issuedAt, signature }),
     });
     const body = (await res.json()) as { ok?: boolean; reason?: string };
-    setNote(body.ok ? "Wallet linked. Creator fees can be paid to this wallet." : body.reason || "Could not link that wallet.");
+    setNote(res.ok && body.ok ? "Wallet linked. Creator fees can be paid to this wallet." : body.reason || "Could not link that wallet.");
   }
 
   return (
