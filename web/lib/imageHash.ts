@@ -14,7 +14,7 @@ import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 import { expandIpv6 } from "./rpcGuard.ts";
 
-const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_BYTES = 4 * 1024 * 1024; // 4 MB, same cap as a launch image upload
 const TIMEOUT_MS = 4_000;
 const MAX_REDIRECTS = 2;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
