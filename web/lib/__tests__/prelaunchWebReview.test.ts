@@ -157,25 +157,25 @@ test("snapshot, metrics and sparklines currently have no per-visitor limit", () 
   assert.match(read("app/api/rpc/route.ts"), /SlidingWindowIpRateLimiter/);
 });
 
-test("RPC fallback still admits impersonation rows into page state", () => {
-  // Display filters them later. The fallback itself only drops verification tokens.
+test("RPC fallback drops impersonation rows before page state", () => {
   const app = read("components/LaunchApp.tsx");
-  assert.match(app, /fallbackState\.tokens\.filter\(\(t\) => !isHiddenExploreToken\(t\.address\)\)/);
+  assert.match(app, /fallbackState\.tokens\.filter\(\(t\) => !isHiddenFromPublicLists\(t\)\)/);
+  assert.doesNotMatch(app, /fallbackState\.tokens\.filter\(\(t\) => !isHiddenExploreToken\(t\.address\)\)/);
   assert.match(app, /visibleExploreTokens\(tokens\)/);
 });
 
-test("moderation owner on main is still the former deployer", () => {
+test("moderation owner on main is the current owner", () => {
   const moderation = read("lib/moderation.ts");
-  assert.match(moderation, /0xf9CA8656f11e9F867363fD42A737C6837244bA1A/);
-  assert.doesNotMatch(moderation, /0x448311052223c8B090e9f5d0D5E33881f3AE97af/);
+  assert.match(moderation, /0x448311052223c8B090e9f5d0D5E33881f3AE97af/);
+  assert.doesNotMatch(moderation, /0xf9CA8656f11e9F867363fD42A737C6837244bA1A/);
 });
 
-test("keeper refuses the deployer key and defaults to dry-run", () => {
+test("keeper refuses the deployer and owner keys and defaults to dry-run", () => {
   const tx = readFileSync(new URL("../../../keeper/src/tx.ts", import.meta.url), "utf8");
   const config = readFileSync(new URL("../../../keeper/src/config.ts", import.meta.url), "utf8");
   assert.match(tx, /DEPLOYER_ADDRESS/);
+  assert.match(tx, /OWNER_ADDRESS/);
   assert.match(tx, /dedicated low-balance keeper key/);
-  assert.doesNotMatch(tx, /OWNER_ADDRESS/);
   assert.match(config, /dryRun: !execute/);
   assert.match(config, /OKPAD_KEEPER_PRIVATE_KEY/);
   assert.doesNotMatch(config, /XLAYER_DEPLOYER_PRIVATE_KEY/);
