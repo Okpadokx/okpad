@@ -274,7 +274,7 @@ export class RpcClient {
 
   async sendRawTransaction(raw: string): Promise<string> {
     // Node errors such as "nonce too low" are final here; tx.ts interprets them.
-    return this.request<string>("eth_sendRawTransaction", [raw], (e) => e.httpStatus === undefined && !/transport/i.test(e.message));
+    return this.request<string>("eth_sendRawTransaction", [raw], (e) => e.httpStatus === undefined && !/transport|Empty JSON-RPC/i.test(e.message));
   }
 
   async getTransactionReceipt(hash: string): Promise<RpcReceipt | null> {
