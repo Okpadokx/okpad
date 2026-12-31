@@ -9,7 +9,7 @@ test-sdk:
 	cd sdk && npm ci && npm run typecheck && npm test
 
 build-web:
-	cd web && npm ci && node scripts/check-abi.mjs && npm run build
+	cd web && npm ci && npm run typecheck && node scripts/check-abi.mjs && npm run build
 
 verify-manifests:
 	node scripts/check-manifests.mjs
