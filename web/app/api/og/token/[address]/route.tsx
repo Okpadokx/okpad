@@ -10,6 +10,8 @@ import { cleanDisplayText } from "@/lib/tokenText";
 import type { TokenRow } from "@/lib/rpc";
 import { getTokenSnapshot } from "@/lib/snapshotCache";
 import { tokenFromJson } from "@/lib/snapshotCodec";
+import { shareCardsEnabled } from "@/lib/shareCard";
+import { drawTokenShareCard } from "@/lib/shareCardDraw";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -532,6 +534,23 @@ export async function GET(
   const { address } = await context.params;
   const wanted = addressFromPath(address);
   const chain = request.nextUrl.searchParams.get("chain") === "testnet" ? "testnet" : "mainnet";
+
+  if (shareCardsEnabled()) {
+    let token: TokenRow | null = null;
+    if (wanted) {
+      try {
+        const snapshot = await getTokenSnapshot(chain, wanted);
+        if (snapshot.token) token = tokenFromJson(snapshot.token);
+      } catch {
+        token = null;
+      }
+    }
+    try {
+      return await drawTokenShareCard(token, wanted ?? "");
+    } catch {
+      return Response.redirect(new URL("/og.jpg", request.nextUrl.origin), 302);
+    }
+  }
 
   let token: TokenRow | null = null;
   let warning: BrandWarning | undefined;
