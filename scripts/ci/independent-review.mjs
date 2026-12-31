@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 /**
- * Production gate: a pull request to main needs a review of the current head commit from a reviewer
- * that did not write the change. The writing agent cannot satisfy this check with its own review.
- *
- * Reviewer logins are GitHub App bots already installed on the repository. The check waits for one
- * of them, then fails if that reviewer requested changes.
+ * Production gate: a pull request to main needs one evidence review of the current head commit
+ * from a reviewer that did not write the change. A diff comment with no proof does not count.
+ * Only a CHANGES_REQUESTED review blocks. Later nits on the same commit are ignored.
  */
 import fs from "node:fs";
 import { isMain, safe } from "./lib.mjs";
@@ -22,31 +20,42 @@ export function writerFamily(headRef) {
   return REVIEWERS.find((r) => r.writesFrom.some((prefix) => ref.startsWith(prefix))) ?? null;
 }
 
-export function isIndependentReviewer(headRef, login) {
+export function isIndependentReviewer(headRef, login, authorLogin) {
   const name = String(login ?? "");
-  if (!REVIEWERS.some((r) => r.login === name)) return false;
+  if (!name) return false;
+  if (authorLogin && name === authorLogin) return false;
   const writer = writerFamily(headRef);
-  return !writer || writer.login !== name;
+  if (writer && writer.login === name) return false;
+  if (REVIEWERS.some((r) => r.login === name)) return true;
+  // A human or separate account that is not the pull request author.
+  return Boolean(authorLogin) && name !== authorLogin;
+}
+
+/** Evidence means the reviewer ran something and posted the proof, not a list of style nits. */
+export function hasEvidence(body) {
+  const text = String(body ?? "");
+  if (!/\bEvidence\b/i.test(text)) return false;
+  return /```[\s\S]+```/.test(text) || /!\[[^\]]*\]\([^)]+\)/.test(text);
 }
 
 /**
  * Latest review per independent reviewer for this commit.
  * Older commits do not count: a new push needs a new look.
  */
-export function latestIndependentReviews(reviews, headSha, headRef) {
+export function latestIndependentReviews(reviews, headSha, headRef, authorLogin) {
   const latest = new Map();
   for (const review of reviews) {
     const login = review?.user?.login;
     if (review?.commit_id !== headSha) continue;
-    if (!isIndependentReviewer(headRef, login)) continue;
+    if (!isIndependentReviewer(headRef, login, authorLogin)) continue;
     const prev = latest.get(login);
     if (!prev || String(review.submitted_at ?? "") >= String(prev.submitted_at ?? "")) latest.set(login, review);
   }
   return [...latest.values()];
 }
 
-export function evaluateReviews(reviews, headSha, headRef) {
-  const latest = latestIndependentReviews(reviews, headSha, headRef);
+export function evaluateReviews(reviews, headSha, headRef, authorLogin) {
+  const latest = latestIndependentReviews(reviews, headSha, headRef, authorLogin);
   const blocking = latest.filter((r) => r.state === "CHANGES_REQUESTED");
   if (blocking.length) {
     return {
@@ -54,19 +63,25 @@ export function evaluateReviews(reviews, headSha, headRef) {
       reason: `Independent reviewer requested changes: ${blocking.map((r) => safe(r.user.login)).join(", ")}`,
     };
   }
-  const passed = latest.filter((r) => PASSING_STATES.has(r.state));
+  const passed = latest.filter((r) => PASSING_STATES.has(r.state) && hasEvidence(r.body));
   if (passed.length) {
     return {
       ok: true,
-      reason: `Independent review of ${safe(headSha, 12)} by ${passed.map((r) => safe(r.user.login)).join(", ")}`,
+      reason: `Evidence review of ${safe(headSha, 12)} by ${passed.map((r) => safe(r.user.login)).join(", ")}`,
     };
   }
-  const writer = writerFamily(headRef);
-  const expected = REVIEWERS.filter((r) => !writer || r.login !== writer.login).map((r) => r.login);
+  const pendingEvidence = latest.filter((r) => PASSING_STATES.has(r.state) && !hasEvidence(r.body));
+  if (pendingEvidence.length) {
+    return {
+      ok: false,
+      pending: true,
+      reason: `Review of ${safe(headSha, 12)} has no evidence block yet`,
+    };
+  }
   return {
     ok: false,
     pending: true,
-    reason: `No independent review of ${safe(headSha, 12)} yet. Need one of: ${expected.join(", ")}`,
+    reason: `No evidence review of ${safe(headSha, 12)} yet`,
   };
 }
 
@@ -115,6 +130,7 @@ export async function waitForIndependentReview({
   prNumber,
   headSha,
   headRef,
+  authorLogin,
   timeoutMs = 12 * 60 * 1000,
   intervalMs = 20 * 1000,
   now = () => Date.now(),
@@ -124,7 +140,7 @@ export async function waitForIndependentReview({
   let last = { ok: false, pending: true, reason: "No review loaded yet" };
   while (now() <= deadline) {
     const reviews = await list(token, repo, prNumber);
-    last = evaluateReviews(reviews, headSha, headRef);
+    last = evaluateReviews(reviews, headSha, headRef, authorLogin);
     if (last.ok || !last.pending) return last;
     if (now() + intervalMs > deadline) break;
     await sleep(intervalMs);
@@ -155,6 +171,7 @@ if (isMain(import.meta)) {
     prNumber: pr.number,
     headSha: pr.head.sha,
     headRef: pr.head.ref,
+    authorLogin: pr.user?.login,
   });
   if (!result.ok) {
     console.error(result.reason);

@@ -40,7 +40,7 @@ The `Web (Next.js)` job typechecks the app, runs the web unit tests, checks ABIs
 
 **`Production gate`** ([`production-gate.yml`](./.github/workflows/production-gate.yml)), for pull requests to `main`:
 
-1. `Independent review` — a reviewer that did not write the branch must review the current commit.
+1. `Independent review` — a reviewer that did not write the branch runs the change and posts one review with evidence. Use [`.cursor/skills/verify-okpad/SKILL.md`](./.cursor/skills/verify-okpad/SKILL.md) where the site or a launch is in scope.
 
 **`Security`** ([`security.yml`](./.github/workflows/security.yml)):
 

@@ -33,6 +33,8 @@ examples/node_modules/
 
 # Generated internal verification evidence
 /security-evidence/
+.cursor/skills/verify-okpad/artifacts/
+
 
 # Keeper
 keeper/node_modules

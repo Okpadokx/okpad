@@ -1,7 +1,8 @@
 name: Production gate
 
-# Independent review of every pull request to main. The writing agent cannot satisfy this check
-# with its own review. Tests and the web build stay in ci.yml.
+# One evidence review of every pull request to main. The writing agent cannot satisfy this check
+# with its own review. The reviewer runs the change and posts proof. Tests and the web build stay
+# in ci.yml so this job stays a short wait, not a second full suite.
 
 on:
   pull_request:
@@ -31,7 +32,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - name: Require an independent review of this commit
+      - name: Require one evidence review of this commit
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

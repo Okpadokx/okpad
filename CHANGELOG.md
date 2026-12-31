@@ -18,7 +18,7 @@ All notable changes to OKPad are documented in this file.
 - **`CoinBurner` and `CoinBurnerFactory`** (not deployed yet): a creator can name a coin's own burner as fee recipient at launch. The creator fees then buy that coin and burn it. No owner, no withdrawal, and no change to the live contracts. Rules and limits are in [Buy Back and Burn](docs/coin-burner.md).
 
 ### Web, Tools & Docs
-- **Production gate:** pull requests to `main` typecheck the web app in CI, and a new **Independent review** check waits for a reviewer that did not write the branch. Contract deploys stay manual.
+- **Production gate:** pull requests to `main` typecheck the web app in CI, and a new **Independent review** check waits for one evidence review from a reviewer that did not write the branch. Contract deploys stay manual.
 - **Launch asks for a wallet first:** with no wallet connected, the launch page asks to connect one before the form, instead of letting the form be filled and failing at the end.
 - **Launch image upload:** with `TOKEN_IMAGE_UPLOAD` on, the launch form takes a PNG, JPG, WebP or GIF file instead of a pasted image link. The file is stored in a public Blob store under `token-images/` and the https URL is written to token metadata. Launching with no image still works. Animated GIFs count each frame once against the 40 megapixel cap.
 - **Wallet login after connect:** the sign-in chooser opens first. After a wallet is picked, the site connects it and switches it to X Layer 196 before Privy asks for the sign-in signature. A wallet that never answers times out with a message, and that request is not sent again while the first one is still open. Email, passkey and X stay available. The page policy also allows Privy's sign-in worker and frames.

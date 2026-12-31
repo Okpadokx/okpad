@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   evaluateReviews,
+  hasEvidence,
   isIndependentReviewer,
   latestIndependentReviews,
   waitForIndependentReview,
@@ -10,33 +11,48 @@ import {
 
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
+const EVIDENCE = "Evidence:\n\n```\nforge test: 2 passed\n```\n";
 
-const review = (login, state, commit = SHA, submitted = "2026-12-31T18:00:00Z") => ({
+const review = (login, state, commit = SHA, submitted = "2026-12-31T18:00:00Z", body = EVIDENCE) => ({
   user: { login },
   state,
   commit_id: commit,
   submitted_at: submitted,
+  body,
 });
 
 test("a cursor branch cannot pass on a cursor review alone", () => {
   assert.equal(writerFamily("cursor/production-gate-94dc")?.login, "cursor[bot]");
-  assert.equal(isIndependentReviewer("cursor/production-gate-94dc", "cursor[bot]"), false);
-  assert.equal(isIndependentReviewer("cursor/production-gate-94dc", "chatgpt-codex-connector[bot]"), true);
-  const result = evaluateReviews([review("cursor[bot]", "COMMENTED")], SHA, "cursor/production-gate-94dc");
+  assert.equal(isIndependentReviewer("cursor/production-gate-94dc", "cursor[bot]", "Okpadokx"), false);
+  assert.equal(isIndependentReviewer("cursor/production-gate-94dc", "chatgpt-codex-connector[bot]", "Okpadokx"), true);
+  const result = evaluateReviews([review("cursor[bot]", "COMMENTED")], SHA, "cursor/production-gate-94dc", "Okpadokx");
   assert.equal(result.ok, false);
   assert.equal(result.pending, true);
 });
 
-test("a codex branch cannot pass on a codex review alone", () => {
-  assert.equal(isIndependentReviewer("codex/launch-abi-check-path", "chatgpt-codex-connector[bot]"), false);
-  assert.equal(isIndependentReviewer("codex/launch-abi-check-path", "cursor[bot]"), true);
+test("the pull request author cannot satisfy the check", () => {
+  assert.equal(isIndependentReviewer("cursor/fix", "Okpadokx", "Okpadokx"), false);
 });
 
-test("an independent review of the current commit passes, and a stale commit does not", () => {
+test("a comment review without evidence does not pass", () => {
+  assert.equal(hasEvidence("looks fine"), false);
+  const result = evaluateReviews(
+    [review("chatgpt-codex-connector[bot]", "COMMENTED", SHA, "2026-12-31T18:00:00Z", "nits on naming")],
+    SHA,
+    "cursor/production-gate-94dc",
+    "Okpadokx",
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.pending, true);
+  assert.match(result.reason, /no evidence/);
+});
+
+test("an evidence review of the current commit passes, and a stale commit does not", () => {
   const stale = evaluateReviews(
     [review("chatgpt-codex-connector[bot]", "COMMENTED", OTHER)],
     SHA,
     "cursor/production-gate-94dc",
+    "Okpadokx",
   );
   assert.equal(stale.ok, false);
 
@@ -44,6 +60,7 @@ test("an independent review of the current commit passes, and a stale commit doe
     [review("chatgpt-codex-connector[bot]", "COMMENTED", SHA)],
     SHA,
     "cursor/production-gate-94dc",
+    "Okpadokx",
   );
   assert.equal(fresh.ok, true);
 });
@@ -53,6 +70,7 @@ test("requested changes from the independent reviewer fail the check", () => {
     [review("chatgpt-codex-connector[bot]", "CHANGES_REQUESTED")],
     SHA,
     "cursor/production-gate-94dc",
+    "Okpadokx",
   );
   assert.equal(result.ok, false);
   assert.equal(result.pending, undefined);
@@ -67,12 +85,13 @@ test("the latest review from the same reviewer wins", () => {
     ],
     SHA,
     "cursor/fix",
+    "Okpadokx",
   );
   assert.equal(latest.length, 1);
   assert.equal(latest[0].state, "COMMENTED");
 });
 
-test("waitForIndependentReview returns as soon as an independent review appears", async () => {
+test("waitForIndependentReview returns as soon as an evidence review appears", async () => {
   let calls = 0;
   const result = await waitForIndependentReview({
     token: "t",
@@ -80,6 +99,7 @@ test("waitForIndependentReview returns as soon as an independent review appears"
     prNumber: 1,
     headSha: SHA,
     headRef: "cursor/fix",
+    authorLogin: "Okpadokx",
     timeoutMs: 50,
     intervalMs: 1,
     list: async () => {

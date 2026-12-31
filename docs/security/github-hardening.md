@@ -37,7 +37,7 @@ Do step 2 first. A merge to `main` is what puts the website live. The gate is au
 Open the repository, then **Settings > Branches** and edit the rule for `main`.
 
 1. Tick **Require a pull request before merging**.
-2. Leave **Require approvals** off. The required check **Independent review** is the review step.
+2. Leave **Require approvals** off. The required check **Independent review** is the review step. That check waits for one review of the current commit that includes an **Evidence** block with command output or a screenshot. A comment with no proof does not pass.
 3. Tick **Require status checks to pass** and **Require branches to be up to date**. Keep **Contracts (Foundry)**, **SDK (@okpad/sdk)**, **Web (Next.js)** and **Manifest & ABI Integrity**. Add **Keeper (@okpad/keeper)**, **Address sign-off** and **Independent review**. A new check can be picked after it has run once.
 4. Do not add the check that starts with **OWNER, READ BEFORE MERGING**. It turns red on purpose, to make you look.
 5. Tick **Do not allow bypassing the above settings**. Without it, an administrator can merge past every rule. The current rule is enforced for non-administrators only.
