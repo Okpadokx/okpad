@@ -1,6 +1,6 @@
 # Agent guide for OKPad
 
-OKPad is a token launchpad on X Layer (chain 196). The V1.6 core contracts are deployed on mainnet and final (`deployments/xlayer-196-v1-6.json`). The live site still points at V1.5 until a separate approval.
+OKPad is a token launchpad on X Layer (chain 196). The V1.6 core contracts are deployed on mainnet and final (`deployments/xlayer-196-v1-6.json`). New launches on the live site use V1.6.
 
 ## Workflow
 - Base new work on `claude/release-next` (release work) or `develop` (everything else). One feature or fix per branch, one small PR per branch.
