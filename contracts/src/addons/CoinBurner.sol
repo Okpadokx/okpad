@@ -202,9 +202,8 @@ contract CoinBurner is ReentrancyGuardTransient, ICoinBurner {
         uint256 average = LaunchMath.getSqrtRatioAtTick(best);
         // 1e9 * sqrt(1 + MAX_ABOVE_AVERAGE_BPS / 10,000), rounded down so the range is never wider.
         uint256 factor = Math.sqrt((10_000 + MAX_ABOVE_AVERAGE_BPS) * 1e14);
-        uint256 limit = zeroForOne
-            ? Math.mulDiv(average, 1e9, factor, Math.Rounding.Ceil)
-            : Math.mulDiv(average, factor, 1e9);
+        uint256 limit =
+            zeroForOne ? Math.mulDiv(average, 1e9, factor, Math.Rounding.Ceil) : Math.mulDiv(average, factor, 1e9);
         return uint160(limit);
     }
 

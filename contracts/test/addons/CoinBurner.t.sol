@@ -282,8 +282,7 @@ contract CoinBurnerTest is RealV3Base {
         bytes32 salt = bytes32(uint256(78));
         // Prepared for the launch after next, but sent now.
         uint256 later = factory.creatorNonce(creator) + 1;
-        address expected =
-            factory.tokenDeployer().predict("L", "L", keccak256(abi.encode(creator, salt, later)));
+        address expected = factory.tokenDeployer().predict("L", "L", keccak256(abi.encode(creator, salt, later)));
         address to = burners.burnerFor(expected);
         vm.prank(creator);
         (address tk,,) = factory.launch{value: 0.01 ether}("L", "L", "u", to, 0, bytes32(uint256(5)), 0);

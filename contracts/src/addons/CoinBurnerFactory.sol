@@ -77,9 +77,8 @@ contract CoinBurnerFactory {
     {
         if (!launchFactory.isLaunchToken(coin)) revert NotABurnerCoin();
         address creator = launchFactory.creatorOf(coin);
-        address expected = IBurnerTokenDeployer(launchFactory.tokenDeployer()).predict(
-            name, symbol, keccak256(abi.encode(creator, salt, nonce))
-        );
+        address expected = IBurnerTokenDeployer(launchFactory.tokenDeployer())
+            .predict(name, symbol, keccak256(abi.encode(creator, salt, nonce)));
         if (launchFactory.feeRecipientOf(coin) != burnerFor(expected)) revert NotABurnerCoin();
         if (launchFactory.isLaunchToken(expected) || launchFactory.creatorNonce(creator) <= nonce) {
             revert StillPossible();
