@@ -70,3 +70,14 @@ test("a pair filter counts only the tokens that stay on screen", (t) => {
   assert.deepEqual(shown(view.tree), ["USD Cat"]);
   assert.match(strip(view.tree), /^1 token, \$10\.00 traded in the last 24 hours\./);
 });
+
+test("a pair filter matching all loaded rows does not show the global token total", (t) => {
+  const view = render(HomeView, props({
+    tokenCount: 812,
+    options: { ...DEFAULT_FEED, pair: "group:blue" },
+  }));
+  t.after(view.unmount);
+  assert.deepEqual(shown(view.tree).sort(), ["Night Market", "Ok cat"]);
+  assert.match(strip(view.tree), /^2 tokens, \$35\.59 traded in the last 24 hours\./);
+  assert.doesNotMatch(strip(view.tree), /812/);
+});
