@@ -19,7 +19,7 @@ Generated from [`deployments/xlayer-196.json`](../deployments/xlayer-196.json) (
 <!-- END:GENERATED_ADDRESSES -->
 
 - **Platform Treasury (immutable in `FeeRouter`):** `0x3679a78B588e75877017875Da74ea62ea966239A`
-- **Current Owner EOA:** `0xf9CA8656f11e9F867363fD42A737C6837244bA1A` (see [Admin Powers](./admin-powers.md))
+- **Current Owner EOA:** `0x448311052223c8B090e9f5d0D5E33881f3AE97af` (see [Admin Powers](./admin-powers.md))
 - **Main Token (buyback target):** Not set yet (`mainToken == address(0)`, `mainTokenLocked == false`).
 
 ## Earlier Version: V1.5

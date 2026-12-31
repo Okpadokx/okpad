@@ -6,6 +6,7 @@
   "deploymentBlock": 79879987,
   "explorer": "https://www.okx.com/web3/explorer/xlayer",
   "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+  "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
   "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
   "buybackExecutor": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
   "contracts": {

@@ -5,7 +5,7 @@ import { RpcClient, backoffDelay, isRangeLimitError, RpcError } from "../src/rpc
 import { allocate, chunk } from "../src/allocate.js";
 import { applyTransfers, candidatesFromSeen, excludedSet, holdersFromBalances, scanHolders, emptyScanState } from "../src/holders.js";
 import { GasBudget, gasLimitFor, payoutCostWei } from "../src/gas.js";
-import { loadConfig, parseMinPayouts } from "../src/config.js";
+import { loadConfig, parseMinPayouts, DEPLOYER_ADDRESS, OWNER_ADDRESS } from "../src/config.js";
 import { loadKeeperAccount } from "../src/tx.js";
 import { enumerateDividendTokens } from "../src/enumerate.js";
 import { factoryAbi, dividendFactoryAbi } from "../src/abis.js";
@@ -224,6 +224,11 @@ test("keeper refuses the deployer key", async () => {
   const acct = loadKeeperAccount(("0x" + "01".repeat(32)) as Hex);
   assert.ok(acct && acct.address.startsWith("0x"));
   assert.equal(loadKeeperAccount(undefined), undefined);
+});
+
+test("keeper owner and deployer addresses match the deployment roles", () => {
+  assert.equal(DEPLOYER_ADDRESS.toLowerCase(), "0xf9ca8656f11e9f867363fd42a737c6837244ba1a");
+  assert.equal(OWNER_ADDRESS.toLowerCase(), "0x448311052223c8b090e9f5d0d5e33881f3ae97af");
 });
 
 test("enumerateDividendTokens picks tokens whose feeRecipient is their dividend pool", async () => {

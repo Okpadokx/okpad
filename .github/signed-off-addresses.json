@@ -6,6 +6,7 @@
   "launchpadTokenCreationCodeSha256": "c8d70d453362daa1ad93847eaa47e91e488895d23d2d9e3c00a81984b222dc75",
   "roles": {
     "deployer": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
+    "owner": "0x448311052223c8B090e9f5d0D5E33881f3AE97af",
     "platformTreasury": "0x3679a78B588e75877017875Da74ea62ea966239A",
     "buybackExecutor": "0xf9CA8656f11e9F867363fD42A737C6837244bA1A",
     "mainToken": "0x0000000000000000000000000000000000000000",
@@ -48,11 +49,11 @@
     },
     "deployments/xlayer-196-v1-6.json": {
       "addresses": 95,
-      "sha256": "28f5886643a5527f354e28cc4075983c388acb1b0d49deebaa13c709d4068695"
+      "sha256": "885c432af1932894ac4092abb35e7437cb215a6944c85651594511471b6f5939"
     },
     "deployments/xlayer-196.json": {
-      "addresses": 202,
-      "sha256": "aa9f6ddbfff5eaead689d2981ff1f152715f78767d6ecefcb412f434264a62b8"
+      "addresses": 203,
+      "sha256": "29c36d0ec90bbc284444d0cc335f4b6e69bf53b2bc78c2f1cc0798c5314d35d0"
     },
     "examples/02-prepare-launch-calldata.mjs": {
       "addresses": 1,
@@ -87,8 +88,8 @@
       "sha256": "57677900086bf58dbb79dd3dd94d8586b34886e17d44d0b3aa8792e784fdb4cc"
     },
     "keeper/src/config.ts": {
-      "addresses": 8,
-      "sha256": "2651e778a419928668fa309914c7768ffb3e02b4cd71aeba150d54e7b19ec9d7"
+      "addresses": 9,
+      "sha256": "3dacbde02aea1fe453475e3a1bc22d9e4de0df2bb7c8767dae607a3d700b6831"
     },
     "keeper/src/enumerate.ts": {
       "addresses": 1,
@@ -212,7 +213,7 @@
     },
     "web/lib/moderation.ts": {
       "addresses": 1,
-      "sha256": "ea42773b652259f3e26580d26a537d6a639e09612c934ac84d4f0c8fcbfac55c"
+      "sha256": "33398d70675e3771d331683c92632cfdb6403a03c87d72add138b40beafdda0e"
     },
     "web/lib/prices.ts": {
       "addresses": 5,

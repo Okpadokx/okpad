@@ -15,6 +15,7 @@ verify-manifests:
 	node scripts/check-manifests.mjs
 	node scripts/sync-addresses.mjs --check
 	node scripts/check-docs-links.mjs
+	node scripts/check-owner-onchain.mjs
 
 verify-mainnet:
 	node scripts/verify-live-mainnet.mjs
