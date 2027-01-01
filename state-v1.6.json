@@ -4,8 +4,8 @@
   "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
   "holders": {
     "0x96ae336a6db2548d24e7855b9ce5ec0546b54a69": {
-      "lastBlock": "80054805",
-      "lastBlockHash": "0x1c8907024bf823fa0e3464767d9fcace0ffcb662fa5f0187a087bf674905e1f1",
+      "lastBlock": "80056923",
+      "lastBlockHash": "0xee09381ba8e1c81ef137e7bc3bd24f22e21f8dcad350796787e87b47c9f97f25",
       "balances": {
         "0x0a36e620173d339063281608528e4180f897fbf3": "999999999999999999999994810"
       },
@@ -19,8 +19,8 @@
       "deploymentBlock": "79880481"
     },
     "0x35f5af817ae61b8bf29ef7de8a848e4770140c0c": {
-      "lastBlock": "80054805",
-      "lastBlockHash": "0x1c8907024bf823fa0e3464767d9fcace0ffcb662fa5f0187a087bf674905e1f1",
+      "lastBlock": "80056923",
+      "lastBlockHash": "0xee09381ba8e1c81ef137e7bc3bd24f22e21f8dcad350796787e87b47c9f97f25",
       "balances": {
         "0xa75bc3716be6395af065965cb1ad962a28172d38": "786445320259401126823300179",
         "0x0a9544f11adabf25ead90a5fe69257702c1ddae4": "30055910044700340141201698",
@@ -139,22 +139,22 @@
   },
   "failedPayouts": {
     "0x8e3807d52fb066e4be7be481148c852fcfaf318e": {
-      "lastBlock": "80054805",
-      "lastBlockHash": "0x1c8907024bf823fa0e3464767d9fcace0ffcb662fa5f0187a087bf674905e1f1",
+      "lastBlock": "80056923",
+      "lastBlockHash": "0xee09381ba8e1c81ef137e7bc3bd24f22e21f8dcad350796787e87b47c9f97f25",
       "users": {},
       "deploymentBlock": "79880481"
     },
     "0xf066475af3f77e7276fdf002b2528a56812c2479": {
-      "lastBlock": "80054805",
-      "lastBlockHash": "0x1c8907024bf823fa0e3464767d9fcace0ffcb662fa5f0187a087bf674905e1f1",
+      "lastBlock": "80056923",
+      "lastBlockHash": "0xee09381ba8e1c81ef137e7bc3bd24f22e21f8dcad350796787e87b47c9f97f25",
       "users": {},
       "deploymentBlock": "80032089"
     }
   },
   "tokenBackoff": {},
   "buybackBackoff": {},
-  "lastRunAt": "2027-01-01T17:18:25.384Z",
-  "runs": 44,
+  "lastRunAt": "2027-01-01T17:53:29.328Z",
+  "runs": 45,
   "alerts": {
     "consecutiveFailures": 0,
     "active": {
