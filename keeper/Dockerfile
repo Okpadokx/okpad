@@ -25,4 +25,4 @@ VOLUME ["/data"]
 # Unhealthy when no tick finished within 3 intervals (see "health" command).
 HEALTHCHECK --interval=60s --timeout=10s --start-period=300s --retries=3 CMD ["node", "dist/cli.js", "health"]
 STOPSIGNAL SIGTERM
-CMD ["node", "dist/cli.js", "run", "--daemon", "--execute"]
+CMD ["node", "dist/deployments.js", "run", "--daemon", "--execute"]

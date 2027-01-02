@@ -197,12 +197,15 @@ async function main(): Promise<void> {
         failureReason,
         parkedWarnings,
       });
-      try {
-        const persisted = loadState(config.statePath, config.chainId, config.addresses.factory);
-        persisted.alerts = alerter.snapshot();
-        saveState(config.statePath, persisted);
-      } catch (e) {
-        console.error("failed to persist alert state: " + (e instanceof Error ? e.message : String(e)));
+      // Dry runs never write alert state, so a dry run cannot clear or change a stored alert.
+      if (!config.dryRun) {
+        try {
+          const persisted = loadState(config.statePath, config.chainId, config.addresses.factory);
+          persisted.alerts = alerter.snapshot();
+          saveState(config.statePath, persisted);
+        } catch (e) {
+          console.error("failed to persist alert state: " + (e instanceof Error ? e.message : String(e)));
+        }
       }
 
       if (onTickCmd) {

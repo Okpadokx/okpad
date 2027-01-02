@@ -16,8 +16,12 @@
  *  - one shared gas budget (KEEPER_RUN_GAS_BUDGET): every run may use an equal share of what is left, so an
  *    earlier run always leaves room for the later ones and they can use whatever it did not spend;
  *  - one heartbeat for the whole job, sent after the last run: success only if every run succeeded, else /fail.
+ *
+ * --daemon loops that same sequential job every KEEPER_INTERVAL_SECONDS. Each suite
+ * still runs as a single tick (--once). A first-suite daemon loop would never reach
+ * the second suite.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -191,55 +195,231 @@ async function recordStoppedRun(env: Record<string, string | undefined>, reason:
   }
 }
 
-async function main(): Promise<void> {
-  const cliArgs = process.argv.slice(2);
-  const plan = planKeeperRuns(process.env);
-  const cli = resolve(dirname(fileURLToPath(import.meta.url)), "cli.js");
-  if (cliArgs.includes("--daemon")) {
-    // A daemon never ends, so a second deployment behind it would never be served.
-    if (plan.length > 1) throw new Error("--daemon serves one deployment; use run --once, or start one daemon per deployment with cli.js");
-    process.exitCode = spawnSync(process.execPath, [cli, ...cliArgs], { stdio: "inherit" }).status ?? 1;
-    return;
+function childOnceArgs(cliArgs: string[]): string[] {
+  // Each suite runs a single tick; the daemon loop lives in this orchestrator so that
+  // the first suite's loop cannot block the second suite.
+  const out: string[] = [];
+  for (let i = 0; i < cliArgs.length; i++) {
+    const a = cliArgs[i]!;
+    if (a === "--daemon") continue;
+    if (a === "--max-duration-seconds") {
+      i++;
+      continue;
+    }
+    out.push(a);
   }
+  if (!out.includes("--once")) out.push("--once");
+  return out;
+}
 
+function flagNumber(args: string[], flag: string): number | undefined {
+  const idx = args.indexOf(flag);
+  if (idx === -1 || idx + 1 >= args.length) return undefined;
+  const n = Number(args[idx + 1]);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`Invalid ${flag}: ${args[idx + 1]}`);
+  return n;
+}
+
+function intervalSeconds(env: Record<string, string | undefined>): number {
+  const n = Number(env.KEEPER_INTERVAL_SECONDS ?? "180");
+  return Number.isFinite(n) && n > 0 ? n : 180;
+}
+
+/** Sleeps in short steps so SIGTERM/SIGINT ends the wait promptly. */
+async function sleepUnlessStopping(ms: number, isStopping: () => boolean): Promise<void> {
+  const end = Date.now() + ms;
+  while (!isStopping() && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, Math.min(500, Math.max(1, end - Date.now()))));
+  }
+}
+
+function killChild(pid: number | undefined, signal: NodeJS.Signals): void {
+  if (!pid) return;
+  try {
+    process.kill(pid, signal);
+  } catch {
+    // Already exited.
+  }
+}
+
+async function runSuiteChild(
+  cli: string,
+  args: string[],
+  run: PlannedRun,
+  env: Record<string, string | undefined>,
+  timeout: number,
+  onChild: (pid: number | undefined) => void,
+): Promise<{ code: number; gasUsed: bigint | null; timedOut: boolean; reason?: string }> {
+  const gasFile = env.KEEPER_GAS_REPORT_PATH;
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [cli, ...args], {
+      stdio: "inherit",
+      env: env as NodeJS.ProcessEnv,
+    });
+    onChild(child.pid);
+    let timedOut = false;
+    let settled = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      // SIGKILL because the CLI treats SIGTERM as "finish the current run first", which a hung run never does.
+      killChild(child.pid, "SIGKILL");
+    }, timeout);
+    const finish = (code: number, reason?: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      onChild(undefined);
+      const gasUsed = gasFile && existsSync(gasFile) ? BigInt(readFileSync(gasFile, "utf8")) : null;
+      resolve({ code, gasUsed, timedOut, reason });
+    };
+    child.on("error", (error) => {
+      finish(1, `failed to start: ${error.message}`);
+    });
+    child.on("exit", (code) => {
+      if (timedOut) {
+        finish(1, `${run.label} run stopped after ${Math.round(timeout / 1000)}s without finishing`);
+        return;
+      }
+      finish(code ?? 1);
+    });
+  });
+}
+
+async function runJobOnce(
+  cli: string,
+  cliArgs: string[],
+  opts: { stopping: () => boolean; onChild: (pid: number | undefined) => void },
+): Promise<number> {
+  const plan = planKeeperRuns(process.env);
   const timeout = runTimeoutMs(process.env);
   const { runGasBudget, dryRun } = loadConfig(process.env, { execute: cliArgs.includes("--execute") });
   const scratch = mkdtempSync(join(tmpdir(), "okpad-keeper-"));
   const stopped: { env: Record<string, string | undefined>; reason: string }[] = [];
   let code = 1;
   try {
-    code = runSequentially(
-      plan,
-      { ...process.env, KEEPER_HEARTBEAT_URL: "" }, // sent once below, for the whole job
-      (run, env) => {
-        const gasFile = join(scratch, run.label + ".gas");
-        // spawnSync blocks until the child exits, so the next deployment never overlaps this one. SIGKILL because
-        // the CLI treats SIGTERM as "finish the current run first", which a hung run never does.
-        const r = spawnSync(process.execPath, [cli, ...cliArgs], {
-          stdio: "inherit",
-          env: { ...env, KEEPER_GAS_REPORT_PATH: gasFile } as NodeJS.ProcessEnv,
-          timeout,
-          killSignal: "SIGKILL",
-        });
-        if (r.error) {
-          const timedOut = (r.error as NodeJS.ErrnoException).code === "ETIMEDOUT";
-          const reason = timedOut ? `${run.label} run stopped after ${Math.round(timeout / 1000)}s without finishing` : `failed to start: ${r.error.message}`;
-          console.error(`keeper: ${reason}`);
-          stopped.push({ env, reason });
-          return { code: 1, gasUsed: null };
-        }
-        const gasUsed = existsSync(gasFile) ? BigInt(readFileSync(gasFile, "utf8")) : null;
-        return { code: r.status ?? 1, gasUsed };
-      },
-      undefined,
-      runGasBudget,
-    );
+    let failed = 0;
+    let gasLeft = runGasBudget;
+    for (const [index, run] of plan.entries()) {
+      if (opts.stopping()) break;
+      const share = gasLeft === undefined ? undefined : gasLeft / BigInt(plan.length - index);
+      if (plan.length > 1) console.error(`keeper: starting ${run.label} (state ${run.statePath})`);
+      const gasFile = join(scratch, run.label + ".gas");
+      const env = {
+        ...process.env,
+        ...run.env,
+        KEEPER_HEARTBEAT_URL: "",
+        KEEPER_GAS_REPORT_PATH: gasFile,
+        ...(share === undefined ? {} : { KEEPER_RUN_GAS_BUDGET: share.toString() }),
+      };
+      const outcome = await runSuiteChild(cli, cliArgs, run, env, timeout, opts.onChild);
+      if (outcome.reason) {
+        console.error(`keeper: ${outcome.reason}`);
+        stopped.push({ env, reason: outcome.reason });
+      }
+      if (gasLeft !== undefined && share !== undefined) {
+        const spent = outcome.gasUsed === null || outcome.gasUsed > share ? share : outcome.gasUsed;
+        gasLeft -= spent;
+      }
+      if (plan.length > 1) console.error(`keeper: finished ${run.label} with exit code ${outcome.code}`);
+      if (outcome.code !== 0) failed = outcome.code;
+    }
+    code = failed;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-  process.exitCode = code;
   for (const s of stopped) await recordStoppedRun(s.env, s.reason);
   await sendHeartbeat(loadAlertConfig(process.env, plan[0]!.statePath), { at: new Date().toISOString(), failed: code !== 0, dryRun, runs: plan.length });
+  return code;
+}
+
+async function main(): Promise<void> {
+  const cliArgs = process.argv.slice(2);
+  const cli = resolve(dirname(fileURLToPath(import.meta.url)), "cli.js");
+  const daemon = cliArgs.includes("--daemon");
+
+  if (!daemon) {
+    // Keep the existing one-shot path: spawnSync, shared gas budget, one heartbeat.
+    const plan = planKeeperRuns(process.env);
+    const timeout = runTimeoutMs(process.env);
+    const { runGasBudget, dryRun } = loadConfig(process.env, { execute: cliArgs.includes("--execute") });
+    const scratch = mkdtempSync(join(tmpdir(), "okpad-keeper-"));
+    const stopped: { env: Record<string, string | undefined>; reason: string }[] = [];
+    let code = 1;
+    try {
+      code = runSequentially(
+        plan,
+        { ...process.env, KEEPER_HEARTBEAT_URL: "" }, // sent once below, for the whole job
+        (run, env) => {
+          const gasFile = join(scratch, run.label + ".gas");
+          // spawnSync blocks until the child exits, so the next deployment never overlaps this one. SIGKILL because
+          // the CLI treats SIGTERM as "finish the current run first", which a hung run never does.
+          const r = spawnSync(process.execPath, [cli, ...cliArgs], {
+            stdio: "inherit",
+            env: { ...env, KEEPER_GAS_REPORT_PATH: gasFile } as NodeJS.ProcessEnv,
+            timeout,
+            killSignal: "SIGKILL",
+          });
+          if (r.error) {
+            const timedOut = (r.error as NodeJS.ErrnoException).code === "ETIMEDOUT";
+            const reason = timedOut ? `${run.label} run stopped after ${Math.round(timeout / 1000)}s without finishing` : `failed to start: ${r.error.message}`;
+            console.error(`keeper: ${reason}`);
+            stopped.push({ env, reason });
+            return { code: 1, gasUsed: null };
+          }
+          const gasUsed = existsSync(gasFile) ? BigInt(readFileSync(gasFile, "utf8")) : null;
+          return { code: r.status ?? 1, gasUsed };
+        },
+        undefined,
+        runGasBudget,
+      );
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+    process.exitCode = code;
+    for (const s of stopped) await recordStoppedRun(s.env, s.reason);
+    await sendHeartbeat(loadAlertConfig(process.env, plan[0]!.statePath), { at: new Date().toISOString(), failed: code !== 0, dryRun, runs: plan.length });
+    return;
+  }
+
+  const onceArgs = childOnceArgs(cliArgs);
+  let stopping = false;
+  let currentPid: number | undefined;
+  const stop = () => {
+    stopping = true;
+    killChild(currentPid, "SIGKILL");
+  };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+
+  const maxDuration = flagNumber(cliArgs, "--max-duration-seconds") ?? (process.env.KEEPER_MAX_DAEMON_SECONDS ? Number(process.env.KEEPER_MAX_DAEMON_SECONDS) : undefined);
+  const deadline = maxDuration !== undefined && Number.isFinite(maxDuration) && maxDuration > 0 ? Date.now() + maxDuration * 1000 : undefined;
+  const interval = intervalSeconds(process.env);
+
+  do {
+    await runJobOnce(cli, onceArgs, {
+      stopping: () => stopping,
+      onChild: (pid) => {
+        currentPid = pid;
+        if (pid !== undefined && stopping) killChild(pid, "SIGKILL");
+      },
+    });
+    if (stopping) break;
+    if (deadline !== undefined && Date.now() + interval * 1000 >= deadline) {
+      console.error("keeper daemon reached max-duration-seconds; exiting cleanly");
+      break;
+    }
+    await sleepUnlessStopping(interval * 1000, () => stopping);
+  } while (!stopping);
+
+  const baseState = process.env.KEEPER_STATE_PATH?.trim() || "keeper-data/state.json";
+  try {
+    await new Alerter(loadAlertConfig(process.env, baseState), (m) => console.error(m)).onStop(stopping ? "SIGTERM/SIGINT" : "loop finished");
+  } catch (e) {
+    console.error("failed to send stopped alert: " + (e instanceof Error ? e.message : String(e)));
+  }
+  // The daemon keeps looping after failed cycles (failures show in the heartbeat and alerts)
+  // and exits 0 on stop.
+  process.exitCode = 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

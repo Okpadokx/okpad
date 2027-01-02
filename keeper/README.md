@@ -22,7 +22,7 @@ Every call the keeper makes is permissionless. If the keeper stops, holders can 
 ## Hosting
 
 - **GitHub Actions (`.github/workflows/dividend-keeper.yml`):** short single-tick runs every 15 minutes on offset minutes (`7,22,37,52 * * * *`). Concurrency group of 1, `OKPAD_KEEPER_PRIVATE_KEY` isolated from `GITHUB_TOKEN`, durable `state.json` on orphan branch `keeper-state` (pull fails loudly on network errors instead of resetting state), clean no-op if secret is absent. Dry runs are always a single tick.
-- **Always-on host (`keeper/Dockerfile`):** build from repo root (`docker build -f keeper/Dockerfile -t okpad-keeper .`) and run with `-v okpad-keeper-data:/data -e OKPAD_KEEPER_PRIVATE_KEY=...`. Runs `--daemon --execute` every 180s.
+- **Always-on host (`keeper/Dockerfile`):** build from repo root (`docker build -f keeper/Dockerfile -t okpad-keeper .`) and run with `-v okpad-keeper-data:/data -e OKPAD_KEEPER_PRIVATE_KEY=...`. Starts `node dist/deployments.js run --daemon --execute`, so both deployment suites run every 180s.
 
 ## Failure Policy
 
