@@ -178,7 +178,7 @@ export function HolderDividendsPanel({
       <p className="mt-1 text-xs leading-relaxed text-mute">
         Fee sharing is on for {token.symbol}. Holders earn automatically just by holding, with no staking.
         Rewards are paid in rounds based on how much and how long you hold. The keeper pays dividends
-        automatically every 15 minutes, or you can use Claim now to claim manually instead of waiting. Selling
+        automatically about every 30 to 45 minutes, or you can use Claim now to claim manually instead of waiting. Selling
         everything before a round closes forfeits that round.
       </p>
       {!state.deployed ? (
@@ -305,7 +305,7 @@ export function HolderDividendsPanel({
           <ActionFeedback note={note} testId="dividends-feedback" />
           <div className="mt-2">
             <span className="text-[11px] leading-relaxed text-mute">
-              The keeper pays dividends automatically every 15 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool.
+              The keeper pays dividends automatically about every 30 to 45 minutes; you can also claim manually with Claim now instead of waiting. Sync fees collects LP fees into the pool.
             </span>
           </div>
         </>
