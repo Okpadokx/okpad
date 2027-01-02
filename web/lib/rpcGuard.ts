@@ -126,6 +126,13 @@ export function validateRpcParams(method: string, params: unknown): { ok: true }
     return { ok: true };
   }
   if (method === "eth_feeHistory" && !(Number(list[0]) >= 1 && Number(list[0]) <= 128)) return { ok: false, error: "eth_feeHistory allows at most 128 blocks" };
+  if (method === "eth_getTransactionCount") {
+    const block = list[1];
+    const blockOk = block === undefined || (typeof block === "string" && (SAFE_BLOCK_TAGS.has(block) || HEX_QUANTITY_RE.test(block)));
+    if (list.length > 2 || typeof list[0] !== "string" || !ADDRESS_RE.test(list[0]) || !blockOk) {
+      return { ok: false, error: "eth_getTransactionCount requires an address" };
+    }
+  }
   return { ok: true };
 }
 

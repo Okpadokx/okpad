@@ -9,7 +9,7 @@ import { findSuite, suiteForToken } from "./suites";
 import { bufferedContractGas } from "./gasBuffer";
 import { preflightContract } from "./preflight";
 import { READ_TIMEOUT_MS, withTimeout } from "./formErrors";
-import { waitForSuccessfulReceipt } from "./receipts";
+import { waitForSuccessfulReceipt, type SentTransaction } from "./receipts";
 import { guarded, independentClient, isRevert, type TradeIntent } from "./txGuard";
 import { NO_GAS_MESSAGE, POOL_EMPTY_CODE, ROUTE_EMPTY_CODE, type TradeStage } from "./tradeChecks";
 import {
@@ -368,6 +368,7 @@ export async function executeTrade(
   );
   if (okb !== null && gas !== undefined && okb < (call.value ?? 0n) + gas * gasPrice) throw new Error(NO_GAS_MESSAGE);
 
+  const sent = await sentTrade(client, opts.account, call);
   const hash = await guarded(
     {
       walletClient: opts.walletClient,
@@ -383,8 +384,29 @@ export async function executeTrade(
     gas,
   });
   step("sent", "Sent. Waiting for X Layer to confirm.", hash);
-  const receipt = await waitForSuccessfulReceipt(client, hash, "Trade");
+  const receipt = await waitForSuccessfulReceipt(client, hash, "Trade", sent);
   return { hash: receipt.transactionHash ?? hash, receipt };
+}
+
+/** Nonce and calldata of the call about to be sent, so a speed-up can be matched if the first hash disappears. */
+async function sentTrade(
+  client: PublicClient,
+  account: Address,
+  call: { address: Address; abi: Abi; functionName: string; args: readonly unknown[]; value?: bigint },
+): Promise<SentTransaction | undefined> {
+  try {
+    const nonce = await client.getTransactionCount({ address: account, blockTag: "pending" });
+    if (!Number.isInteger(nonce) || nonce < 0) return undefined;
+    return {
+      from: account,
+      nonce,
+      to: call.address,
+      data: encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args as never }),
+      value: call.value ?? 0n,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 /** The higher of the amount already promised on the page and what the current price allows after slippage. */
@@ -420,6 +442,7 @@ async function ensureAllowance(
   const approve = async (value: bigint, ask: string, label: string) => {
     const request = { account: opts.account, address: token, abi: erc20Abi, functionName: "approve", args: [spender, value] } as const;
     const gas = await withTimeout(bufferedContractGas(client, request), READ_TIMEOUT_MS);
+    const sent = await sentTrade(client, opts.account, request);
     const hash = await guarded(
       { walletClient: opts.walletClient, account: opts.account, saleClient: client, onConfirm: (summary) => opts.onStep("approve", ask, undefined, summary) },
       // The amount and target are what is checked here; the price is read again before the trade itself.
@@ -430,7 +453,7 @@ async function ensureAllowance(
       gas,
     });
     opts.onStep("approving", "Approval sent. Waiting for X Layer to confirm.", hash);
-    await waitForSuccessfulReceipt(client, hash, label);
+    await waitForSuccessfulReceipt(client, hash, label, sent);
   };
   // Reset non-zero allowance to 0 first so USDT-style ERC-20s do not revert on approve(spender, amount).
   if (current > 0n) await approve(0n, `First clear an old ${symbol} approval in your wallet.`, "Approval reset");

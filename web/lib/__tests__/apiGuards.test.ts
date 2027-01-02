@@ -60,6 +60,9 @@ test("the RPC proxy refuses expensive reads the site never makes", () => {
   assert.equal(ok("eth_feeHistory", ["0x400", "latest", []]), false);
   assert.equal(ok("eth_blockNumber", undefined), true);
   assert.equal(ok("eth_blockNumber", { a: 1 }), false);
+  assert.equal(ok("eth_getTransactionCount", [ADDR, "pending"]), true);
+  assert.equal(ok("eth_getTransactionCount", ["not-an-address", "pending"]), false);
+  assert.equal(ok("eth_getTransactionCount", [ADDR, "pending", {}]), false);
 });
 
 test("addresses that reach a private network by another spelling are blocked", () => {
