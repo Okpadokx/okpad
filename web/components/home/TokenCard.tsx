@@ -3,6 +3,7 @@ import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
+import { CoinWarningLine } from "@/components/CoinWarnings";
 import { aboutUsd, formatQuote, formatRelativeTime, formatUsdCompact, timestampIso } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
 import type { TokenRow } from "@/lib/rpc";
@@ -59,6 +60,7 @@ export function TokenCard({
             <PriceChange value={token.priceChange24hPct} className="text-xs font-semibold" />
           </span>
           {spark ? <Sparkline values={spark} className="mt-2 h-5 w-full sm:h-6" /> : null}
+          <CoinWarningLine address={token.address} />
           <span className="mt-auto flex justify-end border-t border-white/[0.06] pt-2 text-[11px] text-mute">
             <TokenAge createdAt={token.createdAt} />
           </span>

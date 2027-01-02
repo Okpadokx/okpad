@@ -4,6 +4,7 @@ import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { WatchButton } from "@/components/WatchButton";
 import { Sparkline } from "@/components/home/Sparkline";
+import { CoinWarningLine } from "@/components/CoinWarnings";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { aboutUsd, formatPoolQuoteLiquidity, tokenPriceText, volumeText } from "@/lib/format";
 import { tradeCount } from "@/lib/homeFeed";
@@ -62,6 +63,7 @@ export function TokenTable({
                       <div className="mt-0.5 truncate text-xs text-mute">
                         <TokenAge createdAt={token.createdAt} />
                       </div>
+                      <CoinWarningLine address={token.address} />
                     </div>
                   </div>
                 </td>

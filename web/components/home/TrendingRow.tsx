@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PriceChange } from "@/components/PriceChange";
 import { TokenArtwork } from "@/components/TokenArtwork";
 import { Sparkline } from "@/components/home/Sparkline";
+import { CoinWarningLine } from "@/components/CoinWarnings";
 import { marketCapText, TokenAge } from "@/components/home/TokenCard";
 import { formatUsdVolume } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
@@ -58,6 +59,7 @@ export function TrendingRow({
                       <PriceChange value={token.priceChange24hPct} className="text-xs font-semibold sm:text-[13px]" />
                     </span>
                     {spark ? <Sparkline values={spark} className="mt-1.5 h-4 w-full sm:h-5" /> : null}
+                    <CoinWarningLine address={token.address} />
                     <span className="mt-1.5 hidden justify-between text-[11px] text-mute sm:flex">
                       <span>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax` : "0% tax"}</span>
                       <TokenAge createdAt={token.createdAt} />

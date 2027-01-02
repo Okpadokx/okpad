@@ -22,6 +22,7 @@ import { TokenTrades } from "@/components/token/TokenTrades";
 import { TopHolders } from "@/components/token/TopHolders";
 import { TradeFlowBar } from "@/components/token/TradeFlowBar";
 import { TokenCopycatWarning } from "@/components/CopycatWarning";
+import { CoinWarnings } from "@/components/CoinWarnings";
 import { CHAINS, explorerAddressUrl } from "@/lib/chains";
 import { pillAddr } from "@/lib/format";
 import { parseMetadata } from "@/lib/metadata";
@@ -303,6 +304,9 @@ export function TokenView({
               </a>
               .
             </p>
+            <div className="mt-3">
+              <CoinWarnings address={rawAddress} />
+            </div>
           </section>
         ) : !token ? (
           <section className="panel rounded-2xl p-4">
@@ -328,6 +332,7 @@ export function TokenView({
             <div className="empty:hidden">
               <TokenCopycatWarning address={token.address} name={token.name} symbol={token.symbol} image={meta?.image} />
             </div>
+            <CoinWarnings address={token.address} />
             <PairCoinNote token={token} />
             {holderDividends ? (
               <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
