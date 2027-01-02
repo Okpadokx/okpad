@@ -19,7 +19,7 @@ import { AutoDividendAdapter } from "./autoAdapter.js";
  *                 Configured through KEEPER_ADAPTER_CONFIG (JSON).
  */
 import { readFileSync } from "node:fs";
-import { getAddress, parseAbi, type Abi, type Address, type Hex } from "viem";
+import { getAddress, parseAbi, zeroAddress, type Abi, type Address, type Hex } from "viem";
 import { encodeCall, readContract } from "./chain.js";
 import { erc20Abi, feeRouterAbi } from "./abis.js";
 import type { KeeperConfig } from "./config.js";
@@ -201,7 +201,7 @@ export class GenericPushAdapter extends BaseAdapter {
     const assets = defaultRewardAssets(t);
     for (const a of this.options.extraAssets ?? []) {
       const n = getAddress(a);
-      if (n === "0x0000000000000000000000000000000000000000") {
+      if (n === zeroAddress) {
         if (!assets.includes(NATIVE)) assets.push(NATIVE);
         continue;
       }
