@@ -26,6 +26,7 @@ All notable changes to OKPad are documented in this file.
 - **Phone launch Continue:** on a 390×844 screen, Continue on `/?tab=launch` stays fully above the bottom tab bar without scrolling.
 - **OK address ending:** when `NEXT_PUBLIC_OK_ADDRESS=on`, the launch review step fills the existing launch salt so the new token address ends in `0C0C`. A user-picked custom salt still wins, and the review step says when that address will not end in `0C0C`. The site re-checks `predictToken` before sending, re-mines if the creator nonce moved, and falls back to a normal salt if mining fails. Token pages treat a `0C0C` ending as a sign, not proof.
 - **Owner address:** docs, manifests, moderation and the keeper now name `0x448311052223c8B090e9f5d0D5E33881f3AE97af` as the owner of the live contracts. The deployer address is unchanged.
+- **Internal reviews:** the live-owner sentence now names `0x448311052223c8B090e9f5d0D5E33881f3AE97af`.
 - **Public read limits:** `/api/snapshot`, `/api/metrics`, `/api/sparklines`, token pages and market reads now refuse a visitor who asks too often, so one client cannot keep rebuilding those answers from X Layer.
 - **Fake OKPad coins on fallback reads:** when the home page has to read X Layer itself, impersonation tokens stay out of the list, and the first selected trade is a public token.
 - **Claim section:** the Earn section is now called Claim. `/claim` is the page, and `/earn` redirects there.
