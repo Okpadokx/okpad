@@ -38,6 +38,7 @@ There has been **no independent third-party audit yet**.
 | [Risk-to-Test Map](./security/risk-to-test-map.md) | Mapping from threat-model items to Foundry test functions |
 | [Incident Response](./incident-response.md) | What to do in the first 5, 15 and 60 minutes of a stolen key, hijacked site, exploit or fake token, with ready-to-post messages |
 | [Internal Reviews](./security/internal-reviews.md) | Summary of internal engineering review rounds and findings |
+| [Pre-launch Contract Audit](./security/prelaunch-contract-audit.md) | Live V1.6 fork checks before the official token launch |
 | [Historical Security Report (V1.4 Snapshot)](./SECURITY_AUDIT_REPORT.md) | Preserved internal V1.4 verification snapshot |
 
 ## Incidents
