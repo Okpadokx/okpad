@@ -19,6 +19,12 @@ test("current docs name V1.6 as the live deployment", () => {
   assert.match(audit, /now runs \*\*V1\.6\*\*/);
   assert.match(audit, /0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe/);
   assert.doesNotMatch(audit, /now runs \*\*V1\.5\*\*/);
+  assert.match(audit, /For V1\.6 holder rewards, see \[Holder Dividends\]\(\.\/dividends\.md\)/);
+  assert.doesNotMatch(audit, /For V1\.5 automatic holder dividends/);
+  assert.match(audit, /OKPad V1\.6 is live on X Layer Mainnet/);
+  assert.doesNotMatch(audit, /OKPad V1\.5 is live/);
+  assert.match(audit, /Live V1\.6 bytecode sizes are listed in \[Contracts\]\(\.\/contracts\.md\)/);
+  assert.doesNotMatch(audit, /Live V1\.5 bytecode sizes/);
 
   const goLive = read("docs/go-live-v1-6.md");
   assert.match(goLive, /previousV1_5\.contracts\.DirectLaunchFactory/);
