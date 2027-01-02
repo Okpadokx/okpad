@@ -84,6 +84,39 @@ export type MetricsCoverage = {
   note: string | null;
 };
 
+export type ProofTx = {
+  txHash: string;
+  amount: string;
+  blockNumber: string;
+};
+
+export type ProofQuoteAmount = {
+  symbol: string;
+  address: string;
+  amount: string;
+};
+
+export type ProofVersion = {
+  version: string;
+  factory: string;
+  feeRouter: string;
+  buybackOkb: string;
+  tokensBurned: string;
+  mainToken: string | null;
+  mainTokenDecimals: number;
+  burns: ProofTx[];
+  holderPayoutOkb: string;
+  holderPayouts: ProofTx[];
+  treasuryOkb: string;
+  creatorOkb: string;
+  treasuryQuote: ProofQuoteAmount[];
+  creatorQuote: ProofQuoteAmount[];
+};
+
+export type ProofReport = {
+  versions: ProofVersion[];
+};
+
 export type MetricsResponse = {
   updatedAt: string;
   totals: MetricsSummary;
@@ -93,6 +126,7 @@ export type MetricsResponse = {
   buyback: BuybackMetrics;
   split: MetricsSplit;
   coverage: MetricsCoverage;
+  proof: ProofReport;
 };
 
 export type QuoteMeta = {
@@ -138,6 +172,10 @@ export type OnChainProtocolState = {
   pendingBuybackByQuote: Record<string, bigint>;
   totalOkbSpentOnBuybacks: bigint;
   totalMainTokenBurned: bigint;
+  /** Lifetime OKB credited to the treasury. Absent on older fixtures. */
+  totalTreasuryFeesAccrued?: bigint;
+  /** Lifetime OKB credited as the creator share. Absent on older fixtures. */
+  totalCreatorFeesAccrued?: bigint;
   feeBps: number;
   creatorBps: number;
   treasuryBps: number;
@@ -229,7 +267,11 @@ export type IndexedMetricsEvents = {
 };
 
 /** One set of contracts: what it says now, and what it logged. */
-export type MetricsPart = { state: OnChainProtocolState; events: IndexedMetricsEvents };
+export type MetricsPart = {
+  state: OnChainProtocolState;
+  events: IndexedMetricsEvents;
+  suite?: { label: string; legacy: boolean; factory: string; feeRouter: string };
+};
 
 export type MetricsComputeInput = MetricsPart & {
   /** Other sets of contracts whose activity counts too. */
