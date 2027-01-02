@@ -1,4 +1,5 @@
 "use client";
+import { burnerForLaunch } from "@/lib/coinBurner";
 import { isHiddenFromPublicLists, visibleExploreTokens } from "@/lib/config";
 import { filterModeratedTokens } from "@/lib/moderation";
 
@@ -811,6 +812,9 @@ function LaunchView({
         }
         recipient = HOLDER_DIVIDEND_FACTORY_ADDRESS as `0x${string}`;
       }
+      if (form.feeTarget === "burn") {
+        recipient = await withTimeout(burnerForLaunch(getPublicClient(chainKey) as never, { creator: account, name: cleanName, symbol: cleanSymbol, salt }), READ_TIMEOUT_MS);
+      }
       const metadataURI = encodeMetadata({ description, image, twitter, telegram, website });
       const buyAmount = devBuy.trim()
         ? quoteAsset.kind === "okb"
@@ -826,6 +830,7 @@ function LaunchView({
         feeRecipient: recipient as Address,
         extraTaxBps: taxBps,
         preset,
+        ...(form.feeTarget === "burn" ? { burnsCoin: true } : {}),
       };
       const asking = (message: string) => (detail: string) => setNote({ tone: "info", message, detail });
       const value = parseOkb(LAUNCH_FEE_OKB) + (quoteAsset.kind === "okb" ? buyAmount : 0n);

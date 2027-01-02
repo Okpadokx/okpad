@@ -48,6 +48,8 @@ interface Manifest {
   version?: string;
   deploymentBlock?: number | string;
   contracts?: ManifestContracts;
+  /** Contracts added beside the current deployment. */
+  addons?: { CoinBurnerFactory?: string };
   previousV1_5?: {
     version?: string;
     deploymentBlock?: number | string;
@@ -126,7 +128,10 @@ export function planKeeperRuns(env: Record<string, string | undefined> = process
     },
     {
       label: `v${version}`,
-      env: deploymentEnv(current, manifest.deploymentBlock, "manifest", laterState),
+      env: {
+        ...deploymentEnv(current, manifest.deploymentBlock, "manifest", laterState),
+        ...(manifest.addons?.CoinBurnerFactory ? { KEEPER_COIN_BURNER_FACTORY: requireAddress(manifest.addons.CoinBurnerFactory, "manifest.addons.CoinBurnerFactory") } : {}),
+      },
       statePath: laterState,
     },
   ];

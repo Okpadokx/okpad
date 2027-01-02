@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 
 export function feeTargetLabel(form: LaunchForm, account: string | null): string {
   if (form.feeTarget === "holders") return "Token holders";
+  if (form.feeTarget === "burn") return "Buy back and burn";
   if (form.feeTarget === "other") return form.feeRecipient ? pillAddr(form.feeRecipient) : "Another wallet";
   return account ? pillAddr(account) : "Your wallet";
 }

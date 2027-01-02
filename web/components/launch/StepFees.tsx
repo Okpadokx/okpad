@@ -2,6 +2,7 @@
 
 import { VanitySaltMiner } from "@/components/VanitySaltMiner";
 import type { ChainKey } from "@/lib/chains";
+import { COIN_BURNER_ENABLED } from "@/lib/coinBurner";
 import { holderDividendFactoryReady } from "@/lib/config";
 import type { FeeTarget } from "@/lib/launchForm";
 import { TAX_PRESETS } from "@/lib/quotes";
@@ -13,6 +14,7 @@ const TARGETS: { id: FeeTarget; title: string; text: string }[] = [
   { id: "self", title: "My wallet", text: "" },
   { id: "other", title: "Another wallet", text: "" },
   { id: "holders", title: "Token holders", text: "" },
+  { id: "burn", title: "Buy back and burn", text: "Fees buy this token from its own pool and burn it. Nobody can take them out, including you." },
 ];
 
 export function StepFees({
@@ -31,7 +33,7 @@ export function StepFees({
   customSaltCleared: boolean;
 }) {
   const { form, errors, update, check } = launch;
-  const targets = holderDividendFactoryReady() ? TARGETS : TARGETS.filter((item) => item.id !== "holders");
+  const targets = TARGETS.filter((item) => (item.id !== "holders" || holderDividendFactoryReady()) && (item.id !== "burn" || COIN_BURNER_ENABLED));
 
   return (
     <div className="grid gap-7">

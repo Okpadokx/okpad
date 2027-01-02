@@ -46,6 +46,8 @@ export interface KeeperConfig {
   chainId: number;
   rpcUrls: string[];
   addresses: KeeperAddresses;
+  /** CoinBurnerFactory of this deployment, if it has one. */
+  coinBurnerFactory?: Address;
   startBlock: bigint;
   confirmations: bigint;
   chunkSize: bigint;
@@ -250,6 +252,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
         ? addr(env.KEEPER_TAX_ROUTER, DEFAULT_ADDRESSES.factory, "KEEPER_TAX_ROUTER")
         : deployment.addresses.taxRouter,
     },
+    coinBurnerFactory: env.KEEPER_COIN_BURNER_FACTORY ? addr(env.KEEPER_COIN_BURNER_FACTORY, DEFAULT_ADDRESSES.factory, "KEEPER_COIN_BURNER_FACTORY") : undefined,
     startBlock: big(env.KEEPER_START_BLOCK, deployment.startBlock, "KEEPER_START_BLOCK"),
     confirmations: big(env.KEEPER_CONFIRMATIONS, 5n, "KEEPER_CONFIRMATIONS"),
     // X Layer public RPCs enforce a 100-block max range on eth_getLogs (HTTP 400 -32602).

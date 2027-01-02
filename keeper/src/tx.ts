@@ -12,7 +12,7 @@
 import { keccak256, type Address, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { decodeErrorResult } from "viem";
-import { feeRouterAbi } from "./abis.js";
+import { coinBurnerFactoryAbi, feeRouterAbi } from "./abis.js";
 import { RpcError, type RpcClient, type RpcReceipt } from "./rpc.js";
 import { DEPLOYER_ADDRESS, OWNER_ADDRESS } from "./config.js";
 
@@ -65,7 +65,7 @@ export function loadKeeperAccount(
 function decodeKnownErrorName(data: string): string | undefined {
   if (!/^0x[0-9a-fA-F]{8,}$/.test(data)) return undefined;
   try {
-    return decodeErrorResult({ abi: feeRouterAbi, data: data as Hex }).errorName;
+    return decodeErrorResult({ abi: [...feeRouterAbi, ...coinBurnerFactoryAbi], data: data as Hex }).errorName;
   } catch {
     return undefined;
   }

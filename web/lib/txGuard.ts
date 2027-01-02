@@ -26,6 +26,7 @@ import {
 } from "viem";
 import { erc20Abi, feeRouterAbi, holderDividendFactoryAbi, holderDividendPoolAbi, launchpadAbi, lpLockerAbi, quoteConfigAbi, swapRouterAbi, taxRouterAbi } from "./abi.ts";
 import { burnMapAbi, MAP_TILES } from "./burnMap.ts";
+import { burnerForLaunch, COIN_BURNER_FACTORY, coinBurnerFactoryAbi } from "./coinBurner.ts";
 import { BURN_MAP_ADDRESS, BURN_MAP_COMMAND_ADDRESS } from "./burnMapConfig.ts";
 import { CHAINS, rpcUrlsFor } from "./chains.ts";
 import { PINNED_CODE_HASHES } from "./codeHashes.ts";
@@ -99,7 +100,11 @@ export type LaunchIntent = {
   extraTaxBps: number;
   /** Which starting market cap was picked. Required for a pair with another OKPad coin. */
   preset?: number;
+  /** The fees buy and burn the new coin: `feeRecipient` must be the burner of exactly the coin this launch creates. */
+  burnsCoin?: true;
 };
+/** Buys back and burns `coin` with the fees it has earned. */
+export type BurnCoinIntent = { kind: "burn-coin"; coin: Address };
 /** Buys `coin` with `value` OKB, burns all of it and puts the coin on one tile of the Burn Map. */
 export type TakeTileIntent = {
   kind: "take-tile";
@@ -132,6 +137,7 @@ export type GuardIntent =
   | { kind: "claim-fees"; quote: Address | null }
   | { kind: "claim-dividends" }
   | { kind: "sync-dividends" }
+  | BurnCoinIntent
   | { kind: "bind-referrer"; referrer: Address }
   | { kind: "claim-referral"; asset: Address | null };
 
@@ -153,6 +159,8 @@ export type ChainFacts = {
   launched?: { suite: ProtocolSuite; info: LaunchInfo };
   /** The contracts whose dividend factory made this pool. */
   poolSuite?: ProtocolSuite;
+  /** For a launch whose fees burn the coin: the burner of the coin it creates. */
+  burner?: Address;
   /** For a launch priced in another OKPad coin: what the launch contract takes, and what that coin is. */
   pairCoin?: { config: readonly [boolean, number, bigint, bigint, bigint]; launched: { suite: ProtocolSuite; info: LaunchInfo } };
   /** What the Burn Map contract asks for the tile right now. */
@@ -185,6 +193,7 @@ export function pinnedContracts(): { name: string; address: Address }[] {
     ]),
     ...(BURN_MAP_ADDRESS ? [{ name: "BurnMap", address: BURN_MAP_ADDRESS }] : []),
     ...(BURN_MAP_COMMAND_ADDRESS ? [{ name: "BurnMapCommand", address: BURN_MAP_COMMAND_ADDRESS }] : []),
+    ...(COIN_BURNER_FACTORY ? [{ name: "CoinBurnerFactory", address: COIN_BURNER_FACTORY }] : []),
   ];
 }
 
@@ -427,6 +436,7 @@ export function checkCall(request: TxRequest, intent: GuardIntent, facts: ChainF
       const [name, symbol, , recipient, preset, , minTokens, quote, taxBps, quoteBuy] = call.args;
       want(name === intent.name && symbol === intent.symbol, "token name");
       if (!same(recipient, intent.feeRecipient)) refuse("recipient", "Stopped: the creator fees would go to a wallet you didn't choose. Nothing was sent.");
+      if (intent.burnsCoin && !same(recipient, facts.burner)) refuse("recipient", "Stopped: the creator fees would not burn this token. Nothing was sent. Try again.");
       want(same(quote, intent.quote), "pair coin");
       want(Number(taxBps) === intent.extraTaxBps, "token tax");
       want(quoteBuy === (native ? 0n : intent.buyAmount), "first buy");
@@ -467,6 +477,13 @@ export function checkCall(request: TxRequest, intent: GuardIntent, facts: ChainF
       if (!facts.poolSuite) refuse("provenance", "Stopped: this payout contract wasn't made by OKPad. Nothing was sent.");
       wantFunction(readCall(holderDividendPoolAbi, data).functionName, intent.kind === "claim-dividends" ? "claim" : "syncRewards");
       return wantValue(value, 0n);
+    case "burn-coin": {
+      wantTarget(to, COIN_BURNER_FACTORY ?? "");
+      const call = readCall(coinBurnerFactoryAbi, data);
+      wantFunction(call.functionName, "burn");
+      want(same(call.args?.[0], intent.coin), "coin");
+      return wantValue(value, 0n);
+    }
     case "bind-referrer":
     case "claim-referral": {
       if (!VAULT) refuse("target", "Referrals aren't active on OKPad yet. Nothing was sent.");
@@ -528,7 +545,7 @@ export function describeCall(request: TxRequest, intent: GuardIntent, facts: Cha
   if (intent.kind === "set-commander") return `War chest ${intent.chest} gets a new commander key and a limit of ${okb(intent.maxPerTile)} per order. Only the network fee leaves your wallet.` + contract("OKPad BurnMapCommand");
   if (intent.kind === "submit-order") return `War chest ${intent.chest} spends ${okb(intent.spend)} of its own OKB and burns at least ${formatTokens(intent.minCoinsOut)} coins. Only the network fee leaves your wallet.` + contract("OKPad BurnMapCommand");
   const names: Record<string, string> = {
-    "collect-fees": "OKPad LpLocker", "claim-fees": "OKPad FeeRouter", "claim-dividends": "OKPad dividend pool", "sync-dividends": "OKPad dividend pool",
+    "collect-fees": "OKPad LpLocker", "claim-fees": "OKPad FeeRouter", "claim-dividends": "OKPad dividend pool", "sync-dividends": "OKPad dividend pool", "burn-coin": "OKPad CoinBurnerFactory",
   };
   return "Only the network fee leaves your wallet." + contract(names[intent.kind] ?? "OKPad ReferralVault");
 }
@@ -825,6 +842,10 @@ export function guarded(options: GuardOptions, intent: GuardIntent) {
       if (token) facts.launched = await read((from, own) => readLaunch(from, token, own ? launchedCache : new Map()));
       const launch = intent.kind === "launch" ? intent : intent.kind === "approve" && intent.for.kind === "launch" ? intent.for : null;
       if (launch && quoteByAddress(launch.quote)?.kind === "coin") facts.pairCoin = await read((from) => readPairCoin(from, launch.quote));
+      if (launch === intent && launch.burnsCoin) {
+        const [name, symbol, , , , salt] = (request.args ?? []) as [string, string, unknown, unknown, unknown, Hex];
+        facts.burner = await read((from) => burnerForLaunch(from as never, { creator: options.account, name, symbol, salt }).catch(() => refuse("unread", UNREAD)));
+      }
       if (intent.kind === "claim-dividends" || intent.kind === "sync-dividends") facts.poolSuite = await read((from) => readPoolSuite(from, request.address));
       if ((intent.kind === "take-tile" || intent.kind === "submit-order") && BURN_MAP_ADDRESS) facts.tilePrice = await read((from) => readTilePrice(from, BURN_MAP_ADDRESS!, intent.tile));
       if ("chest" in intent && BURN_MAP_COMMAND_ADDRESS) facts.chest = await read((from) => readChest(from, BURN_MAP_COMMAND_ADDRESS!, intent.chest));

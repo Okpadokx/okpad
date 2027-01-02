@@ -31,6 +31,7 @@ const FEES_GO_TO: Record<LaunchSettings["feeTarget"], string> = {
   self: "The wallet that launches",
   other: "Another wallet you choose",
   holders: "Everyone who holds the coin",
+  burn: "Buying the coin back and burning it",
 };
 
 const PAIR_KIND = { blue: "", stables: ", a stablecoin", equities: ", a wrapped stock", coins: ", an OKPad coin" } as const;

@@ -159,6 +159,8 @@ export function StepReview({
           <Row label="Creator fees">
             {form.feeTarget === "holders" ? (
               "Token holders"
+            ) : form.feeTarget === "burn" ? (
+              "Buy back and burn this token"
             ) : form.feeTarget === "other" ? (
               <span className="font-mono text-[13px]">{form.feeRecipient}</span>
             ) : account ? (
