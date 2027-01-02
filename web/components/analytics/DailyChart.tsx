@@ -187,21 +187,21 @@ export function DailyChart({ daily, updatedAt }: { daily: DailyMetricPoint[]; up
       <details className="mt-2 text-sm">
         <summary className={`inline-block cursor-pointer rounded py-1 text-mute hover:text-ink ${focus}`}>Show as a table</summary>
         <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-line">
-          <table className="w-full min-w-[420px] text-sm">
+          <table className="w-full text-xs sm:text-sm">
             <thead className="sticky top-0 bg-raised text-xs text-mute">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-normal">Day</th>
+                <th scope="col" className="px-1.5 py-2 text-left font-normal sm:px-3">Day</th>
                 {METRICS.map((m) => (
-                  <th key={m.id} scope="col" className="px-3 py-2 text-right font-normal">{m.label}</th>
+                  <th key={m.id} scope="col" className="px-1.5 py-2 text-right font-normal sm:px-3">{m.label}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
               {[...points].reverse().map((p) => (
                 <tr key={p.date}>
-                  <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{formatShortDate(p.date)}</th>
+                  <th scope="row" className="px-1.5 py-2 text-left font-normal text-ink sm:px-3">{formatShortDate(p.date)}</th>
                   {METRICS.map((m) => (
-                    <td key={m.id} className="tabular px-3 py-2 text-right text-ink">{show(m.id, getDailyMetricValue(p, m.id))}</td>
+                    <td key={m.id} className="tabular px-1.5 py-2 text-right text-ink sm:px-3">{show(m.id, getDailyMetricValue(p, m.id))}</td>
                   ))}
                 </tr>
               ))}
