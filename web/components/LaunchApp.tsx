@@ -445,7 +445,7 @@ export default function LaunchApp({
         </div>
       </header>
 
-      <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-24 pt-3 sm:px-4 md:pb-6">
+      <main id="main" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-0 pt-3 sm:px-4 md:pb-6">
         {tab === "explore" || tab === "earn" || tab === "burn" ? null : !ready ? (
           <p className="mb-2 text-xs text-mute">Reading live markets.</p>
         ) : !deployed ? (
