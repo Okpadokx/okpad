@@ -2,7 +2,7 @@
 
 The keeper can run as a long-running daemon in addition to GitHub Actions' 15-minute
 schedule (`.github/workflows/dividend-keeper.yml`). Running it as an always-on daemon
-reduces payout latency to `KEEPER_INTERVAL_SECONDS` (default 180s) and enables continuous
+reduces payout latency to `KEEPER_INTERVAL_SECONDS` (default 300s, matching the 5-minute on-chain round) and enables continuous
 dead-man's-switch heartbeat monitoring. Nothing in this document has been deployed and no
 host has been paid for.
 
@@ -14,7 +14,7 @@ host has been paid for.
 node dist/cli.js run --daemon --execute
 ```
 
-That loop runs one tick every `KEEPER_INTERVAL_SECONDS` (default 180). State lives in
+That loop runs one tick every `KEEPER_INTERVAL_SECONDS` (default 300). State lives in
 `/data/state.json` on a persistent volume. The container health check runs
 `node dist/cli.js health`, which fails when the last finished tick is older than
 3 intervals. `SIGTERM` stops the loop cleanly and sends a `stopped` alert.
@@ -31,8 +31,9 @@ docker run -d --restart unless-stopped -v okpad-keeper-data:/data \
 ```
 
 Pass the keeper key only as a host secret. Never commit it or put it in the image.
-`KEEPER_MAX_BALANCE_WEI` is optional and defaults to unlimited so incoming gas top-ups
-never halt the keeper; set it to a positive wei value only if you want a hard balance ceiling.
+`KEEPER_MAX_BALANCE_WEI` is optional and defaults to unlimited. A balance above that
+ceiling only warns. The keeper never stops because the balance is high, and it keeps the funds.
+It does stop sending when the balance is below `KEEPER_MIN_BALANCE_WEI`, so the reserve stays.
 
 ## Alerts
 

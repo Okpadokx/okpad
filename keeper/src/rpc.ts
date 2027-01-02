@@ -281,6 +281,10 @@ export class RpcClient {
     return this.request<RpcReceipt | null>("eth_getTransactionReceipt", [hash]);
   }
 
+  async getTransaction(hash: string): Promise<{ hash: string } | null> {
+    return this.request<{ hash: string } | null>("eth_getTransactionByHash", [hash]);
+  }
+
   async getLogs(filter: {
     fromBlock: bigint;
     toBlock: bigint;

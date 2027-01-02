@@ -12,7 +12,7 @@ WORKDIR /app/keeper
 ENV NODE_ENV=production
 ENV KEEPER_STATE_PATH=/data/state.json
 ENV KEEPER_DEPLOYMENT_PATH=/app/deployments/xlayer-196.json
-ENV KEEPER_INTERVAL_SECONDS=180
+ENV KEEPER_INTERVAL_SECONDS=300
 COPY --from=builder /app/keeper/package.json /app/keeper/package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=builder /app/keeper/dist ./dist

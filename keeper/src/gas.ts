@@ -60,14 +60,29 @@ export interface CostModel {
   perRecipientErc20: bigint;
 }
 
+/** Gas `HolderDividendPool.batchClaimFor` can forward to one native recipient. */
+export const NATIVE_PUSH_GAS = 100_000n;
+
 export const DEFAULT_COST_MODEL: CostModel = {
   baseGas: 60_000n,
-  perRecipientNative: 32_000n,
+  perRecipientNative: NATIVE_PUSH_GAS,
   perRecipientErc20: 55_000n,
 };
 
 export function estimatePayoutGas(recipients: number, native: boolean, model: CostModel = DEFAULT_COST_MODEL): bigint {
   return model.baseGas + BigInt(recipients) * (native ? model.perRecipientNative : model.perRecipientErc20);
+}
+
+/**
+ * Native OKB payouts must be at least the gas cost of sending that one payment.
+ * The floor covers the 100,000 gas a native push can forward, plus the call overhead in the cost model.
+ * ERC-20 rewards are not denominated in OKB, so the configured threshold stays in force.
+ */
+export function minPayoutCoveringGas(threshold: bigint, gasPrice: bigint, native: boolean, model: CostModel = DEFAULT_COST_MODEL): bigint {
+  if (!native || gasPrice <= 0n) return threshold;
+  const gas = model.baseGas + (model.perRecipientNative > NATIVE_PUSH_GAS ? model.perRecipientNative : NATIVE_PUSH_GAS);
+  const gasCost = gas * gasPrice;
+  return threshold > gasCost ? threshold : gasCost;
 }
 
 export function payoutCostWei(holders: number, batchSize: number, native: boolean, gasPrice: bigint, model: CostModel = DEFAULT_COST_MODEL): { txs: number; gas: bigint; wei: bigint } {

@@ -13,8 +13,12 @@ On each tick, `@okpad/keeper` scans launched tokens from `DirectLaunchFactory` a
 ## Wallet and Gas Safety
 
 - Use a **dedicated gas-only EOA** (`OKPAD_KEEPER_PRIVATE_KEY`). The keeper wallet holds no admin permissions and cannot withdraw user funds or LP.
-- Keep only small gas money in it (enforced by `KEEPER_MAX_BALANCE_WEI` and `KEEPER_MIN_BALANCE_WEI`).
+- Keep a gas reserve (`KEEPER_MIN_BALANCE_WEI`). A run stops sending below that floor so the keeper keeps its funds.
+- A high balance never stops the keeper. `KEEPER_MAX_BALANCE_WEI` only warns.
 - Monitor low balance via `KEEPER_LOW_BALANCE_WARN_WEI`.
+- Native payouts skip any holder whose reward is below the gas cost of paying that holder, including the 100,000 gas a native push can forward.
+- The signed transaction is saved before broadcast. A later run rebroadcasts those same bytes, clears a hash that was never sent and cannot be found, or follows a replacement instead of waiting on the old hash. A failed nonce read sends nothing. The scheduled state check keeps that saved hash.
+- GitHub Actions still runs every 15 minutes. After launch, an always-on host can tick every 5 minutes.
 
 ## Running Locally (Build from Source)
 

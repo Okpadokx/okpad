@@ -1,6 +1,6 @@
 /**
  * One keeper run:
- *  1. check chain id, gas price and keeper balance (abort on cap/reserve; warn below refill level)
+ *  1. check chain id, gas price and keeper balance (abort on reserve or gas ceiling; warn below refill level; a high balance never stops the run)
  *  2. enumerate dividend tokens
  *  3. multi-address incremental log scans (Transfer + PayoutFailed) across all tokens/pools
  *     in 100-block chunks, with mid-scan checkpointing, address-list splitting, and soft time budget
@@ -13,7 +13,7 @@
  *
  * Pending transactions halt further sends for the rest of the run (no nonce collision) and are NOT failures.
  */
-import { formatEther, getAddress, type Address } from "viem";
+import { formatEther, getAddress, keccak256, type Address, type Hex } from "viem";
 import { factoryAbi, feeRouterAbi, lpLockerAbi, TRANSFER_TOPIC, v3PoolOracleAbi } from "./abis.js";
 import type { DividendAdapter, PlannedCall, RewardAsset } from "./adapters.js";
 import { encodeCall, readContract } from "./chain.js";
@@ -51,6 +51,7 @@ import {
   saveState,
   type FailedPayoutScanState,
   type KeeperState,
+  type PendingTxState,
 } from "./state.js";
 import {
   loadThresholds,
@@ -163,6 +164,65 @@ function errMsg(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Reconcile a transaction saved before broadcast.
+ * Rebroadcast the same signed bytes when they are stored. Clear a hash that was never sent and cannot be found.
+ * Never sign a second payment while the saved hash can still land.
+ */
+async function recoverPendingTx(
+  rpc: RpcClient,
+  pending: PendingTxState,
+  keeper: Address | null,
+  txTimeoutMs: number,
+): Promise<"confirmed" | "cleared" | "pending"> {
+  const receipt = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
+  if (receipt) return "confirmed";
+  if (!keeper) return "pending";
+
+  const savedNonce = BigInt(pending.nonce);
+  let latest: bigint;
+  let sent: bigint;
+  try {
+    [latest, sent] = await Promise.all([
+      rpc.getTransactionCount(keeper, "latest"),
+      rpc.getTransactionCount(keeper, "pending"),
+    ]);
+  } catch {
+    return "pending";
+  }
+  // A replacement already used this nonce. The old hash will never get a receipt.
+  if (latest > savedNonce) return "cleared";
+
+  const raw = pending.raw && /^0x[0-9a-fA-F]+$/.test(pending.raw) && keccak256(pending.raw as Hex).toLowerCase() === pending.hash.toLowerCase()
+    ? (pending.raw as Hex)
+    : null;
+  const seen = await rpc.getTransaction(pending.hash).catch(() => null);
+  // A replacement is already in the mempool. Wait for that nonce; do not rebroadcast the old bytes.
+  if (!seen && sent > latest) return "pending";
+
+  if (raw) {
+    await rpc.sendRawTransaction(raw).catch(() => undefined);
+    const until = Date.now() + Math.min(txTimeoutMs, 60_000);
+    while (Date.now() < until) {
+      const mined = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
+      if (mined) return "confirmed";
+      const nonceNow = await rpc.getTransactionCount(keeper, "latest").catch(() => null);
+      if (nonceNow !== null && nonceNow > savedNonce) return "cleared";
+      await new Promise((r) => setTimeout(r, Math.min(2_000, txTimeoutMs)));
+    }
+    const late = await rpc.getTransactionReceipt(pending.hash).catch(() => null);
+    if (late) return "confirmed";
+    const nonceLate = await rpc.getTransactionCount(keeper, "latest").catch(() => null);
+    if (nonceLate !== null && nonceLate > savedNonce) return "cleared";
+    return "pending";
+  }
+
+  if (seen) return "pending";
+  // The nonce is still unused and the node has no record of the hash, so the signed bytes never left this process.
+  if (latest <= savedNonce && sent <= savedNonce) return "cleared";
+  return "pending";
+}
+
 export async function runOnce(deps: RunDeps): Promise<RunReport> {
   const { rpc, config, adapter, executor } = deps;
   const log = deps.log ?? (() => {});
@@ -214,10 +274,6 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
   }
   if (!config.dryRun) {
     if (!config.privateKey) throw new Error("Live execution requires OKPAD_KEEPER_PRIVATE_KEY");
-    if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
-      report.aborted = `keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap ${formatEther(config.maxKeeperBalanceWei)} OKB; keep only gas money on the keeper`;
-      return report;
-    }
     if (keeperBalance !== null && keeperBalance < config.minKeeperBalanceWei) {
       report.aborted = `keeper balance ${formatEther(keeperBalance)} OKB below reserve ${formatEther(config.minKeeperBalanceWei)} OKB`;
       return report;
@@ -227,8 +283,13 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         `keeper balance ${formatEther(keeperBalance)} OKB below refill threshold ${formatEther(config.lowBalanceWarningWei)} OKB; refill soon`,
       );
     }
+    if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
+      warnings.push(
+        `keeper balance ${formatEther(keeperBalance)} OKB is above the optional ceiling ${formatEther(config.maxKeeperBalanceWei)} OKB; the keeper keeps running and keeps the funds`,
+      );
+    }
   } else if (config.maxKeeperBalanceWei !== null && keeperBalance !== null && keeperBalance > config.maxKeeperBalanceWei) {
-    warnings.push(`keeper balance ${formatEther(keeperBalance)} OKB exceeds the low-balance cap`);
+    warnings.push(`keeper balance ${formatEther(keeperBalance)} OKB exceeds the optional ceiling`);
   }
 
   const budget = new GasBudget(
@@ -250,19 +311,43 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     if (deps.persistState !== false) saveState(config.statePath, state);
   };
 
+  executor.setOnPrepared?.(({ hash, nonce, label, raw }) => {
+    state.pendingTx = { hash, nonce: nonce.toString(), label, raw };
+    checkpoint();
+  });
+
   let pendingTxHash: string | null = null;
-  if (!config.dryRun && keeper) {
-    const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]).catch(() => [0n, 0n] as const);
-    // The run for the other deployment may have ended a moment ago, so a transaction gets a minute to land.
-    const until = Date.now() + Math.min(config.txTimeoutMs, 60_000);
-    let [mined, sent] = await counts();
-    while (sent > mined && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, Math.min(3_000, config.txTimeoutMs)));
-      [mined, sent] = await counts();
+  if (!config.dryRun && state.pendingTx?.hash) {
+    const recovered = await recoverPendingTx(rpc, state.pendingTx, keeper, config.txTimeoutMs);
+    if (recovered === "cleared") {
+      warnings.push(`saved transaction ${state.pendingTx.hash} is no longer pending; clearing it`);
+      state.pendingTx = null;
+      checkpoint();
+    } else if (recovered === "confirmed") {
+      state.pendingTx = null;
+      checkpoint();
+    } else {
+      pendingTxHash = state.pendingTx.hash;
+      warnings.push(`saved transaction ${state.pendingTx.hash} is still pending; not sending a replacement`);
     }
-    if (sent > mined) {
-      pendingTxHash = `nonce ${mined}`;
-      errors.push(`an earlier transaction (nonce ${mined}) is still not confirmed, so nothing can be sent. If this stays, replace it from the keeper wallet with a higher gas price`);
+  }
+  if (!config.dryRun && keeper) {
+    try {
+      const counts = () => Promise.all([rpc.getTransactionCount(keeper, "latest"), rpc.getTransactionCount(keeper, "pending")]);
+      // The run for the other deployment may have ended a moment ago, so a transaction gets a minute to land.
+      const until = Date.now() + Math.min(config.txTimeoutMs, 60_000);
+      let [mined, sent] = await counts();
+      while (sent > mined && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, Math.min(3_000, config.txTimeoutMs)));
+        [mined, sent] = await counts();
+      }
+      if (sent > mined) {
+        pendingTxHash = pendingTxHash ?? `nonce ${mined}`;
+        errors.push(`an earlier transaction (nonce ${mined}) is still not confirmed, so nothing can be sent. If this stays, replace it from the keeper wallet with a higher gas price`);
+      }
+    } catch (error) {
+      pendingTxHash = pendingTxHash ?? "nonce unknown";
+      errors.push(`could not read keeper nonce: ${errMsg(error)}`);
     }
   }
   let anyFeeCollectionConfirmed = false;
@@ -298,6 +383,9 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
     if (outcome.status === "pending") {
       pendingTxHash = outcome.hash ?? "unknown";
       warnings.push(`tx ${pendingTxHash} still pending; halting further sends for this run to avoid nonce collision`);
+    } else if (outcome.hash && state.pendingTx?.hash === outcome.hash) {
+      state.pendingTx = null;
+      checkpoint();
     }
     targetOutcomes.push(outcome);
     return outcome;
@@ -556,6 +644,10 @@ export async function runOnce(deps: RunDeps): Promise<RunReport> {
         for (const asset of await adapter.rewardAssets(payoutCtx, t)) {
           const available = await adapter.availableRewards(payoutCtx, t, asset);
           tr.rewards.push({ asset, available: available.toString() });
+          if (available === 0n) {
+            tr.notes.push(`${asset}: nothing owed; skipping holder payouts`);
+            continue;
+          }
           const plan = await adapter.planPayouts(payoutCtx, t, asset, holders, available);
           tr.notes.push(...plan.notes);
           for (const call of plan.calls) {

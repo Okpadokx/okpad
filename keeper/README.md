@@ -22,8 +22,8 @@ Every call the keeper makes is permissionless. If the keeper stops, holders can 
 ## Hosting
 
 - **GitHub Actions (`.github/workflows/dividend-keeper.yml`):** short single-tick runs every 15 minutes on offset minutes (`7,22,37,52 * * * *`). Concurrency group of 1, `OKPAD_KEEPER_PRIVATE_KEY` isolated from `GITHUB_TOKEN`, durable `state.json` on orphan branch `keeper-state` (pull fails loudly on network errors instead of resetting state), clean no-op if secret is absent. Dry runs are always a single tick.
-- **Always-on host (`keeper/Dockerfile`):** build from repo root (`docker build -f keeper/Dockerfile -t okpad-keeper .`) and run with `-v okpad-keeper-data:/data -e OKPAD_KEEPER_PRIVATE_KEY=...`. Runs `--daemon --execute` every 180s.
+- **Always-on host (`keeper/Dockerfile`):** build from repo root (`docker build -f keeper/Dockerfile -t okpad-keeper .`) and run with `-v okpad-keeper-data:/data -e OKPAD_KEEPER_PRIVATE_KEY=...`. Runs `--daemon --execute` every 300s, matching the 5-minute on-chain round.
 
 ## Failure Policy
 
-The CLI exits non-zero **only** for run-wide problems (aborts such as low balance/cap/gas ceiling, RPC down, enumeration/scan failure, or all dividend tokens failing). Per-token failures back off that token and warn. Pending transactions halt further sends for that run to avoid nonce collisions and are not treated as failures.
+The CLI exits non-zero **only** for run-wide problems (aborts such as balance below the reserve, gas ceiling, RPC down, enumeration/scan failure, or all dividend tokens failing). A high keeper balance only warns. Per-token failures back off that token and warn. Pending transactions halt further sends for that run to avoid nonce collisions and are not treated as failures.

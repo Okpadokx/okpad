@@ -25,6 +25,14 @@ export interface TokenBackoffState {
   lastError: string;
 }
 
+export interface PendingTxState {
+  hash: string;
+  nonce: string;
+  label: string;
+  /** Signed transaction bytes. A later run rebroadcasts these instead of signing a second payment. */
+  raw?: string;
+}
+
 export interface KeeperState {
   version: number;
   chainId: number;
@@ -34,6 +42,8 @@ export interface KeeperState {
   tokenBackoff?: Record<string, TokenBackoffState>;
   buybackBackoff?: Record<string, TokenBackoffState>;
   alerts?: AlertPersistenceState;
+  /** Last signed transaction that was prepared but not yet confirmed. */
+  pendingTx?: PendingTxState | null;
   lastRunAt: string | null;
   runs: number;
 }
@@ -51,6 +61,7 @@ export function emptyKeeperState(chainId: number, factory: string): KeeperState 
     failedPayouts: {},
     tokenBackoff: {},
     buybackBackoff: {},
+    pendingTx: null,
     lastRunAt: null,
     runs: 0,
   };
