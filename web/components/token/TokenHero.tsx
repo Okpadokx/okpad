@@ -104,10 +104,10 @@ export function TokenHero({
       </div>
       <div className="md:text-right">
         <p className="text-[13px] text-mute">Market cap</p>
-        <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3 md:justify-end" data-testid="token-market-cap">
+        <p className="mt-0.5 flex flex-wrap items-baseline gap-x-3 break-words md:justify-end" data-testid="token-market-cap">
           <span className="tabular text-[40px] font-semibold leading-none tracking-tight text-ink sm:text-[52px]">{marketCapText(token)}</span>
         </p>
-        <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm md:justify-end">
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-2 break-words text-sm md:justify-end">
           <PriceChange value={change24h} className="font-semibold" />
           {change24h !== null ? <span className="text-mute">in 24 hours</span> : null}
           <span className="tabular text-ink">{tokenPriceText(token)}</span>
