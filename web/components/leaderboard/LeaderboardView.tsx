@@ -212,7 +212,7 @@ function TokenBoard({ tokens, sort, paysHolders }: { tokens: TokenRow[]; sort: B
                     <TokenArtwork address={token.address} image={parseMetadata(token.metadataURI).image} className={`shrink-0 rounded-lg ${i < 3 ? "w-12" : "w-10"}`} />
                     <div className="min-w-0">
                       {/* The link covers the row, so the whole line can be tapped. */}
-                      <Link href={`/token/${token.address}`} className={`block truncate rounded font-medium text-ink after:absolute after:inset-0 md:max-w-[240px] ${focus}`}>
+                      <Link href={`/token/${token.address}`} className={`block break-words rounded font-medium leading-snug text-ink after:absolute after:inset-0 md:max-w-[240px] md:truncate ${focus}`}>
                         {token.name} <span className="font-normal text-mute">{token.symbol}</span>
                       </Link>
                       <div className="mt-0.5 truncate text-xs text-mute">by {pillAddr(token.creator)}</div>
