@@ -1,8 +1,10 @@
 "use client";
 
+import { T } from "@/components/T";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/LocaleLink";
 import { CopyAddressButton } from "@/components/CopyAddressButton";
 import { copyText, useToast } from "@/components/ToastProvider";
 import { ShieldIcon } from "@/components/BrandMark";
@@ -43,7 +45,7 @@ const HolderDividendsPanel = dynamic(() => import("@/components/HolderDividendsP
 function TradePanelSpace() {
   return (
     <p className="min-h-[430px] text-sm text-mute" role="status">
-      Loading the trade panel…
+      <T k="TokenView.loadingTheTradePanel" />
     </p>
   );
 }
@@ -54,13 +56,19 @@ const REFRESH_MS = 20_000;
 
 const TRADE_PANEL_ID = "token-swap-panel";
 
-export function TokenView({
-  rawAddress,
-  initialSnapshot = null,
-}: {
+type TokenViewProps = {
   rawAddress: string;
   initialSnapshot?: TokenSnapshot | null;
-}) {
+};
+
+/** Each token and chain gets an independent view, including its pending reads and cached data. */
+export function TokenView(props: TokenViewProps) {
+  const { chainKey } = useWalletSession();
+  // The server snapshot is always read from mainnet.
+  return <TokenViewContent key={chainKey + ":" + props.rawAddress.toLowerCase()} {...props} initialSnapshot={chainKey === "mainnet" ? props.initialSnapshot : null} />;
+}
+
+function TokenViewContent({ rawAddress, initialSnapshot = null }: TokenViewProps) {
   const wallet = useWalletSession();
   const valid = ADDRESS.test(rawAddress);
   const bootToken = initialSnapshot?.token ? tokenFromJson(initialSnapshot.token) : null;
@@ -71,6 +79,7 @@ export function TokenView({
   const [holders, setHolders] = useState<{ address: string; balance: bigint }[]>([]);
   const [tape, setTape] = useState<TradeTapeItem[]>([]);
   const [side, setSide] = useState<TradeSide>("buy");
+  const [tradeBusy, setTradeBusy] = useState(false);
   const amountRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
   const [status, setStatus] = useState("");
@@ -194,21 +203,36 @@ export function TokenView({
   // OKPad's own market data is down: read holders and trades from X Layer in the browser instead.
   const needsChain = marketFailed && !market;
   useEffect(() => {
-    if (!needsChain || !latestToken.current) return;
+    if (!needsChain || !address) return;
     let cancelled = false;
-    void import("@/components/token/chainFallback")
-      .then(({ readMarketFromChain }) => readMarketFromChain(chainKey, latestToken.current as TokenRow))
-      .then((next) => {
+    let reading = false;
+    const read = async () => {
+      const row = latestToken.current;
+      if (reading || !row || row.address !== address) return;
+      reading = true;
+      try {
+        const { readMarketFromChain } = await import("@/components/token/chainFallback");
+        const next = await readMarketFromChain(chainKey, row);
         if (cancelled) return;
-        setHolders(next.holders);
+        if (next.holders !== null) setHolders(next.holders);
         setTape(next.tape);
         setPoints(next.points);
-      })
-      .catch(() => undefined);
+      } catch {
+        // Keep the last available data while the RPC is unavailable.
+      } finally {
+        reading = false;
+      }
+    };
+    void read();
+    // Limit extra RPC work while the market service is unavailable.
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void read();
+    }, 60_000);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [chainKey, needsChain]);
+  }, [address, chainKey, needsChain]);
 
   const displayHolders = market && market.holders.length > 0
     ? market.holders
@@ -237,7 +261,7 @@ export function TokenView({
   const priceChange24hPct = market?.stats?.priceChange24hPct ?? token?.priceChange24hPct ?? null;
   const reportedTxns = market?.stats?.txns24h ?? token?.txns24h ?? { buys: 0, sells: 0 };
   // Until market data arrives, list the swaps this page read from chain itself.
-  const recentTrades: FlowTrade[] = market?.trades.length
+  const recentTrades: FlowTrade[] = market
     ? market.trades
     : token
       ? tape.map((swap) => flowTradeFromSwap(swap, token))
@@ -268,8 +292,13 @@ export function TokenView({
     toast(ok ? "Link copied" : "Share failed. Copy the page URL from the address bar.");
   }
 
+  function selectTradeSide(next: TradeSide) {
+    if (!tradeBusy) setSide(next);
+  }
+
   function focusSwap(next: TradeSide) {
-    setSide(next);
+    if (tradeBusy) return;
+    selectTradeSide(next);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.getElementById(TRADE_PANEL_ID)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     window.setTimeout(
@@ -286,16 +315,16 @@ export function TokenView({
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-6">
         {!valid ? (
           <section className="panel rounded-2xl p-4">
-            <h1 className="font-display text-lg font-semibold">Invalid address</h1>
-            <p className="mt-2 text-sm text-mute">Check the token link and try again.</p>
+            <h1 className="font-display text-lg font-semibold"><T k="TokenView.invalidAddress" /></h1>
+            <p className="mt-2 text-sm text-mute"><T k="TokenView.checkTheTokenLinkAnd" /></p>
           </section>
         ) : !loaded ? (
-          <p className="text-sm text-mute">Reading token.</p>
+          <p className="text-sm text-mute"><T k="TokenView.readingToken" /></p>
         ) : impersonation ? (
           <section className="panel rounded-2xl p-4" data-testid="impersonation-notice">
-            <h1 className="font-display text-lg font-semibold">Unofficial token</h1>
+            <h1 className="font-display text-lg font-semibold"><T k="TokenView.unofficialToken" /></h1>
             <p className="mt-2 text-sm text-mute">
-              This token is a fake, unofficial token. It is not created or endorsed by OKPad, and OKPad has no official token.
+              <T k="TokenView.thisTokenIsAFake" />
             </p>
             <p className="mt-2 text-sm text-mute">
               It is hidden from OKPad lists and search. Its address is{" "}
@@ -332,10 +361,9 @@ export function TokenView({
             <PairCoinNote token={token} />
             {holderDividends ? (
               <p className="rounded-lg border border-line px-3.5 py-2.5 text-sm leading-relaxed text-ink" data-testid="holder-dividend-note">
-                Holding {token.symbol} pays you. The creator&apos;s share of trading fees goes to holders, with no staking.{" "}
-                <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline">
-                  See payouts and claim
-                </a>
+                <T k="TokenView.holdingPaysYouTheCreator" vars={{ v0: token.symbol }} parts={{
+                  t0: <a href="#holder-dividends" className="whitespace-nowrap text-cobalt hover:underline" />,
+                }} />
               </p>
             ) : null}
             <PriceChart
@@ -353,7 +381,8 @@ export function TokenView({
                     token={token}
                     chainKey={chainKey}
                     side={side}
-                    onSide={setSide}
+                    onSide={selectTradeSide}
+                    onBusyChange={setTradeBusy}
                     amountRef={amountRef}
                     onDone={() => {
                       readMarket.current();
@@ -383,13 +412,13 @@ export function TokenView({
                   paysHolders={holderDividends}
                   pool={poolReserves(token)}
                 />
-                <TradeFlowBar trades={recentTrades} />
+                <TradeFlowBar trades={recentTrades} updateFailed={marketFailed} onChainFallback={needsChain && tape.length > 0} onRetry={() => readMarket.current()} />
                 <TokenTrades trades={recentTrades} symbol={token.symbol} explorer={chain.explorer} loading={marketLoading} />
                 <TopHolders holders={displayHolders} top10Pct={top10Pct} loading={marketLoading} />
                 {meta?.description ? (
                   <section aria-labelledby="about-heading">
                     <h2 id="about-heading" className="font-display text-sm font-semibold text-ink">
-                      From the creator
+                      <T k="TokenView.fromTheCreator" />
                     </h2>
                     <p className="mt-2 max-w-prose text-sm leading-relaxed text-mute">{meta.description}</p>
                   </section>
@@ -404,7 +433,7 @@ export function TokenView({
                 />
                 <section aria-labelledby="trust-heading">
                   <h2 id="trust-heading" className="font-display text-sm font-semibold text-ink">
-                    Contract facts
+                    <T k="TokenView.contractFacts" />
                   </h2>
                   <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-mute">
                     <li className="inline-flex items-center gap-1.5 text-ink">
@@ -413,8 +442,8 @@ export function TokenView({
                         ? `LP Locked Forever, LP NFT #${(token.lpNftTokenId ?? token.positionId).toString()}`
                         : "LP Locked Forever"}
                     </li>
-                    <li>No Mint</li>
-                    <li>No Pause</li>
+                    <li><T k="TokenView.noMint" /></li>
+                    <li><T k="TokenView.noPause" /></li>
                     <li>{token.extraTaxBps > 0 ? `${token.extraTaxBps / 100}% tax on each buy and sell` : "No tax"}</li>
                     <li>
                       <a
@@ -423,7 +452,7 @@ export function TokenView({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        Launched on OKPad
+                        <T k="TokenView.launchedOnOkpad" />
                       </a>
                     </li>
                     <li>
@@ -433,7 +462,7 @@ export function TokenView({
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        See the lock contract
+                        <T k="TokenView.seeTheLockContract" />
                       </a>
                     </li>
                     <li className="inline-flex items-center gap-1.5">
@@ -443,7 +472,7 @@ export function TokenView({
                   </ul>
                   {token.extraTaxBps > 0 ? (
                     <p className="mt-2 text-[13px] text-ink" data-testid="tax-scope-note">
-                      Tax only applies to trades made through OKPad. Direct Uniswap trades skip it.
+                      <T k="TokenView.taxOnlyAppliesToTrades" />
                     </p>
                   ) : null}
                   {shouldShowOkAddressSign(token.address, OK_ADDRESS_ENABLED) ? (
@@ -452,12 +481,12 @@ export function TokenView({
                     </p>
                   ) : null}
                   <p className="mt-2 text-[13px] text-mute" data-testid="not-a-review-note">
-                    Not a review of this token.
+                    <T k="TokenView.notAReviewOfThis" />
                   </p>
                 </section>
                 <TokenComments tokenAddress={token.address} />
                 <Link href="/" className="text-sm text-cobalt hover:underline">
-                  Back to Explore
+                  <T k="TokenView.backToExplore" />
                 </Link>
               </div>
             </div>
@@ -465,7 +494,7 @@ export function TokenView({
         )}
       </main>
       <SiteFooter padded />
-      {token ? <PhoneBar panelId={TRADE_PANEL_ID} onTrade={focusSwap} /> : null}
+      {token ? <PhoneBar panelId={TRADE_PANEL_ID} onTrade={focusSwap} tradeBusy={tradeBusy} /> : null}
     </div>
   );
 }

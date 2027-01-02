@@ -106,8 +106,8 @@ test("Bug 3: taxed non-OKB pairs block OKB multi-hop route so TaxRouter cannot b
 
   for (const file of ["components/token/TradePanel.tsx"]) {
     const src = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-    assert.equal(src.includes("disabled={hopDisabledForTax}"), true, `${file} must disable Pay with OKB for taxed non-OKB`);
-    assert.equal(src.includes("taxed-hop-note"), true, `${file} must show taxed hop explanation`);
+    assert.equal(src.includes("disabled={Boolean(stage) || hopDisabledForTax}"), true, `${file} must disable Pay with OKB for taxed non-OKB`);
+    assert.equal(src.includes('data-testid="taxed-hop-note"'), true, `${file} must show taxed hop explanation`);
   }
 });
 

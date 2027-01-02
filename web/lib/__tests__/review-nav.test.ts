@@ -16,8 +16,9 @@ test("SiteHeader links to every app section on desktop, and the phone bar repeat
 
 test("the home header and SiteHeader list the same sections in the same order", () => {
   const app = read("components/LaunchApp.tsx");
-  const tabs = [...app.slice(app.indexOf("const TABS"), app.indexOf("const MOBILE_TABS")).matchAll(/label: "(\w+)"/g)].map((m) => m[1]);
+  const tabs = [...app.slice(app.indexOf("const TABS"), app.indexOf("const MOBILE_TABS")).matchAll(/id: "(\w+)"/g)].map((m) => m[1]);
   const header = read("components/SiteHeader.tsx");
-  const links = [...header.slice(header.indexOf("const APP_NAV"), header.indexOf("const MORE_NAV")).matchAll(/label: "(\w+)"/g)].map((m) => m[1]);
+  const links = [...header.slice(header.indexOf("const APP_NAV"), header.indexOf("const MORE_NAV")).matchAll(/href: "\/\?tab=(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tabs, ["explore", "launch", "trade", "earn", "burn"]);
   assert.deepEqual(links, tabs);
 });

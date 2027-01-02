@@ -30,3 +30,12 @@ OKPad is a token launchpad on X Layer (chain 196). The V1.6 core contracts are d
 ## Review guidelines
 - Flag as P0: anything that can lose user funds, wrong fee math, missing access control, secrets in code, changes to V1.6 core contracts.
 - Flag as P1: missing tests for changed behavior, console errors or failed network requests in the web app, broken mobile layout, UI rule violations above.
+
+## Website release checks
+
+- Keep new features behind explicit, default-off build flags. Document each flag and its preview checks in `docs/release-ui-flags.md`.
+- Check localized pages in a real browser with the feature enabled. Verify server-rendered language, canonical and alternate links, navigation, and saved language.
+- Scope token data to the active chain and address. Cancel stale requests when the scope changes.
+- Keep broadcast trade hashes until a receipt confirms, reverts, or replaces the transaction. Test recovery across navigation and reloads.
+- Keep pair selection within the contract allowlist. Test listed, unavailable and incomplete addresses.
+- Add a failing-before regression test for each fix. Verify the final commit in CI and link the results in the release checklist.

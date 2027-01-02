@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { T } from "@/components/T";
 
 const CHECK_MS = 5 * 60_000;
 
@@ -37,10 +38,8 @@ export function StaleTabNotice() {
   if (!old) return null;
   return (
     <div role="alert" data-testid="stale-tab" className="fixed inset-x-3 bottom-20 z-50 mx-auto flex max-w-md flex-wrap items-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-sm text-ink md:bottom-6">
-      <p className="min-w-0 flex-1">OKPad was updated after you opened this page. Reload before you trade or launch.</p>
-      <button type="button" className="tap rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover" onClick={() => window.location.reload()}>
-        Reload
-      </button>
+      <p className="min-w-0 flex-1"><T k="StaleTabNotice.okpadWasUpdatedAfterYou" /></p>
+      <button type="button" className="tap rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover" onClick={() => window.location.reload()}><T k="StaleTabNotice.reload" /></button>
     </div>
   );
 }

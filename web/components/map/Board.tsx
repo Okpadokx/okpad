@@ -1,11 +1,13 @@
 "use client";
 
+import { useLocale } from "@/components/LocaleProvider";
 import { useRef } from "react";
 import { coinLabel, MapPicture } from "@/components/map/MapPicture";
 import { MAP_COLUMNS, neighbours, RECENT_SECONDS, tileName, type MapCoin, type Tile } from "@/lib/burnMap";
 
 /** The 100 tiles. One tab stop, arrow keys move between tiles, Enter opens one. */
 export function Board({ tiles, coins, now, selected, onSelect }: { tiles: Tile[]; coins: MapCoin[]; now: number; selected: number; onSelect: (id: number) => void }) {
+  const { tx } = useLocale();
   const grid = useRef<HTMLDivElement>(null);
   function onKeyDown(event: React.KeyboardEvent) {
     const side = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"].indexOf(event.key);
@@ -19,7 +21,7 @@ export function Board({ tiles, coins, now, selected, onSelect }: { tiles: Tile[]
     <div
       ref={grid}
       role="group"
-      aria-label="The map, 10 by 10 tiles. Arrow keys move between tiles."
+      aria-label={tx("The map, 10 by 10 tiles. Arrow keys move between tiles.")}
       onKeyDown={onKeyDown}
       className="grid gap-1.5 sm:gap-2"
       style={{ gridTemplateColumns: `repeat(${MAP_COLUMNS}, minmax(0, 1fr))` }}
@@ -37,7 +39,7 @@ export function Board({ tiles, coins, now, selected, onSelect }: { tiles: Tile[]
             data-tile={id}
             tabIndex={id === Math.max(0, selected) ? 0 : -1}
             aria-pressed={selected === id}
-            aria-label={`${tileName(id)}, ${coin ? coinLabel(coin) : "free"}`}
+            aria-label={`${tileName(id)}, ${coin ? coinLabel(coin) : tx("free")}`}
             onClick={() => onSelect(id)}
             className={`relative flex aspect-square items-center justify-center rounded-md border transition-colors sm:rounded-lg ${
               selected === id ? "border-ink" : recent ? "border-white/35 hover:border-white/60" : coin ? "border-white/[0.12] hover:border-white/40" : "border-white/[0.06] hover:border-white/30"

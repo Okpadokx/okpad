@@ -1,113 +1,120 @@
+import { translateText } from "@/lib/i18n/messages";
+import { requestLocale } from "@/lib/i18n/server";
+import { serverText } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { LegalPage, type LegalSection } from "@/components/LegalPage";
+import { en } from "@/messages/en";
 
-export const metadata: Metadata = {
-  alternates: { canonical: "/terms" },
-  title: "Terms of Use · OKPad",
-  description: "Terms for using OKPad, a non-custodial token launchpad interface on X Layer.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await requestLocale();
+  return {
+  title: translateText(locale, "Terms of Use · OKPad"),
+  description: translateText(locale, "Terms for using OKPad, a non-custodial token launchpad interface on X Layer."),
+  };
+}
 
 const sections: LegalSection[] = [
   {
     id: "interface",
-    title: "The interface",
+    title: en.terms_page.theInterface,
     paragraphs: [
-      "OKPad (okpad.family) is a software interface for interacting with smart contracts deployed on X Layer. It lets you launch tokens into locked Uniswap V3 liquidity and trade them from your own wallet.",
-      "OKPad is non-custodial. It does not hold your funds or private keys, and it never signs or sends a transaction for you. Every launch, trade, and claim is prepared in your browser and must be reviewed and approved in your wallet.",
+      en.terms_page.okpadOkpadFamilyIsA,
+      en.terms_page.okpadIsNonCustodialIt,
     ],
   },
   {
     id: "eligibility",
-    title: "Who can use OKPad",
+    title: en.terms_page.whoCanUseOkpad,
     paragraphs: [
-      "You may use OKPad only if you are legally allowed to do so where you live, and only where using blockchain applications is permitted. You are responsible for following the laws and tax rules that apply to you.",
+      en.runtime.youMayUseOkpadOnlyIf,
     ],
   },
   {
     id: "risk",
-    title: "Risk",
+    title: en.terms_page.risk,
     bullets: [
-      "Tokens shown on OKPad are created by third parties. OKPad does not review, endorse, or guarantee any token, and a listing is not a recommendation.",
-      "Tokens can be volatile and can lose all of their value.",
-      "Blockchain transactions are irreversible. A transaction that is confirmed on X Layer cannot be cancelled or refunded by OKPad.",
-      "Smart contracts can contain bugs or behave unexpectedly, even after testing and review.",
+      en.terms_page.tokensShownOnOkpadAre,
+      en.terms_page.tokensCanBeVolatileAnd,
+      en.terms_page.blockchainTransactionsAreIrreversibleA,
+      en.terms_page.smartContractsCanContainBugs,
     ],
   },
   {
     id: "no-advice",
-    title: "No advice",
+    title: en.terms_page.noAdvice,
     paragraphs: [
-      "Nothing on OKPad is financial, investment, legal, or tax advice. Market data, charts, and rankings are shown for information only and may be delayed or incomplete. Make your own decisions and do your own research.",
+      en.terms_page.nothingOnOkpadIsFinancial,
     ],
   },
   {
     id: "fees",
-    title: "Fees",
+    title: en.terms_page.fees,
     paragraphs: [
-      "Launches and trades can include network gas fees paid to X Layer, Uniswap V3 pool fees, a launch fee, and protocol fees set by the smart contracts. The interface shows estimated amounts before you sign. The final amounts are whatever the contracts and network settle on-chain.",
+      en.terms_page.launchesAndTradesCanInclude,
     ],
   },
   {
     id: "wallet",
-    title: "Your wallet",
+    title: en.terms_page.yourWallet,
     paragraphs: [
-      "You are responsible for keeping your wallet, keys, and sign-in methods secure. OKPad cannot recover a lost wallet, reverse a transfer, or restore access to funds.",
+      en.terms_page.youAreResponsibleForKeeping,
     ],
   },
   {
     id: "content",
-    title: "User content",
+    title: en.terms_page.userContent,
     paragraphs: [
-      "Token names, images, descriptions, links, and comments are submitted by users. You are responsible for what you post. Do not post unlawful, misleading, infringing, or abusive content. OKPad may hide or remove content from the interface, but content recorded on-chain cannot be changed.",
+      en.terms_page.tokenNamesImagesDescriptionsLinks,
     ],
   },
   {
     id: "acceptable-use",
-    title: "Acceptable use",
+    title: en.terms_page.acceptableUse,
     bullets: [
-      "Do not use OKPad to break the law, launder money, or evade sanctions.",
-      "Do not interfere with the interface, its servers, or the smart contracts, or try to access them in ways that are not intended.",
-      "Do not impersonate others or use OKPad to deceive or defraud anyone.",
+      en.terms_page.doNotUseOkpadTo,
+      en.terms_page.doNotInterfereWithThe,
+      en.terms_page.doNotImpersonateOthersOr,
     ],
   },
   {
     id: "availability",
-    title: "Availability",
+    title: en.terms_page.availability,
     paragraphs: [
-      "The interface is provided \"as is\" and \"as available\". It may be unavailable, slow, or show outdated information. The smart contracts on X Layer remain the source of truth, and you can interact with them directly without this interface.",
+      en.terms_page.theInterfaceIsProvidedAs,
     ],
   },
   {
     id: "liability",
-    title: "Limitation of liability",
+    title: en.terms_page.limitationOfLiability,
     paragraphs: [
-      "To the fullest extent permitted by law, OKPad and its contributors are not liable for any loss arising from your use of the interface, including lost funds, lost tokens, failed or mispriced transactions, or reliance on information shown on the site.",
+      en.terms_page.toTheFullestExtentPermitted,
     ],
   },
   {
     id: "open-source",
-    title: "Open source",
+    title: en.terms_page.openSource,
     paragraphs: [
-      "The OKPad code is published on GitHub under the MIT License. The license covers the code. The OKPad name and logo may not be used in a way that suggests endorsement.",
+      en.terms_page.theOkpadCodeIsPublished,
     ],
   },
   {
     id: "changes",
-    title: "Changes and contact",
+    title: en.privacy_page.changesAndContact,
     paragraphs: [
-      "These terms may be updated from time to time. The date at the top shows the latest version. Continued use of OKPad after a change means you accept the updated terms. Questions can be sent to OKPad on X at @okpadfamily.",
+      en.terms_page.theseTermsMayBeUpdated,
     ],
   },
 ];
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const { tx } = await serverText();
   return (
     <LegalPage
-      title="Terms of Use"
-      updated="December 29, 2026"
-      intro="These terms apply when you use the OKPad website and interface. Please read them before launching or trading a token."
+      title={tx(en.privacy_page.termsOfUse)}
+      updated={tx(en.privacy_page.december292026)}
+      intro={tx(en.terms_page.theseTermsApplyWhenYou)}
       sections={sections}
-      other={{ label: "Privacy Policy", href: "/privacy" }}
+      other={{ label: en.privacy_page.privacyPolicy, href: "/privacy" }}
     />
   );
 }

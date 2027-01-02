@@ -17,6 +17,14 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   compress: true,
   poweredByHeader: false,
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/zh", destination: "/" },
+        { source: "/zh/:path*", destination: "/:path*" },
+      ],
+    };
+  },
   async headers() {
     return [
       {

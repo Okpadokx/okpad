@@ -50,10 +50,10 @@ const GROUPS: { id: string; label: string; has: (asset: QuoteAsset) => boolean }
  * Pairs that match the search, in groups. Empty groups are left out. OKPad coins are only offered when their id is in
  * `usable` (lib/pairCoinStatus.ts), so the group does not exist until one was checked on chain.
  */
-export function pairGroups(query = "", usable: ReadonlySet<string> = NO_COINS): PairGroup[] {
+export function pairGroups(query = "", usable: ReadonlySet<string> = NO_COINS, searchAddresses = true): PairGroup[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (asset: QuoteAsset) => {
-    const haystack = [asset.symbol, asset.name, asset.ticker ?? "", pairName(asset), asset.address].join(" ").toLowerCase();
+    const haystack = [asset.symbol, asset.name, asset.ticker ?? "", pairName(asset), ...(searchAddresses ? [asset.address] : [])].join(" ").toLowerCase();
     return words.every((word) => haystack.includes(word));
   };
   return GROUPS.map(({ id, label, has }) => ({
@@ -61,4 +61,17 @@ export function pairGroups(query = "", usable: ReadonlySet<string> = NO_COINS): 
     label,
     items: QUOTE_ASSETS.filter((asset) => has(asset) && matches(asset) && (asset.kind !== "coin" || usable.has(asset.id))),
   })).filter((group) => group.items.length > 0);
+}
+
+/** Address searches only select entries already present in the visible pair list. */
+export function pairAddressSearchStatus(query: string, visible: readonly { address: string }[]): "invalid" | "listed" | "unavailable" | null {
+  const address = query.trim().toLowerCase();
+  if (!address.startsWith("0x")) return null;
+  if (!/^0x[0-9a-f]{40}$/.test(address)) return "invalid";
+  return visible.some((asset) => asset.address.toLowerCase() === address) ? "listed" : "unavailable";
+}
+
+/** The address-specific picker guidance is opt-in until the release is approved. */
+export function pairAddressSearchEnabled(value: string | undefined): boolean {
+  return value === "true";
 }

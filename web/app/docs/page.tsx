@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { T, Tx } from "@/components/T";
+import Link from "@/components/LocaleLink";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -138,19 +139,19 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
 function Sub({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <h3 className="font-display text-base font-semibold text-ink">{title}</h3>
+      <h3 className="font-display text-base font-semibold text-ink"><Tx text={title} /></h3>
       <div className="mt-1 max-w-prose space-y-3 text-mute">{children}</div>
     </div>
   );
 }
 
-const P = ({ children }: { children: ReactNode }) => <p className="max-w-prose text-mute">{children}</p>;
+const P = ({ children }: { children: ReactNode }) => <p className="max-w-prose text-mute">{typeof children === "string" ? <Tx text={children} /> : children}</p>;
 
 function List({ items }: { items: ReactNode[] }) {
   return (
     <ul className="max-w-prose list-disc space-y-2 pl-5 text-mute marker:text-mute/60">
       {items.map((item, i) => (
-        <li key={i}>{item}</li>
+        <li key={i}>{typeof item === "string" ? <Tx text={item} /> : item}</li>
       ))}
     </ul>
   );
@@ -159,13 +160,13 @@ function List({ items }: { items: ReactNode[] }) {
 const STEPS: { title: string; body: ReactNode }[] = [
   {
     title: "Get a wallet with some OKB",
-    body: `Any EVM wallet works, such as OKX Wallet, MetaMask or Rabby. You need OKB on X Layer for the ${LAUNCH_FEE_OKB} OKB launch fee and a little gas.`,
+    body: <T k="runtime.anyEvmWalletWorksSuchAs" vars={{ v0: LAUNCH_FEE_OKB }} />,
   },
   { title: "Connect", body: "Press Connect at the top. If your wallet is on another network, OKPad asks it to switch to X Layer (chain 196)." },
   { title: "Describe the token", body: "Add a name, a ticker and artwork. A description and links are optional." },
   {
     title: "Pick the pair and starting price",
-    body: `The pair is the coin people buy your token with: OKB, a stablecoin, a major coin or a wrapped stock, ${FIXED_QUOTE_ASSETS.length} in all. You also pick the market cap it starts at. You can buy some yourself inside the launch, before anyone else.`,
+    body: <T k="runtime.thePairIsTheCoinPeople" vars={{ v0: FIXED_QUOTE_ASSETS.length }} />,
   },
   { title: "Choose who earns the fees", body: "Your wallet, another wallet, or everyone who holds the token. You can also add a tax. Both are fixed forever." },
   { title: "Check and confirm", body: "Your wallet shows one transaction for the launch. If your first buy uses a coin other than OKB, you approve that coin first. Trading opens as soon as the launch confirms." },
@@ -179,10 +180,9 @@ export default function DocsPage() {
 
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 py-7 sm:px-4 sm:py-10">
         <div className="mb-7 border-b border-white/[0.08] pb-7 sm:mb-10 sm:pb-9">
-          <h1 className="font-display text-[26px] font-semibold leading-tight tracking-tight text-ink sm:text-[34px]">How {APP_NAME} works</h1>
+          <h1 className="font-display text-[26px] font-semibold leading-tight tracking-tight text-ink sm:text-[34px]"><T k="docs_page.howWorks" vars={{ v0: APP_NAME }} /></h1>
           <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-mute sm:text-base">
-            {APP_NAME} lets anyone launch a token on X Layer and trade it right away. Each token gets its own Uniswap V3 pool, the liquidity is
-            locked, and the creator earns a share of every trade.
+            <T k="docs_page.letsAnyoneLaunchAToken" vars={{ v0: APP_NAME }} />
           </p>
         </div>
 
@@ -195,18 +195,15 @@ export default function DocsPage() {
 
           <article className="min-w-0 max-w-3xl">
             <SectionCard id="real-site" title="Check you're on the real site">
-              <P>People copy crypto sites to steal from visitors. Before you connect a wallet, compare what you see with this list.</P>
+              <P><T k="docs_page.peopleCopyCryptoSitesTo" /></P>
               <Facts
                 rows={[
-                  { term: "Web address", children: `${APP_DOMAIN}, spelled exactly like that in the address bar.` },
+                  { term: "Web address", children: <T k="runtime.spelledExactlyLikeThatInThe" vars={{ v0: APP_DOMAIN }} /> },
                   { term: "X account", children: <Out href={APP_X_URL}>{APP_X_HANDLE}</Out> },
                   {
                     term: "Contracts",
                     children: (
-                      <>
-                        Every address is under <a className={linkClass} href="#mainnet-contracts">Contract addresses</a>. Before your wallet opens, OKPad
-                        shows which contract you are about to use. It should match the one in your wallet.
-                      </>
+                      <T k="docs_page.everyAddressIsUnderContract" parts={{ t0: <a className={linkClass} href="#mainnet-contracts">Contract addresses</a> }} />
                     ),
                   },
                   { term: "Seed phrase", children: "We never ask for your seed phrase. Anyone who does is trying to rob you." },
@@ -221,8 +218,8 @@ export default function DocsPage() {
                   <li key={step.title} className="flex gap-4">
                     <span aria-hidden="true" className="w-5 shrink-0 font-display text-xl font-semibold leading-7 text-emerald">{i + 1}</span>
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-ink">{step.title}</h3>
-                      <p className="max-w-prose text-mute">{step.body}</p>
+                      <h3 className="font-semibold text-ink"><Tx text={step.title} /></h3>
+                      <p className="max-w-prose text-mute">{typeof step.body === "string" ? <Tx text={step.body} /> : step.body}</p>
                     </div>
                   </li>
                 ))}
@@ -231,12 +228,11 @@ export default function DocsPage() {
                 href="/?tab=launch"
                 className="inline-flex h-10 items-center rounded-lg bg-cta px-4 text-sm font-semibold text-cta-ink hover:bg-cta-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cta"
               >
-                Open the launch form
+                <T k="docs_page.openTheLaunchForm" />
               </Link>
               <Sub title="What can never change after launch">
                 <p>
-                  The name, ticker, artwork, links, pair, tax and who earns the fees. The supply starts at 1,000,000,000 and can never
-                  grow. The token has no owner, and nobody can pause it or block a wallet.
+                  <T k="docs_page.theNameTickerArtworkLinks" />
                 </p>
               </Sub>
             </SectionCard>
@@ -244,61 +240,51 @@ export default function DocsPage() {
             <SectionCard id="costs" title="What it costs">
               <Facts
                 rows={[
-                  { term: "Launch fee", children: <>{LAUNCH_FEE_OKB} OKB, paid once to OKPad. The launch form shows the current fee before you confirm.</> },
+                  { term: "Launch fee", children: <T k="docs_page.okbPaidOnceToOkpad" vars={{ v0: LAUNCH_FEE_OKB }} /> },
                   { term: "Gas", children: "Paid in OKB to the X Layer network on every transaction, including launches, trades and claims." },
                   { term: "Liquidity", children: "Nothing. The pool opens with the token supply only, so you don't put in any OKB." },
                   { term: "Your first buy", children: "Optional. Any amount you like, on top of the launch fee." },
-                  { term: "Trading", children: <>Every trade pays the pool&apos;s {poolFee} fee. Tokens with a tax cost that much more when traded on OKPad.</> },
+                  { term: "Trading", children: <T k="docs_page.everyTradePaysThePool" vars={{ v0: poolFee }} /> },
                 ]}
               />
             </SectionCard>
 
             <SectionCard id="creator-earnings" title="How creators earn">
               <P>
-                Every buy and sell pays a {poolFee} fee to the token&apos;s pool. The creator side gets {pct(CREATOR_BPS)} of that fee, for as long as
-                people trade the token.
+                <T k="docs_page.everyBuyAndSellPays" vars={{ v0: poolFee, v1: pct(CREATOR_BPS) }} />
               </P>
               <P>
-                For example, $10,000 of trading makes $100 in pool fees. $70 of that is for the creator, $20 is set aside for buybacks and $10 goes to
-                OKPad.
+                <T k="docs_page.forExample10000Of" />
               </P>
               <Sub title="Getting paid">
                 <p>
-                  Fees build up in the pool until someone collects them. On the Earn tab, press Collect pool fees, then Claim creator fees. Each one
-                  is a transaction. OKB pairs pay in OKB. Other pairs pay in the coin the token is paired with.
+                  <T k="docs_page.feesBuildUpInThe" />
                 </p>
                 <p>
-                  Some fees arrive as your own token. The contract sells them for the paired coin, but only at a fair recent price. If it can&apos;t
-                  check the price, or there isn&apos;t enough in the pool, that part waits and is tried again later.
+                  <T k="docs_page.someFeesArriveAsYour" />
                 </p>
               </Sub>
             </SectionCard>
 
             <SectionCard id="token-tax" title="The optional tax">
               <P>
-                A creator can add a tax of 1% to 5% at launch. Most tokens don&apos;t need one. It comes on top of the {poolFee} pool fee, is split the
-                same way ({pct(CREATOR_BPS)} to the creator side), and can&apos;t be raised, lowered or removed later.
+                <T k="docs_page.aCreatorCanAddA" vars={{ v0: poolFee, v1: pct(CREATOR_BPS) }} />
               </P>
               <P>
-                <strong className="font-semibold text-ink">The tax only applies to trades made through OKPad.</strong> The token is a normal token with
-                nothing built into its transfers, so anyone who trades directly on Uniswap, or through an app that does, skips the tax and pays only
-                the {poolFee} pool fee.
+                <T k="docs_page.theTaxOnlyAppliesTo" vars={{ v0: poolFee }} parts={{ t0: <strong className="font-semibold text-ink" /> }} />
               </P>
             </SectionCard>
 
             <SectionCard id="holder-dividends" title="Paying holders">
               <P>
-                At launch, a creator can send their whole {pct(CREATOR_BPS)} share to the people holding the token. The creator wallet then earns no
-                creator fees, though it still gets paid as a holder for any tokens it keeps. You don&apos;t stake or sign up. You just hold the token.
+                <T k="docs_page.atLaunchACreatorCan" vars={{ v0: pct(CREATOR_BPS) }} />
               </P>
               <Sub title="How a payout is worked out">
                 <p>
-                  Fees are paid in rounds. Your part of a round depends on how many tokens you hold and for how long. Someone who holds 1,000 tokens
-                  for the full round gets the same as someone who holds 2,000 for half of it.
+                  <T k="docs_page.feesArePaidInRounds" />
                 </p>
                 <p>
-                  A round lasts at least 5 minutes and stays open until enough fees have come in. OKPad&apos;s bot closes rounds and sends the money,
-                  usually once a round has about $1.50 in it and your part is at least about $0.15. Smaller amounts wait and add up.
+                  <T k="docs_page.aRoundLastsAtLeast" />
                 </p>
               </Sub>
               <Sub title="Limits to know about">
@@ -316,13 +302,10 @@ export default function DocsPage() {
 
             <SectionCard id="locked-liquidity" title="What LP locked means">
               <P>
-                LP is the liquidity: the tokens and coins in the pool that people trade against. On many launchpads the creator can take it out and
-                leave holders with nothing to sell into.
+                <T k="docs_page.lpIsTheLiquidityThe" />
               </P>
               <P>
-                On {APP_NAME}, the pool position goes to a contract called{" "}
-                <Out href={address(LP_LOCKER_ADDRESS)}>LpLocker</Out> during the launch. That contract has no function to withdraw it or move it, for
-                the creator or for OKPad. It can only collect the trading fees.
+                <T k="docs_page.onThePoolPositionGoes" vars={{ v0: APP_NAME }} parts={{ t0: <Out href={address(LP_LOCKER_ADDRESS)}>LpLocker</Out> }} />
               </P>
               <Sub title="What it does not mean">
                 <List
@@ -337,8 +320,7 @@ export default function DocsPage() {
 
             <SectionCard id="how-trading-works" title="Buying and selling">
               <P>
-                Tokens trade on Uniswap V3 from the first block. There is no bonding curve to fill and no later move to another exchange. You can use
-                the Trade tab, a token&apos;s own page, or any app that supports Uniswap V3 on X Layer.
+                <T k="docs_page.tokensTradeOnUniswapV3" />
               </P>
               <Facts
                 rows={[
@@ -378,30 +360,23 @@ export default function DocsPage() {
 
             <SectionCard id="security-verification" title="Risks">
               <P>
-                <strong className="font-semibold text-ink">There is no independent third-party audit yet.</strong> The contracts were tested and reviewed
-                by the people who build OKPad, which is not the same thing.
+                <T k="docs_page.thereIsNoIndependentThird" parts={{ t0: <strong className="font-semibold text-ink" /> }} />
               </P>
               <List
                 items={[
                   "Anyone can launch a token, and OKPad does not review them. Copies of well-known names are common, so check the address.",
                   "Most new tokens lose most of their value. Don't put in more than you can lose.",
-                  <>
-                    OKPad&apos;s owner key can change the launch fee, turn pairs on or off for new launches, pick the one official
-                    token that buybacks buy, and adjust how buybacks run. It can&apos;t
-                    take locked liquidity, your tokens, unclaimed fees or payouts, or change a token that is already launched.{" "}
-                    <Out href={REPO_DOCS + "admin-powers.md"}>Every owner power</Out>
-                  </>,
+                  <T k="docs_page.okpadSOwnerKeyCan" parts={{ t0: <Out href={REPO_DOCS + "admin-powers.md"}>Every owner power</Out> }} />,
                   "Transactions can't be undone. Read what your wallet shows before you sign.",
                 ]}
               />
               <P>
-                The longer list, with the technical limits, is in <Out href={REPO_DOCS + "risks.md"}>Known risks</Out>. Found a bug? Follow the{" "}
-                <Out href={APP_GITHUB_URL + "/blob/main/SECURITY.md"}>security policy</Out> and report it privately.
+                <T k="docs_page.theLongerListWithThe" parts={{ t0: <Out href={REPO_DOCS + "risks.md"}>Known risks</Out>, t1: <Out href={APP_GITHUB_URL + "/blob/main/SECURITY.md"}>security policy</Out> }} />
               </P>
             </SectionCard>
 
             <SectionCard id="fee-structure" title="Where fees go">
-              <P>The {poolFee} pool fee and any token tax are split the same way by the FeeRouter contract. Nobody can change the split.</P>
+              <P><T k="docs_page.thePoolFeeAndAny" vars={{ v0: poolFee }} /></P>
               <Facts
                 rows={[
                   { term: pct(CREATOR_BPS) + " creator side", children: "To the wallet chosen at launch, or to holders if the creator picked that." },
@@ -415,13 +390,12 @@ export default function DocsPage() {
                 ]}
               />
               {mainTokenUnset(MAIN_TOKEN_ADDRESS) ? (
-                <P>If someone offers you an official OKPad token today, it is not real.</P>
+                <P><T k="docs_page.ifSomeoneOffersYouAn" /></P>
               ) : (
                 <AddressTile label="Official OKPad token" value={MAIN_TOKEN_ADDRESS} href={address(MAIN_TOKEN_ADDRESS)} />
               )}
               <P>
-                Referrals are not active. Nothing is paid for inviting people. <Link className={linkClass} href="/analytics">Analytics</Link> shows the
-                fees collected so far.
+                <T k="docs_page.referralsAreNotActiveNothing" parts={{ t0: <Link className={linkClass} href="/analytics">Analytics</Link> }} />
               </P>
             </SectionCard>
 
@@ -432,8 +406,7 @@ export default function DocsPage() {
                   : "New tokens launch on OKPad's current contracts, listed below. Tokens launched earlier may be on V1.5."}
               </P>
               <P>
-                Contracts can&apos;t be edited after they are deployed, so a token stays on the version that launched it. Older tokens keep trading,
-                their liquidity stays locked, and their fees and payouts can still be claimed here. OKPad picks the right contracts for each token.
+                <T k="docs_page.contractsCanTBeEdited" />
               </P>
               {onV15 ? null : (
                 <div className="border-t border-white/[0.06]">
@@ -451,7 +424,7 @@ export default function DocsPage() {
             >
               <ContractDirectoryTable contracts={VERIFIED_CONTRACTS} />
               <details className="group border-b border-white/[0.06]">
-                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink">Network, Uniswap and treasury addresses</summary>
+                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink"><T k="docs_page.networkUniswapAndTreasuryAddresses" /></summary>
                 <div className="border-t border-white/[0.06]">
                   <AddressTile label="Chain ID" value="196" />
                   <AddressTile label="RPC" value={CHAINS.mainnet.rpcUrl} />
@@ -470,7 +443,7 @@ export default function DocsPage() {
                 </div>
               </details>
               <details className="!mt-0 border-b border-white/[0.06]">
-                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink">All {FIXED_QUOTE_ASSETS.length} coins you can pair with</summary>
+                <summary className="cursor-pointer rounded py-3 text-sm font-medium text-ink"><T k="docs_page.allCoinsYouCanPair" vars={{ v0: FIXED_QUOTE_ASSETS.length }} /></summary>
                 <div className="border-t border-white/[0.06]">
                   {FIXED_QUOTE_ASSETS.map((asset) => (
                     <AddressTile key={asset.id} label={asset.symbol} value={asset.address} href={address(asset.address)} />
@@ -488,12 +461,11 @@ export default function DocsPage() {
               <CodeBlock title="Command line" language="bash" code={CLI_SNIPPET} />
               <CodeBlock title="MCP server" language="JSON" code={MCP_SNIPPET} />
               <P>
-                Full guides: <Out href={REPO_DOCS + "integrate.md"}>Integrate</Out>, <Out href={REPO_DOCS + "contracts.md"}>Contracts</Out> and{" "}
-                <Out href={REPO_DOCS + "dividends.md"}>Holder dividends</Out>.
+                <T k="docs_page.fullGuidesIntegrateContractsAnd" parts={{ t0: <Out href={REPO_DOCS + "integrate.md"}>Integrate</Out>, t1: <Out href={REPO_DOCS + "contracts.md"}>Contracts</Out>, t2: <Out href={REPO_DOCS + "dividends.md"}>Holder dividends</Out> }} />
                 {BUILD_PAGE_ENABLED ? (
                   <>
                     {" "}
-                    For example coins and project ideas, see <Link className={linkClass} href="/build">Build</Link>.
+                    For example coins and project ideas, see <Link className={linkClass} href="/build"><Tx text="Build" /></Link>.
                   </>
                 ) : null}
               </P>

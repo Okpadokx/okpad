@@ -1,5 +1,8 @@
 "use client";
 
+import { T } from "@/components/T";
+import { useLocale } from "@/components/LocaleProvider";
+
 import { useMemo, useRef } from "react";
 import type { Address } from "viem";
 import { FeedToolbar } from "@/components/home/FeedToolbar";
@@ -13,7 +16,8 @@ import { TokenTable } from "@/components/home/TokenTable";
 import { TrendingRow } from "@/components/home/TrendingRow";
 import { useTokenSearch } from "@/components/home/useTokenSearch";
 import type { ChainKey } from "@/lib/chains";
-import { DEFAULT_FEED, feedTotalText, selectFeed, trendingTokens, withFound, type FeedOptions } from "@/lib/homeFeed";
+import { formatUsdVolume } from "@/lib/format";
+import { DEFAULT_FEED, selectFeed, trendingTokens, withFound, type FeedOptions } from "@/lib/homeFeed";
 import { INCOMPLETE_LIST_TEXT } from "@/lib/publicList";
 import type { TokenRow, TradeTapeItem } from "@/lib/rpc";
 
@@ -74,7 +78,18 @@ export function HomeView({
     () => selectFeed(searched, options, query, { watchlist, dividends: dividends.tokens }),
     [searched, options, query, watchlist, dividends.tokens],
   );
-  const volume = tokens.reduce((sum, t) => sum + (t.volume24hUsd || 0), 0);
+  const { t, locale } = useLocale();
+  const volume = tokens.reduce((sum, token) => sum + (token.volume24hUsd || 0), 0);
+  const shownCount = tokenCount !== null && tokenCount > tokens.length
+    ? t("home_HomeView.tokensListedHere", { v0: tokens.length, v1: tokenCount })
+    : tokens.length === 1
+      ? t("home_HomeView.tokenCountOne")
+      : t("home_HomeView.tokenCount", { v0: tokens.length });
+  const joiner = locale === "zh-CN" ? "，" : ", ";
+  const end = locale === "zh-CN" ? "。" : ".";
+  const statsText = volume > 0
+    ? shownCount + joiner + t("home_HomeView.tradedInLast24Hours", { v0: formatUsdVolume(volume) })
+    : shownCount + end;
 
   // With nothing listed, the launch steps carry the button, so the header does not repeat it.
   const showsSteps = tokens.length === 0 && ready && online;
@@ -97,7 +112,7 @@ export function HomeView({
             />
             <SearchNote search={search} />
             {options.show === "dividends" && !dividends.checked ? (
-              <p className="py-10 text-center text-sm text-mute" role="status">Checking which tokens pay holders…</p>
+              <p className="py-10 text-center text-sm text-mute" role="status"><T k="home_HomeView.checkingWhichTokensPayHolders" /></p>
             ) : feed.length === 0 && search.loading ? null : feed.length === 0 ? (
               <NoMatch options={options} query={query} onReset={() => { setQuery(""); setOptions({ ...DEFAULT_FEED, sort: options.sort }); }} />
             ) : view === "list" ? (
@@ -117,8 +132,8 @@ export function HomeView({
               </ul>
             )}
             <p className="text-xs leading-relaxed text-mute" data-testid="explore-stats-strip">
-              {feedTotalText(tokens.length, tokenCount, volume)} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
-              Anyone can launch a token here. OKPad does not review them.
+              {statsText} {incomplete ? INCOMPLETE_LIST_TEXT + " " : null}
+              <T k="home_HomeView.anyoneCanLaunchATokenHere" />
             </p>
           </section>
           <div className="grid min-w-0 gap-6 pt-2">
@@ -130,12 +145,12 @@ export function HomeView({
         <CardSkeletons />
       ) : !online ? (
         <div className="rounded-xl border border-line bg-card px-5 py-10 text-center" role="status">
-          <h2 className="font-display text-lg font-semibold text-ink">Can&apos;t reach X Layer right now</h2>
+          <h2 className="font-display text-lg font-semibold text-ink"><T k="home_HomeView.canTReachXLayer" /></h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-mute">
-            The token list could not be loaded. Tokens and balances are not affected. This page tries again every few seconds.
+            <T k="home_HomeView.theTokenListCouldNot" />
           </p>
           <button type="button" onClick={onRetry} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-            Try again now
+            <T k="home_HomeView.tryAgainNow" />
           </button>
         </div>
       ) : (
@@ -154,7 +169,7 @@ function NoMatch({ options, query, onReset }: { options: FeedOptions; query: str
         {plainWatchlist ? "Use the star on a token to keep it here." : "Try another name, ticker or address, or clear the filters."} <OpenAddress query={query} />
       </p>
       <button type="button" onClick={onReset} className="mt-4 h-9 rounded-lg border border-line px-4 text-sm font-medium text-ink hover:border-white/25">
-        Show all tokens
+        <T k="home_HomeView.showAllTokens" />
       </button>
     </div>
   );

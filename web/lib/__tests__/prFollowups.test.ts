@@ -41,7 +41,8 @@ test("ProfileView uses batched readCreatorQuoteFees and reports the result befor
 });
 
 test("Earn tab warns when quote reads fail and BurnView describes automatic buybacks without executor/poke controls", () => {
-  const src = readWeb("components/earn/EarnView.tsx") + readWeb("components/burn/BurnView.tsx") + readWeb("components/LaunchApp.tsx");
+  // Page text lives in messages/en.ts since the site text moved into message files.
+  const src = readWeb("components/earn/EarnView.tsx") + readWeb("components/burn/BurnView.tsx") + readWeb("components/LaunchApp.tsx") + readWeb("messages/en.ts");
   assert.ok(src.includes("readCreatorQuoteFees"));
   assert.ok(src.includes("Some quote-token fee balances could not be read. Try claiming again in a moment."));
   assert.ok(!src.includes("buybackExecutor"));

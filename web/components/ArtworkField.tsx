@@ -8,6 +8,9 @@ import {
   sniffTokenImageType,
   tokenImageFileProblem,
 } from "@/lib/tokenImage";
+import { T } from "@/components/T";
+import { en } from "@/messages/en";
+import { useLocale } from "@/components/LocaleProvider";
 
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
@@ -60,6 +63,7 @@ export function ArtworkField({
   inputRef?: (el: HTMLElement | null) => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
+  const { tx } = useLocale();
   const [mode, setMode] = useState<Mode>("checking");
   const [configured, setConfigured] = useState(true);
   const [configError, setConfigError] = useState("");
@@ -159,7 +163,7 @@ export function ArtworkField({
     try {
       const blob = await compressImage(file);
       const res = await fetch("/api/artwork", {
-        method: "POST",
+        method: en.ArtworkField.post,
         headers: { "Content-Type": blob.type || "application/octet-stream" },
         body: blob,
       });
@@ -168,11 +172,11 @@ export function ArtworkField({
         setMode("link");
         throw new Error("Image uploads aren't available right now. Paste an image link instead.");
       }
-      if (!res.ok || !data.url) throw new Error(data.error || "The image couldn't be uploaded. Try again.");
+      if (!res.ok || !data.url) throw new Error(data.error || tx(en.ArtworkField.theImageCouldnTBe));
       setLocalPreview(blob);
       onChange(data.url);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "The image couldn't be uploaded. Try again.");
+      setLocalError(err instanceof Error ? err.message : tx(en.ArtworkField.theImageCouldnTBe));
     } finally {
       setBusyState(false);
       if (fileInput.current) fileInput.current.value = "";
@@ -274,19 +278,20 @@ export function ArtworkField({
   if (mode !== "upload") {
     return (
       <label className="text-sm text-mute">
-        Image link <span className="text-xs">(optional)</span>
+        
+        <T k="ArtworkField.imageLink" /> <span className="text-xs"><T k="ArtworkField.optional" /></span>
         <input
           ref={(el) => inputRef?.(el)}
           id="launch-image"
           aria-invalid={shownError ? true : undefined}
           aria-describedby={shownError ? errorId : undefined}
           className={"mt-1 w-full rounded-xl border px-3 py-2 text-ink outline-none transition-colors placeholder:text-mute " + (shownError ? "border-sell focus:border-sell focus:ring-1 focus:ring-sell/30" : "border-white/[0.08] focus:border-chrome/60 focus:ring-1 focus:ring-chrome/25")}
-          placeholder="https://... or ipfs://... link to your token image"
+          placeholder={tx(en.runtime.httpsOrIpfsLinkToYour)}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           disabled={mode === "checking"}
         />
-        {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{shownError}</span> : null}
+        {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{tx(shownError)}</span> : null}
       </label>
     );
   }
@@ -295,9 +300,7 @@ export function ArtworkField({
 
   return (
     <div className="text-sm text-mute">
-      <span id="launch-image-label">
-        Token image <span className="text-xs">(optional)</span>
-      </span>
+      <span id="launch-image-label"><T k="ArtworkField.tokenImageOptional" parts={{ t0: <span className="text-xs">(optional)</span> }} /></span>
       <input
         ref={fileInput}
         type="file"
@@ -310,8 +313,8 @@ export function ArtworkField({
       {value ? (
         <div className={"mt-1 flex items-center gap-3 rounded-xl border px-3 py-2 " + border}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shownPreview} alt="Token image preview" className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover" />
-          <div className="min-w-0 flex-1 text-sm text-ink">Image added</div>
+          <img src={shownPreview} alt={tx(en.ArtworkField.tokenImagePreview)} className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover" />
+          <div className="min-w-0 flex-1 text-sm text-ink"><T k="ArtworkField.imageAdded" /></div>
           <button
             ref={(el) => inputRef?.(el)}
             id="launch-image"
@@ -319,12 +322,8 @@ export function ArtworkField({
             onClick={() => fileInput.current?.click()}
             className="rounded-lg px-2 py-1 text-sm text-mute transition-colors hover:text-ink"
             disabled={busy}
-          >
-            Change
-          </button>
-          <button type="button" onClick={remove} className="rounded-lg px-2 py-1 text-sm text-mute transition-colors hover:text-ink" disabled={busy}>
-            Remove
-          </button>
+          ><T k="ArtworkField.change" /></button>
+          <button type="button" onClick={remove} className="rounded-lg px-2 py-1 text-sm text-mute transition-colors hover:text-ink" disabled={busy}><T k="ArtworkField.remove" /></button>
         </div>
       ) : (
         <button
@@ -359,12 +358,12 @@ export function ArtworkField({
             </svg>
           </span>
           <span className="min-w-0">
-            <span className="block text-sm text-ink">{busy ? "Uploading image…" : "Choose an image, or drag one here"}</span>
-            <span id="launch-image-help" className="mt-0.5 block text-xs text-mute">PNG, JPG, WebP or GIF. It's resized for you.</span>
+            <span className="block text-sm text-ink">{busy ? tx(en.ArtworkField.uploadingImage) : tx(en.ArtworkField.chooseAnImageOrDrag)}</span>
+            <span id="launch-image-help" className="mt-0.5 block text-xs text-mute"><T k="ArtworkField.pngJpgWebpOrGif" /></span>
           </span>
         </button>
       )}
-      {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{shownError}</span> : null}
+      {shownError ? <span id={errorId} className="mt-1 block text-xs text-sell">{tx(shownError)}</span> : null}
     </div>
   );
 }

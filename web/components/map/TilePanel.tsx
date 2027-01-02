@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/LocaleProvider";
+import { T } from "@/components/T";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AddressLink } from "@/components/AddressLink";
@@ -48,6 +50,7 @@ export function TilePanel({
   onClose: () => void;
   onTaken: () => void;
 }) {
+  const { tx, href } = useLocale();
   const [picked, setPicked] = useState<string | null>(remembered);
   const row = tiles[tile]!;
   const holder = row.coin >= 0 ? coins[row.coin] : undefined;
@@ -94,7 +97,7 @@ export function TilePanel({
   return (
     <section
       role="dialog"
-      aria-label={`Tile ${name}`}
+      aria-label={tx(`Tile ${name}`)}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}
@@ -105,41 +108,44 @@ export function TilePanel({
         {holder ? <MapPicture coin={holder} className="mt-0.5 w-9 shrink-0" /> : null}
         <div className="min-w-0 flex-1">
           <h2 ref={heading} tabIndex={-1} className="text-[15px] font-semibold leading-tight outline-none">
-            Tile {name}
+            <T k="map.tileName" vars={{ name }} />
           </h2>
           <p className="mt-0.5 text-[13px] leading-snug text-mute">
             {!holder ? (
-              "Nobody holds this tile."
+              <T k="map.nobody" />
             ) : (
-              <>
-                Held by{" "}
-                {holder.address ? (
-                  <Link href={`/token/${holder.address}`} className="font-medium text-ink underline underline-offset-4">
-                    {holder.name}
-                  </Link>
-                ) : (
-                  "an unlisted coin"
-                )}
-                . Taken {agoText(now - row.takenAt)} by <AddressLink address={row.by} className="tabular text-ink hover:underline" /> for{" "}
-                <span className="tabular text-ink">{formatOkb(row.paid)} OKB</span>.
-              </>
+              <T
+                k="map.held"
+                vars={{
+                  coin: holder.address ? (
+                    <Link href={href(`/token/${holder.address}`)} className="font-medium text-ink underline underline-offset-4">
+                      {holder.name}
+                    </Link>
+                  ) : (
+                    tx("an unlisted coin")
+                  ),
+                  when: tx(agoText(now - row.takenAt)),
+                  who: <AddressLink address={row.by} className="tabular text-ink hover:underline" />,
+                  paid: <span className="tabular text-ink">{formatOkb(row.paid)}</span>,
+                }}
+              />
             )}
           </p>
-          {holder?.warning ? <p className="mt-1 text-[13px] text-sell">{holder.warning}</p> : null}
+          {holder?.warning ? <p className="mt-1 text-[13px] text-sell">{tx(holder.warning)}</p> : null}
         </div>
-        <button type="button" onClick={onClose} aria-label="Close tile" className="-mr-1.5 -mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded text-xl text-mute hover:text-ink">
+        <button type="button" onClick={onClose} aria-label={tx("Close tile")} className="-mr-1.5 -mt-1.5 flex h-10 w-10 shrink-0 items-center justify-center rounded text-xl text-mute hover:text-ink">
           ×
         </button>
       </div>
 
       <div className="mt-4 border-t border-line pt-3">
-        <p className="text-[13px] text-mute">{falling > 0 ? "Price right now" : "Price"}</p>
+        <p className="text-[13px] text-mute">{tx(falling > 0 ? "Price right now" : "Price")}</p>
         <p className="tabular mt-0.5 text-[28px] font-semibold leading-none tracking-tight" aria-hidden="true" data-testid="tile-price">
           {okbFixed(live, falling > 0 ? 5 : 3)} <span className="text-base font-medium text-mute">OKB</span>
         </p>
         <p className="sr-only">{okbFixed(live, 5)} OKB</p>
         <p className="mt-1.5 text-[13px] text-mute">
-          {falling > 0 ? `Falls to ${okbFixed(MIN_PRICE, 3)} OKB in ${spanText(falling)}, unless someone takes it first.` : "The lowest a tile can cost."}
+          {falling > 0 ? <T k="map.falls" vars={{ price: okbFixed(MIN_PRICE, 3), time: tx(spanText(falling)) }} /> : <T k="map.lowest" />}
         </p>
       </div>
 
@@ -152,7 +158,7 @@ export function TilePanel({
           else void take.submit();
         }}
       >
-        <p className="text-[13px] text-mute">Your coin</p>
+        <p className="text-[13px] text-mute"><T k="map.yourCoin" /></p>
         {coin && !choosing ? (
           <div className="mt-1 flex items-center gap-3">
             <MapPicture coin={coin} className="w-7 shrink-0" />
@@ -160,7 +166,7 @@ export function TilePanel({
               {coin.name} <span className="text-mute">{coin.symbol}</span>
             </p>
             <button type="button" disabled={Boolean(take.stage)} className="tap px-2 text-[13px] text-mute underline underline-offset-4 hover:text-ink" onClick={() => setChoosing(true)}>
-              Change
+              <T k="map.change" />
             </button>
           </div>
         ) : (
@@ -176,8 +182,8 @@ export function TilePanel({
         )}
 
         <div className="mt-4 flex items-baseline justify-between gap-3 text-[13px] text-mute">
-          <label htmlFor="tile-amount">You spend</label>
-          {take.okb !== null ? <span className="tabular">You have {floorUnits(take.okb, 18, 4)} OKB</span> : null}
+          <label htmlFor="tile-amount"><T k="map.spend" /></label>
+          {take.okb !== null ? <span className="tabular"><T k="map.have" vars={{ amount: floorUnits(take.okb, 18, 4) }} /></span> : null}
         </div>
         <div className={`mt-1 flex items-center rounded-lg border bg-card focus-within:border-white/50 ${take.tooLow || take.problem ? "border-sell" : "border-white/15"}`}>
           <input
@@ -196,21 +202,21 @@ export function TilePanel({
         </div>
         <div id="tile-amount-note" className="mt-2 text-[13px] leading-relaxed" aria-live="polite">
           {take.problem ? (
-            <p className="text-sell">{take.problem}</p>
+            <p className="text-sell">{tx(take.problem)}</p>
           ) : take.tooLow ? (
             <p className="text-sell">
-              {name} costs {floorUnits(priceToPay(live), 18, 6)} OKB. Enter at least that.
+              <T k="map.costs" vars={{ name, amount: floorUnits(priceToPay(live), 18, 6) }} />
             </p>
           ) : take.extra > 0n ? (
             <p className="text-amber-300" data-testid="overpay-note">
-              This is {formatOkb(take.extra)} OKB more than the tile costs. All of it buys and burns {coin?.symbol ?? "your coin"}. Nothing comes back.
+              <T k="map.extra" vars={{ amount: formatOkb(take.extra), coin: coin?.symbol ?? tx("your coin") }} />
             </p>
           ) : null}
           {take.mustAgree && !take.tooLow ? (
             <label className="mt-2 flex items-start gap-2.5 text-ink">
               <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={take.agreed} onChange={(event) => take.setAgreed(event.target.checked)} />
               <span>
-                Yes, spend {spend} OKB on a tile that costs {formatOkb(live)}.
+                <T k="map.agree" vars={{ spend, cost: formatOkb(live) }} />
               </span>
             </label>
           ) : null}
@@ -218,21 +224,21 @@ export function TilePanel({
 
         {coin ? (
           <dl className="mt-3 grid gap-1.5 text-[13px]">
-            <Row term={`${coin.symbol} burned, about`} strong>
-              {take.quoteLoading ? "Checking…" : take.out > 0n ? formatTokens(take.out) : "-"}
+            <Row term={tx(`${coin.symbol} burned, about`)} strong>
+              {take.quoteLoading ? tx("Checking…") : take.out > 0n ? formatTokens(take.out) : "-"}
             </Row>
-            <Row term="At least">{take.minOut > 0n ? formatTokens(take.minOut) : "-"}</Row>
+            <Row term={tx("At least")}>{take.minOut > 0n ? formatTokens(take.minOut) : "-"}</Row>
           </dl>
         ) : null}
         {coin ? (
           <details className="mt-1 text-[13px]">
-            <summary className="tap flex w-fit cursor-pointer list-none items-center text-mute underline underline-offset-4 hover:text-ink sm:min-h-8 [&::-webkit-details-marker]:hidden">Details</summary>
+            <summary className="tap flex w-fit cursor-pointer list-none items-center text-mute underline underline-offset-4 hover:text-ink sm:min-h-8 [&::-webkit-details-marker]:hidden"><T k="map.details" /></summary>
             <dl className="mt-1 grid gap-1.5">
-            <Row term="Price impact">{take.impactBps !== null ? (take.impactBps / 100).toFixed(2) + "%" : "-"}</Row>
-            <Row term="Next person pays">{formatOkb(startPrice(take.amount))} OKB, falling</Row>
+            <Row term={tx("Price impact")}>{take.impactBps !== null ? (take.impactBps / 100).toFixed(2) + "%" : "-"}</Row>
+            <Row term={tx("Next person pays")}><T k="map.next" vars={{ amount: formatOkb(startPrice(take.amount)) }} /></Row>
             <div className="flex items-center justify-between gap-3">
-              <dt className="text-mute">Stop if you get less by</dt>
-              <dd className="flex gap-1" role="group" aria-label="Allowed price move">
+              <dt className="text-mute"><T k="map.slip" /></dt>
+              <dd className="flex gap-1" role="group" aria-label={tx("Allowed price move")}>
                 {SLIPPAGE_CHOICES.map((bps) => (
                   <button
                     key={bps}
@@ -249,10 +255,10 @@ export function TilePanel({
             </dl>
           </details>
         ) : null}
-        {take.quoteError ? <p className="mt-2 text-[13px] text-sell">{take.quoteError}</p> : null}
+        {take.quoteError ? <p className="mt-2 text-[13px] text-sell">{tx(take.quoteError)}</p> : null}
         {take.impactBps !== null && take.impactBps > HIGH_PRICE_IMPACT_BPS ? (
           <p className="mt-2 text-[13px] leading-relaxed text-sell" role="alert">
-            This is a large buy for this pool. About {(take.impactBps / 100).toFixed(1)}% is lost to the price moving. A smaller amount burns more per OKB.
+            <T k="map.large" vars={{ pct: (take.impactBps / 100).toFixed(1) }} />
           </p>
         ) : null}
 
@@ -264,20 +270,20 @@ export function TilePanel({
           onFocus={connected ? undefined : take.session.warmUp}
           className="mt-4 min-h-12 w-full rounded-lg bg-cta px-3 py-2 text-[15px] font-semibold text-cta-ink transition-colors hover:bg-cta-hover disabled:cursor-default disabled:opacity-70"
         >
-          {label}
+          {tx(label)}
         </button>
-        <p className="mt-2 text-xs leading-relaxed text-mute">You receive no coins. They are bought and burned in one transaction, and someone can take the tile from you at any time.</p>
+        <p className="mt-2 text-xs leading-relaxed text-mute"><T k="map.noCoinsBack" /></p>
         <TradeFeedbackBanner feedback={take.feedback} explorer={CHAINS.mainnet.explorer} />
         {!take.feedback && !connected && take.session.connectError ? (
           <p className="mt-2.5 text-[13px] text-sell" role="alert">
-            {take.session.connectError}
+            {tx(take.session.connectError)}
           </p>
         ) : null}
         {take.stage && take.slow ? (
           <p className="mt-2 text-[13px] leading-relaxed text-mute">
-            {take.stage === "sent" ? "This is taking longer than usual." : "Nothing happens until you answer in your wallet. Can't see the request? Open the wallet app or extension."}{" "}
+            {tx(take.stage === "sent" ? "This is taking longer than usual." : "Nothing happens until you answer in your wallet. Can't see the request? Open the wallet app or extension.")}{" "}
             <button type="button" className="text-ink underline underline-offset-4" onClick={take.stopWaiting}>
-              Stop waiting
+              <T k="map.stop" />
             </button>
           </p>
         ) : null}

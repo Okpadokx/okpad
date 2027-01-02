@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/LocaleProvider";
+import { T } from "@/components/T";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pageTitle } from "@/components/earn/styles";
@@ -14,12 +16,13 @@ import { spanText, tileFromName, type MapPayload } from "@/lib/burnMap";
 const TilePanel = dynamic(() => import("@/components/map/TilePanel").then((m) => m.TilePanel), {
   loading: () => (
     <p className="text-sm text-mute" role="status">
-      Loading the tile…
+      <T k="map.loadingTile" />
     </p>
   ),
 });
 
 export function BurnMapView({ initial, startTile }: { initial: MapPayload | null; startTile: string | null }) {
+  const { tx, href } = useLocale();
   const { payload, tiles, clock, stale, failed, refresh } = useBurnMap(initial);
   const [selected, setSelected] = useState(() => tileFromName(startTile) ?? -1);
   const [, setBeat] = useState(0);
@@ -43,16 +46,16 @@ export function BurnMapView({ initial, startTile }: { initial: MapPayload | null
 
   return (
     <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-3 pb-16 pt-5 sm:px-4 sm:pt-8">
-      <h1 className={pageTitle}>Burn Map</h1>
-      <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-mute">Take a tile for your coin. It buys the coin, burns it, and puts its logo on the map.</p>
+      <h1 className={pageTitle}><T k="map.title" /></h1>
+      <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-mute"><T k="map.intro" /></p>
       {payload?.example ? (
         <p className="mt-1 text-[13px] text-mute" role="note" data-testid="example-note">
-          Example data. These coins and captures are invented.
+          <T k="map.example" />
         </p>
       ) : null}
       {stale > 0 ? (
         <p className="mt-2 text-[13px] text-amber-300" role="status">
-          X Layer isn&apos;t answering. This is the map from {spanText(stale)} ago.
+          <T k="map.stale" vars={{ time: tx(spanText(stale)) }} />
         </p>
       ) : null}
 
@@ -61,7 +64,7 @@ export function BurnMapView({ initial, startTile }: { initial: MapPayload | null
           <Board tiles={tiles} coins={payload?.coins ?? []} now={now} selected={selected} onSelect={open} />
           {!payload ? (
             <p className="mt-4 text-sm text-mute" role="status">
-              {failed ? "The map can't be loaded right now. This page keeps trying." : "Loading the map…"}
+              {tx(failed ? "The map can't be loaded right now. This page keeps trying." : "Loading the map…")}
             </p>
           ) : null}
         </div>
@@ -70,8 +73,8 @@ export function BurnMapView({ initial, startTile }: { initial: MapPayload | null
             <TilePanel tile={selected} tiles={tiles} coins={payload.coins} clock={clock} onClose={() => setSelected(-1)} onTaken={afterTake} />
           ) : (
             <div className="text-[15px] leading-relaxed text-mute">
-              <p className="text-ink">Choose a tile to see its price.</p>
-              <p className="mt-2">A free tile costs 0.005 OKB.</p>
+              <p className="text-ink"><T k="map.choose" /></p>
+              <p className="mt-2"><T k="map.free" /></p>
             </div>
           )}
         </div>
@@ -84,16 +87,16 @@ export function BurnMapView({ initial, startTile }: { initial: MapPayload | null
         </div>
       ) : null}
       <details className="mt-10 text-sm">
-        <summary className="tap flex w-fit cursor-pointer list-none items-center text-ink underline underline-offset-4 [&::-webkit-details-marker]:hidden">How it works</summary>
+        <summary className="tap flex w-fit cursor-pointer list-none items-center text-ink underline underline-offset-4 [&::-webkit-details-marker]:hidden"><T k="map.how" /></summary>
         <div className="mt-1 max-w-[68ch] space-y-3 text-[15px] leading-relaxed text-mute">
-          <p>Your OKB buys the coin in its own pool, and every coin bought is burned in the same transaction. Coins launched on OKPad and paired with OKB can play.</p>
-          <p>After someone takes a tile, its price is 25% above what they spent and falls back to 0.005 OKB over 24 hours.</p>
-          <p>Tiles pay nothing and there are no prizes. You receive no coins, anyone can take your tile at any time, and a coin&apos;s price can fall.</p>
+          <p><T k="map.how1" /></p>
+          <p><T k="map.how2" /></p>
+          <p><T k="map.how3" /></p>
         </div>
       </details>
       {WAR_CHESTS_ENABLED ? (
-        <a href="/map/chests" className="tap mt-1 flex w-fit items-center text-sm text-ink underline underline-offset-4">
-          War chests
+        <a href={href("/map/chests")} className="tap mt-1 flex w-fit items-center text-sm text-ink underline underline-offset-4">
+          <T k="map.chests" />
         </a>
       ) : null}
     </main>
