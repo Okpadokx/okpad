@@ -531,8 +531,12 @@ export async function readTokenHoldersFull(
       const mcRows = await multicall(client, calls);
 
       const balances: Array<{ address: Address; balance: bigint }> = [];
+      let balancesRead = true;
       mcRows.forEach((row, idx) => {
-        if (!row?.success || !row.returnData || row.returnData === "0x") return;
+        if (!row?.success || !row.returnData || row.returnData === "0x") {
+          balancesRead = false;
+          return;
+        }
         try {
           const balance = decodeFunctionResult({
             abi: erc20Abi,
@@ -541,7 +545,7 @@ export async function readTokenHoldersFull(
           }) as bigint;
           if (balance > 0n) balances.push({ address: addresses[idx], balance });
         } catch {
-          /* skip unreadable balance */
+          balancesRead = false;
         }
       });
 
@@ -551,8 +555,8 @@ export async function readTokenHoldersFull(
         feeRecipient: token.feeRecipient,
         lpLocker: marketSuite(token).lpLocker,
       });
-      // Zero holders is only believed when every token is accounted for, never from a scan that found nothing.
-      return { ...summary, holderCountComplete: coversSupply(balances, token.totalSupply) || (complete && summary.holderCount > 0) };
+      // A finished scan counts only when every balance read succeeded, unless the balances already add up to the supply.
+      return { ...summary, holderCountComplete: coversSupply(balances, token.totalSupply) || (complete && balancesRead) };
     },
     { holders: [], top10Pct: 0, holderCount: 0, holderCountComplete: false },
   );

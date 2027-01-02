@@ -32,6 +32,8 @@ All notable changes to OKPad are documented in this file.
 - **Treasury fee row:** the 10% row is labeled OKPad treasury. Its received total is the pool-fee share plus launch fees, with those two parts shown under the total.
 - **Docs tax range:** the site docs now say a creator can add a tax of 0% to 5%, matching the launch form and the factory cap.
 - **Low prices on 6, 8 and 9 decimal pairs:** a stored token price now keeps fractional quote units, so a USDC pair priced below one raw unit is no longer shown as having no price. Market caps stay in raw quote units, and snapshots saved before this change keep their old units.
+- **Token page Holders:** a partial holder scan that found only the pool, burn address, or locker now shows `0+` instead of Unknown. A finished scan still shows `0`.
+
 - **Analytics across contract versions:** volume, fees, launches and buybacks are counted over every OKPad contract set, each once, and stay counted after the site moves to newer contracts. When one set can't be read, `/analytics`, the leaderboard and the home page say so. The published history file keeps one history per contract set.
 - **Launch guards:** keeper gas is counted once, a failed keeper simulation cannot send, quote decimals of zero stay zero, and a missing wallet chain is not treated as X Layer.
 - **Launch social links:** X, Telegram and website stay optional. Handles and t.me links are stored as https links, javascript URLs are rejected, and each link is capped at 200 characters. The review step, preview and token page show them.
