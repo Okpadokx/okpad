@@ -135,13 +135,15 @@ export const HIDDEN_EXPLORE_TOKENS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Public view of a launch snapshot: internal pre-launch verification tokens are removed
- * from `tokens`, so /api/snapshot and the server-rendered home page never carry them.
+ * Public view of a launch snapshot: internal pre-launch verification tokens and
+ * impersonation / fake OKPad coins are removed from `tokens`, so /api/snapshot
+ * and the server-rendered home page never carry them. Token pages still look up
+ * impersonation rows on the full list so they can show the unofficial notice.
  * Protocol-level fields (fee router totals, pending buyback, launch fee) are on-chain
  * aggregates and are returned unchanged.
  */
-export function publicLaunchSnapshot<T extends { tokens: readonly { address: string }[] }>(snapshot: T): T {
-  const tokens = aggregateExploreTokens(snapshot.tokens);
+export function publicLaunchSnapshot<T extends { tokens: readonly ImpersonationCandidate[] }>(snapshot: T): T {
+  const tokens = snapshot.tokens.filter((token) => !isHiddenFromPublicLists(token));
   return tokens.length === snapshot.tokens.length ? snapshot : ({ ...snapshot, tokens } as T);
 }
 
