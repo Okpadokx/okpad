@@ -41,7 +41,7 @@ export function FeedToolbar({
   return (
     <div className="flex min-w-0 flex-col gap-3 border-b border-line md:flex-row md:items-end md:justify-between" data-testid="explore-toolbar">
       <div className="order-2 flex items-end justify-between md:order-1">
-        <div className="flex gap-5" role="group" aria-label="Sort tokens by">
+        <div className="flex shrink-0 gap-5" role="group" aria-label="Sort tokens by">
           {SORTS.map((sort) => {
             const on = options.sort === sort.id;
             return (
@@ -50,7 +50,7 @@ export function FeedToolbar({
                 type="button"
                 aria-pressed={on}
                 onClick={() => onOptions({ ...options, sort: sort.id })}
-                className={`-mb-px border-b-2 pb-2 pt-1 font-display text-sm font-semibold transition-colors ${on ? "border-chrome text-ink" : "border-transparent text-[#C9CED6] hover:text-ink"}`}
+                className={`-mb-px shrink-0 whitespace-nowrap border-b-2 pb-2 pt-1 font-display text-sm font-semibold transition-colors ${on ? "border-chrome text-ink" : "border-transparent text-[#C9CED6] hover:text-ink"}`}
               >
                 {sort.label}
               </button>

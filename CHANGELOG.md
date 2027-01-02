@@ -37,6 +37,7 @@ All notable changes to OKPad are documented in this file.
 - **Launch social links:** X, Telegram and website stay optional. Handles and t.me links are stored as https links, javascript URLs are rejected, and each link is capped at 200 characters. The review step, preview and token page show them.
 - **Search over every token:** with more than 500 tokens, search on the home page and the Trade tab now also asks the server, so older tokens are found. It says when it is searching, when it failed and when there are more matches than it shows. The trade form stays on the chosen token when the list leaves it out.
 
+- **Explore sort labels:** `Market cap` stays on one line on the home and explore toolbar at tablet width.
 
 ## [1.8.0] - 2026-12-29
 
