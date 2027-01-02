@@ -18,6 +18,7 @@ All notable changes to OKPad are documented in this file.
 - **`CoinBurner` and `CoinBurnerFactory`** (not deployed yet): a creator can name a coin's own burner as fee recipient at launch. The creator fees then buy that coin and burn it. No owner, no withdrawal, and no change to the live contracts. Rules and limits are in [Buy Back and Burn](docs/coin-burner.md).
 
 ### Web, Tools & Docs
+- **X post launch (after launch, off by default):** `xlaunch/` can launch a coin from `@okpadfamily launch <name> <TICKER>` when `XLAUNCH_ENABLED=on`. The X user later links a wallet with a signed message. The claim API reports success only after that link is saved. If storage is missing, it returns an error and the page does not say the wallet is linked. Creator fees stay with the launcher wallet until that link. No contract change.
 - **Production gate:** pull requests to `main` typecheck the web app in CI. **Independent review** runs the verification checks and posts one evidence review as the Actions bot. Contract deploys stay manual.
 - **Launch asks for a wallet first:** with no wallet connected, the launch page asks to connect one before the form, instead of letting the form be filled and failing at the end.
 - **Launch image upload:** with `TOKEN_IMAGE_UPLOAD` on, the launch form takes a PNG, JPG, WebP or GIF file instead of a pasted image link. The file is stored in a public Blob store under `token-images/` and the https URL is written to token metadata. Launching with no image still works. Animated GIFs count each frame once against the 40 megapixel cap.

@@ -1,0 +1,28 @@
+{
+  "name": "@okpad/xlaunch",
+  "version": "0.1.0",
+  "description": "Launch an OKPad coin from an X mention. Off unless XLAUNCH_ENABLED=on.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/test/*.test.js"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.8.0",
+    "viem": "2.35.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.7",
+    "typescript": "5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "overrides": {
+    "ws@8": "8.23.4"
+  }
+}

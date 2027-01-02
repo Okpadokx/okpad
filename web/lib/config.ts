@@ -17,6 +17,9 @@ export const BUILD_PAGE_ENABLED = process.env.NEXT_PUBLIC_BUILD_PAGE !== "off";
 /** Mine a 0C0C token address on the launch review step. Off unless a build turns it on. */
 export const OK_ADDRESS_ENABLED = process.env.NEXT_PUBLIC_OK_ADDRESS === "on";
 
+/** Launch from an X post, and the wallet-link page for those launches. Off unless a build turns it on. */
+export const XLAUNCH_ENABLED = process.env.NEXT_PUBLIC_XLAUNCH === "on";
+
 export const POOL_FEE = 10_000;
 export const CREATOR_BPS = 7000;
 export const TREASURY_BPS = 1000;
