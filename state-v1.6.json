@@ -4,8 +4,8 @@
   "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
   "holders": {
     "0x96ae336a6db2548d24e7855b9ce5ec0546b54a69": {
-      "lastBlock": "80120589",
-      "lastBlockHash": "0x573d9599ab6d6ddb19a28bf932d1d9a4226c3c2b7a06bc8664867e6913ea2ee9",
+      "lastBlock": "80122401",
+      "lastBlockHash": "0x91caa468e937dac55cffeb7d06330c6acce3ccdc207d9edfc45961c63435e523",
       "balances": {
         "0x0a36e620173d339063281608528e4180f897fbf3": "999999999999999999999994810"
       },
@@ -19,10 +19,10 @@
       "deploymentBlock": "79880481"
     },
     "0x35f5af817ae61b8bf29ef7de8a848e4770140c0c": {
-      "lastBlock": "80120589",
-      "lastBlockHash": "0x573d9599ab6d6ddb19a28bf932d1d9a4226c3c2b7a06bc8664867e6913ea2ee9",
+      "lastBlock": "80122401",
+      "lastBlockHash": "0x91caa468e937dac55cffeb7d06330c6acce3ccdc207d9edfc45961c63435e523",
       "balances": {
-        "0xa75bc3716be6395af065965cb1ad962a28172d38": "857245841075286586270439787",
+        "0xa75bc3716be6395af065965cb1ad962a28172d38": "824920461118543636413400142",
         "0xb2231cf7c8b25d993ed756f978b7f143228159cd": "1",
         "0x7a03d1ae2aeca0c0dfa71c62e0e65399ba0fe25e": "32473184210324550672437468",
         "0x54966c7ac605b43b6295131bce4e4046c508d949": "1481248241956817621483",
@@ -33,7 +33,9 @@
         "0x9db4988c420e5ee914a34c2fa969dc27cd31c3c9": "7215256816153887356212484",
         "0x5557e63e2227dd73ed12dfdec752f7fccd20fcd8": "20518380907785692825155226",
         "0x23ce236fec508787f1756e25584f610e9cd029af": "13215524679194008297625915",
-        "0x388ca5a4462cbb96a4fce43361910592d34e6486": "33864336492575260714127317"
+        "0x388ca5a4462cbb96a4fce43361910592d34e6486": "33864336492575260714127317",
+        "0xa8af6e0f8fd760f086ae81afd887244c58f8f3ba": "29938123188302647764594043",
+        "0xeb89333ad2381426be8de2b5a8eeb747e7dffd0b": "2387256768440302092445602"
       },
       "seen": {
         "0x025ff92ea4ab5d33949b8c6afa0e162bcf2e1cae": 1,
@@ -140,29 +142,31 @@
         "0xf76745a074c0a701d527f05529fa4fbdcbf524aa": 1,
         "0x1513e2995144b70ba92d46897c99c9f08d7f91eb": 1,
         "0x388ca5a4462cbb96a4fce43361910592d34e6486": 1,
-        "0x0c9bc3cd2c61f920dc2bcd6059de0018df155394": 1
+        "0x0c9bc3cd2c61f920dc2bcd6059de0018df155394": 1,
+        "0xa8af6e0f8fd760f086ae81afd887244c58f8f3ba": 1,
+        "0xeb89333ad2381426be8de2b5a8eeb747e7dffd0b": 1
       },
       "deploymentBlock": "80032089"
     }
   },
   "failedPayouts": {
     "0x8e3807d52fb066e4be7be481148c852fcfaf318e": {
-      "lastBlock": "80120589",
-      "lastBlockHash": "0x573d9599ab6d6ddb19a28bf932d1d9a4226c3c2b7a06bc8664867e6913ea2ee9",
+      "lastBlock": "80122401",
+      "lastBlockHash": "0x91caa468e937dac55cffeb7d06330c6acce3ccdc207d9edfc45961c63435e523",
       "users": {},
       "deploymentBlock": "79880481"
     },
     "0xf066475af3f77e7276fdf002b2528a56812c2479": {
-      "lastBlock": "80120589",
-      "lastBlockHash": "0x573d9599ab6d6ddb19a28bf932d1d9a4226c3c2b7a06bc8664867e6913ea2ee9",
+      "lastBlock": "80122401",
+      "lastBlockHash": "0x91caa468e937dac55cffeb7d06330c6acce3ccdc207d9edfc45961c63435e523",
       "users": {},
       "deploymentBlock": "80032089"
     }
   },
   "tokenBackoff": {},
   "buybackBackoff": {},
-  "lastRunAt": "2027-01-02T11:34:51.255Z",
-  "runs": 69,
+  "lastRunAt": "2027-01-02T12:04:39.356Z",
+  "runs": 70,
   "alerts": {
     "consecutiveFailures": 0,
     "active": {
