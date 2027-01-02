@@ -4,8 +4,8 @@
   "factory": "0x025FF92EA4aB5d33949B8C6afA0E162Bcf2E1CAe",
   "holders": {
     "0x96ae336a6db2548d24e7855b9ce5ec0546b54a69": {
-      "lastBlock": "80148909",
-      "lastBlockHash": "0x55ceaffdf83bdd381104e6ef3f0732582edd57ea5ca06e587e33089c0af59064",
+      "lastBlock": "80151250",
+      "lastBlockHash": "0x478268f69b59b756eb94941fa4ea2087a671d3bfc435f454750869831c95e2d0",
       "balances": {
         "0x0a36e620173d339063281608528e4180f897fbf3": "999999999999999999999994810"
       },
@@ -19,8 +19,8 @@
       "deploymentBlock": "79880481"
     },
     "0x35f5af817ae61b8bf29ef7de8a848e4770140c0c": {
-      "lastBlock": "80148909",
-      "lastBlockHash": "0x55ceaffdf83bdd381104e6ef3f0732582edd57ea5ca06e587e33089c0af59064",
+      "lastBlock": "80151250",
+      "lastBlockHash": "0x478268f69b59b756eb94941fa4ea2087a671d3bfc435f454750869831c95e2d0",
       "balances": {
         "0xa75bc3716be6395af065965cb1ad962a28172d38": "824920461118543636413400142",
         "0xb2231cf7c8b25d993ed756f978b7f143228159cd": "1",
@@ -151,22 +151,22 @@
   },
   "failedPayouts": {
     "0x8e3807d52fb066e4be7be481148c852fcfaf318e": {
-      "lastBlock": "80148909",
-      "lastBlockHash": "0x55ceaffdf83bdd381104e6ef3f0732582edd57ea5ca06e587e33089c0af59064",
+      "lastBlock": "80151250",
+      "lastBlockHash": "0x478268f69b59b756eb94941fa4ea2087a671d3bfc435f454750869831c95e2d0",
       "users": {},
       "deploymentBlock": "79880481"
     },
     "0xf066475af3f77e7276fdf002b2528a56812c2479": {
-      "lastBlock": "80148909",
-      "lastBlockHash": "0x55ceaffdf83bdd381104e6ef3f0732582edd57ea5ca06e587e33089c0af59064",
+      "lastBlock": "80151250",
+      "lastBlockHash": "0x478268f69b59b756eb94941fa4ea2087a671d3bfc435f454750869831c95e2d0",
       "users": {},
       "deploymentBlock": "80032089"
     }
   },
   "tokenBackoff": {},
   "buybackBackoff": {},
-  "lastRunAt": "2027-01-02T19:26:42.199Z",
-  "runs": 81,
+  "lastRunAt": "2027-01-02T20:05:44.803Z",
+  "runs": 82,
   "alerts": {
     "consecutiveFailures": 0,
     "active": {
