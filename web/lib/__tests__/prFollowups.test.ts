@@ -50,11 +50,9 @@ test("multi-hop sell to OKB unwraps WOKB to native OKB via multicall + unwrapWET
   const sellHopIdx = tradeSrc.indexOf("if (useHop) {", hopIdx + 10);
   assert.ok(sellHopIdx > hopIdx, "expected separate buy and sell useHop branches");
   const sellHopBranch = tradeSrc.slice(sellHopIdx, sellHopIdx + 1200);
-  assert.match(sellHopBranch, /\[\[swap, unwrap\(\)\]\]/);
-  assert.ok(sellHopBranch.includes('functionName: "exactInput"'));
-  assert.ok(sellHopBranch.includes("recipient: ADDRESS_THIS"));
+  assert.match(sellHopBranch, /timed\(swapPath\(path, ADDRESS_THIS\), unwrap\(\)\)/);
   assert.match(tradeSrc, /const unwrap = .*functionName: "unwrapWETH9", args: \[minOut, account\]/);
-  assert.ok(sellHopBranch.includes('functionName: "multicall"'));
+  assert.match(tradeSrc, /const timed = .*functionName: "multicall", args: \[opts\.deadline, steps\]/);
 });
 
 test("ProfileView pins post-claim quote refresh to lastClaimBlock and labels quote-paired Creator Fees rows cleanly", () => {

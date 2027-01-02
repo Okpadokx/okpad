@@ -175,17 +175,18 @@ test("received amounts come from the receipt", () => {
 test("each kind of trade makes the right contract call and asks to spend the right token", () => {
   const OKB = "0xe538905cf8410324e03A5A23C1c177a474D59b2b" as const;
   const USDC = "0xB6CEceAB302E2E4948951eE7843FC24E92933061" as const;
-  const base = { chainKey: "mainnet", account: ME, token: TOKEN, factory: undefined, extraTaxBps: 0, amountIn: 10n, minOut: 9n } as const;
+  const base = { chainKey: "mainnet", account: ME, token: TOKEN, factory: undefined, extraTaxBps: 0, amountIn: 10n, minOut: 9n, deadline: 99n } as const;
+  const steps = (call: { args: readonly unknown[] }) => (call.args[1] as `0x${string}`[]).map((data) => decodeFunctionData({ abi: swapRouterAbi, data }));
   const okbBuy = tradeCall({ ...base, quote: OKB, side: "buy", payWithOkb: true });
-  assert.deepEqual([okbBuy.call.functionName, okbBuy.call.value, okbBuy.spends], ["exactInputSingle", 10n, null]);
+  assert.deepEqual([okbBuy.call.functionName, okbBuy.call.args[0], steps(okbBuy.call).map((s) => s.functionName), okbBuy.call.value, okbBuy.spends], ["multicall", 99n, ["exactInputSingle"], 10n, null]);
   const okbSell = tradeCall({ ...base, quote: OKB, side: "sell", payWithOkb: true });
   assert.deepEqual([okbSell.call.functionName, okbSell.call.value, okbSell.spends], ["multicall", undefined, TOKEN]);
-  const [swap, unwrap] = (okbSell.call.args[0] as `0x${string}`[]).map((data) => decodeFunctionData({ abi: swapRouterAbi, data }));
+  const [swap, unwrap] = steps(okbSell.call);
   assert.deepEqual([swap?.functionName, unwrap?.functionName, unwrap?.args], ["exactInputSingle", "unwrapWETH9", [9n, ME]]);
   const hop = tradeCall({ ...base, quote: USDC, side: "buy", payWithOkb: true });
-  assert.deepEqual([hop.call.functionName, hop.call.value, hop.spends], ["exactInput", 10n, null]);
+  assert.deepEqual([steps(hop.call).map((s) => s.functionName), hop.call.value, hop.spends], [["exactInput"], 10n, null]);
   const direct = tradeCall({ ...base, quote: USDC, side: "buy", payWithOkb: false });
-  assert.deepEqual([direct.call.functionName, direct.call.value, direct.spends], ["exactInputSingle", undefined, USDC]);
+  assert.deepEqual([steps(direct.call).map((s) => s.functionName), direct.call.value, direct.spends], [["exactInputSingle"], undefined, USDC]);
   const taxed = { ...base, extraTaxBps: 300 };
   const names = [
     tradeCall({ ...taxed, quote: OKB, side: "buy", payWithOkb: true }),

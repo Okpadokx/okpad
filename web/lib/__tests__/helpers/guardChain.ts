@@ -15,6 +15,8 @@ export const WOKB = CHAINS.mainnet.wokb as Address;
 export const ROUTER = CHAINS.mainnet.swapRouter02 as Address;
 export const USDC = QUOTE_ASSETS.find((row) => row.symbol === "USDC")!;
 export const XBTC = QUOTE_ASSETS.find((row) => row.symbol === "xBTC")!;
+/** X Layer's clock in these tests, in seconds. */
+export const CHAIN_TIME = 0x6b000000n;
 export const HELD = 123_456_789_012_345_678_901n;
 const ZERO = "0x0000000000000000000000000000000000000000" as Address;
 
@@ -71,6 +73,7 @@ export class GuardChain {
   /** Contracts a single test adds. Null passes the read on to the ones below. */
   more: ((to: string, data: Hex) => Hex | null) | null = null;
   chainId = 196;
+  time = CHAIN_TIME;
   accounts: Address[] = [ME];
   allowances = new Map<string, bigint>();
   balances = new Map<string, bigint>();
@@ -149,7 +152,7 @@ export class GuardChain {
       case "eth_getCode": return this.code.get((params[0] as string).toLowerCase()) ?? "0x";
       case "eth_call": return this.read((params[0] as { to: string }).to, (params[0] as { data: Hex }).data);
       case "eth_getLogs": return [];
-      case "eth_getBlockByNumber": return { number: "0x5000000", timestamp: "0x6b000000", baseFeePerGas: "0x1", transactions: [], hash: `0x${"b".repeat(64)}` };
+      case "eth_getBlockByNumber": return { number: "0x5000000", timestamp: `0x${this.time.toString(16)}`, baseFeePerGas: "0x1", transactions: [], hash: `0x${"b".repeat(64)}` };
       case "eth_getTransactionByHash": return { hash: params[0], blockNumber: "0x4ffffff", from: ME, input: "0x", nonce: "0x1", value: "0x0", gas: "0x1", type: "0x0" };
       case "eth_getTransactionReceipt":
         return { transactionHash: params[0], transactionIndex: "0x0", blockHash: `0x${"b".repeat(64)}`, blockNumber: "0x4ffffff", from: ME, to: ROUTER, cumulativeGasUsed: "0x1", gasUsed: "0x1", effectiveGasPrice: "0x1", contractAddress: null, logs: this.receiptLogs(Number(BigInt(params[0] as string))), logsBloom: `0x${"0".repeat(512)}`, status: "0x1", type: "0x0" };

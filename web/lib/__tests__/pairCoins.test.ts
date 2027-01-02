@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
-import { encodeFunctionResult, decodeFunctionData, encodePacked, getAddress, type Address, type Hex } from "viem";
+import { encodeFunctionData, encodeFunctionResult, decodeFunctionData, encodePacked, getAddress, type Address, type Hex } from "viem";
 
 const at = (n: number) => `0x16000000000000000000000000000000000000${n.toString(16).padStart(2, "0")}`;
 process.env.NEXT_PUBLIC_LAUNCHPAD_ADDRESS = at(1);
@@ -26,7 +26,7 @@ QUOTE_ASSETS.push(CAT, DOG);
 
 const guard = await import("../txGuard.ts");
 (await import("./helpers/standInCode.ts")).pinStandInCode(() => "0x6001");
-const { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, quoteConfigAbi } = await import("../abi.ts");
+const { erc20Abi, feeRouterAbi, launchpadAbi, multicall3Abi, quoteConfigAbi, swapRouterAbi } = await import("../abi.ts");
 const { hopPath } = await import("../hopPath.ts");
 const { computePriceImpactBps, hopConversionLegs, hopSpotQuotePerOkb } = await import("../tradeMath.ts");
 const { quoteTrade, tradeCall } = await import("../trade.ts");
@@ -271,15 +271,23 @@ test("a coin is offered only while the launch contract agrees with its row and n
 
 // ---- the transaction guard
 
+const NOW = 1_800_000_000n;
 type Route = { side: "buy" | "sell"; quote: Address; payWithOkb: boolean; tax?: number };
 const ROUTES: Route[] = (["buy", "sell"] as const).flatMap((side) => [CAT, DOG].flatMap((coin) => [true, false].map((payWithOkb) => ({ side, quote: coin.address, payWithOkb }))));
-const facts = (route: Route, suite = CURRENT_SUITE): ChainFacts => ({ launched: { suite, info: { token: KIT, symbol: "KIT", quote: route.quote, extraTaxBps: route.tax ?? 0, createdAt: 1n } } });
+const facts = (route: Route, suite = CURRENT_SUITE): ChainFacts => ({ chainTime: NOW, launched: { suite, info: { token: KIT, symbol: "KIT", quote: route.quote, extraTaxBps: route.tax ?? 0, createdAt: 1n } } });
 const intentFor = (route: Route): TradeIntent => ({ kind: "trade", side: route.side, token: KIT, symbol: "KIT", quote: route.quote, quoteDecimals: 18, extraTaxBps: route.tax ?? 0, payWithOkb: route.payWithOkb, amountIn: 1_000n, minOut: 900n, quotedAt: Date.now() });
 const requestFor = (route: Route, over: Partial<{ account: Address; amountIn: bigint; minOut: bigint; quote: Address; token: Address }> = {}): TxRequest => ({
-  ...tradeCall({ chainKey: "mainnet", account: ME, token: KIT, factory: CURRENT_SUITE.factory, quote: route.quote, extraTaxBps: route.tax ?? 0, side: route.side, payWithOkb: route.payWithOkb, amountIn: 1_000n, minOut: 900n, ...over }).call,
+  ...tradeCall({ chainKey: "mainnet", account: ME, token: KIT, factory: CURRENT_SUITE.factory, quote: route.quote, extraTaxBps: route.tax ?? 0, side: route.side, payWithOkb: route.payWithOkb, amountIn: 1_000n, minOut: 900n, deadline: NOW + 600n, ...over }).call,
   account: ME,
   chain,
 });
+
+/** The same request with some values of its swap changed. */
+const withSwap = (request: TxRequest, over: Record<string, unknown>): TxRequest => {
+  const [deadline, [step, ...rest]] = request.args as [bigint, Hex[]];
+  const { functionName, args } = decodeFunctionData({ abi: swapRouterAbi, data: step! });
+  return { ...request, args: [deadline, [encodeFunctionData({ abi: swapRouterAbi, functionName, args: [{ ...(args[0] as object), ...over }] } as never), ...rest]] };
+};
 
 test("guard: every honest trade passes, with the pair coin named in the summary", () => {
   for (const route of ROUTES) {
@@ -305,9 +313,8 @@ test("guard: a trade through another coin, for another wallet or for less is ref
     if (route.payWithOkb) {
       const honest = requestFor(route);
       if (route.side === "buy") {
-        const args = honest.args![0] as { path: Hex };
         for (const bad of [path(WOKB, 10_000, THIEF, 10_000, KIT), path(WOKB, 10_000, route.quote, 3_000, KIT), path(WOKB, 10_000, route.quote, 10_000, THIEF), path(WOKB, 10_000, KIT)]) {
-          assert.throws(() => guard.checkCall({ ...honest, args: [{ ...args, path: bad }] }, intentFor(route), facts(route)), rule("mismatch"));
+          assert.throws(() => guard.checkCall(withSwap(honest, { path: bad }), intentFor(route), facts(route)), rule("mismatch"));
         }
       }
     }
