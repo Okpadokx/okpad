@@ -52,7 +52,7 @@ export function allocate(holders: Holder[], available: bigint, minPayout: bigint
 }
 
 export function chunk<T>(items: T[], size: number): T[][] {
-  if (size <= 0) throw new Error("chunk size must be > 0");
+  if (!Number.isSafeInteger(size) || size <= 0) throw new RangeError("chunk size must be a positive safe integer");
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
