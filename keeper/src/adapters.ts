@@ -201,6 +201,10 @@ export class GenericPushAdapter extends BaseAdapter {
     const assets = defaultRewardAssets(t);
     for (const a of this.options.extraAssets ?? []) {
       const n = getAddress(a);
+      if (n === "0x0000000000000000000000000000000000000000") {
+        if (!assets.includes(NATIVE)) assets.push(NATIVE);
+        continue;
+      }
       if (!assets.some((x) => x !== NATIVE && x.toLowerCase() === n.toLowerCase()) && !(assets.includes(NATIVE) && n.toLowerCase() === WOKB.toLowerCase())) {
         assets.push(n);
       }
