@@ -36,6 +36,7 @@ All notable changes to OKPad are documented in this file.
 - **Launch guards:** keeper gas is counted once, a failed keeper simulation cannot send, quote decimals of zero stay zero, and a missing wallet chain is not treated as X Layer.
 - **Launch social links:** X, Telegram and website stay optional. Handles and t.me links are stored as https links, javascript URLs are rejected, and each link is capped at 200 characters. The review step, preview and token page show them.
 - **Search over every token:** with more than 500 tokens, search on the home page and the Trade tab now also asks the server, so older tokens are found. It says when it is searching, when it failed and when there are more matches than it shows. The trade form stays on the chosen token when the list leaves it out.
+- **Safe ownership rehearsal:** scripts move V1.5 and V1.6 ownership to a Safe on a local anvil fork of X Layer 196, then check that every owner changed. They refuse live RPC hosts.
 
 
 ## [1.8.0] - 2026-12-29

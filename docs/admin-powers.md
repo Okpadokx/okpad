@@ -45,7 +45,7 @@ Verified in contract source and tests ([threat model](./security/threat-model.md
 
 ## Moving Ownership to a Safe Multisig + Timelock
 
-Follow [`scripts/v16/MULTISIG.md`](../scripts/v16/MULTISIG.md). It covers V1.6 (two-step) and V1.5, where four of the five transfers take effect at once and cannot be undone. [`scripts/v16/handover-check.sh`](../scripts/v16/handover-check.sh) checks each stage and sends nothing.
+Follow [`scripts/v16/MULTISIG.md`](../scripts/v16/MULTISIG.md). It covers V1.6 (two-step) and V1.5, where four of the five transfers take effect at once and cannot be undone. [`scripts/v16/handover-check.sh`](../scripts/v16/handover-check.sh) checks each stage and sends nothing. To rehearse a direct move to a Safe on a local anvil fork of chain 196, use [`scripts/v16/transfer-ownership-to-safe.mjs`](../scripts/v16/transfer-ownership-to-safe.mjs) and [`scripts/v16/check-ownership-safe.mjs`](../scripts/v16/check-ownership-safe.mjs). Those scripts refuse live RPC hosts.
 
 Target: a Safe with at least 2 of 3 signers, acting through an OpenZeppelin `TimelockController` with a delay of 24 to 48 hours, owning all five contracts of each version. If the owner key may be stolen, use [Incident Response](./incident-response.md#stolen-owner-key) instead.
 
