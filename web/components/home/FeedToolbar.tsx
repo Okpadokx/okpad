@@ -61,7 +61,7 @@ export function FeedToolbar({
           <ViewToggle view={view} setView={setView} />
         </div>
       </div>
-      <div className="order-1 flex min-w-0 flex-wrap items-center gap-2 md:order-2 md:flex-nowrap md:pb-2">
+      <div className="order-1 flex min-w-0 flex-wrap items-center gap-2 md:order-2 md:pb-2 lg:flex-nowrap">
         <SearchBox query={query} setQuery={setQuery} />
         <select aria-label="Filter by pair" className={select} value={options.pair} onChange={(e) => onOptions({ ...options, pair: e.target.value })}>
           <option value="all">All pairs</option>
@@ -93,7 +93,7 @@ export function FeedToolbar({
 
 function SearchBox({ query, setQuery }: { query: string; setQuery: (value: string) => void }) {
   return (
-    <div className="relative w-full min-w-0 md:w-52 lg:w-64">
+    <div className="relative w-full min-w-[15rem] shrink-0 md:w-60 lg:w-64">
       <input
         data-token-search
         type="search"
